@@ -133,6 +133,7 @@ def test_workflows_inject_no_unused_or_key_material(name):
         "SUPABASE_SERVICE_ROLE_KEY",
         "GEMINI_API_KEY",
         "GH_PAT",
+        "JWT_SECRET_KEY }}",  # JWT only via Secret Manager (--set-secrets), never a GitHub secret
     ):
         assert forbidden not in text, f"{name}: '{forbidden}' must not be injected"
     for line in lines:

@@ -39,17 +39,11 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run tests with pytest
+        # No production credentials in CI: test_config needs none (verified
+        # locally). Previously this job received the production DATABASE_URL,
+        # the (since rotated) JWT secret and three SMTP secrets that did not exist.
         env:
           ENVIRONMENT: testing
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
-          SMTP_HOST: smtp.gmail.com
-          SMTP_PORT: 587
-          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
-          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-          SMTP_FROM_EMAIL: ${{ secrets.SMTP_FROM_EMAIL }}
-          SMTP_FROM_NAME: TaxasGE Platform
-          SMTP_USE_TLS: true
         run: |
           pytest tests/test_config.py -v --tb=short
 
