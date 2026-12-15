@@ -45,7 +45,7 @@ jobs:
         env:
           ENVIRONMENT: testing
         run: |
-          pytest tests/test_config.py -v --tb=short
+          pytest tests/test_config.py tests/test_init_database.py -v --tb=short
 
       # Security regression gate (incident 2026-12-14): SSRF egress guard,
       # sign-up role allowlist, debug endpoint guard, PDF resource loading,
