@@ -112,7 +112,12 @@ jobs:
                 - '.'
           images:
             - '$_IMAGE_TAG'
-          timeout: '1200s'
+          # Next.js production build outgrew the default machine (783s in 2026-09,
+          # >1220s in 2026-12 -> TIMEOUT). 8 vCPU roughly halves build time; the
+          # timeout keeps margin under the workflow's 1800s polling limit.
+          options:
+            machineType: 'E2_HIGHCPU_8'
+          timeout: '1700s'
           CLOUDBUILD
 
           BUILD_ID=$(gcloud builds submit \
