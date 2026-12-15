@@ -169,8 +169,6 @@ jobs:
             --set-env-vars="NEXT_PUBLIC_ENV=staging" \
             --set-env-vars="NEXT_PUBLIC_API_URL=${{ env.BACKEND_URL }}" \
             --set-env-vars="NEXT_PUBLIC_SITE_URL=https://${{ env.DOMAIN }}" \
-            --set-secrets="NEXT_PUBLIC_SUPABASE_URL=supabase-url:latest" \
-            --set-secrets="NEXT_PUBLIC_SUPABASE_ANON_KEY=supabase-anon-key:latest" \
             --set-secrets="JWT_SECRET_KEY=jwt-secret-key:latest" \
             --min-instances=0 \
             --max-instances=10 \

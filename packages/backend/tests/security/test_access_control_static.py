@@ -113,6 +113,33 @@ def test_no_service_account_json_key_code_paths():
     assert offenders == [], f"Service-account key code paths found: {offenders}"
 
 
+WORKFLOWS = Path(__file__).resolve().parents[4] / ".github" / "workflows"
+
+
+@pytest.mark.parametrize("name", ["ci.yml", "deploy-backend-staging.yml", "deploy-frontend-staging.yml"])
+def test_workflows_inject_no_unused_or_key_material(name):
+    """No SA JSON keys, no Supabase API keys (unused, legacy keys disabled), no
+    secret passed as a plain Cloud Run env var."""
+    lines = [
+        line for line in (WORKFLOWS / name).read_text(encoding="utf-8").splitlines()
+        if not line.lstrip().startswith("#")
+    ]
+    text = "\n".join(lines)
+    for forbidden in (
+        "credentials_json",
+        "GCP_SERVICE_ACCOUNT_KEY",
+        "FIREBASE_SERVICE_ACCOUNT_TAXASGE",
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "GEMINI_API_KEY",
+        "GH_PAT",
+    ):
+        assert forbidden not in text, f"{name}: '{forbidden}' must not be injected"
+    for line in lines:
+        if "--set-env-vars" in line:
+            assert "secrets." not in line, f"{name}: secret in plain env var: {line.strip()}"
+
+
 def test_every_pisa_render_uses_safe_link_callback():
     offenders = []
     for path in _all_py():

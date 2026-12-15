@@ -147,8 +147,9 @@ jobs:
           #   secret in --set-env-vars: plain env vars are readable by anyone
           #   with run.services.get and were exfiltrated via SSRF.
           # - Removed: GITHUB_PAT (read from SM `github-pat` by the code),
-          #   GEMINI_API_KEY (no AI Studio path), SUPABASE_SERVICE_ROLE_KEY
-          #   (not used at runtime), FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV.
+          #   GEMINI_API_KEY (no AI Studio path), SUPABASE_URL / SUPABASE_ANON_KEY /
+          #   SUPABASE_SERVICE_ROLE_KEY (no Supabase API client: Postgres only via
+          #   DATABASE_URL; legacy JWT API keys disabled), FIREBASE_SERVICE_ACCOUNT_*.
           # - Gemini model pinned to an explicit version (no "-latest" alias).
           gcloud run deploy ${{ env.SERVICE_NAME }} \
             --image gcr.io/${{ env.PROJECT_ID }}/${{ env.SERVICE_NAME }}:${{ github.sha }} \
@@ -182,8 +183,6 @@ jobs:
             --set-secrets="DATABASE_URL=database-url:latest" \
             --set-secrets="REDIS_URL=REDIS_URL:latest" \
             --set-secrets="JWT_SECRET_KEY=jwt-secret-key:latest" \
-            --set-secrets="SUPABASE_URL=supabase-url:latest" \
-            --set-secrets="SUPABASE_ANON_KEY=supabase-anon-key:latest" \
             --set-secrets="CRON_SECRET=cron-secret:latest" \
             --set-secrets="RECEIPT_VERIFICATION_SECRET=receipt-verification-secret:latest" \
             --set-secrets="SENTRY_DSN=sentry-dsn-backend:latest" \
