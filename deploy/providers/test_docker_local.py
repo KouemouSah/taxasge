@@ -35,7 +35,7 @@ def minimal_config_dict() -> dict:
             "totp_encryption_secret": "totp-encryption-key",
         },
         "firebase": {"project_id": "facil-prod", "storage_bucket": "facil-prod-uploads"},
-        "ai": {"gemini_api_key_secret": "gemini-api-key"},
+        "ai": {"google_cloud_project": "facil-prod"},
         "server": {"frontend_url": "http://localhost:3000",
                    "api_base_url": "http://localhost:8080"},
         "cron": {"secret_name": "cron-secret"},

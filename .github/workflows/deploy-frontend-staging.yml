@@ -112,12 +112,10 @@ jobs:
                 - '.'
           images:
             - '$_IMAGE_TAG'
-          # Next.js production build outgrew the default machine (783s in 2026-09,
-          # >1220s in 2026-12 -> TIMEOUT). 8 vCPU roughly halves build time; the
-          # timeout keeps margin under the workflow's 1800s polling limit.
-          options:
-            machineType: 'E2_HIGHCPU_8'
-          timeout: '1700s'
+          # Default machine (e2-standard-2) on purpose: it is the only one covered
+          # by the Cloud Build free tier (2,500 build-min/month). The Next.js build
+          # needs ~21 min on it, hence 2400s (the workflow polls up to 2700s).
+          timeout: '2400s'
           CLOUDBUILD
 
           BUILD_ID=$(gcloud builds submit \
@@ -129,8 +127,8 @@ jobs:
           echo "Build ID: $BUILD_ID"
           echo "Waiting for build to complete..."
 
-          # Poll build status every 20 seconds (max 30 min for Next.js build)
-          TIMEOUT=1800
+          # Poll build status every 20 seconds (max 45 min for Next.js build)
+          TIMEOUT=2700
           ELAPSED=0
           while true; do
             STATUS=$(gcloud builds describe "$BUILD_ID" --format="value(status)")

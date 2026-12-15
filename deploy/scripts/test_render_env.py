@@ -45,7 +45,7 @@ def minimal_config() -> dict:
             "project_id": "facil-prod",
             "storage_bucket": "facil-prod-uploads",
         },
-        "ai": {"gemini_api_key_secret": "facil-gemini-api-key"},
+        "ai": {"google_cloud_project": "facil-prod"},
         "server": {
             "frontend_url": "https://facil.gq",
             "api_base_url": "https://api.facil.gq",
@@ -171,7 +171,6 @@ class TestSecretsManifest:
         assert manifest["JWT_SECRET_KEY"] == "facil-jwt"
         assert manifest["SECRET_KEY"] == "facil-app"
         assert manifest["TOTP_ENCRYPTION_KEY"] == "facil-totp"
-        assert manifest["GEMINI_API_KEY"] == "facil-gemini-api-key"
         assert manifest["CRON_SECRET"] == "facil-cron-secret"
 
     def test_empty_secrets_excluded(self, cfg: vc.DeployConfig) -> None:

@@ -79,10 +79,9 @@ firebase:
 # 6. AI — Gemini / Vertex AI.
 # ----------------------------------------------------------------------------
 ai:
-  # Provide either gemini_api_key_secret OR rely on Vertex AI ADC
-  # (Application Default Credentials inherited from the runtime).
-  gemini_api_key_secret: ""            # Secret name. Empty = use Vertex ADC.
-  google_cloud_project: ""             # [REQUIRED if Vertex] GCP project hosting Vertex AI.
+  # Vertex AI only, via Application Default Credentials (runtime identity).
+  # No API key: the backend has no Google AI Studio code path.
+  google_cloud_project: ""             # [REQUIRED] GCP project hosting Vertex AI.
   google_cloud_location: us-central1   # GCP region for Vertex models.
   models:
     chat: gemini-2.5-flash             # Conversational chat model.

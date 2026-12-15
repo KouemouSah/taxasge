@@ -648,8 +648,12 @@ app = FastAPI(
     title="TaxasGE API",
     description="Production-ready fiscal services platform for Guinea",
     version=settings.api_version,
-    docs_url="/docs" if settings.DEBUG else None,
-    redoc_url="/redoc" if settings.DEBUG else None,
+    # API schema/docs are off unless ENABLE_API_DOCS=true (local dev only).
+    # openapi_url must be disabled too: FastAPI serves /openapi.json even when
+    # docs_url is None, and the full schema was used for recon on 2026-12-14.
+    docs_url="/docs" if settings.ENABLE_API_DOCS else None,
+    redoc_url="/redoc" if settings.ENABLE_API_DOCS else None,
+    openapi_url="/openapi.json" if settings.ENABLE_API_DOCS else None,
     lifespan=lifespan
 )
 
@@ -1100,7 +1104,7 @@ async def root():
         "description": "Production-ready fiscal services platform",
         "endpoints": {
             "health": "/health",
-            "docs": "/docs" if settings.DEBUG else "restricted",
+            "docs": "/docs" if settings.ENABLE_API_DOCS else "restricted",
             "api": "/api/v1/"
         },
         "features": {
@@ -1495,7 +1499,7 @@ async def api_v1_info():
             "notifications": "/api/v1/notifications/ - Multi-channel notifications",
             "accountant": "/api/v1/accountant/ - Accountant deadline tracking across client companies"
         },
-        "documentation": "/docs" if settings.DEBUG else "Contact admin for API documentation",
+        "documentation": "/docs" if settings.ENABLE_API_DOCS else "Contact admin for API documentation",
         "support": {
             "languages": ["es", "fr", "en"],
             "methods": ["GET", "POST", "PUT", "DELETE", "PATCH"],

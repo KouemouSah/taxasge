@@ -95,6 +95,9 @@ class Settings(BaseSettings):
     # default in every environment (incident 2026-12-14: used for recon).
     # Enable explicitly for local troubleshooting only; admin JWT still required.
     ENABLE_DEBUG_ENDPOINTS: bool = Field(default=False, env="ENABLE_DEBUG_ENDPOINTS")
+    # OpenAPI schema + Swagger/ReDoc. Off by default in every environment;
+    # mobile types are generated from a local backend (npm run types:gen).
+    ENABLE_API_DOCS: bool = Field(default=False, env="ENABLE_API_DOCS")
 
     # API Configuration
     API_V1_PREFIX: str = "/api/v1"

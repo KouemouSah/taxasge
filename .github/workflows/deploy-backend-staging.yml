@@ -159,6 +159,7 @@ jobs:
             --allow-unauthenticated \
             --set-env-vars="ENVIRONMENT=staging" \
             --set-env-vars="ENV=staging" \
+            --set-env-vars="DEBUG=false" \
             --set-env-vars="DATABASE_MAX_CONNECTIONS=10" \
             --set-env-vars="DATABASE_MIN_CONNECTIONS=2" \
             --set-env-vars="SMTP_HOST=smtp.gmail.com" \
@@ -209,7 +210,9 @@ jobs:
     name: Run Database Migrations
     runs-on: ubuntu-latest
     needs: deploy
-    continue-on-error: true
+    # Blocking on purpose: a failed migration must show red. The former inline
+    # runner split SQL on ';' (broke PL/pgSQL DO blocks) and hid the failure
+    # behind continue-on-error ("0 OK, 1 warnings" without a cause).
     defaults:
       run:
         working-directory: packages/backend
@@ -224,49 +227,17 @@ jobs:
           python-version: '3.11'
 
       - name: Install migration dependencies
-        run: pip install psycopg2-binary python-dotenv loguru
+        run: pip install asyncpg
 
+      # scripts/deploy/init_database.py: schema_migrations tracking, checksums,
+      # advisory lock, whole-file execution. migrations-only = never replay the
+      # seeds (ON CONFLICT DO UPDATE would overwrite staging reference data).
+      # DATABASE_URL = Supabase session pooler (IPv4: runners have no IPv6).
       - name: Run migrations
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: |
-          echo "🗄️ Running database migrations..."
-          python -c "
-          import os, sys, psycopg2
-          from pathlib import Path
-
-          DATABASE_URL = os.environ['DATABASE_URL']
-          migrations_dir = Path('database/migrations')
-          files = sorted(migrations_dir.glob('*.sql'))
-          print(f'Found {len(files)} migration files')
-
-          conn = psycopg2.connect(DATABASE_URL)
-          conn.autocommit = True
-          cur = conn.cursor()
-
-          ok = err = 0
-          for f in files:
-              sql = f.read_text(encoding='utf-8')
-              stmts = [s.strip() for s in sql.split(';') if s.strip() and not s.strip().startswith('--')]
-              for stmt in stmts:
-                  if not stmt:
-                      continue
-                  try:
-                      cur.execute(stmt)
-                  except Exception as e:
-                      if 'already exists' in str(e) or 'duplicate' in str(e).lower():
-                          pass  # Idempotent — skip silently
-                      else:
-                          print(f'  WARN {f.name}: {str(e)[:120]}')
-                          err += 1
-                          break
-              else:
-                  ok += 1
-
-          cur.close()
-          conn.close()
-          print(f'✅ Migrations: {ok} OK, {err} warnings')
-          "
+          APPLIED_BY: github-actions:${{ github.sha }}
+        run: python scripts/deploy/init_database.py --mode=migrations-only
 
   # Job 4: Post-deploy observability smoke (Phase B AI obs + Phase C Security obs)
   smoke-observability:
@@ -394,7 +365,10 @@ jobs:
           URL="${{ needs.deploy.outputs.url }}"
           echo "📡 Checking API endpoints..."
           curl -sf "$URL/api/v1/chatbot/" || echo "Chatbot endpoint check"
-          curl -sf "$URL/docs" || echo "Docs endpoint check"
+          # API docs/schema must NOT be public (ENABLE_API_DOCS off)
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/openapi.json")
+          if [ "$code" != "404" ]; then echo "::error::/openapi.json returned $code (expected 404)"; exit 1; fi
+          echo "✅ /openapi.json not exposed"
 
       - name: Deployment summary
         run: |

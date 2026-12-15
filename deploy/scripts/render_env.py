@@ -72,8 +72,7 @@ SECRET_REF_TO_ENV_VAR: dict[str, str] = {
     "auth.app_secret_name":                   "SECRET_KEY",
     "auth.totp_encryption_secret":            "TOTP_ENCRYPTION_KEY",
     "auth.receipt_verification_secret":       "RECEIPT_VERIFICATION_SECRET",
-    # --- AI ---
-    "ai.gemini_api_key_secret":               "GEMINI_API_KEY",
+    # --- AI: no secret — Vertex AI via ADC (runtime identity) ---
     # --- Firebase: no secret — Application Default Credentials (runtime SA) ---
     # --- Payments ---
     "payments.bange.api_key_secret":          "BANGE_API_KEY",

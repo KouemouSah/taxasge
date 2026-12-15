@@ -49,7 +49,7 @@ def minimal_valid_config() -> dict:
             "storage_bucket": "facil-prod-uploads",
         },
         "ai": {
-            "gemini_api_key_secret": "facil-gemini-api-key",
+            "google_cloud_project": "facil-prod",
         },
         "server": {
             "frontend_url": "https://facil.gq",
@@ -107,7 +107,7 @@ class TestExampleYaml:
         raw["firebase"]["storage_bucket"] = "facil-prod-uploads"
         raw["server"]["frontend_url"] = "https://facil.gq"
         raw["server"]["api_base_url"] = "https://api.facil.gq"
-        # ai requires either gemini_api_key_secret OR google_cloud_project.
+        # ai requires google_cloud_project (Vertex AI via ADC).
         raw["ai"]["google_cloud_project"] = "facil-prod"
         cfg = vc.DeployConfig.model_validate(raw)
         assert cfg.meta.project_name == "facil"
@@ -143,11 +143,11 @@ class TestRequiredFields:
         cfg = vc.DeployConfig.model_validate(minimal_valid_config)
         assert cfg.database.host == "127.0.0.1"
 
-    def test_ai_requires_gemini_key_or_gcp_project(
+    def test_ai_requires_gcp_project(
         self, minimal_valid_config: dict
     ) -> None:
         minimal_valid_config["ai"] = {}
-        with pytest.raises(Exception, match="gemini_api_key_secret"):
+        with pytest.raises(Exception, match="google_cloud_project"):
             vc.DeployConfig.model_validate(minimal_valid_config)
 
     def test_url_must_be_http(self, minimal_valid_config: dict) -> None:
@@ -199,7 +199,6 @@ class TestCollectSecretReferences:
         assert "facil-jwt" in secrets
         assert "facil-app" in secrets
         assert "facil-totp" in secrets
-        assert "facil-gemini-api-key" in secrets
         assert "facil-cron-secret" in secrets
         # Sorted, unique.
         assert secrets == sorted(set(secrets))

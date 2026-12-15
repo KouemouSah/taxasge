@@ -121,7 +121,9 @@ class AIModelsConfig(BaseModel):
 
 
 class AIConfig(BaseModel):
-    gemini_api_key_secret: str = ""
+    # Vertex AI only, authenticated with ADC (runtime identity). The backend
+    # has no Google AI Studio code path, so no API-key secret is accepted.
+    # A legacy `gemini_api_key_secret` key in old config.yaml is ignored.
     google_cloud_project: str = ""
     google_cloud_location: str = "us-central1"
     models: AIModelsConfig = Field(default_factory=AIModelsConfig)
@@ -129,10 +131,9 @@ class AIConfig(BaseModel):
 
     @model_validator(mode="after")
     def must_have_credentials_path(self) -> "AIConfig":
-        if not self.gemini_api_key_secret and not self.google_cloud_project:
+        if not self.google_cloud_project:
             raise ValueError(
-                "ai: provide either 'gemini_api_key_secret' (API Studio path) "
-                "OR 'google_cloud_project' (Vertex ADC path)"
+                "ai: 'google_cloud_project' is required (Vertex AI via ADC)"
             )
         return self
 

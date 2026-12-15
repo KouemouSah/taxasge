@@ -52,7 +52,7 @@ def minimal_config_dict() -> dict:
             "totp_encryption_secret": "totp-encryption-key",
         },
         "firebase": {"project_id": "facil-prod", "storage_bucket": "facil-prod-uploads"},
-        "ai": {"gemini_api_key_secret": "gemini-api-key"},
+        "ai": {"google_cloud_project": "facil-prod"},
         "server": {"frontend_url": "https://facil.gq",
                    "api_base_url": "https://api.facil.gq"},
         "cron": {"secret_name": "cron-secret"},
@@ -73,7 +73,6 @@ def manifest() -> dict[str, str]:
         "JWT_SECRET_KEY": "jwt-secret-key",
         "SECRET_KEY": "jwt-secret-key",
         "TOTP_ENCRYPTION_KEY": "totp-encryption-key",
-        "GEMINI_API_KEY": "gemini-api-key",
         "CRON_SECRET": "cron-secret",
     }
 
@@ -233,7 +232,6 @@ class TestCrossCheckSecrets:
 
         assert "REDIS_URL" in result.missing_in_gcp
         assert "totp-encryption-key" in result.missing_in_gcp
-        assert "gemini-api-key" in result.missing_in_gcp
         assert "cron-secret" in result.missing_in_gcp
         assert result.ok is False
 

@@ -76,7 +76,7 @@ def main() -> int:
         cur.execute(
             "SELECT count(*) FROM request_telemetry "
             "WHERE \"timestamp\" > now() - interval '1 hour' "
-            "AND user_agent_raw IS NOT NULL "
+            "AND user_agent IS NOT NULL "
             "AND device_type IS NOT NULL"
         )
         parsed = cur.fetchone()[0]
@@ -95,7 +95,7 @@ def main() -> int:
         cur.execute(
             "SELECT count(*) FROM request_telemetry "
             "WHERE \"timestamp\" > now() - interval '1 hour' "
-            "AND country IS NOT NULL"
+            "AND geo_country IS NOT NULL"
         )
         geo = cur.fetchone()[0]
         if recent > 0 and geo == 0:
@@ -140,7 +140,7 @@ def main() -> int:
         cur.execute(
             "SELECT "
             "  (SELECT count(*) FROM request_telemetry WHERE \"timestamp\" > now() - interval '24 hours') AS raw, "
-            "  (SELECT COALESCE(SUM(estimated_requests), 0) FROM mv_request_telemetry_hourly "
+            "  (SELECT COALESCE(SUM(request_count_est), 0) FROM mv_request_telemetry_hourly "
             "   WHERE hour > now() - interval '24 hours') AS estimated"
         )
         raw, estimated = cur.fetchone()

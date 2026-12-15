@@ -141,6 +141,42 @@ def test_workflows_inject_no_unused_or_key_material(name):
             assert "secrets." not in line, f"{name}: secret in plain env var: {line.strip()}"
 
 
+def _fastapi_app_kwargs():
+    tree = ast.parse((APP / "main.py").read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "FastAPI":
+            return {k.arg: ast.unparse(k.value) for k in node.keywords}
+    pytest.fail("FastAPI(...) app construction not found in main.py")
+
+
+def test_api_schema_and_docs_are_gated_by_enable_api_docs():
+    """/openapi.json was downloaded 4x for recon (2026-12-14): it must be gated
+    too, not only /docs (FastAPI serves the schema even when docs_url=None)."""
+    kwargs = _fastapi_app_kwargs()
+    for key in ("docs_url", "redoc_url", "openapi_url"):
+        assert key in kwargs, f"FastAPI(...) must set {key} explicitly"
+        assert "ENABLE_API_DOCS" in kwargs[key], f"{key} must depend on ENABLE_API_DOCS"
+
+
+def test_api_docs_disabled_by_default():
+    from app.config import get_settings
+    assert get_settings().ENABLE_API_DOCS is False
+
+
+def test_staging_deploy_runs_without_debug_mode():
+    """DEBUG=True disabled Sentry/HSTS, allowed any Host and localhost CORS."""
+    text = (WORKFLOWS / "deploy-backend-staging.yml").read_text(encoding="utf-8")
+    assert '--set-env-vars="DEBUG=false"' in text
+
+
+@pytest.mark.parametrize("name", ["deploy-backend-staging.yml", "deploy-frontend-staging.yml"])
+def test_cloud_build_stays_on_free_tier_machine(name):
+    """Only the default e2-standard-2 machine is covered by the Cloud Build
+    free tier (2,500 build-min/month): no machineType override."""
+    text = (WORKFLOWS / name).read_text(encoding="utf-8")
+    assert "machineType" not in text and "--machine-type" not in text
+
+
 def test_every_pisa_render_uses_safe_link_callback():
     offenders = []
     for path in _all_py():
