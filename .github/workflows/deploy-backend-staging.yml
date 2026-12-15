@@ -19,6 +19,9 @@ env:
   PROJECT_ID: taxasge-dev
   SERVICE_NAME: taxasge-backend-staging
   REGION: us-central1
+  WIF_PROVIDER: projects/392159428433/locations/global/workloadIdentityPools/github/providers/github-oidc
+  DEPLOYER_SA: github-deployer@taxasge-dev.iam.gserviceaccount.com
+  RUNTIME_SA: taxasge-backend-sa@taxasge-dev.iam.gserviceaccount.com
 
 jobs:
   # Job 1: Pre-deployment tests
@@ -52,13 +55,22 @@ jobs:
 
       - name: Run tests
         run: |
-          pytest tests/test_config.py -v || echo "Tests completed with warnings"
+          pytest tests/test_config.py -v --no-cov
+
+      # Security regression gate (incident 2026-12-14). Must never be made
+      # non-blocking: no `|| true`, no continue-on-error.
+      - name: Run security regression tests
+        run: |
+          pytest tests/security -v --no-cov
 
   # Job 2: Build and Deploy to Cloud Run
   deploy:
     name: Deploy to Cloud Run
     runs-on: ubuntu-latest
     needs: test
+    permissions:
+      contents: read
+      id-token: write   # OIDC token for Workload Identity Federation
     defaults:
       run:
         working-directory: packages/backend
@@ -70,10 +82,14 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # Keyless auth (Workload Identity Federation). No service-account JSON
+      # key exists anymore — incident 2026-12-14. Provider is restricted to
+      # this repository id + refs/heads/develop.
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
         with:
-          credentials_json: ${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER_SA }}
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
@@ -124,62 +140,56 @@ jobs:
         run: |
           echo "🚀 Deploying to Cloud Run..."
 
-          # Escape the service account JSON for Cloud Run env var
-          # Use FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV if available, fallback to GCP_SERVICE_ACCOUNT_KEY
-          if [ -n "${{ secrets.FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV }}" ]; then
-            FIREBASE_SA_ESCAPED=$(echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV }}' | jq -c .)
-          else
-            FIREBASE_SA_ESCAPED=$(echo '${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}' | jq -c .)
-          fi
-
-          # MaxMind license — secret provisioned once on 2026-05-05, IAM granted
-          # to the runtime SA (392159428433-compute@developer.gserviceaccount.com).
-          # Binding is unconditional: rotation = `gcloud secrets versions add`,
-          # the `:latest` reference picks it up at the next deploy.
-          # Note: the deploy SA does NOT need viewer access — Cloud Run only
-          # needs `secretAccessor` at runtime, which is already granted.
+          # Security model (incident 2026-12-14):
+          # - Runtime identity = taxasge-backend-sa (least privilege). No JSON
+          #   key anywhere: Firebase/GCS/Vertex use the runtime identity (ADC).
+          # - EVERY secret comes from Secret Manager (--set-secrets). Never put a
+          #   secret in --set-env-vars: plain env vars are readable by anyone
+          #   with run.services.get and were exfiltrated via SSRF.
+          # - Removed: GITHUB_PAT (read from SM `github-pat` by the code),
+          #   GEMINI_API_KEY (no AI Studio path), SUPABASE_SERVICE_ROLE_KEY
+          #   (not used at runtime), FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV.
+          # - Gemini model pinned to an explicit version (no "-latest" alias).
           gcloud run deploy ${{ env.SERVICE_NAME }} \
             --image gcr.io/${{ env.PROJECT_ID }}/${{ env.SERVICE_NAME }}:${{ github.sha }} \
             --platform managed \
             --region ${{ env.REGION }} \
+            --service-account ${{ env.RUNTIME_SA }} \
             --allow-unauthenticated \
             --set-env-vars="ENVIRONMENT=staging" \
             --set-env-vars="ENV=staging" \
-            --set-env-vars="DATABASE_URL=${{ secrets.DATABASE_URL }}" \
             --set-env-vars="DATABASE_MAX_CONNECTIONS=10" \
             --set-env-vars="DATABASE_MIN_CONNECTIONS=2" \
-            --set-env-vars="REDIS_URL=${{ secrets.REDIS_URL }}" \
-            --set-env-vars="JWT_SECRET_KEY=${{ secrets.JWT_SECRET_KEY }}" \
-            --set-env-vars="SUPABASE_URL=${{ secrets.SUPABASE_URL }}" \
-            --set-env-vars="SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}" \
-            --set-env-vars="SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
             --set-env-vars="SMTP_HOST=smtp.gmail.com" \
             --set-env-vars="SMTP_PORT=587" \
             --set-env-vars="SMTP_USERNAME=libressai@gmail.com" \
             --set-env-vars="SMTP_FROM_EMAIL=libressai@gmail.com" \
             --set-env-vars="SMTP_FROM_NAME=TaxasGE Platform" \
             --set-env-vars="SMTP_USE_TLS=true" \
-            --set-env-vars="GITHUB_PAT=${{ secrets.GH_PAT }}" \
-            --set-env-vars="CRON_SECRET=${{ secrets.CRON_SECRET }}" \
-            --set-env-vars="RECEIPT_VERIFICATION_SECRET=${{ secrets.RECEIPT_VERIFICATION_SECRET }}" \
             --set-env-vars="GOOGLE_CLOUD_PROJECT=${{ env.PROJECT_ID }}" \
             --set-env-vars="GOOGLE_CLOUD_LOCATION=${{ env.REGION }}" \
             --set-env-vars="FIREBASE_PROJECT_ID=${{ env.PROJECT_ID }}" \
             --set-env-vars="FIREBASE_STORAGE_BUCKET=${{ env.PROJECT_ID }}.firebasestorage.app" \
-            --set-env-vars="GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" \
-            --set-env-vars="GEMINI_CHAT_MODEL=${{ secrets.GEMINI_CHAT_MODEL }}" \
-            --set-env-vars="SENTRY_DSN=${{ secrets.SENTRY_DSN_BACKEND }}" \
-            --set-env-vars="GIT_COMMIT_SHA=${{ github.sha }}" \
-            --set-env-vars="GEMINI_PRO_MODEL=${{ secrets.GEMINI_CHAT_MODEL }}" \
+            --set-env-vars="GEMINI_CHAT_MODEL=gemini-2.5-flash" \
+            --set-env-vars="GEMINI_PRO_MODEL=gemini-2.5-flash" \
             --set-env-vars="GEMINI_EMBEDDING_MODEL=text-embedding-005" \
+            --set-env-vars="GIT_COMMIT_SHA=${{ github.sha }}" \
             --set-env-vars="GRAFANA_BASE_URL=https://kouemousah.grafana.net" \
-            --set-secrets="GRAFANA_SA_TOKEN=grafana-sa-token:latest" \
             --set-env-vars="OTEL_EXPORTER_OTLP_ENDPOINT=https://otlp-gateway-prod-us-west-0.grafana.net/otlp" \
             --set-env-vars="OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf" \
             --set-env-vars="OTEL_SERVICE_NAME=facil-backend" \
-            --set-env-vars="OTEL_RESOURCE_ATTRIBUTES=service.name=facil-backend,deployment.environment=staging" \
+            --set-env-vars="^##^OTEL_RESOURCE_ATTRIBUTES=service.name=facil-backend,deployment.environment=staging" \
+            --set-secrets="DATABASE_URL=database-url:latest" \
+            --set-secrets="REDIS_URL=REDIS_URL:latest" \
+            --set-secrets="JWT_SECRET_KEY=jwt-secret-key:latest" \
+            --set-secrets="SUPABASE_URL=supabase-url:latest" \
+            --set-secrets="SUPABASE_ANON_KEY=supabase-anon-key:latest" \
+            --set-secrets="CRON_SECRET=cron-secret:latest" \
+            --set-secrets="RECEIPT_VERIFICATION_SECRET=receipt-verification-secret:latest" \
+            --set-secrets="SENTRY_DSN=sentry-dsn-backend:latest" \
+            --set-secrets="GRAFANA_SA_TOKEN=grafana-sa-token:latest" \
             --set-secrets="OTEL_EXPORTER_OTLP_HEADERS=grafana-otlp-token:latest" \
-            --set-env-vars="^##^FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV=${FIREBASE_SA_ESCAPED}" \
+            --set-secrets="MAXMIND_LICENSE_KEY=maxmind-license-key:latest" \
             --min-instances=0 \
             --max-instances=10 \
             --memory=2Gi \
@@ -187,8 +197,7 @@ jobs:
             --timeout=300 \
             --concurrency=80 \
             --command="uvicorn" \
-            --args="app.main:app,--host,0.0.0.0,--port,8080,--workers,1" \
-            --set-secrets="MAXMIND_LICENSE_KEY=maxmind-license-key:latest"
+            --args="app.main:app,--host,0.0.0.0,--port,8080,--workers,1"
 
           URL=$(gcloud run services describe ${{ env.SERVICE_NAME }} \
             --region ${{ env.REGION }} \
@@ -310,6 +319,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [deploy, migrate]
     continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write   # OIDC token for Workload Identity Federation
 
     steps:
       - name: Checkout code
@@ -318,7 +330,8 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
         with:
-          credentials_json: ${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER_SA }}
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
@@ -335,7 +348,8 @@ jobs:
           gcloud run jobs create populate-embeddings-staging \
             --image gcr.io/${{ env.PROJECT_ID }}/${{ env.SERVICE_NAME }}:${{ github.sha }} \
             --region ${{ env.REGION }} \
-            --set-env-vars="DATABASE_URL=${{ secrets.DATABASE_URL }}" \
+            --service-account ${{ env.RUNTIME_SA }} \
+            --set-secrets="DATABASE_URL=database-url:latest" \
             --set-env-vars="GOOGLE_CLOUD_PROJECT=${{ env.PROJECT_ID }}" \
             --set-env-vars="GOOGLE_CLOUD_LOCATION=${{ env.REGION }}" \
             --set-env-vars="GEMINI_EMBEDDING_MODEL=text-embedding-004" \

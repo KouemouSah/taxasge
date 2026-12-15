@@ -31,18 +31,12 @@ class DatabaseManager:
             try:
                 logger.info("= Initializing database connection pool...")
 
-                # Use Supabase connection string if available, fallback to direct PostgreSQL
+                # DATABASE_URL is mandatory (Secret Manager `database-url`).
+                # The former fallback built a DSN with the Supabase service_role
+                # JWT as Postgres password — never valid, removed 2026-12-15.
                 connection_string = settings.DATABASE_URL
                 if not connection_string:
-                    if settings.SUPABASE_URL and settings.SUPABASE_SERVICE_ROLE_KEY:
-                        # Construct Supabase PostgreSQL connection string
-                        supabase_host = settings.SUPABASE_URL.replace('https://', '').replace('http://', '')
-                        connection_string = (
-                            f"postgresql://postgres:{settings.SUPABASE_SERVICE_ROLE_KEY}"
-                            f"@db.{supabase_host}:5432/postgres"
-                        )
-                    else:
-                        raise ValueError("No database connection configuration found")
+                    raise ValueError("DATABASE_URL is not configured")
 
                 pool_min = settings.DATABASE_MIN_CONNECTIONS
                 pool_max = settings.DATABASE_MAX_CONNECTIONS

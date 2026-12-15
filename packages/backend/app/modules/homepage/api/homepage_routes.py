@@ -13,6 +13,7 @@ Includes Redis cache (Upstash) for frequently accessed data:
 from fastapi import APIRouter, HTTPException, Depends, Query, status, Request
 from typing import Optional
 import asyncpg
+from app.core.debug_guard import DEBUG_ENDPOINT_DEPENDENCIES
 from app.config import get_settings
 import redis.asyncio as redis
 from loguru import logger
@@ -1010,7 +1011,7 @@ async def semantic_search(
 
 # ========== DEBUG ENDPOINT - Protected: 404 in production ==========
 
-@router.get("/debug/translations/{template_code}")
+@router.get("/debug/translations/{template_code}", dependencies=DEBUG_ENDPOINT_DEPENDENCIES)
 async def debug_translations(
     template_code: str,
     language: str = Query("fr", description="Language code"),

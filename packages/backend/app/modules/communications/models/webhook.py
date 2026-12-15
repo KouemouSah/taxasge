@@ -7,6 +7,15 @@ from datetime import datetime
 from uuid import UUID
 from enum import Enum
 
+from app.core.egress import check_url_syntax, validate_outbound_headers
+
+
+def _validate_auth_header_name(auth_config: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The api_key header name is caller-controlled: apply the same header policy."""
+    if auth_config and auth_config.get("api_key_header"):
+        validate_outbound_headers({str(auth_config["api_key_header"]): "x"})
+    return auth_config
+
 
 class WebhookType(str, Enum):
     """Webhook type enumeration"""
@@ -77,13 +86,10 @@ class WebhookBase(BaseModel):
     events: List[str] = Field(default_factory=list)
     is_active: bool = True
 
-    @field_validator('endpoint_url')
-    @classmethod
-    def validate_url(cls, v: str) -> str:
-        """Validate URL format"""
-        if not v.startswith(('http://', 'https://')):
-            raise ValueError('URL must start with http:// or https://')
-        return v
+    # NOTE: SSRF validators live on WebhookCreate/WebhookUpdate (write paths) and
+    # in WebhookService._execute_webhook (send path). They are intentionally NOT
+    # on this base class: WebhookResponse inherits it and must still be able to
+    # read legacy/quarantined rows (incident 2026-12-14 evidence) without a 500.
 
     class Config:
         json_schema_extra = {
@@ -114,7 +120,22 @@ class WebhookBase(BaseModel):
 
 class WebhookCreate(WebhookBase):
     """Request model for creating webhook configurations"""
-    pass
+
+    @field_validator('endpoint_url')
+    @classmethod
+    def validate_url(cls, v: str) -> str:
+        """https only, no internal/metadata/private destinations (SSRF)."""
+        return check_url_syntax(v)
+
+    @field_validator('headers')
+    @classmethod
+    def validate_headers(cls, v: Dict[str, str]) -> Dict[str, str]:
+        return validate_outbound_headers(v)
+
+    @field_validator('auth_config')
+    @classmethod
+    def validate_auth_config(cls, v: Dict[str, Any]) -> Dict[str, Any]:
+        return _validate_auth_header_name(v)
 
 
 class WebhookUpdate(BaseModel):
@@ -135,10 +156,18 @@ class WebhookUpdate(BaseModel):
     @field_validator('endpoint_url')
     @classmethod
     def validate_url(cls, v: Optional[str]) -> Optional[str]:
-        """Validate URL format"""
-        if v and not v.startswith(('http://', 'https://')):
-            raise ValueError('URL must start with http:// or https://')
-        return v
+        """https only, no internal/metadata/private destinations (SSRF)."""
+        return check_url_syntax(v) if v is not None else v
+
+    @field_validator('headers')
+    @classmethod
+    def validate_headers(cls, v: Optional[Dict[str, str]]) -> Optional[Dict[str, str]]:
+        return validate_outbound_headers(v) if v is not None else v
+
+    @field_validator('auth_config')
+    @classmethod
+    def validate_auth_config(cls, v: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        return _validate_auth_header_name(v)
 
 
 class WebhookResponse(WebhookBase):

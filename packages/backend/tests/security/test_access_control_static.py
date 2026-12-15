@@ -1,0 +1,129 @@
+"""
+Architecture guard-rails (static, AST-based): fail CI if a regression reintroduces
+an unprotected debug route, an anonymous translation write route, or a
+service-account JSON key code path. Static so it runs without DB/network.
+"""
+
+import ast
+from pathlib import Path
+
+import pytest
+
+APP = Path(__file__).resolve().parents[2] / "app"
+ROUTE_DECORATORS = {"get", "post", "put", "patch", "delete"}
+
+
+def _route_functions(path: Path):
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for dec in node.decorator_list:
+            if (
+                isinstance(dec, ast.Call)
+                and isinstance(dec.func, ast.Attribute)
+                and dec.func.attr in ROUTE_DECORATORS
+                and dec.args
+                and isinstance(dec.args[0], ast.Constant)
+            ):
+                yield node, dec, dec.func.attr, dec.args[0].value
+
+
+def _uses(node, dec, name: str) -> bool:
+    src = ast.unparse(dec) + "\n" + ast.unparse(node.args)
+    return name in src
+
+
+def _permissions(node) -> set:
+    """Permission names passed to permission_required(...) in the signature defaults."""
+    found = set()
+    for sub in ast.walk(node.args):
+        if (
+            isinstance(sub, ast.Call)
+            and isinstance(sub.func, ast.Name)
+            and sub.func.id == "permission_required"
+            and sub.args
+            and isinstance(sub.args[0], ast.Constant)
+        ):
+            found.add(sub.args[0].value)
+    return found
+
+
+def _all_py():
+    return [p for p in APP.rglob("*.py") if "skeletons_backup" not in p.parts]
+
+
+def test_every_debug_route_is_guarded():
+    offenders = []
+    for path in _all_py():
+        for node, dec, _method, route in _route_functions(path):
+            if "/debug" in str(route) and not _uses(node, dec, "DEBUG_ENDPOINT_DEPENDENCIES"):
+                offenders.append(f"{path.relative_to(APP)}::{node.name} {route}")
+    assert offenders == [], f"Unguarded debug routes: {offenders}"
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "modules/translations/api/translation_routes.py",
+        "modules/translations/api/frontend_translation_routes.py",
+        "modules/translations/api/entity_translation_routes.py",
+    ],
+)
+def test_translation_write_routes_require_permission(rel):
+    offenders = []
+    for node, dec, method, route in _route_functions(APP / rel):
+        if method in {"post", "put", "patch", "delete"} and not _permissions(node):
+            offenders.append(f"{method.upper()} {route} ({node.name})")
+    assert offenders == [], f"Write routes without permission: {offenders}"
+
+
+def test_publish_to_github_requires_system_admin_permission():
+    for node, dec, _m, route in _route_functions(APP / "modules/translations/api/frontend_translation_routes.py"):
+        if route == "/publish-to-github":
+            assert "admin.manage_system" in _permissions(node)
+            return
+    pytest.fail("publish-to-github route not found")
+
+
+def test_admin_users_info_route_requires_permission():
+    for node, dec, _m, route in _route_functions(APP / "modules/admin/api/user_management_routes.py"):
+        if route == "/" and node.name == "get_users_info":
+            assert "admin.view_user" in _permissions(node)
+            return
+    pytest.fail("get_users_info route not found")
+
+
+FORBIDDEN_KEY_PATTERNS = (
+    "FIREBASE_SERVICE_ACCOUNT_TAXASGE",
+    "FIREBASE_ADMIN_KEY_",
+    "from_service_account_info(",
+    "credentials.Certificate(",
+    "firebase-admin-key-",
+)
+
+
+def test_no_service_account_json_key_code_paths():
+    offenders = []
+    for path in _all_py():
+        text = path.read_text(encoding="utf-8")
+        for pattern in FORBIDDEN_KEY_PATTERNS:
+            if pattern in text:
+                offenders.append(f"{path.relative_to(APP)}: {pattern}")
+    assert offenders == [], f"Service-account key code paths found: {offenders}"
+
+
+def test_every_pisa_render_uses_safe_link_callback():
+    offenders = []
+    for path in _all_py():
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "CreatePDF"
+            ):
+                kw = {k.arg: ast.unparse(k.value) for k in node.keywords}
+                if kw.get("link_callback") != "safe_link_callback":
+                    offenders.append(f"{path.relative_to(APP)}:{node.lineno}")
+    assert offenders == [], f"pisa.CreatePDF without safe_link_callback: {offenders}"

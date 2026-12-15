@@ -32,11 +32,15 @@ __all__ = ["router", "get_current_user"]
 
 
 @router.get("/")
-async def get_users_info():
+async def get_users_info(
+    _admin_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("admin.view_user")),
+):
     """
     Get admin users API information
 
-    ADMIN ONLY - User management endpoints
+    ADMIN ONLY - User management endpoints. Was anonymous until 2026-12-14 and
+    disclosed the full role list (incl. `admin`) used to forge the sign-up.
     For self-service user endpoints, see /api/v1/users
     """
     return {

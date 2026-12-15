@@ -320,24 +320,14 @@ def collect_firebase(p: Prompter, secrets_out: dict) -> dict[str, Any]:
         default=f"{project_id}.appspot.com",
         env="WIZ_FIREBASE_BUCKET",
     )
-    has_admin_key = p.ask_bool(
-        "Do you have a Firebase Admin SDK service account JSON to provide?",
-        default=False,
-        env="WIZ_FIREBASE_HAS_KEY",
-    )
-    if has_admin_key:
-        admin_json = p.ask_secret(
-            "Paste the full JSON on one line",
-            env="WIZ_FIREBASE_ADMIN_JSON",
-        )
-        secrets_out["FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV"] = admin_json
+    # No service-account JSON prompt: the backend authenticates Firebase Admin,
+    # GCS and Vertex with Application Default Credentials only (Cloud Run
+    # runtime identity; locally `gcloud auth application-default login`).
+    # JSON keys were removed after security incident 2026-12-14.
     return {
         "project_id": project_id,
         "storage_bucket": bucket,
         "android_app_id": "",
-        "service_account_dev_secret": "FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV"
-            if has_admin_key else "",
-        "service_account_pro_secret": "",
     }
 
 

@@ -12,6 +12,7 @@ Generates compact A4 PDFs (target: 1 page) for commercial licenses with:
 Reuses the existing PDF infrastructure (xhtml2pdf + Jinja2 + qrcode).
 """
 
+from app.core.pdf_safety import safe_link_callback
 import base64
 import hashlib
 import hmac
@@ -41,7 +42,7 @@ except ImportError:
     QRCODE_AVAILABLE = False
 
 try:
-    from jinja2 import Environment, FileSystemLoader
+    from jinja2 import Environment, FileSystemLoader, select_autoescape
     JINJA2_AVAILABLE = True
 except ImportError:
     JINJA2_AVAILABLE = False
@@ -223,7 +224,13 @@ class LicensePDFService:
         self._logo_base64 = None
         templates_dir = Path(__file__).parent.parent / "templates"
         if JINJA2_AVAILABLE and templates_dir.exists():
-            self._env = Environment(loader=FileSystemLoader(str(templates_dir)))
+            # autoescape: company fields (legal_name, objeto_social, ...) are
+            # owner-editable; unescaped they injected <img src> fetched by
+            # xhtml2pdf (SSRF). Templates only interpolate text + base64 data.
+            self._env = Environment(
+                loader=FileSystemLoader(str(templates_dir)),
+                autoescape=select_autoescape(["html", "xml"]),
+            )
         else:
             self._env = None
 
@@ -532,7 +539,7 @@ class LicensePDFService:
 
         # HTML → PDF
         result = io.BytesIO()
-        pisa_status = pisa.CreatePDF(io.BytesIO(html.encode("utf-8")), dest=result)
+        pisa_status = pisa.CreatePDF(io.BytesIO(html.encode("utf-8")), dest=result, link_callback=safe_link_callback)
         if pisa_status.err:
             raise RuntimeError(f"PDF generation failed: {pisa_status.err}")
 
@@ -827,7 +834,7 @@ class LicensePDFService:
 
         # HTML → PDF
         result = io.BytesIO()
-        pisa_status = pisa.CreatePDF(io.BytesIO(html.encode("utf-8")), dest=result)
+        pisa_status = pisa.CreatePDF(io.BytesIO(html.encode("utf-8")), dest=result, link_callback=safe_link_callback)
         if pisa_status.err:
             raise RuntimeError(f"Certificate PDF generation failed: {pisa_status.err}")
 

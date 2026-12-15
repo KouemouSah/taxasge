@@ -9,7 +9,6 @@ Version: 1.0.0
 """
 
 import os
-import json
 import asyncio
 import tempfile
 import hashlib
@@ -94,7 +93,7 @@ class FirebaseStorageService:
         self.client: Optional[gcs.Client] = None
         self.bucket: Optional[gcs.Bucket] = None
         self._initialized = False
-        self._service_account_credentials = None  # Store for signing URLs
+        self._iam_signing_cache = None  # (signing_credentials, sa_email), see _get_iam_signing_credentials
 
     async def initialize(self) -> bool:
         """Initialize Firebase Storage client"""
@@ -102,34 +101,15 @@ class FirebaseStorageService:
             if self._initialized:
                 return True
 
-            # Initialize Firebase Admin SDK
+            # Application Default Credentials only (Cloud Run runtime identity
+            # taxasge-backend-sa). No JSON service-account keys — incident 2026-12-14.
             if not firebase_admin._apps:
-                if settings.FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV:
-                    # Use service account from environment
-                    service_account_info = json.loads(settings.FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV)
-                    cred = credentials.Certificate(service_account_info)
-                else:
-                    # Use default credentials (for local development)
-                    cred = credentials.ApplicationDefault()
-
-                firebase_admin.initialize_app(cred, {
+                firebase_admin.initialize_app(credentials.ApplicationDefault(), {
                     'storageBucket': self.config.bucket_name
                 })
 
-            # Initialize Google Cloud Storage client
-            if settings.FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV:
-                service_account_info = json.loads(settings.FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV)
-                self.client = gcs.Client.from_service_account_info(service_account_info)
-                # Store service account credentials for signing URLs
-                from google.oauth2 import service_account as sa_credentials
-                self._service_account_credentials = sa_credentials.Credentials.from_service_account_info(
-                    service_account_info
-                )
-                logger.info("Using service account credentials for URL signing")
-            else:
-                self.client = gcs.Client()
-                self._service_account_credentials = None
-                logger.info("Using default credentials (URL signing may not work)")
+            self.client = gcs.Client(project=self.config.project_id)
+            # Signed URLs use the IAM signBlob API (see _get_iam_signing_credentials).
 
             self.bucket = self.client.bucket(self.config.bucket_name)
 
@@ -164,9 +144,16 @@ class FirebaseStorageService:
 
     def _get_iam_signing_credentials(self):
         """
-        Get IAM-based signing credentials for Cloud Run.
-        This creates credentials that use the IAM signBlob API.
+        Get IAM-based signing credentials for Cloud Run (IAM signBlob API).
+
+        Cached per service instance: the signer refreshes its own access token
+        when needed, so rebuilding it (metadata call + token refresh) for every
+        signed URL was pure overhead under 100+ concurrent agents.
+        Requires roles/iam.serviceAccountTokenCreator granted to the runtime SA
+        *on itself only* (never project-wide).
         """
+        if self._iam_signing_cache:
+            return self._iam_signing_cache
         try:
             import google.auth
             from google.auth import iam
@@ -209,7 +196,8 @@ class FirebaseStorageService:
                 token_uri="https://oauth2.googleapis.com/token"
             )
 
-            return signing_credentials, sa_email
+            self._iam_signing_cache = (signing_credentials, sa_email)
+            return self._iam_signing_cache
 
         except Exception as e:
             logger.error(f"Failed to create IAM signing credentials: {e}")
@@ -239,35 +227,23 @@ class FirebaseStorageService:
         Raises:
             Exception: If credentials are not available for signing
         """
-        if self._service_account_credentials:
-            # Use explicit service account credentials for signing
-            logger.debug("Using service account credentials for signing")
+        # IAM signBlob signing (no private key in the process — incident 2026-12-14)
+        signing_credentials, sa_email = self._get_iam_signing_credentials()
+        if signing_credentials:
+            logger.debug(f"Using IAM signer with service account: {sa_email}")
             return blob.generate_signed_url(
                 version="v4",
                 expiration=expiration,
                 method=method,
-                credentials=self._service_account_credentials
+                credentials=signing_credentials
             )
-        else:
-            # On Cloud Run: use IAM-based signing credentials
-            # This creates credentials that use the IAM signBlob API
-            signing_credentials, sa_email = self._get_iam_signing_credentials()
-            if signing_credentials:
-                logger.info(f"Using IAM signer with service account: {sa_email}")
-                return blob.generate_signed_url(
-                    version="v4",
-                    expiration=expiration,
-                    method=method,
-                    credentials=signing_credentials
-                )
-            else:
-                # Last resort: try default (will fail on Cloud Run)
-                logger.warning("No signing credentials available")
-                return blob.generate_signed_url(
-                    version="v4",
-                    expiration=expiration,
-                    method=method
-                )
+        # Last resort: client credentials (works only if they can sign, e.g. local tests)
+        logger.warning("No IAM signing credentials available")
+        return blob.generate_signed_url(
+            version="v4",
+            expiration=expiration,
+            method=method
+        )
 
     async def upload_user_document(
         self,

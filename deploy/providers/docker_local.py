@@ -250,6 +250,11 @@ services:
       REDIS_URL: {redis_url}
       ENVIRONMENT: {env_label}
       PORT: "{backend_port}"
+      GOOGLE_APPLICATION_CREDENTIALS: /gcloud/application_default_credentials.json
+    volumes:
+      # Google Application Default Credentials (no JSON service-account key).
+      # Host prerequisite: gcloud auth application-default login
+      - ${{GCLOUD_CONFIG_DIR:-~/.config/gcloud}}:/gcloud:ro
     ports:
       - "{backend_port}:{backend_port}"
     restart: unless-stopped

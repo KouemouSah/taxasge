@@ -7,6 +7,7 @@ Provides:
 """
 
 import csv
+import html as _html
 from io import BytesIO, StringIO
 from datetime import datetime, date
 from decimal import Decimal
@@ -14,6 +15,13 @@ from typing import Dict, Any, List, Optional
 from uuid import UUID
 import asyncpg
 from loguru import logger
+
+from app.core.pdf_safety import safe_link_callback
+
+
+def _html_escape(value: Any) -> str:
+    """Escape any value for interpolation into the xhtml2pdf HTML."""
+    return _html.escape("" if value is None else str(value), quote=True)
 
 # xhtml2pdf for PDF generation
 try:
@@ -146,7 +154,7 @@ class HistoryExportService:
         html_content = self._generate_history_html(entries, request_info)
 
         output = BytesIO()
-        pisa.CreatePDF(BytesIO(html_content.encode("utf-8")), dest=output)
+        pisa.CreatePDF(BytesIO(html_content.encode("utf-8")), dest=output, link_callback=safe_link_callback)
 
         return output.getvalue()
 
@@ -156,10 +164,13 @@ class HistoryExportService:
         request_info: Dict[str, Any],
     ) -> str:
         """Generate HTML for PDF export."""
-        reference = request_info.get("reference", "N/A")
-        workflow = request_info.get("workflow_code", "N/A")
-        citizen = request_info.get("citizen_name", "N/A")
-        status = request_info.get("current_status", "N/A")
+        # Every dynamic value is HTML-escaped: this HTML is rendered by xhtml2pdf,
+        # and comments/names are user-written (stored HTML -> SSRF, 2026-12-14 audit).
+        esc = _html_escape
+        reference = esc(request_info.get("reference", "N/A"))
+        workflow = esc(request_info.get("workflow_code", "N/A"))
+        citizen = esc(request_info.get("citizen_name", "N/A"))
+        status = esc(request_info.get("current_status", "N/A"))
         total_entries = len(entries)
 
         html = f"""
@@ -340,9 +351,9 @@ class HistoryExportService:
             elif action in ["payment_failed", "ocr_failed"]:
                 entry_class = "error"
 
-            action_label = self.ACTION_LABELS.get(action, action)
-            performed_at = self._format_datetime(entry.get("performed_at"))
-            performer = entry.get("performer_name") or "Sistema"
+            action_label = esc(self.ACTION_LABELS.get(action, action))
+            performed_at = esc(self._format_datetime(entry.get("performed_at")))
+            performer = esc(entry.get("performer_name") or "Sistema")
 
             html += f"""
                 <div class="timeline-entry {entry_class}">
@@ -354,8 +365,8 @@ class HistoryExportService:
 
             # Status change
             if action == "status_change":
-                prev = entry.get("previous_status", "")
-                new = entry.get("new_status", "")
+                prev = esc(entry.get("previous_status", ""))
+                new = esc(entry.get("new_status", ""))
                 if prev or new:
                     html += f"""
                     <div class="entry-detail">
@@ -367,7 +378,7 @@ class HistoryExportService:
 
             # OCR details
             if source == "ocr" or action in ["ocr_completed", "ocr_failed"]:
-                doc_name = details.get("document_name") or details.get("document_code", "")
+                doc_name = esc(details.get("document_name") or details.get("document_code", ""))
                 confidence = details.get("extraction_confidence")
                 if doc_name:
                     conf_str = f" (Confianza: {float(confidence) * 100:.0f}%)" if confidence else ""
@@ -375,19 +386,19 @@ class HistoryExportService:
 
             # Assignment details
             if source == "assignment" or action in ["assigned", "reassigned"]:
-                agent = details.get("agent_name", "")
-                method = details.get("assignment_method", "")
+                agent = esc(details.get("agent_name", ""))
+                method = esc(details.get("assignment_method", ""))
                 if agent:
                     html += f'<div class="entry-detail">Agente: {agent}'
                     if method:
                         html += f' ({method})'
                     html += '</div>'
                 if action == "reassigned" and details.get("reassigned_to_name"):
-                    html += f'<div class="entry-detail">Reasignado a: {details.get("reassigned_to_name")}</div>'
+                    html += f'<div class="entry-detail">Reasignado a: {esc(details.get("reassigned_to_name"))}</div>'
 
             # Comment
             if entry.get("comment"):
-                html += f'<div class="entry-detail">{entry.get("comment")}</div>'
+                html += f'<div class="entry-detail">{esc(entry.get("comment"))}</div>'
 
             html += f"""
                     <div class="entry-performer">Por: {performer}</div>

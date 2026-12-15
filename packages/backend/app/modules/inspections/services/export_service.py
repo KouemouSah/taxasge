@@ -5,6 +5,7 @@ CSV uses io.StringIO + csv.writer with UTF-8 BOM for Excel compatibility.
 PDF uses xhtml2pdf (pisa) with inline HTML.
 """
 
+from app.core.pdf_safety import safe_link_callback
 import base64
 import csv
 import hashlib
@@ -448,6 +449,7 @@ class InspectionExportService:
         pisa.CreatePDF(
             io.BytesIO(html.encode("utf-8")),
             dest=output,
+            link_callback=safe_link_callback,
         )
         return output.getvalue()
 

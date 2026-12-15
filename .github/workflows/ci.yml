@@ -56,6 +56,15 @@ jobs:
         run: |
           pytest tests/test_config.py -v --tb=short
 
+      # Security regression gate (incident 2026-12-14): SSRF egress guard,
+      # sign-up role allowlist, debug endpoint guard, PDF resource loading,
+      # static access-control guard-rails. No secrets needed, must stay blocking.
+      - name: Run security regression tests
+        env:
+          ENVIRONMENT: testing
+        run: |
+          pytest tests/security -v --tb=short --no-cov
+
       - name: Check backend health
         run: |
           echo "Backend tests completed successfully"

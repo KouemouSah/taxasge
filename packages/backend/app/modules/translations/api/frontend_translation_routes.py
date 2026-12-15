@@ -32,6 +32,7 @@ from ..models.translation import (
 )
 from ..services.translation_service import TranslationService
 from ..repositories.translation_repository import TranslationRepository
+from app.modules.permissions.middleware.permission_middleware import permission_required
 from app.database.connection import get_database as get_db
 from app.modules.auth.middleware.auth_middleware import get_current_user
 from app.core.cache import get_translations_cache, CacheKeys, invalidate_translations_cache
@@ -281,6 +282,7 @@ async def import_frontend_json(
     data: Dict[str, Any] = None,
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.batch_create")),
 ):
     """
     Import nested JSON translations for a namespace
@@ -366,6 +368,7 @@ async def import_frontend_json_file(
     language: str = Query(..., description="Language being imported"),
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.batch_create")),
 ):
     """
     Import translations from uploaded JSON file
@@ -412,6 +415,7 @@ async def sync_frontend_from_json_files(
     data: SyncFromJsonRequest,
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.batch_create")),
 ):
     """
     Sync all frontend translations from JSON data provided by the frontend.
@@ -648,6 +652,7 @@ async def create_frontend_translation(
     description: Optional[str] = Query(None, description="Description"),
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.create")),
 ):
     """
     Create a single frontend translation
@@ -691,6 +696,7 @@ async def update_frontend_translation(
     update_data: TranslationUpdate,
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.update")),
 ):
     """
     Update a frontend translation
@@ -718,6 +724,7 @@ async def delete_frontend_translation(
     translation_id: int,
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.delete")),
 ):
     """
     Delete a frontend translation
@@ -766,6 +773,7 @@ def deep_merge_dicts(base: dict, updates: dict) -> dict:
 async def publish_translations_to_github(
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("admin.manage_system")),
 ):
     """
     Publish frontend translations to GitHub repository.

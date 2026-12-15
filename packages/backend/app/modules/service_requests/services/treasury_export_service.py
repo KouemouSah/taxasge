@@ -11,6 +11,7 @@ Uses pandas for data manipulation, xhtml2pdf for PDF generation.
 Files are uploaded to Firebase Storage for persistence.
 """
 
+from app.core.pdf_safety import safe_link_callback
 import csv
 import json
 import hashlib
@@ -1301,7 +1302,7 @@ class TreasuryExportService:
             html_content = f"<html><body><h1>{title}</h1><p>{len(data)} registros, {format_xaf(total_amount)} XAF</p></body></html>"
 
         buffer = BytesIO()
-        pisa.CreatePDF(BytesIO(html_content.encode("utf-8")), dest=buffer)
+        pisa.CreatePDF(BytesIO(html_content.encode("utf-8")), dest=buffer, link_callback=safe_link_callback)
         file_content = buffer.getvalue()
 
         return {
@@ -1441,7 +1442,7 @@ class TreasuryExportService:
         # Convert to PDF in-memory
         buffer = BytesIO()
         try:
-            pisa.CreatePDF(BytesIO(html_content.encode("utf-8")), dest=buffer)
+            pisa.CreatePDF(BytesIO(html_content.encode("utf-8")), dest=buffer, link_callback=safe_link_callback)
         except (ValueError, Exception) as e:
             logger.error(f"xhtml2pdf failed for ministry PDF: {e}")
             # Fallback: return CSV instead of crashing

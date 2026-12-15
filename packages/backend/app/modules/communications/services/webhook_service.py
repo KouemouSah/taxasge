@@ -1,6 +1,7 @@
 """
 Service for webhook configurations and execution
 """
+import asyncio
 import asyncpg
 import httpx
 import base64
@@ -8,6 +9,12 @@ import json
 from typing import Optional, List, Dict, Any
 from datetime import datetime, timezone
 from loguru import logger
+
+from app.core.egress import (
+    UnsafeOutboundRequestError,
+    validate_outbound_headers,
+    validate_outbound_url,
+)
 
 from ..models.webhook import (
     WebhookCreate,
@@ -301,7 +308,8 @@ class WebhookService:
         payload: Dict[str, Any],
         event_type: str
     ) -> Dict[str, Any]:
-        """Execute webhook HTTP request"""
+        """Execute webhook HTTP request (SSRF-guarded: public https targets only)."""
+        headers: Dict[str, str] = {}
         try:
             # Prepare headers
             headers = webhook.headers.copy()
@@ -310,8 +318,24 @@ class WebhookService:
             # Add authentication
             headers = self._add_authentication(headers, webhook.auth_type, webhook.auth_config)
 
-            # Make HTTP request
-            async with httpx.AsyncClient(timeout=webhook.timeout_seconds) as client:
+            # SSRF guard at send time: rows may predate validation, and DNS can
+            # change after creation. Resolution is blocking -> worker thread.
+            try:
+                validate_outbound_headers(headers)
+                await asyncio.to_thread(validate_outbound_url, webhook.endpoint_url)
+            except UnsafeOutboundRequestError as exc:
+                logger.warning(f"Webhook {webhook.id} blocked by egress policy: {exc}")
+                return {
+                    "success": False,
+                    "error_message": f"Blocked by outbound security policy: {exc}",
+                    "request_headers": headers
+                }
+
+            # Make HTTP request (never follow redirects: a public host could
+            # 302 to an internal address after validation)
+            async with httpx.AsyncClient(
+                timeout=webhook.timeout_seconds, follow_redirects=False
+            ) as client:
                 response = await client.request(
                     method=webhook.http_method.value,
                     url=webhook.endpoint_url,

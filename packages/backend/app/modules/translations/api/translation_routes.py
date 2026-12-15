@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Header
 from loguru import logger
 import asyncpg
 
+from app.modules.permissions.middleware.permission_middleware import permission_required
 from app.modules.translations.models.translation import (
     TranslationCreate,
     TranslationUpdate,
@@ -175,6 +176,7 @@ async def create_translation(
     translation: TranslationCreate,
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.create")),
 ):
     """
     Create a single translation
@@ -202,6 +204,7 @@ async def create_translation_batch(
     batch: TranslationBatchCreate,
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.batch_create")),
 ):
     """
     Create multiple translations at once
@@ -321,6 +324,7 @@ async def update_translation(
     update_data: TranslationUpdate,
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.update")),
 ):
     """
     Update translation
@@ -356,6 +360,7 @@ async def update_translation(
 async def delete_translation(
     translation_id: int,
     conn: asyncpg.Connection = Depends(get_db),
+    _perm: None = Depends(permission_required("translation.delete")),
 ):
     """
     Delete a translation

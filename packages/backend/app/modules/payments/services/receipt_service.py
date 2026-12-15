@@ -16,6 +16,7 @@ from io import BytesIO
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from app.core.pdf_safety import safe_link_callback
 import uuid
 import base64
 import json
@@ -788,7 +789,8 @@ class ReceiptService:
         pisa_status = pisa.CreatePDF(
             src=html_content,
             dest=pdf_buffer,
-            encoding="utf-8"
+            encoding="utf-8",
+            link_callback=safe_link_callback,
         )
 
         if pisa_status.err:

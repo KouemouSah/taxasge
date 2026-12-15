@@ -8,6 +8,7 @@ RESTful endpoints for administrators to manage:
 - Appointment Settings
 """
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Path, Body, BackgroundTasks, Request
+from app.core.pdf_safety import safe_link_callback
 from app.core.errors import TranslatedException, ErrorCode
 from typing import List, Mapping, Optional, Dict, Any
 from enum import Enum
@@ -9595,7 +9596,7 @@ async def export_analyst_response(
         return {"error": "PDF generation not available (xhtml2pdf not installed)"}
 
     pdf_buffer = BytesIO()
-    pisa_status = pisa.CreatePDF(html, dest=pdf_buffer)
+    pisa_status = pisa.CreatePDF(html, dest=pdf_buffer, link_callback=safe_link_callback)
     if pisa_status.err:
         return {"error": "PDF generation failed"}
 
@@ -9685,6 +9686,8 @@ def _build_analyst_pdf_html(question: str, answer: str, artifacts: list, timesta
     def esc(text: str) -> str:
         return html_mod.escape(str(text)) if text else ""
 
+    _PDF_TEXT_ALIGNMENTS = frozenset({"left", "right", "center", "justify"})
+
     # Build artifact HTML
     artifact_html = []
     for art in artifacts:
@@ -9708,7 +9711,12 @@ def _build_analyst_pdf_html(question: str, answer: str, artifacts: list, timesta
         elif art_type == "table":
             headers = art.get("headers", [])
             rows = art.get("rows", [])
-            alignments = art.get("alignments", ["left"] * len(headers))
+            # Allowlist: alignments land inside a style="" attribute; a free
+            # value injected tags fetched by xhtml2pdf (SSRF, 2026-12-14 audit).
+            alignments = [
+                a if a in _PDF_TEXT_ALIGNMENTS else "left"
+                for a in (art.get("alignments") or ["left"] * len(headers))
+            ]
 
             th_cells = "".join(
                 f'<th style="padding:6px 8px;text-align:{alignments[i] if i < len(alignments) else "left"};'

@@ -4,6 +4,7 @@ Pattern: Jinja2 HTML template → xhtml2pdf → PDF bytes + QR verification code
 Follows the same architecture as license_pdf_service.py and receipt_service.py.
 """
 
+from app.core.pdf_safety import safe_link_callback
 import base64
 import hashlib
 import hmac as hmac_mod
@@ -351,7 +352,7 @@ class InspectionPDFService:
         if not XHTML2PDF_AVAILABLE:
             raise RuntimeError("xhtml2pdf not available")
         buf = io.BytesIO()
-        status = pisa.CreatePDF(io.BytesIO(html.encode("utf-8")), dest=buf, encoding="utf-8")
+        status = pisa.CreatePDF(io.BytesIO(html.encode("utf-8")), dest=buf, encoding="utf-8", link_callback=safe_link_callback)
         if status.err:
             raise RuntimeError(f"PDF generation failed: {status.err}")
         return buf.getvalue()

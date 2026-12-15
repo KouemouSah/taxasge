@@ -105,6 +105,17 @@ class TestGenerateCompose:
         parsed = yaml.safe_load(out)
         assert "version" not in parsed
 
+    def test_backend_uses_adc_mount_not_sa_key(self, cfg: vc.DeployConfig) -> None:
+        """Incident 2026-12-14: no service-account JSON key, ADC mounted read-only."""
+        out = dl.generate_compose(cfg)
+        backend = yaml.safe_load(out)["services"]["backend"]
+        assert backend["environment"]["GOOGLE_APPLICATION_CREDENTIALS"] == (
+            "/gcloud/application_default_credentials.json"
+        )
+        assert any(v.endswith(":/gcloud:ro") for v in backend["volumes"])
+        assert "FIREBASE_SERVICE_ACCOUNT" not in out
+        assert "private_key" not in out
+
     def test_db_init_runs_init_database_script(self, cfg: vc.DeployConfig) -> None:
         out = dl.generate_compose(cfg)
         parsed = yaml.safe_load(out)

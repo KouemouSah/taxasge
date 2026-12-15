@@ -209,7 +209,7 @@ class TestCollectSecretReferences:
     ) -> None:
         cfg = vc.DeployConfig.model_validate(minimal_valid_config)
         secrets = vc.collect_secret_references(cfg)
-        # We didn't set firebase.service_account_secret → must NOT appear.
+        # Unset optional *_secret refs (e.g. payments) → must NOT appear.
         assert "" not in secrets
         assert all(s for s in secrets)
 

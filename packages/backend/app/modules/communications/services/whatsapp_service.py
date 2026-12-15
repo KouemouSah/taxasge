@@ -6,12 +6,19 @@ Module: Communications
 Author: TaxasGE Development Team
 """
 
+import asyncio
 import asyncpg
 import httpx
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 from loguru import logger
 from enum import Enum
+
+from app.core.egress import (
+    UnsafeOutboundRequestError,
+    validate_outbound_headers,
+    validate_outbound_url,
+)
 
 from ..models.webhook import WebhookResponse, AuthType
 from ..repositories.webhook_repository import WebhookRepository
@@ -90,7 +97,8 @@ class WhatsAppService:
     async def _get_http_client(self) -> httpx.AsyncClient:
         """Get or create HTTP client with connection pooling"""
         if self._http_client is None or self._http_client.is_closed:
-            self._http_client = httpx.AsyncClient(timeout=30.0)
+            # follow_redirects=False: a validated public host must not bounce us inward
+            self._http_client = httpx.AsyncClient(timeout=30.0, follow_redirects=False)
         return self._http_client
 
     async def close(self):
@@ -464,8 +472,20 @@ class WhatsAppService:
                 if api_key:
                     headers[api_key_header] = api_key
 
+            # SSRF guard at send time (public https targets only, see app.core.egress)
+            endpoint_url = webhook.get("endpoint_url", "")
+            try:
+                validate_outbound_headers(headers)
+                await asyncio.to_thread(validate_outbound_url, endpoint_url)
+            except UnsafeOutboundRequestError as exc:
+                logger.warning(f"WhatsApp webhook {webhook.get('id')} blocked by egress policy: {exc}")
+                return {
+                    "success": False,
+                    "error": f"Blocked by outbound security policy: {exc}"
+                }
+
             response = await client.post(
-                webhook.get("endpoint_url", ""),
+                endpoint_url,
                 json=payload,
                 headers=headers,
                 timeout=webhook.get("timeout_seconds", 30)

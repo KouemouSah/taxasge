@@ -74,9 +74,7 @@ SECRET_REF_TO_ENV_VAR: dict[str, str] = {
     "auth.receipt_verification_secret":       "RECEIPT_VERIFICATION_SECRET",
     # --- AI ---
     "ai.gemini_api_key_secret":               "GEMINI_API_KEY",
-    # --- Firebase (env-dependent: dev or pro) ---
-    "firebase.service_account_dev_secret":    "FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV",
-    "firebase.service_account_pro_secret":    "FIREBASE_SERVICE_ACCOUNT_TAXASGE_PRO",
+    # --- Firebase: no secret — Application Default Credentials (runtime SA) ---
     # --- Payments ---
     "payments.bange.api_key_secret":          "BANGE_API_KEY",
     "payments.bange.webhook_secret_secret":   "BANGE_WEBHOOK_SECRET",

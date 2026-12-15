@@ -4,7 +4,7 @@ Pydantic v2 models for user management and authentication
 """
 
 from datetime import datetime
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 from pydantic import BaseModel, Field, EmailStr, validator, field_validator, ConfigDict
 from enum import Enum
 import phonenumbers
@@ -26,6 +26,12 @@ class UserRole(str, Enum):
     admin = "admin"
     agent = "agent"
     funcionario = "funcionario"
+
+
+# Roles an anonymous caller may pick on public sign-up (web RegisterForm and
+# mobile auth-schemas offer exactly these). Everything else is admin-provisioned.
+SelfRegistrationRole = Literal["citizen", "business"]
+SELF_REGISTRATION_ROLES = frozenset({UserRole.citizen.value, UserRole.business.value})
 
 
 class UserStatus(str, Enum):

@@ -9,6 +9,7 @@ from typing import Dict, Any, Optional
 from io import BytesIO
 from pathlib import Path
 from datetime import datetime, timezone
+from app.core.pdf_safety import safe_link_callback
 import base64
 import hashlib
 import hmac as hmac_lib
@@ -586,7 +587,8 @@ class SummaryPDFService:
         pisa_status = pisa.CreatePDF(
             src=html_content,
             dest=pdf_buffer,
-            encoding="utf-8"
+            encoding="utf-8",
+            link_callback=safe_link_callback,
         )
 
         if pisa_status.err:
@@ -872,7 +874,8 @@ class SummaryPDFService:
         pisa_status = pisa.CreatePDF(
             src=html_content,
             dest=pdf_buffer,
-            encoding="utf-8"
+            encoding="utf-8",
+            link_callback=safe_link_callback,
         )
 
         if pisa_status.err:
@@ -1015,7 +1018,8 @@ class SummaryPDFService:
         pisa_status = pisa.CreatePDF(
             src=html_content,
             dest=pdf_buffer,
-            encoding="utf-8"
+            encoding="utf-8",
+            link_callback=safe_link_callback,
         )
 
         if pisa_status.err:

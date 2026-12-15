@@ -1114,15 +1114,18 @@ async def root():
         "platform": "FastAPI + Cloud Run"
     }
 
-# Debug endpoints — hidden in production, require auth header in staging
-def _check_debug_access(request: Request):
-    """Guard: 404 in production, 401 without auth in staging."""
-    if settings.ENVIRONMENT == "production":
-        raise HTTPException(status_code=404, detail="Not found")
-    if not request.headers.get("authorization"):
-        raise HTTPException(status_code=401, detail="Authentication required")
+# Debug endpoints — 404 unless ENABLE_DEBUG_ENDPOINTS=true, then admin JWT required.
+# The real enforcement is DEBUG_ENDPOINT_DEPENDENCIES on each route (validated
+# token + admin role). The old guard only checked that an Authorization header
+# was *present* (any value passed) — exploited for recon on 2026-12-14.
+from app.core.debug_guard import DEBUG_ENDPOINT_DEPENDENCIES, require_debug_endpoints_enabled
 
-@app.get("/api/v1/debug/routers")
+
+def _check_debug_access(request: Request):
+    """Defense in depth: also refuse from inside the handler when disabled."""
+    require_debug_endpoints_enabled()
+
+@app.get("/api/v1/debug/routers", dependencies=DEBUG_ENDPOINT_DEPENDENCIES)
 async def debug_routers(request: Request):
     """Debug endpoint to check which routers are loaded"""
     _check_debug_access(request)
@@ -1136,7 +1139,7 @@ async def debug_routers(request: Request):
     }
 
 
-@app.get("/api/v1/debug/communications-import")
+@app.get("/api/v1/debug/communications-import", dependencies=DEBUG_ENDPOINT_DEPENDENCIES)
 async def debug_communications_import(request: Request):
     """Debug endpoint to diagnose communications router import errors"""
     _check_debug_access(request)
@@ -1189,7 +1192,7 @@ async def debug_communications_import(request: Request):
     }
 
 
-@app.get("/api/v1/debug/enum-import")
+@app.get("/api/v1/debug/enum-import", dependencies=DEBUG_ENDPOINT_DEPENDENCIES)
 async def debug_enum_import(request: Request):
     """Debug endpoint to diagnose enum router import errors"""
     _check_debug_access(request)
@@ -1238,7 +1241,7 @@ async def debug_enum_import(request: Request):
     }
 
 
-@app.get("/api/v1/debug/support-import")
+@app.get("/api/v1/debug/support-import", dependencies=DEBUG_ENDPOINT_DEPENDENCIES)
 async def debug_support_import(request: Request):
     """Debug endpoint to diagnose support router import errors"""
     _check_debug_access(request)
@@ -1285,7 +1288,7 @@ async def debug_support_import(request: Request):
     }
 
 
-@app.get("/api/v1/debug/service-requests-import")
+@app.get("/api/v1/debug/service-requests-import", dependencies=DEBUG_ENDPOINT_DEPENDENCIES)
 async def debug_service_requests_import(request: Request):
     """Debug endpoint to diagnose service_requests router import errors"""
     _check_debug_access(request)
@@ -1352,7 +1355,7 @@ async def debug_service_requests_import(request: Request):
     }
 
 
-@app.get("/api/v1/debug/entity-locations-import")
+@app.get("/api/v1/debug/entity-locations-import", dependencies=DEBUG_ENDPOINT_DEPENDENCIES)
 async def debug_entity_locations_import(request: Request):
     """Debug endpoint to diagnose entity_locations router import errors"""
     _check_debug_access(request)
@@ -1409,7 +1412,7 @@ async def debug_entity_locations_import(request: Request):
     }
 
 
-@app.get("/api/v1/debug/funcionario-import")
+@app.get("/api/v1/debug/funcionario-import", dependencies=DEBUG_ENDPOINT_DEPENDENCIES)
 async def debug_funcionario_import(request: Request):
     """Debug endpoint to diagnose funcionario router import errors"""
     _check_debug_access(request)

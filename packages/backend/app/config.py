@@ -52,28 +52,11 @@ class Settings(BaseSettings):
                 logger.error(f"❌ Failed to load SMTP password from Secret Manager: {e}")
                 self.SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
         
-        # Load Firebase Admin Keys from Secret Manager
-        try:
-            from app.core.secrets import get_secret
-            
-            # Load Dev Firebase Key
-            firebase_key_dev = get_secret("firebase-admin-key-dev")
-            if firebase_key_dev:
-                self.FIREBASE_ADMIN_KEY_DEV = firebase_key_dev
-                logger.info("✅ Firebase Admin Key (DEV) loaded from Secret Manager")
-            else:
-                logger.warning("⚠️ Firebase Admin Key (DEV) not found in Secret Manager")
-            
-            # Load Pro Firebase Key
-            firebase_key_pro = get_secret("firebase-admin-key-pro")
-            if firebase_key_pro:
-                self.FIREBASE_ADMIN_KEY_PRO = firebase_key_pro
-                logger.info("✅ Firebase Admin Key (PRO) loaded from Secret Manager")
-            else:
-                logger.warning("⚠️ Firebase Admin Key (PRO) not found in Secret Manager")
-                
-        except Exception as e:
-            logger.error(f"❌ Failed to load Firebase Admin Keys from Secret Manager: {e}")
+        # Firebase Admin / GCS authenticate with Application Default Credentials
+        # (Cloud Run runtime identity taxasge-backend-sa; locally:
+        # `gcloud auth application-default login`). Service-account JSON keys
+        # are no longer loaded from env or Secret Manager (incident 2026-12-14:
+        # a key stored in a Cloud Run env var was exfiltrated).
 
         # Load RECEIPT_VERIFICATION_SECRET from Secret Manager if not set via env
         if not self.RECEIPT_VERIFICATION_SECRET:
@@ -108,7 +91,11 @@ class Settings(BaseSettings):
     # Environment
     ENVIRONMENT: str = Field(default="development", env="ENVIRONMENT")
     DEBUG: bool = Field(default=True, env="DEBUG")
-    
+    # Diagnostic/debug HTTP endpoints (/api/v1/debug/*, */debug/*). Off by
+    # default in every environment (incident 2026-12-14: used for recon).
+    # Enable explicitly for local troubleshooting only; admin JWT still required.
+    ENABLE_DEBUG_ENDPOINTS: bool = Field(default=False, env="ENABLE_DEBUG_ENDPOINTS")
+
     # API Configuration
     API_V1_PREFIX: str = "/api/v1"
     API_HOST: str = Field(default="0.0.0.0", env="API_HOST")
@@ -183,7 +170,7 @@ class Settings(BaseSettings):
     
     # Firebase Project Configuration
     FIREBASE_PROJECT_ID: str = Field(default="taxasge-dev", env="FIREBASE_PROJECT_ID")
-    FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV: Optional[str] = Field(default=None, env="FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV")
+    # No service-account JSON setting on purpose: Firebase Admin uses ADC.
     
     # Firebase Android App Configuration
     FIREBASE_ANDROID_APP_ID: Optional[str] = Field(default=None, env="FIREBASE_ANDROID_APP_ID")
@@ -249,10 +236,11 @@ class Settings(BaseSettings):
         env="GOOGLE_CLOUD_LOCATION"
     )
 
-    # Gemini Models Configuration
-    # Dual-backend: set GEMINI_API_KEY for Google AI Studio, or use Vertex AI (default)
-    # gemini-2.5-flash-preview: latest Flash with built-in thinking/reasoning
-    GEMINI_API_KEY: str = Field(default="", env="GEMINI_API_KEY")
+    # Gemini Models Configuration — Vertex AI only, authenticated with ADC
+    # (runtime SA, roles/aiplatform.user). No AI Studio API key: the unused
+    # key-in-URL REST path was removed after incident 2026-12-14.
+    # Pin an explicit model version (never a "-latest" alias) so a provider-side
+    # alias change cannot silently switch to a pricier model.
     GEMINI_CHAT_MODEL: str = Field(
         default="gemini-2.5-flash",
         env="GEMINI_CHAT_MODEL"
@@ -338,11 +326,6 @@ class Settings(BaseSettings):
     # ========================================================================
     # FIREBASE ADMIN SDK
     # ========================================================================
-    
-    # Firebase Admin SDK Keys: Load from Secret Manager at startup
-    # Will be set by __init__ method below
-    FIREBASE_ADMIN_KEY_DEV: Optional[str] = None
-    FIREBASE_ADMIN_KEY_PRO: Optional[str] = None
     
     # ========================================================================
     # CACHE SETTINGS
@@ -617,7 +600,6 @@ class Settings(BaseSettings):
         """Get Firebase configuration using actual secret names"""
         return {
             "project_id": self.FIREBASE_PROJECT_ID,
-            "service_account": self.FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV,
             "android_app_id": self.FIREBASE_ANDROID_APP_ID,
             "storage_bucket": self.FIREBASE_STORAGE_BUCKET
         }

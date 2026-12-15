@@ -24,6 +24,7 @@ from ..models.entity_translation import (
     LanguageCode,
 )
 from ..services.entity_translation_service import EntityTranslationService
+from app.modules.permissions.middleware.permission_middleware import permission_required
 from app.database.connection import get_database as get_db
 from app.modules.auth.middleware.auth_middleware import get_current_user
 
@@ -220,6 +221,7 @@ async def create_entity_translation(
     translation: EntityTranslationCreate,
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.create")),
 ):
     """
     Create a single entity translation
@@ -248,6 +250,7 @@ async def upsert_entity_translation(
     translation: EntityTranslationCreate,
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.update")),
 ):
     """
     Create or update entity translation (upsert)
@@ -274,6 +277,7 @@ async def bulk_upsert_entity_translations(
     batch: EntityTranslationBulkCreate,
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.batch_create")),
 ):
     """
     Bulk create/update entity translations
@@ -305,6 +309,7 @@ async def import_entity_translations(
     data: List[Dict[str, Any]],
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.batch_create")),
 ):
     """
     Import translations from export format
@@ -453,6 +458,7 @@ async def update_entity_translation(
     update_data: EntityTranslationUpdate,
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.update")),
 ):
     """
     Update an entity translation
@@ -499,6 +505,7 @@ async def delete_entity_translation(
     field_name: str,
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.delete")),
 ):
     """
     Delete a single entity translation
@@ -537,6 +544,7 @@ async def delete_all_entity_translations(
     entity_code: str,
     conn: asyncpg.Connection = Depends(get_db),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.delete")),
 ):
     """
     Delete all translations for an entity

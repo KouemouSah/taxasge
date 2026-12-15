@@ -27,6 +27,7 @@ from app.modules.users.models.user import (
     BusinessProfile,
     UserRole,
     UserStatus,
+    SelfRegistrationRole,
 )
 from app.modules.auth.models.auth_models import (
     TokenRefreshRequest,
@@ -126,7 +127,14 @@ class RegisterRequest(BaseModel):
         pattern="^(222|555|551|333)\\d{6}$",
         description="Phone number (9 digits: 222/555/551/333 + 6 digits). Example: 222123456"
     )
-    role: UserRole = Field(default=UserRole.citizen, description="User role (citizen or business)")
+    # SECURITY (incident 2026-12-14): public self-registration may only create
+    # the roles the web/mobile clients actually offer. Accepting the full
+    # UserRole enum let an anonymous caller sign up as `admin`. Privileged roles
+    # (admin, agent, funcionario, accountant) are provisioned by admins only.
+    role: SelfRegistrationRole = Field(
+        default=UserRole.citizen.value,
+        description="Account type: citizen or business (other roles are admin-provisioned)",
+    )
 
     # Optional: Basic contact info (exist in users table)
     address: Optional[str] = Field(None, max_length=200, description="User address")

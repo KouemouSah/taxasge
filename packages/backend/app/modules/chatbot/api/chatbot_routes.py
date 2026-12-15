@@ -30,6 +30,7 @@ from app.modules.chatbot.models import (
 )
 from app.modules.chatbot.services import chatbot_service
 from app.modules.auth.middleware.auth_middleware import get_current_user, get_current_user_optional
+from app.core.debug_guard import DEBUG_ENDPOINT_DEPENDENCIES
 from app.modules.users.models import UserResponse
 from app.database.connection import get_database as get_db
 from app.core.cache import check_rate_limit
@@ -168,7 +169,7 @@ async def get_chatbot_status(db: asyncpg.Connection = Depends(get_db)):
 # DEBUG ENDPOINT - Semantic Search Test (Protected: admin only)
 # ============================================================================
 
-@router.get("/debug/search", response_model=Dict[str, Any])
+@router.get("/debug/search", response_model=Dict[str, Any], dependencies=DEBUG_ENDPOINT_DEPENDENCIES)
 async def debug_semantic_search(
     query: str = Query(..., description="Search query to test"),
     threshold: float = Query(0.1, description="Similarity threshold (0-1)"),

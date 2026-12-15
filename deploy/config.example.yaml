@@ -72,10 +72,8 @@ firebase:
   project_id: ""                       # [REQUIRED] e.g. 'facil-prod' or 'taxasge-dev'.
   storage_bucket: ""                   # [REQUIRED] Bucket name (without gs:// prefix).
   android_app_id: ""                   # Android Firebase App ID (for FCM).
-  # Two distinct secrets for dev vs prod environments. Set the one that
-  # matches meta.environment, leave the other empty.
-  service_account_dev_secret: firebase-admin-key-dev
-  service_account_pro_secret: firebase-admin-key-pro
+  # No service-account key: Firebase Admin / GCS use Application Default
+  # Credentials (Cloud Run runtime SA; locally `gcloud auth application-default login`).
 
 # ----------------------------------------------------------------------------
 # 6. AI — Gemini / Vertex AI.

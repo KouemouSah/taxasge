@@ -102,9 +102,9 @@ class FirebaseConfig(BaseModel):
     project_id: str = Field(min_length=1)
     storage_bucket: str = Field(min_length=1)
     android_app_id: str = ""
-    # Different secrets for dev vs prod environments. Empty = not used.
-    service_account_dev_secret: str = ""
-    service_account_pro_secret: str = ""
+    # No service-account key secrets: the backend uses Application Default
+    # Credentials (runtime identity). Legacy keys `service_account_*_secret`
+    # in old config.yaml files are ignored (pydantic default extra=ignore).
 
 
 class AIGenerationConfig(BaseModel):

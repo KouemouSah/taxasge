@@ -14,7 +14,6 @@ This service:
 @version 1.0.0
 """
 
-import json
 import asyncio
 from typing import Optional, Dict, Any, List
 from dataclasses import dataclass
@@ -70,27 +69,16 @@ class PushSendingService:
                 logger.info("[PUSH] Firebase already initialized, reusing existing app")
                 return
 
-            # Initialize Firebase
+            # Application Default Credentials only (Cloud Run runtime identity
+            # taxasge-backend-sa, roles/firebasecloudmessaging.admin). No JSON
+            # service-account keys — see incident 2026-12-14.
             from app.config import get_settings
             settings = get_settings()
 
-            # Try to get service account from config
-            service_account_json = None
-            if settings.FIREBASE_ADMIN_KEY_DEV:
-                service_account_json = settings.FIREBASE_ADMIN_KEY_DEV
-            elif settings.FIREBASE_ADMIN_KEY_PRO:
-                service_account_json = settings.FIREBASE_ADMIN_KEY_PRO
-            elif settings.FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV:
-                service_account_json = settings.FIREBASE_SERVICE_ACCOUNT_TAXASGE_DEV
-
-            if service_account_json:
-                service_account_info = json.loads(service_account_json)
-                cred = credentials.Certificate(service_account_info)
-            else:
-                # Use default credentials (for Cloud Run)
-                cred = credentials.ApplicationDefault()
-
-            firebase_admin.initialize_app(cred)
+            firebase_admin.initialize_app(
+                credentials.ApplicationDefault(),
+                {"projectId": settings.FIREBASE_PROJECT_ID},
+            )
             self._initialized = True
             logger.info("[PUSH] Firebase Admin SDK initialized for push notifications")
 

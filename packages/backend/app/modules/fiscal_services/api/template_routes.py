@@ -14,6 +14,7 @@ from fastapi import APIRouter, HTTPException, Depends, status, Query, Path
 from typing import List, Optional
 from loguru import logger
 from app.config import get_settings
+from app.core.debug_guard import DEBUG_ENDPOINT_DEPENDENCIES
 from app.core.errors import TranslatedException, ErrorCode
 
 from app.modules.fiscal_services.models.templates import (
@@ -965,7 +966,7 @@ async def reorder_procedure_steps(
 # =============================================================================
 
 
-@procedure_template_router.get("/debug/steps-diagnostic")
+@procedure_template_router.get("/debug/steps-diagnostic", dependencies=DEBUG_ENDPOINT_DEPENDENCIES)
 async def diagnose_procedure_steps(
     db=Depends(get_database),
 ):
