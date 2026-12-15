@@ -141,6 +141,20 @@ def test_workflows_inject_no_unused_or_key_material(name):
             assert "secrets." not in line, f"{name}: secret in plain env var: {line.strip()}"
 
 
+def test_every_workflow_action_is_pinned_to_a_commit_sha():
+    """Supply chain: a moved tag (e.g. auth@v2) would run foreign code with the
+    deployer's keyless GCP access. Pin to 40-hex SHAs (Dependabot updates them
+    thanks to the trailing '# vX.Y.Z' comment)."""
+    import re
+    offenders = []
+    for wf in sorted(WORKFLOWS.glob("*.yml")):
+        for n, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), 1):
+            m = re.match(r"\s*-?\s*uses:\s*([^\s#]+)", line)
+            if m and not m.group(1).startswith("./") and not re.search(r"@[0-9a-f]{40}$", m.group(1)):
+                offenders.append(f"{wf.name}:{n} {m.group(1)}")
+    assert offenders == [], f"Unpinned actions: {offenders}"
+
+
 def _fastapi_app_kwargs():
     tree = ast.parse((APP / "main.py").read_text(encoding="utf-8"))
     for node in ast.walk(tree):

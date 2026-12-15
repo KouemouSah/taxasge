@@ -183,6 +183,9 @@ class TestEndToEndNonInteractive:
         # Both files written.
         assert config_out.exists()
         assert secrets_out.exists()
+        # Secrets file is owner-only (POSIX; Windows has no mode bits).
+        if os.name == "posix":
+            assert (secrets_out.stat().st_mode & 0o777) == 0o600
 
         # Generated config must validate against the Pydantic schema.
         import yaml
