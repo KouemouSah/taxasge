@@ -563,11 +563,7 @@ async def lifespan(app: FastAPI):
 # Performance: 5% transaction sampling — calibrated for the Free Developer
 # plan (5K errors + 10K transactions / month / project).
 if settings.SENTRY_DSN and not settings.DEBUG:
-    import sentry_sdk
-    from sentry_sdk.integrations.fastapi import FastApiIntegration
-    from sentry_sdk.integrations.starlette import StarletteIntegration
-    from sentry_sdk.integrations.asyncpg import AsyncPGIntegration
-    from sentry_sdk.integrations.redis import RedisIntegration
+    from app.core.sentry_setup import init_sentry
 
     _sentry_environment = (
         "staging"
@@ -575,29 +571,14 @@ if settings.SENTRY_DSN and not settings.DEBUG:
         or "staging" in os.environ.get("K_SERVICE", "")
         else "production"
     )
-
-    sentry_sdk.init(
+    # Never raises: an observability failure must not take the API down
+    # (2026-12-15: sentry-sdk 3.x API change crashed the container at import).
+    init_sentry(
         dsn=settings.SENTRY_DSN,
-        integrations=[
-            FastApiIntegration(transaction_style="endpoint"),
-            StarletteIntegration(transaction_style="endpoint"),
-            AsyncPGIntegration(),
-            RedisIntegration(),
-        ],
         environment=_sentry_environment,
         release=os.environ.get("GIT_COMMIT_SHA") or settings.api_version,
-        traces_sample_rate=0.05,
-        profiles_sample_rate=0.0,  # Profiling not needed yet; off to save quota
-        send_default_pii=False,    # Never send IP / cookies / headers by default
-        # Strip authorization headers + auth bodies before any event leaves
-        # the server — defense in depth on top of FastAPI's own scrubbing.
         before_send=lambda event, _hint: _scrub_sentry_event(event),
     )
-    sentry_sdk.set_tag("service", "taxasge-backend")
-    # Use the value we computed above instead of reading it back from the SDK.
-    # `sentry_sdk.Hub.current.client.options['environment']` is deprecated in
-    # sentry-sdk 2.x and would crash here if init silently failed (client=None).
-    logger.info(f"✅ Sentry initialised — env={_sentry_environment}")
 
 
 def _attach_otel_trace_id(event: dict) -> dict:
