@@ -191,3 +191,98 @@ class TestIsDatabaseEmptySignature:
         # Calling on a sentinel should produce a coroutine.
         # We can't await it (no conn), but we can detect the wrapping.
         assert asyncio.iscoroutinefunction(coro)
+
+
+# ---------------------------------------------------------------------------
+# apply_one_file — whole-file execution (regression: migration 337, 2026-12-15)
+# ---------------------------------------------------------------------------
+
+DO_BLOCK_SQL = """BEGIN;
+UPDATE roles SET code = code WHERE false;
+DO $$
+DECLARE
+    v_pointing_correct INTEGER;
+BEGIN
+    SELECT 1 INTO v_pointing_correct;
+    RAISE NOTICE 'n=%', v_pointing_correct;
+END $$;
+COMMIT;
+"""
+
+
+class _FakeConn:
+    """Records execute() calls; raises `fail_with` for the first call if set."""
+
+    def __init__(self, fail_with: Exception | None = None) -> None:
+        self.calls: list[str] = []
+        self._fail_with = fail_with
+
+    async def execute(self, sql: str, *args) -> str:
+        self.calls.append(sql)
+        if self._fail_with is not None and len(self.calls) == 1:
+            raise self._fail_with
+        return "OK"
+
+
+def _mig(tmp_path: Path, sql: str = DO_BLOCK_SQL) -> "init_db.MigrationFile":
+    f = tmp_path / "337_example.sql"
+    f.write_text(sql, encoding="utf-8")
+    return init_db.MigrationFile.from_path(f)
+
+
+def _run(coro):
+    import asyncio
+    return asyncio.run(coro)
+
+
+class TestApplyOneFileWholeFile:
+    @pytest.mark.parametrize("mode", ["migrations-only", "hybrid", "strict", "auto"])
+    def test_do_block_sent_intact_in_one_call(self, tmp_path: Path, mode: str) -> None:
+        conn, result = _FakeConn(), init_db.ApplyResult()
+        _run(init_db.apply_one_file(conn, _mig(tmp_path), mode=mode,
+                                    applied_by="test", result=result))
+        assert conn.calls[0] == DO_BLOCK_SQL           # whole file, untouched
+        assert "INSERT INTO schema_migrations" in conn.calls[1]
+        assert len(conn.calls) == 2
+        assert result.applied == 1 and result.failed == 0
+
+    def test_failure_is_counted_and_not_recorded(self, tmp_path: Path) -> None:
+        conn = _FakeConn(fail_with=RuntimeError('syntax error at or near "x"'))
+        result = init_db.ApplyResult()
+        _run(init_db.apply_one_file(conn, _mig(tmp_path), mode="migrations-only",
+                                    applied_by="test", result=result))
+        assert result.failed == 1 and result.applied == 0
+        assert not any("schema_migrations" in c for c in conn.calls)
+
+    def test_strict_mode_raises(self, tmp_path: Path) -> None:
+        conn = _FakeConn(fail_with=RuntimeError("boom"))
+        with pytest.raises(RuntimeError):
+            _run(init_db.apply_one_file(conn, _mig(tmp_path), mode="strict",
+                                        applied_by="test", result=init_db.ApplyResult()))
+
+    def test_hybrid_falls_back_to_split_on_already_exists(self, tmp_path: Path) -> None:
+        conn = _FakeConn(fail_with=RuntimeError('relation "t" already exists'))
+        result = init_db.ApplyResult()
+        sql = "CREATE TABLE t (id int);\nCREATE INDEX i ON t(id);\n"
+        _run(init_db.apply_one_file(conn, _mig(tmp_path, sql), mode="hybrid",
+                                    applied_by="test", result=result))
+        # 1 whole-file attempt + 2 split statements + 1 schema_migrations insert
+        assert conn.calls[1:3] == ["CREATE TABLE t (id int)", "CREATE INDEX i ON t(id)"]
+        assert result.applied == 1 and result.failed == 0
+
+    def test_legacy_compat_keeps_statement_split(self, tmp_path: Path) -> None:
+        conn, result = _FakeConn(), init_db.ApplyResult()
+        sql = "SELECT 1;\nSELECT 2;\n"
+        _run(init_db.apply_one_file(conn, _mig(tmp_path, sql), mode="legacy-compat",
+                                    applied_by="test", result=result))
+        assert conn.calls[:2] == ["SELECT 1", "SELECT 2"]
+
+
+def test_real_migration_337_is_not_split():
+    """The shipped 337 contains a DO block: it must be applied as one call."""
+    path = ROOT / "database" / "migrations" / "337_force_supervisor_oms_dashboard_hrefs.sql"
+    conn, result = _FakeConn(), init_db.ApplyResult()
+    _run(init_db.apply_one_file(conn, init_db.MigrationFile.from_path(path),
+                                mode="migrations-only", applied_by="test", result=result))
+    assert conn.calls[0] == path.read_text(encoding="utf-8")
+    assert result.applied == 1

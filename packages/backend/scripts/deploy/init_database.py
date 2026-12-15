@@ -57,7 +57,7 @@ Exit codes
 ----------
 0  All migrations applied or already up-to-date.
 1  Configuration error (missing env, missing migration dir, etc.).
-2  At least one migration failed in strict mode.
+2  At least one migration failed (any mode except legacy-compat).
 3  Could not acquire advisory lock within timeout (concurrent deploy).
 """
 
@@ -134,8 +134,17 @@ class ApplyResult:
 # ---------------------------------------------------------------------------
 
 def log(level: str, msg: str) -> None:
-    """Minimal logger (stdout). Avoids hard dependency on loguru in CI."""
-    print(f"[{level}] {msg}", flush=True)
+    """Minimal logger (stdout). Avoids hard dependency on loguru in CI.
+
+    Never crashes on non-encodable characters (e.g. '✔' on a Windows cp1252
+    console): falls back to the console's encoding with replacement.
+    """
+    line = f"[{level}] {msg}"
+    try:
+        print(line, flush=True)
+    except UnicodeEncodeError:
+        enc = getattr(sys.stdout, "encoding", None) or "ascii"
+        print(line.encode(enc, errors="replace").decode(enc), flush=True)
 
 
 def discover_files(directory: Path, filetype: str) -> list[MigrationFile]:
@@ -231,9 +240,8 @@ def split_statements(sql: str) -> list[str]:
     """Naive split on `;`. Identical to legacy workflow logic.
 
     Limitations: does NOT handle DO $$ ... $$ blocks containing ';' inside.
-    Files using such blocks must be wrapped in BEGIN; ... COMMIT; and applied
-    via execute() of the full file content (set use_full_file=True flag —
-    Phase A.2 enhancement, not in scope here).
+    Only used by `legacy-compat` and as the `hybrid` "already exists"
+    fallback; the default path executes the whole file (apply_one_file).
     """
     return [
         s.strip()
@@ -260,57 +268,79 @@ async def apply_one_file(
     applied_by: str,
     result: ApplyResult,
 ) -> None:
-    """Apply a single migration file according to the requested mode."""
+    """Apply a single migration file according to the requested mode.
+
+    Default: the WHOLE file is sent in one `execute()` (simple-query protocol).
+    This keeps PL/pgSQL `DO $$ ... $$` blocks intact and, for files without an
+    explicit BEGIN/COMMIT, applies them atomically. The legacy ';' split broke
+    every DO block (migration 337 failed with "syntax error at or near
+    v_pointing_correct", 2026-12-15) — it is only kept for `legacy-compat`,
+    and as the `hybrid` fallback when a whole-file run hits "already exists".
+    """
     sql = mig.path.read_text(encoding="utf-8")
-    stmts = split_statements(sql)
     started = time.monotonic()
 
     legacy_fallback_used = False
+    use_split = mode == "legacy-compat"
 
-    for stmt in stmts:
-        if not stmt:
-            continue
+    if not use_split:
         try:
-            await conn.execute(stmt)
+            await conn.execute(sql)
         except Exception as e:
-            if mode in ("hybrid", "legacy-compat") and is_already_exists_error(e):
-                # Idempotent re-apply: skip silently, mark fallback usage.
-                legacy_fallback_used = True
-                continue
-            log("ERROR", f"  {mig.filename}: {str(e)[:200]}")
-            result.failed += 1
-            if mode == "strict":
-                raise
-            # In hybrid/legacy modes, abort this file but continue overall.
-            break
+            if mode == "hybrid" and is_already_exists_error(e):
+                # Partially pre-existing objects: replay statement by statement
+                # with the legacy "already exists" tolerance.
+                use_split = True
+            else:
+                log("ERROR", f"  {mig.filename}: {str(e)[:200]}")
+                result.failed += 1
+                if mode == "strict":
+                    raise
+                return
+
+    if use_split:
+        for stmt in split_statements(sql):
+            try:
+                await conn.execute(stmt)
+            except Exception as e:
+                if mode in ("hybrid", "legacy-compat") and is_already_exists_error(e):
+                    # Idempotent re-apply: skip silently, mark fallback usage.
+                    legacy_fallback_used = True
+                    continue
+                log("ERROR", f"  {mig.filename}: {str(e)[:200]}")
+                result.failed += 1
+                if mode == "strict":
+                    raise
+                # Abort this file but continue overall.
+                return
+
+    # Success (with or without the legacy fallback): record the version.
+    elapsed_ms = int((time.monotonic() - started) * 1000)
+    await conn.execute(
+        """
+        INSERT INTO schema_migrations
+            (version, checksum, applied_at, applied_by, execution_time_ms,
+             filename, filetype)
+        VALUES ($1, $2, NOW(), $3, $4, $5, $6)
+        ON CONFLICT (version) DO UPDATE
+            SET checksum = EXCLUDED.checksum,
+                applied_at = EXCLUDED.applied_at,
+                applied_by = EXCLUDED.applied_by,
+                execution_time_ms = EXCLUDED.execution_time_ms
+        """,
+        mig.version,
+        mig.checksum,
+        applied_by,
+        elapsed_ms,
+        mig.filename,
+        mig.filetype,
+    )
+    result.applied += 1
+    if legacy_fallback_used:
+        result.legacy_fallback_count += 1
+        log("INFO", f"  ✔ {mig.filename} ({elapsed_ms} ms, fallback used)")
     else:
-        # Loop completed without break -> success (with or without fallback).
-        elapsed_ms = int((time.monotonic() - started) * 1000)
-        await conn.execute(
-            """
-            INSERT INTO schema_migrations
-                (version, checksum, applied_at, applied_by, execution_time_ms,
-                 filename, filetype)
-            VALUES ($1, $2, NOW(), $3, $4, $5, $6)
-            ON CONFLICT (version) DO UPDATE
-                SET checksum = EXCLUDED.checksum,
-                    applied_at = EXCLUDED.applied_at,
-                    applied_by = EXCLUDED.applied_by,
-                    execution_time_ms = EXCLUDED.execution_time_ms
-            """,
-            mig.version,
-            mig.checksum,
-            applied_by,
-            elapsed_ms,
-            mig.filename,
-            mig.filetype,
-        )
-        result.applied += 1
-        if legacy_fallback_used:
-            result.legacy_fallback_count += 1
-            log("INFO", f"  ✔ {mig.filename} ({elapsed_ms} ms, fallback used)")
-        else:
-            log("INFO", f"  ✔ {mig.filename} ({elapsed_ms} ms)")
+        log("INFO", f"  ✔ {mig.filename} ({elapsed_ms} ms)")
 
 
 async def apply_directory(
@@ -480,7 +510,9 @@ async def main(argv: Optional[list[str]] = None) -> int:
                 f"checksum_warn={result.warned_checksum_mismatch} "
                 f"failed={result.failed} fallback_used={result.legacy_fallback_count}")
 
-            if result.failed and args.mode == "strict":
+            # Any failure must fail the process (and the CI job). Only
+            # legacy-compat swallows errors, by design (rollback path).
+            if result.failed and args.mode != "legacy-compat":
                 return 2
             return 0
         finally:

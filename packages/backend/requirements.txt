@@ -47,7 +47,7 @@ phonenumbers>=8.13.47
 # Monitoring & Logging
 loguru>=0.7.2
 structlog>=23.2.0
-sentry-sdk[fastapi]>=1.38.0
+sentry-sdk[fastapi]>=2.58,<3  # 3.x removed transaction_style, profiles_sample_rate, send_default_pii (startup crash 2026-12-15)
 
 # OpenTelemetry (AI Observability — Phase A.2 / mig 325)
 # Soft import in app/core/ai_telemetry.py — wrapper still works without these.
