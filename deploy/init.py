@@ -587,7 +587,9 @@ def run_wizard(p: Prompter) -> tuple[dict[str, Any], dict[str, str]]:
 # CLI
 # ---------------------------------------------------------------------------
 
-def write_file(path: Path, content: str, *, force: bool, label: str) -> int:
+def write_file(
+    path: Path, content: str, *, force: bool, label: str, private: bool = False
+) -> int:
     if path.exists() and not force:
         print(
             f"ERROR: {label} already exists at {path}. "
@@ -596,7 +598,16 @@ def write_file(path: Path, content: str, *, force: bool, label: str) -> int:
         )
         return 3
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
+    if private:
+        # Secrets file: owner-only from creation (no window where it is
+        # world-readable). O_CREAT does not change the mode of an existing
+        # file, hence the explicit chmod when overwriting with --force.
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        os.chmod(path, 0o600)
+    else:
+        path.write_text(content, encoding="utf-8")
     print(f"[OK] Wrote {label}: {path}")
     return 0
 
@@ -639,7 +650,7 @@ def main(argv: list[str] | None = None) -> int:
 
     rc = write_file(
         args.secrets_out, render_secrets_env(secrets_out),
-        force=args.force, label=".env.secrets",
+        force=args.force, label=".env.secrets", private=True,
     )
     if rc != 0:
         return rc
