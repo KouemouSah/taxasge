@@ -333,15 +333,10 @@ def collect_firebase(p: Prompter, secrets_out: dict) -> dict[str, Any]:
 
 def collect_ai(p: Prompter, secrets_out: dict) -> dict[str, Any]:
     p.section("6/9 — AI (Gemini / Vertex)")
-    use_api_key = p.ask_choice(
-        "Authentication mode",
-        ["api_key", "vertex"],
-        default="api_key",
-        env="WIZ_AI_MODE",
-    ) == "api_key"
-
+    # Vertex AI only (ADC = runtime identity). The backend has no Google AI
+    # Studio code path: the former "api_key" mode produced a GEMINI_API_KEY
+    # nobody read (removed after security incident 2026-12-14).
     cfg: dict[str, Any] = {
-        "gemini_api_key_secret": "",
         "google_cloud_project": "",
         "google_cloud_location": "us-central1",
         "models": {
@@ -356,20 +351,11 @@ def collect_ai(p: Prompter, secrets_out: dict) -> dict[str, Any]:
             "top_k": 40,
         },
     }
-    if use_api_key:
-        api_key = p.ask_secret(
-            "Gemini API key (from https://aistudio.google.com/app/apikey)",
-            env="WIZ_GEMINI_API_KEY",
-        )
-        if api_key:
-            secrets_out["GEMINI_API_KEY"] = api_key
-            cfg["gemini_api_key_secret"] = "GEMINI_API_KEY"
-    else:
-        cfg["google_cloud_project"] = p.ask(
-            "GCP project ID (Vertex AI runs here)",
-            default="facil-dev",
-            env="WIZ_GCP_PROJECT",
-        )
+    cfg["google_cloud_project"] = p.ask(
+        "GCP project ID (Vertex AI runs here)",
+        default="facil-dev",
+        env="WIZ_GCP_PROJECT",
+    )
     return cfg
 
 

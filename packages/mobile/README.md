@@ -65,7 +65,7 @@ CI quality gates (always-on):
 
 - **Type check** — `npm run type-check` (must be 0 errors).
 - **Lint** — `npm run lint` (max-warnings 100).
-- **OpenAPI drift** — regenerate `openapi-types.ts` against staging and fail if it diverges from the committed file (planned).
+- **OpenAPI drift** — regenerate `openapi-types.ts` from a local backend (`ENABLE_API_DOCS=true`) in CI and fail if it diverges from the committed file (planned).
 
 `mobile-eas-build.yml` is triggered by:
 - **Manual dispatch** (`workflow_dispatch`) with a profile + platform selector.
@@ -99,11 +99,14 @@ Mobile consumes the FastAPI backend. The contract is enforced at three layers:
 ### Regenerating types
 
 ```bash
-npm run types:gen          # From staging (default — recommended for CI/PR work)
-npm run types:gen-local    # From a local backend (uvicorn on :8000)
+# Backend running locally with the schema enabled:
+#   cd packages/backend && ENABLE_API_DOCS=true uvicorn app.main:app --port 8000
+npm run types:gen
 ```
 
-Both commands fetch `openapi.json` and overwrite `src/core/api/openapi-types.ts`. Commit the regenerated file alongside any backend schema change to keep the mobile contract in sync.
+The command fetches `openapi.json` from the local backend and overwrites `src/core/api/openapi-types.ts`. Commit the regenerated file alongside any backend schema change to keep the mobile contract in sync.
+
+The API schema is **not** published by staging/production (`ENABLE_API_DOCS` is off since the 2026-12-14 security incident: the public schema was used for reconnaissance).
 
 ### Adding a new endpoint
 

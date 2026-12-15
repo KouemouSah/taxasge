@@ -14,7 +14,7 @@
  * upstream rather than re-typing here.
  *
  * IMPORTANT: do not edit `openapi-types.ts` directly. Re-run `npm run types:gen`
- * (staging) or `npm run types:gen-local` (local backend) after backend changes.
+ * against a local backend started with ENABLE_API_DOCS=true after backend changes.
  */
 
 import type { components } from './openapi-types';

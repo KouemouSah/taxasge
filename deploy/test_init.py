@@ -168,8 +168,8 @@ class TestEndToEndNonInteractive:
             if key.startswith("WIZ_"):
                 monkeypatch.delenv(key)
 
-        # Provide a Gemini key via env so the AI section doesn't fail.
-        monkeypatch.setenv("WIZ_GEMINI_API_KEY", "fake-test-key")
+        # Provide a GCP project via env so the AI (Vertex) section has a value.
+        monkeypatch.setenv("WIZ_GCP_PROJECT", "fake-test-project")
 
         config_out = tmp_path / "config.yaml"
         secrets_out = tmp_path / ".env.secrets"
@@ -209,7 +209,7 @@ class TestEndToEndNonInteractive:
         for key in list(os.environ.keys()):
             if key.startswith("WIZ_"):
                 monkeypatch.delenv(key)
-        monkeypatch.setenv("WIZ_GEMINI_API_KEY", "fake")
+        monkeypatch.setenv("WIZ_GCP_PROJECT", "fake-project")
 
         cfg_path = tmp_path / "cfg.yaml"
         cfg_path.write_text("# old content")
@@ -231,7 +231,7 @@ class TestEndToEndNonInteractive:
         for key in list(os.environ.keys()):
             if key.startswith("WIZ_"):
                 monkeypatch.delenv(key)
-        monkeypatch.setenv("WIZ_GEMINI_API_KEY", "fake")
+        monkeypatch.setenv("WIZ_GCP_PROJECT", "fake-project")
 
         cfg_path = tmp_path / "cfg.yaml"
         cfg_path.write_text("# old content")
@@ -254,7 +254,7 @@ class TestEndToEndNonInteractive:
                 monkeypatch.delenv(key)
         monkeypatch.setenv("WIZ_PROJECT_NAME", "myproject")
         monkeypatch.setenv("WIZ_ENVIRONMENT", "production")
-        monkeypatch.setenv("WIZ_GEMINI_API_KEY", "fake")
+        monkeypatch.setenv("WIZ_GCP_PROJECT", "fake-project")
 
         cfg_path = tmp_path / "cfg.yaml"
         sec_path = tmp_path / ".env.secrets"
@@ -341,7 +341,7 @@ class TestEndToEndDatabaseMode:
         for key in list(os.environ.keys()):
             if key.startswith("WIZ_"):
                 monkeypatch.delenv(key)
-        monkeypatch.setenv("WIZ_GEMINI_API_KEY", "fake")
+        monkeypatch.setenv("WIZ_GCP_PROJECT", "fake-project")
         cfg_path = tmp_path / "cfg.yaml"
         sec_path = tmp_path / ".env.secrets"
         rc = wiz.main([
@@ -360,7 +360,7 @@ class TestEndToEndDatabaseMode:
         for key in list(os.environ.keys()):
             if key.startswith("WIZ_"):
                 monkeypatch.delenv(key)
-        monkeypatch.setenv("WIZ_GEMINI_API_KEY", "fake")
+        monkeypatch.setenv("WIZ_GCP_PROJECT", "fake-project")
         monkeypatch.setenv("WIZ_PROVIDER", "docker-local")
         monkeypatch.setenv("WIZ_DOCKER_DB_MODE", "external")
         monkeypatch.setenv(

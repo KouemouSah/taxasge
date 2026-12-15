@@ -20,7 +20,7 @@
 | `SECRET_KEY` | str | FastAPI session signing |
 | `REDIS_URL` | str | Cache + rate limit + idempotency |
 | `GOOGLE_CLOUD_PROJECT` | str | Vertex AI + Secret Manager namespace |
-| `GEMINI_API_KEY` | str | OR Vertex AI ADC (one of the two required) |
+| ~~`GEMINI_API_KEY`~~ | — | Removed 2026-12-15: Vertex AI via ADC only |
 | `FIREBASE_PROJECT_ID` | str | Push notifications + Storage |
 | `FIREBASE_STORAGE_BUCKET` | str | File uploads (Supabase Storage alternative) |
 | `CRON_SECRET` | str | Auth token for `/cron/*` endpoints |
