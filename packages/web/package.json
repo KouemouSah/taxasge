@@ -150,7 +150,7 @@
     "@storybook/addon-interactions": "^8.2.6",
     "@storybook/addon-links": "^8.2.6",
     "@storybook/blocks": "^8.2.6",
-    "@storybook/nextjs": "^8.2.6",
+    "@storybook/nextjs": "^11.0.6",
     "@storybook/react": "^8.2.6",
     "@storybook/test": "^8.2.6",
     "@tailwindcss/typography": "^0.5.19",
