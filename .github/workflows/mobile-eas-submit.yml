@@ -67,6 +67,8 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
        github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'workflow_dispatch' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
        startsWith(github.event.workflow_run.head_branch, 'v'))
 
     env:
@@ -121,10 +123,19 @@ jobs:
 
       - name: Resolve track + build_id
         id: params
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          IN_TRACK: ${{ inputs.track }}
+          IN_BUILD_ID: ${{ inputs.build_id }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TRACK="${{ inputs.track }}"
-            BUILD_ID="${{ inputs.build_id }}"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TRACK="$IN_TRACK"
+            BUILD_ID="$IN_BUILD_ID"
+            [[ "$TRACK" =~ ^(internal|alpha|beta|production)$ ]] || { echo "::error::bad track"; exit 1; }
+            # EAS build ids are UUIDs; anything else could inject into the eas command line.
+            if [ -n "$BUILD_ID" ] && ! [[ "$BUILD_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+              echo "::error::build_id must be an EAS build UUID"; exit 1
+            fi
           else
             # workflow_run trigger after a tag-push build → internal track
             TRACK="internal"

@@ -1,0 +1,186 @@
+# =============================================================================
+# Security scans (incident 2026-12-14 follow-up) — free tooling only
+# =============================================================================
+# Blocking on every PR / push:
+#   - gitleaks  : secrets in the NEW commits (range scan)
+#   - zizmor    : GitHub Actions security, high severity must be 0
+#   - trivy     : Dockerfile misconfiguration, HIGH/CRITICAL (documented ignores)
+#   - npm audit : production dependencies, ratchet (counts may only go down)
+#   - pip-audit : backend dependencies, ratchet (counts may only go down)
+# Weekly (and manual): full-history gitleaks report + OWASP ZAP baseline
+# (passive) against staging. Reports only: they feed the remediation backlog.
+# Scanners run from digest-pinned images / pinned versions (no third-party
+# actions), so a compromised action tag cannot run here.
+# =============================================================================
+
+name: Security Scans
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop]
+  schedule:
+    - cron: '0 4 * * 1'   # Monday 04:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-scans-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+  ZIZMOR_VERSION: '1.33.1'
+  PIP_AUDIT_VERSION: '2.10.1'
+  # Ratchets measured 2026-12-16 — lower them when fixed, never raise them.
+  NPM_PROD_MAX_CRITICAL: '4'
+  NPM_PROD_MAX_HIGH: '26'
+  PIP_MAX_VULNS: '-1'      # -1 = baseline not measured yet (report only)
+  STAGING_BACKEND: https://taxasge-backend-staging-xrlbgdr5eq-uc.a.run.app
+  STAGING_FRONTEND: https://taxasge-frontend-staging-xrlbgdr5eq-uc.a.run.app
+
+jobs:
+  gitleaks:
+    name: Secrets (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        shell: bash
+        run: |
+          case "$EVENT" in
+            pull_request) RANGE="$PR_BASE..HEAD"; EXIT=1 ;;
+            push)
+              if [ -z "$PUSH_BEFORE" ] || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ]; then
+                RANGE="HEAD~1..HEAD"; else RANGE="$PUSH_BEFORE..HEAD"; fi; EXIT=1 ;;
+            *) RANGE=""; EXIT=0 ;;   # schedule / dispatch: full history, report only
+          esac
+          echo "range='${RANGE:-full history}' blocking=$EXIT" | tee -a "$GITHUB_STEP_SUMMARY"
+          # safe.directory: the checkout belongs to the runner uid, not the container's.
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            "$GITLEAKS_IMAGE" \
+            git --redact --no-banner --exit-code "$EXIT" \
+            ${RANGE:+--log-opts="--no-merges $RANGE"} /repo
+
+  zizmor:
+    name: Workflow security (zizmor)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Audit (high severity blocks)
+        shell: bash
+        run: |
+          pipx run "zizmor==$ZIZMOR_VERSION" --offline --config .github/zizmor.yml --format plain .github/workflows \
+            > zizmor.txt 2>&1 || true
+          tail -n 1 zizmor.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          pipx run "zizmor==$ZIZMOR_VERSION" --offline --config .github/zizmor.yml --min-severity high --format plain .github/workflows
+
+  trivy-config:
+    name: Dockerfile misconfig (trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Scan Dockerfiles
+        shell: bash
+        run: |
+          for df in packages/backend/Dockerfile packages/security-guard/Dockerfile; do
+            echo "== $df"
+            docker run --rm -v "$PWD:/src" -w /src "$TRIVY_IMAGE" config --quiet \
+              --severity HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore "$df"
+          done
+
+  npm-audit:
+    name: npm audit (production, ratchet)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
+      - name: Audit lockfile (no install)
+        shell: bash
+        run: |
+          npm audit --omit=dev --json > audit.json || true
+          read -r CRIT HIGH TOTAL < <(python3 -c "import json;m=json.load(open('audit.json'))['metadata']['vulnerabilities'];print(m['critical'],m['high'],m['total'])")
+          echo "npm prod: critical=$CRIT (max $NPM_PROD_MAX_CRITICAL) high=$HIGH (max $NPM_PROD_MAX_HIGH) total=$TOTAL" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$CRIT" -gt "$NPM_PROD_MAX_CRITICAL" ] || [ "$HIGH" -gt "$NPM_PROD_MAX_HIGH" ]; then
+            echo "::error::npm production vulnerabilities increased"; exit 1
+          fi
+
+  pip-audit:
+    name: pip-audit (backend, ratchet)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.11'
+      - name: Audit requirements
+        shell: bash
+        run: |
+          pip install "pip-audit==$PIP_AUDIT_VERSION"
+          pip-audit -r packages/backend/requirements.txt --progress-spinner off -f json -o pip.json || true
+          N=$(python3 -c "import json;d=json.load(open('pip.json'));print(sum(len(x['vulns']) for x in d['dependencies']))")
+          python3 -c "
+          import json
+          d=json.load(open('pip.json'))
+          for x in d['dependencies']:
+              for v in x['vulns']:
+                  print(f\"{x['name']}=={x['version']}  {v['id']}  fix: {','.join(v['fix_versions']) or '-'}\")
+          " | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "pip-audit: $N vulnerabilities (max $PIP_MAX_VULNS)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$PIP_MAX_VULNS" -ge 0 ] && [ "$N" -gt "$PIP_MAX_VULNS" ]; then
+            echo "::error::backend vulnerabilities increased"; exit 1
+          fi
+
+  zap-baseline:
+    name: OWASP ZAP baseline (staging, weekly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [backend, frontend]
+    steps:
+      - name: Passive scan
+        env:
+          TARGET: ${{ matrix.target }}
+        shell: bash
+        run: |
+          URL=$([ "$TARGET" = backend ] && echo "$STAGING_BACKEND/health" || echo "$STAGING_FRONTEND/")
+          mkdir -p zap && chmod 777 zap
+          # -I: warnings do not fail the job (report only); -j: AJAX spider off
+          docker run --rm -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-baseline.py -t "$URL" -m 3 -I -r "zap-$TARGET.html" -J "zap-$TARGET.json" || true
+          python3 -c "
+          import json,collections
+          d=json.load(open('zap/zap-$TARGET.json'))
+          c=collections.Counter(a['riskdesc'].split()[0] for s in d['site'] for a in s['alerts'])
+          print('ZAP $TARGET:', dict(c))
+          " | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: zap-${{ matrix.target }}
+          path: zap/
+          retention-days: 30
