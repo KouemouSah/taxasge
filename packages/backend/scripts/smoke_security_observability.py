@@ -136,12 +136,21 @@ def main() -> int:
                 else:
                     logger.success(f"[5/10] mv_request_telemetry_hourly latest hour: {last_hour}")
 
-        # 6. Sample correction sanity (estimated_requests >= raw count)
+        # 6. Sample correction sanity (estimated_requests >= raw count).
+        # Same window on both sides, CLOSED hours only: the MV is a snapshot,
+        # so its latest bucket (and anything after) may be partial versus the
+        # live table — comparing those made this check fail whenever traffic
+        # arrived after the last REFRESH (race, not a sampling bug). Every hour
+        # strictly before the MV's latest bucket was closed when it refreshed.
         cur.execute(
+            "WITH w AS ("
+            "  SELECT date_trunc('hour', now() - interval '24 hours') AS lo, max(hour) AS hi "
+            "  FROM mv_request_telemetry_hourly) "
             "SELECT "
-            "  (SELECT count(*) FROM request_telemetry WHERE \"timestamp\" > now() - interval '24 hours') AS raw, "
-            "  (SELECT COALESCE(SUM(request_count_est), 0) FROM mv_request_telemetry_hourly "
-            "   WHERE hour > now() - interval '24 hours') AS estimated"
+            "  (SELECT count(*) FROM request_telemetry, w "
+            "   WHERE \"timestamp\" >= w.lo AND \"timestamp\" < w.hi) AS raw, "
+            "  (SELECT COALESCE(SUM(request_count_est), 0) FROM mv_request_telemetry_hourly, w "
+            "   WHERE hour >= w.lo AND hour < w.hi) AS estimated"
         )
         raw, estimated = cur.fetchone()
         if raw > 0 and estimated < raw:
