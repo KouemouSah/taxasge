@@ -70,6 +70,8 @@ def flatten_json(data: dict, parent_key: str = '', sep: str = '.') -> Dict[str, 
 @router.get("/namespaces")
 async def list_frontend_namespaces(
     conn: asyncpg.Connection = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.view")),
 ):
     """
     Get list of all frontend translation namespaces
@@ -95,6 +97,8 @@ async def list_frontend_namespaces(
 @router.get("/stats")
 async def get_frontend_translation_stats(
     conn: asyncpg.Connection = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.view")),
 ):
     """
     Get statistics about frontend translations
@@ -154,6 +158,8 @@ async def export_namespace_json(
     namespace: str,
     language: str = Query("es", description="Language to export (es, fr, en)"),
     conn: asyncpg.Connection = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.view")),
 ):
     """
     Export a namespace as nested JSON for frontend
@@ -204,6 +210,8 @@ async def export_namespace_json(
 async def export_all_frontend_json(
     language: str = Query("es", description="Language to export (es, fr, en)"),
     conn: asyncpg.Connection = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.view")),
 ):
     """
     Export ALL frontend translations as nested JSON
@@ -548,6 +556,8 @@ async def search_frontend_translations(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     conn: asyncpg.Connection = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("translation.view")),
 ):
     """
     Search frontend translations

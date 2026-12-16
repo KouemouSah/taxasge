@@ -111,15 +111,23 @@ jobs:
           # Developer Account is wired up in EAS credentials. Flip to `all`
           # once the account is ready.
           MOBILE_BUILD_PLATFORM: ${{ vars.MOBILE_BUILD_PLATFORM }}
+          # Expressions passed through env, never expanded inside the script.
+          GIT_REF: ${{ github.ref }}
+          IN_PROFILE: ${{ github.event.inputs.profile }}
+          IN_PLATFORM: ${{ github.event.inputs.platform }}
         run: |
           # Tag push → production. Manual dispatch → user inputs.
-          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+          if [[ "$GIT_REF" == refs/tags/v* ]]; then
             echo "profile=production" >> $GITHUB_OUTPUT
             PLATFORM="${MOBILE_BUILD_PLATFORM:-android}"
             echo "platform=$PLATFORM" >> $GITHUB_OUTPUT
           else
-            echo "profile=${{ github.event.inputs.profile || 'preview' }}" >> $GITHUB_OUTPUT
-            echo "platform=${{ github.event.inputs.platform || 'android' }}" >> $GITHUB_OUTPUT
+            PROFILE="${IN_PROFILE:-preview}"; PLATFORM="${IN_PLATFORM:-android}"
+            # choice inputs, re-validated (defence in depth)
+            [[ "$PROFILE" =~ ^(development|preview|production)$ ]] || { echo "::error::bad profile"; exit 1; }
+            [[ "$PLATFORM" =~ ^(android|ios|all)$ ]] || { echo "::error::bad platform"; exit 1; }
+            echo "profile=$PROFILE" >> $GITHUB_OUTPUT
+            echo "platform=$PLATFORM" >> $GITHUB_OUTPUT
           fi
 
       - name: Trigger EAS build (${{ steps.params.outputs.platform }} on ${{ steps.params.outputs.profile }})

@@ -196,6 +196,10 @@ class Settings(BaseSettings):
     # ========================================================================
     
     ALLOWED_HOSTS: List[str] = Field(default=["*"])
+    # Number of Google proxies appending to X-Forwarded-For in front of the
+    # backend: 1 = direct *.run.app, 2 = behind an external HTTPS load balancer.
+    # See app/core/client_ip.py (rate limits, audit IPs, telemetry).
+    CLIENT_IP_TRUSTED_HOPS: int = Field(default=1, ge=1, le=5, env="CLIENT_IP_TRUSTED_HOPS")
     CORS_ORIGINS: List[str] = Field(default=[])
     CORS_ALLOW_CREDENTIALS: bool = True
     CORS_ALLOW_METHODS: List[str] = ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"]

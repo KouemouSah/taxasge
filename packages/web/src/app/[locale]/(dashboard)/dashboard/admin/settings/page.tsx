@@ -37,7 +37,6 @@ interface SmtpConfiguration {
   smtp_from_name: string
   smtp_use_tls: boolean
   smtp_password_configured: boolean
-  smtp_password_length: number
 }
 
 interface DiagnosticResponse {

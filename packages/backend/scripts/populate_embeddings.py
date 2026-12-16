@@ -3,7 +3,7 @@
 Populate Embeddings Script - Generate embeddings for fiscal services
 
 This script generates and stores embeddings for all fiscal services
-in the database using Gemini text-embedding-004 model.
+in the database using the Vertex AI embedding model (GEMINI_EMBEDDING_MODEL, default text-embedding-005).
 
 STANDALONE VERSION: Does not import app modules to avoid circular imports.
 
@@ -69,7 +69,7 @@ class StandaloneEmbeddingService:
         # Get config from environment
         self.project = os.getenv("GOOGLE_CLOUD_PROJECT", "taxasge-dev")
         self.location = os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1")
-        self.model_name = os.getenv("GEMINI_EMBEDDING_MODEL", "text-embedding-004")
+        self.model_name = os.getenv("GEMINI_EMBEDDING_MODEL", "text-embedding-005")
         self.batch_size = int(os.getenv("EMBEDDING_BATCH_SIZE", "250"))
 
         if not VERTEX_AI_AVAILABLE:

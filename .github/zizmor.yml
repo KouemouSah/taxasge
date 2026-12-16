@@ -1,0 +1,18 @@
+# zizmor configuration — every ignore carries its justification (reviewed 2026-12-16).
+rules:
+  cache-poisoning:
+    # setup-node npm cache / Gradle cache in release-producing workflows.
+    # GitHub cache scope: a run can only WRITE the cache of its own ref, and only
+    # same-repository refs run these workflows (no pull_request_target, no fork
+    # trigger). A fork PR cannot seed the develop / tag cache. Disabling the cache
+    # would add build minutes for no reduction of a reachable attack path.
+    ignore:
+      - inspector-build.yml
+      - mobile-build.yml
+      - mobile-eas-build.yml
+  dangerous-triggers:
+    # workflow_run is restricted in the job `if:` to a SUCCESSFUL parent run that
+    # was itself a workflow_dispatch from THIS repository on a v* ref; the job
+    # checks out the default branch and consumes no artifact from the parent.
+    ignore:
+      - mobile-eas-submit.yml

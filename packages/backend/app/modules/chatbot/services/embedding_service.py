@@ -1,7 +1,7 @@
 """
 Embedding Service - Generate semantic embeddings using Gemini
 
-Uses Google Cloud Vertex AI text-embedding-004 model to generate
+Uses the Vertex AI embedding model configured in GEMINI_EMBEDDING_MODEL to generate
 768-dimensional embeddings for semantic search.
 
 Author: Claude Code
@@ -27,7 +27,7 @@ from app.core.ai_telemetry import traced_embed_sync
 
 class EmbeddingService:
     """
-    Generate embeddings using Gemini text-embedding-004
+    Generate embeddings using the configured Vertex AI embedding model
 
     Model specifications:
     - Dimensions: 768

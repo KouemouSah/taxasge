@@ -49,7 +49,7 @@ jobs:
         env:
           ENVIRONMENT: testing
         run: |
-          pytest tests/test_config.py tests/test_init_database.py tests/test_i18n_json.py -v --tb=short
+          pytest tests/test_config.py tests/test_init_database.py tests/test_i18n_json.py tests/test_legislacion_reindex.py -v --tb=short
 
       # Security regression gate (incident 2026-12-14): SSRF egress guard,
       # sign-up role allowlist, debug endpoint guard, PDF resource loading,
@@ -68,6 +68,11 @@ jobs:
         run: |
           pip install pyyaml
           pytest deploy -q --tb=short -p no:cacheprovider
+
+      # Vertex budget kill switch (stdlib only, own package).
+      - name: Run security-guard tests
+        working-directory: ${{ github.workspace }}/packages/security-guard
+        run: python -m pytest tests -q -p no:cacheprovider
 
       - name: Check backend health
         run: |

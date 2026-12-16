@@ -55,7 +55,7 @@ jobs:
 
       - name: Run tests
         run: |
-          pytest tests/test_config.py tests/test_init_database.py tests/test_i18n_json.py -v --no-cov
+          pytest tests/test_config.py tests/test_init_database.py tests/test_i18n_json.py tests/test_legislacion_reindex.py -v --no-cov
 
       # Security regression gate (incident 2026-12-14). Must never be made
       # non-blocking: no `|| true`, no continue-on-error.
@@ -322,7 +322,7 @@ jobs:
             --set-secrets="DATABASE_URL=database-url:latest" \
             --set-env-vars="GOOGLE_CLOUD_PROJECT=${{ env.PROJECT_ID }}" \
             --set-env-vars="GOOGLE_CLOUD_LOCATION=${{ env.REGION }}" \
-            --set-env-vars="GEMINI_EMBEDDING_MODEL=text-embedding-004" \
+            --set-env-vars="GEMINI_EMBEDDING_MODEL=text-embedding-005" \
             --command="python" \
             --args="scripts/populate_embeddings.py,--batch-size,250" \
             --max-retries=1 \
@@ -360,15 +360,21 @@ jobs:
             sleep 5
           done
 
-      - name: API endpoints check
-        run: |
-          URL="${{ needs.deploy.outputs.url }}"
-          echo "📡 Checking API endpoints..."
-          curl -sf "$URL/api/v1/chatbot/" || echo "Chatbot endpoint check"
-          # API docs/schema must NOT be public (ENABLE_API_DOCS off)
-          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/openapi.json")
-          if [ "$code" != "404" ]; then echo "::error::/openapi.json returned $code (expected 404)"; exit 1; fi
-          echo "✅ /openapi.json not exposed"
+      - name: Checkout security smoke script
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: packages/backend/scripts/security_smoke.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # Blocking: replays the unauthenticated steps of incident 2026-12-14
+      # (sign-up as admin, anonymous admin/webhook/cron access, forged JWTs,
+      # debug/docs surface, CORS look-alike origin, security headers).
+      - name: Security smoke (post-deploy, blocking)
+        env:
+          URL: ${{ needs.deploy.outputs.url }}
+        shell: bash  # -eo pipefail: the tee must not mask a failing check
+        run: python3 packages/backend/scripts/security_smoke.py "$URL" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Deployment summary
         run: |

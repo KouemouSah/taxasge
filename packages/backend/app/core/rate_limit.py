@@ -44,16 +44,11 @@ from loguru import logger
 
 
 def _client_ip(request: Request) -> str:
-    """Best-effort extraction of the client IP behind proxies."""
-    fwd = request.headers.get("x-forwarded-for")
-    if fwd:
-        # First hop is the real client IP
-        return fwd.split(",")[0].strip()
-    real = request.headers.get("x-real-ip")
-    if real:
-        return real.strip()
-    client = request.client
-    return client.host if client else "unknown"
+    """Client IP behind Cloud Run (see app/core/client_ip.py): the first
+    X-Forwarded-For entry is caller-controlled and must never key a limit."""
+    from app.core.client_ip import get_client_ip
+
+    return get_client_ip(request) or "unknown"
 
 
 def _detect_language(request: Request) -> str:
