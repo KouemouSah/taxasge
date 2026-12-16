@@ -496,20 +496,43 @@ async def force_password_change_bulk(
     admin_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("user.suspend")),
 ):
-    """Require every matching account to change its password at next sign-in."""
+    """Require every matching account to change its password; signs them out now.
+
+    Flag, then revoke sessions (+ live access tokens via Redis) and refresh
+    tokens of every flagged matching account, all set-based. Accounts flagged
+    earlier (e.g. by migration 338) are signed out too.
+    """
+    from app.modules.auth.repositories.session_repository import SessionRepository
+    from app.repositories.refresh_token_repository import RefreshTokenRepository
+
+    exclude_user_id = None if body.include_self else str(admin_user.id)
     flagged = await user_repository.flag_password_change_bulk(
-        roles=body.roles,
-        exclude_user_id=None if body.include_self else str(admin_user.id),
+        roles=body.roles, exclude_user_id=exclude_user_id,
+    )
+    sessions_revoked = await SessionRepository().revoke_sessions_of_flagged_users(
+        roles=body.roles, exclude_user_id=exclude_user_id,
+    )
+    tokens_revoked = await RefreshTokenRepository().revoke_tokens_of_flagged_users(
+        roles=body.roles, exclude_user_id=exclude_user_id,
     )
     await user_repository.log_user_activity(UserActivity(
         user_id=admin_user.id,
         action="force_password_change_bulk",
         resource="users",
-        metadata={"roles": body.roles or "all", "include_self": body.include_self, "flagged": flagged},
+        metadata={
+            "roles": body.roles or "all",
+            "include_self": body.include_self,
+            "flagged": flagged,
+            "sessions_revoked": sessions_revoked,
+            "refresh_tokens_revoked": tokens_revoked,
+        },
         timestamp=datetime.now(timezone.utc),
     ))
-    logger.warning(f"Admin {admin_user.id} forced a password change on {flagged} account(s)")
-    return {"flagged": flagged}
+    logger.warning(
+        f"Admin {admin_user.id} forced a password change on {flagged} account(s), "
+        f"{sessions_revoked} session(s) revoked"
+    )
+    return {"flagged": flagged, "sessions_revoked": sessions_revoked}
 
 
 @router.post("/{user_id}/force-password-change")

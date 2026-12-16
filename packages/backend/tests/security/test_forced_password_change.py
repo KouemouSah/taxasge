@@ -247,13 +247,58 @@ async def test_revoke_all_sessions_blocks_live_access_tokens():
     repo.db_manager = MagicMock(execute_query=AsyncMock(
         return_value=[{"access_token": "h1"}, {"access_token": None}, {"access_token": "h2"}]
     ))
-    cache = MagicMock(set=AsyncMock())
+    cache = MagicMock(mset=AsyncMock())
     with patch("app.core.cache.get_cache", return_value=cache):
         count = await repo.revoke_all_user_sessions(USER_ID)
     assert count == 3
-    keys = sorted(c.args[0] for c in cache.set.await_args_list)
+    keys = sorted(k for c in cache.mset.await_args_list for k in c.args[0])
     assert keys == ["revoked:h1", "revoked:h2"]
-    assert all(c.kwargs["ttl"] >= 3600 for c in cache.set.await_args_list)
+    assert all(c.kwargs["ttl"] >= 3600 for c in cache.mset.await_args_list)
+
+
+@pytest.mark.asyncio
+async def test_revocation_keys_are_written_in_bounded_batches():
+    repo = SessionRepository.__new__(SessionRepository)
+    cache = MagicMock(mset=AsyncMock())
+    hashes = [f"h{i}" for i in range(1201)]
+    with patch("app.core.cache.get_cache", return_value=cache):
+        await repo._cache_access_token_revocations(hashes)
+    sizes = [len(c.args[0]) for c in cache.mset.await_args_list]
+    assert sizes == [500, 500, 201]
+
+
+# ------------------------------------------------- admin bulk action
+@pytest.mark.asyncio
+async def test_bulk_revocation_is_set_based_and_blocks_live_tokens():
+    repo = SessionRepository.__new__(SessionRepository)
+    repo.db_manager = MagicMock(execute_query=AsyncMock(
+        return_value=[{"access_token": "a"}, {"access_token": "b"}]
+    ))
+    cache = MagicMock(mset=AsyncMock())
+    with patch("app.core.cache.get_cache", return_value=cache):
+        n = await repo.revoke_sessions_of_flagged_users(roles=["agent"], exclude_user_id=USER_ID)
+    assert n == 2
+    sql, *args = repo.db_manager.execute_query.await_args.args
+    assert "FROM users u" in sql and "password_must_change = true" in sql
+    assert args[2] == ["agent"] and args[3] == USER_ID
+    assert sorted(cache.mset.await_args.args[0]) == ["revoked:a", "revoked:b"]
+
+
+@pytest.mark.asyncio
+async def test_bulk_refresh_token_revocation_uses_same_filter():
+    from app.modules.auth.repositories.refresh_token_repository import RefreshTokenRepository
+    repo = RefreshTokenRepository.__new__(RefreshTokenRepository)
+    repo.db_manager = MagicMock(execute_command=AsyncMock(return_value="UPDATE 7"))
+    assert await repo.revoke_tokens_of_flagged_users(roles=None, exclude_user_id=None) == 7
+    sql, roles, exclude = repo.db_manager.execute_command.await_args.args
+    assert "password_must_change = true" in sql and roles is None and exclude is None
+
+
+def test_bulk_endpoint_signs_flagged_users_out():
+    src = (BACKEND / "app/modules/admin/api/user_management_routes.py").read_text(encoding="utf-8")
+    body = src.split("async def force_password_change_bulk", 1)[1].split("\n@router", 1)[0]
+    assert "revoke_sessions_of_flagged_users" in body
+    assert "revoke_tokens_of_flagged_users" in body
 
 
 # ------------------------------------------------- middleware and refresh

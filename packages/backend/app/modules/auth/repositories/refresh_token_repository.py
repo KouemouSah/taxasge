@@ -425,6 +425,30 @@ class RefreshTokenRepository:
             logger.error(f"❌ Error revoking tokens by session: {str(e)}")
             return False
 
+    async def revoke_tokens_of_flagged_users(
+        self, roles: Optional[List[str]], exclude_user_id: Optional[str]
+    ) -> int:
+        """Revoke the refresh tokens of every user who must change their password.
+
+        Set-based (one UPDATE joined on ``users``), same filter as
+        ``UserRepository.flag_password_change_bulk``.
+        """
+        result = await self.db_manager.execute_command(
+            """
+            UPDATE refresh_tokens rt
+            SET is_revoked = true, revoked_at = NOW()
+            FROM users u
+            WHERE rt.user_id = u.id
+              AND rt.is_revoked = false
+              AND u.password_must_change = true
+              AND ($1::text[] IS NULL OR u.role::text = ANY($1::text[]))
+              AND ($2::uuid IS NULL OR u.id <> $2::uuid)
+            """,
+            roles or None,
+            exclude_user_id,
+        )
+        return int(result.split()[-1]) if result and result.startswith("UPDATE") else 0
+
     async def revoke_all_user_tokens(
         self,
         user_id: str,

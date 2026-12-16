@@ -473,8 +473,9 @@ class UserRepository(BaseRepository[UserResponse]):
         """Flag every account with a password (optionally only ``roles``).
 
         One set-based UPDATE: no per-user round trip, so it scales to millions
-        of rows. Live tokens are not revoked one by one; the auth middleware
-        and /auth/refresh refuse flagged users on their next request.
+        of rows. The caller then revokes sessions and refresh tokens with the
+        same filter (SessionRepository.revoke_sessions_of_flagged_users,
+        RefreshTokenRepository.revoke_tokens_of_flagged_users).
         """
         result = await self.db_manager.execute_command(
             """
