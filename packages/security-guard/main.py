@@ -10,9 +10,13 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import FrozenSet
 
-from guard import GuardError, handle_budget
+from guard import GuardError, PoisonMessage, handle_budget
 
 HEALTH_PATH = "/health"
+# Pub/Sub push treats only 102/200/201/202/204 as an ack: any 4xx is redelivered
+# until retention expires. A message that can never parse is acknowledged
+# (logged as WARNING); only action failures answer 500 so Pub/Sub retries them.
+POISON_ACK = 204
 MAX_BODY = 64 * 1024
 
 
@@ -30,12 +34,14 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "security-guard"
 
     def _reply(self, status: int, payload: dict) -> None:
-        body = json.dumps(payload).encode()
+        body = b"" if status == 204 else json.dumps(payload).encode()  # 204: no body
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        if body:
+            self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        if body:
+            self.wfile.write(body)
 
     def do_GET(self) -> None:  # health probe
         # Not /healthz: Cloud Run's front end reserves paths ending in "z" and
@@ -48,14 +54,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0 or length > MAX_BODY:
-            self._reply(400, {"error": "bad length"})
+            _log("WARNING", "budget_message_rejected", error=f"bad length {length}")
+            self._reply(POISON_ACK, {})
             return
         body = self.rfile.read(length)
         try:
             outcome = handle_budget(body, os.environ["GOOGLE_CLOUD_PROJECT"], _exempt_periods())
-        except ValueError as exc:
+        except PoisonMessage as exc:
             _log("WARNING", "budget_message_rejected", error=str(exc))
-            self._reply(400, {"error": "invalid message"})  # ack-able: no retry storm
+            self._reply(POISON_ACK, {})
             return
         except GuardError as exc:
             _log("CRITICAL", "VERTEX_KILL_SWITCH_FAILED", error=str(exc))

@@ -36,6 +36,15 @@ class GuardError(RuntimeError):
     """The protective action could not be completed (caller must retry/alert)."""
 
 
+class PoisonMessage(ValueError):
+    """The delivery itself can never be processed (safe to acknowledge).
+
+    Deliberately distinct from ValueError: json.JSONDecodeError and other
+    ValueErrors raised while ACTING must never be mistaken for a bad message,
+    or the kill switch would fail open with the message acknowledged.
+    """
+
+
 @dataclass(frozen=True)
 class BudgetNotice:
     budget_name: str
@@ -128,7 +137,10 @@ class ServiceUsage:
 def handle_budget(body: bytes, project: str, exempt_periods: FrozenSet[str],
                   usage: Optional[ServiceUsage] = None) -> Dict[str, object]:
     """Process one push delivery. Returns a JSON-serialisable outcome."""
-    notice = parse_push_envelope(body)
+    try:
+        notice = parse_push_envelope(body)
+    except ValueError as exc:
+        raise PoisonMessage(str(exc)) from exc
     outcome: Dict[str, object] = {
         "budget": notice.budget_name, "cost": notice.cost, "amount": notice.budget,
         "currency": notice.currency, "period": notice.period, "ratio": round(notice.ratio, 4),
@@ -136,6 +148,11 @@ def handle_budget(body: bytes, project: str, exempt_periods: FrozenSet[str],
     if not should_cut(notice, exempt_periods):
         outcome["action"] = "exempt-period" if notice.period in exempt_periods else "below-threshold"
         return outcome
-    result = (usage or ServiceUsage(project)).disable(VERTEX_SERVICE)
+    try:
+        result = (usage or ServiceUsage(project)).disable(VERTEX_SERVICE)
+    except GuardError:
+        raise
+    except Exception as exc:  # network, timeout, unexpected API payload: fail CLOSED (retry + alert)
+        raise GuardError(f"disable {VERTEX_SERVICE}: {type(exc).__name__}: {exc}") from exc
     outcome["action"] = f"vertex-{result}"
     return outcome
