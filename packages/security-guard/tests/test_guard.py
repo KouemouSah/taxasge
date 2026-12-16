@@ -206,3 +206,37 @@ def test_deploy_workflow_probes_the_real_health_path():
     wf = (Path(__file__).resolve().parents[3] / ".github/workflows/deploy-security-guard.yml").read_text()
     assert f'"$URL{main.HEALTH_PATH}"' in wf
     assert "healthz" not in wf
+
+
+# --- fail-closed: errors while ACTING are never acknowledged as poison --------
+
+class BrokenStateHttp(FakeHttp):
+    """Service Usage answers 200 with a non-JSON body (JSONDecodeError is a ValueError)."""
+
+    def __call__(self, method, url, data, headers):
+        if method == "GET" and url != guard.METADATA_TOKEN_URL:
+            return 200, b"<html>not json</html>"
+        return super().__call__(method, url, data, headers)
+
+
+class NetworkDownHttp(FakeHttp):
+    def __call__(self, method, url, data, headers):
+        raise OSError("connection reset")
+
+
+@pytest.mark.parametrize("http_cls", [BrokenStateHttp, NetworkDownHttp])
+def test_action_errors_become_guard_error_not_poison(http_cls):
+    with pytest.raises(guard.GuardError) as exc:
+        run(envelope(cost=25), http_cls())
+    assert not isinstance(exc.value, ValueError)
+
+
+def test_only_parse_errors_are_poison():
+    with pytest.raises(guard.PoisonMessage):
+        run(b"garbage")
+
+
+def test_http_action_value_error_is_500_not_acked(server, monkeypatch, capsys):
+    monkeypatch.setattr(guard, "ServiceUsage", lambda project: guard.ServiceUsage(project, BrokenStateHttp()))
+    assert post(server, "/budget", envelope(cost=25))[0] == 500
+    assert "VERTEX_KILL_SWITCH_FAILED" in capsys.readouterr().out

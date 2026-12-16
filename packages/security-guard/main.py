@@ -10,7 +10,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import FrozenSet
 
-from guard import GuardError, handle_budget
+from guard import GuardError, PoisonMessage, handle_budget
 
 HEALTH_PATH = "/health"
 # Pub/Sub push treats only 102/200/201/202/204 as an ack: any 4xx is redelivered
@@ -60,7 +60,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(length)
         try:
             outcome = handle_budget(body, os.environ["GOOGLE_CLOUD_PROJECT"], _exempt_periods())
-        except ValueError as exc:
+        except PoisonMessage as exc:
             _log("WARNING", "budget_message_rejected", error=str(exc))
             self._reply(POISON_ACK, {})
             return
