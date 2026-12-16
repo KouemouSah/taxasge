@@ -53,7 +53,7 @@ def _trusted_hops() -> int:
     return int(getattr(get_settings(), "CLIENT_IP_TRUSTED_HOPS", 1) or 1)
 
 
-def client_ip(request: Optional[Request]) -> Optional[str]:
+def get_client_ip(request: Optional[Request]) -> Optional[str]:
     """Client IP for a FastAPI/Starlette request (None when unknown)."""
     if request is None:
         return None
@@ -62,7 +62,7 @@ def client_ip(request: Optional[Request]) -> Optional[str]:
 
 
 def client_ip_from_scope(scope: Any) -> Optional[str]:
-    """Same as client_ip() for raw ASGI middleware scopes."""
+    """Same as get_client_ip() for raw ASGI middleware scopes."""
     headers: Iterable[Tuple[bytes, bytes]] = scope.get("headers") or []
     xff = None
     for name, value in headers:

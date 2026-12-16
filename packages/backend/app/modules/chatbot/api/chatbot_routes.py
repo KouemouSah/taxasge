@@ -36,7 +36,7 @@ from app.database.connection import get_database as get_db
 from app.core.cache import check_rate_limit
 from app.config import get_settings
 import asyncpg
-from app.core.client_ip import client_ip
+from app.core.client_ip import get_client_ip
 
 router = APIRouter(tags=["Chatbot"])
 
@@ -350,7 +350,7 @@ async def chat(
     Interactive AI chat assistance for fiscal services
     """
     # Rate limiting: 30/min authenticated, 10/min per-IP anonymous
-    client_ip = (client_ip(http_request) or "unknown")
+    client_ip = (get_client_ip(http_request) or "unknown")
     rate_key = str(current_user.id) if current_user else f"anon:{client_ip}"
     rate_limit = 30 if current_user else 10
     is_allowed, remaining = await check_rate_limit(rate_key, "/chatbot/chat", rate_limit, 60)
@@ -508,7 +508,7 @@ async def chat_stream(
     Streaming AI chat for real-time responses
     """
     # Rate limiting: 30/min authenticated, 10/min per-IP anonymous
-    client_ip = (client_ip(http_request) or "unknown")
+    client_ip = (get_client_ip(http_request) or "unknown")
     rate_key = str(current_user.id) if current_user else f"anon:{client_ip}"
     rate_limit = 30 if current_user else 10
     is_allowed, remaining = await check_rate_limit(rate_key, "/chatbot/chat/stream", rate_limit, 60)

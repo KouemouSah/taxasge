@@ -46,9 +46,9 @@ from loguru import logger
 def _client_ip(request: Request) -> str:
     """Client IP behind Cloud Run (see app/core/client_ip.py): the first
     X-Forwarded-For entry is caller-controlled and must never key a limit."""
-    from app.core.client_ip import client_ip
+    from app.core.client_ip import get_client_ip
 
-    return client_ip(request) or "unknown"
+    return get_client_ip(request) or "unknown"
 
 
 def _detect_language(request: Request) -> str:

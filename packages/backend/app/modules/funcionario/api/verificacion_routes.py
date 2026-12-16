@@ -74,7 +74,7 @@ from app.modules.service_requests.services.preview_cache import preview_cache
 
 # Import Firebase Storage service for document upload
 from app.modules.documents.services.storage_service import firebase_storage_service
-from app.core.client_ip import client_ip
+from app.core.client_ip import get_client_ip
 
 # Preview cache TTL (30 minutes)
 PREVIEW_CACHE_TTL_SECONDS = 1800
@@ -114,7 +114,7 @@ async def start_session(
     logger.info(f"[Session] Starting session for user {current_user.id}, matricula={matricula}")
 
     try:
-        ip_address = (client_ip(request) if request else None)
+        ip_address = (get_client_ip(request) if request else None)
         user_agent = request.headers.get("user-agent") if request else None
 
         result = await verificacion_session_service.start_session(
@@ -469,7 +469,7 @@ async def create_verificacion(
         logger.info(f"[Verificacion] Creating verification for user {current_user.id}, matricula: {data.matricula}")
 
         # Get client info for audit
-        ip_address = client_ip(request)
+        ip_address = get_client_ip(request)
         user_agent = request.headers.get("user-agent")
 
         result = await verificacion_service.create_verification(

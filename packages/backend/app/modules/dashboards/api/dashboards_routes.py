@@ -59,7 +59,7 @@ from app.modules.dashboards.services import (
     DashboardsService,
     resolve_user_access,
 )
-from app.core.client_ip import client_ip
+from app.core.client_ip import get_client_ip
 
 router = APIRouter()
 
@@ -121,7 +121,7 @@ async def _record_audit(
         "access": access_describe,
         "latency_ms": latency_ms,
     }
-    ip = (client_ip(request) if request else None)
+    ip = (get_client_ip(request) if request else None)
     ua = request.headers.get("user-agent") if request else None
     try:
         async with pool.acquire() as conn:

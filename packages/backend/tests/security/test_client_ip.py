@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from starlette.requests import Request
 
-from app.core.client_ip import client_ip, client_ip_from_scope, resolve_client_ip
+from app.core.client_ip import client_ip_from_scope, get_client_ip, resolve_client_ip
 
 CLOUD_RUN_PEER = "169.254.169.126"  # measured on staging 2026-12-16
 
@@ -41,8 +41,8 @@ def _req(xff=None, peer=CLOUD_RUN_PEER):
 
 
 def test_request_helper_ignores_proxy_and_spoof():
-    assert client_ip(_req("203.0.113.77, 198.51.100.7")) == "198.51.100.7"
-    assert client_ip(None) is None
+    assert get_client_ip(_req("203.0.113.77, 198.51.100.7")) == "198.51.100.7"
+    assert get_client_ip(None) is None
 
 
 def test_scope_helper_matches_request_helper():
@@ -75,4 +75,44 @@ def test_no_module_reads_the_client_ip_directly():
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if pattern.search(line) and not line.lstrip().startswith("#"):
                 offenders.append(f"{rel}:{n}")
-    assert offenders == [], "use app.core.client_ip.client_ip(): " + ", ".join(offenders)
+    assert offenders == [], "use app.core.client_ip.get_client_ip(): " + ", ".join(offenders)
+
+
+# --- the rate-limit helpers really run (regression: a local variable named like the
+# imported helper made Python raise UnboundLocalError on every call) ------------
+
+def _xff_request(path="/api/v1/public/x"):
+    return Request({"type": "http", "method": "GET", "path": path, "query_string": b"",
+                    "headers": [(b"x-forwarded-for", b"203.0.113.77, 198.51.100.7")],
+                    "client": (CLOUD_RUN_PEER, 1), "server": ("testserver", 443), "scheme": "https"})
+
+
+def test_homepage_and_company_rate_limits_key_on_real_client(monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from app.modules.companies.api import company_public_routes
+    from app.modules.homepage.api import homepage_routes
+
+    seen = AsyncMock(return_value=(True, 10))
+    monkeypatch.setattr(homepage_routes, "check_rate_limit", seen)
+    monkeypatch.setattr(company_public_routes, "check_rate_limit", seen)
+    asyncio.run(homepage_routes.enforce_rate_limit(_xff_request(), 60, 60))
+    asyncio.run(company_public_routes._check_public_rate_limit(_xff_request()))
+    keys = [c.args[0] for c in seen.await_args_list]
+    assert keys == ["198.51.100.7", "public_dir:198.51.100.7"]
+
+
+def test_no_function_shadows_get_client_ip():
+    import ast
+
+    offenders = []
+    for path in APP.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                for t in targets:
+                    if isinstance(t, ast.Name) and t.id == "get_client_ip":
+                        offenders.append(f"{path.relative_to(APP).as_posix()}:{node.lineno}")
+    assert offenders == []
