@@ -90,6 +90,20 @@ export interface TwoFactorLoginResponse {
   message: string;
 }
 
+/**
+ * Correct credentials, but the password must be changed before any session
+ * exists (backend migration 338). change_token only unlocks
+ * /auth/password/forced-change/{request,confirm}.
+ */
+export interface PasswordChangeRequiredResponse {
+  password_change_required: true;
+  change_token: string;
+  /** Masked e-mail the code is sent to */
+  email: string;
+  expires_in: number;
+  message: string;
+}
+
 export interface PaginatedResponse<T> {
   items: T[];
   total: number;

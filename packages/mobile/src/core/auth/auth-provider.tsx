@@ -44,6 +44,7 @@ import { setSentryUser } from '@core/observability/sentry';
 import { identifyLogRocket } from '@core/observability/logrocket';
 import { reportDeviceIntegrity } from '@core/security/device-integrity';
 import type {
+  PasswordChangeRequiredResponse,
   RegisterData,
   TokenRefreshResponse,
   TokenResponse,
@@ -78,16 +79,27 @@ interface AuthState {
   isLoading: boolean;
 }
 
-/** Result of signIn - either full success or 2FA required */
-type SignInResult =
+/** Result of signIn / verify2FA */
+export type SignInResult =
   | { type: 'success' }
-  | { type: 'requires_2fa'; tempToken: string };
+  | { type: 'requires_2fa'; tempToken: string }
+  /** Correct credentials but the password must be changed first (migration 338).
+   *  The restricted token stays inside the provider (memory only). */
+  | { type: 'password_change_required'; email: string };
 
 interface AuthContextValue extends AuthState {
   /** Sign in with email + password. May return 'requires_2fa'. */
   signIn: (email: string, password: string) => Promise<SignInResult>;
   /** Complete 2FA verification after signIn returned 'requires_2fa'. */
-  verify2FA: (tempToken: string, code: string) => Promise<void>;
+  verify2FA: (tempToken: string, code: string) => Promise<SignInResult>;
+  /** Masked e-mail of the pending mandatory change, or null. */
+  pendingPasswordChangeEmail: string | null;
+  /** E-mail the code for the pending mandatory change. */
+  requestForcedPasswordChange: () => Promise<void>;
+  /** Verify code + set the new password, then sign in. */
+  completeForcedPasswordChange: (code: string, newPassword: string) => Promise<void>;
+  /** Abandon the pending mandatory change. */
+  cancelForcedPasswordChange: () => void;
   /** Register a new account. Requires prior email verification. */
   signUp: (data: RegisterData) => Promise<void>;
   /** Sign out: clear tokens, revoke session(s), reset state. */
@@ -123,6 +135,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   // Prevent concurrent refresh attempts
   const isRefreshing = useRef(false);
+
+  // Mandatory password change: the restricted token never leaves memory
+  // (not in navigation params, not in secure storage).
+  const changeTokenRef = useRef<string | null>(null);
+  const [pendingPasswordChangeEmail, setPendingPasswordChangeEmail] = useState<string | null>(null);
 
   // -------------------------------------------------------------------
   // Bootstrap: validate stored tokens on mount
@@ -286,6 +303,33 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }
 
   // -------------------------------------------------------------------
+  // Session helpers (shared by sign-in, 2FA and mandatory change)
+  // -------------------------------------------------------------------
+
+  /** Keep the restricted change token in memory and report the pending change. */
+  function holdPasswordChange(data: unknown): SignInResult | null {
+    const d = data as Partial<PasswordChangeRequiredResponse> | null;
+    if (!d || d.password_change_required !== true || typeof d.change_token !== 'string') return null;
+    changeTokenRef.current = d.change_token;
+    const email = d.email ?? '';
+    setPendingPasswordChangeEmail(email);
+    return { type: 'password_change_required', email };
+  }
+
+  /** Store tokens, load the full profile and mark the user authenticated. */
+  async function establishSession(tokenData: TokenResponse): Promise<void> {
+    const client = await getApiClient();
+    await setTokens(tokenData.access_token, tokenData.refresh_token);
+
+    // Fetch full profile from /users/profile for complete data
+    const profileResponse = await client.get<UserProfile>(API_ENDPOINTS.users.profile);
+    const profile = profileResponse.data;
+
+    setUserProfile(profile);
+    setState({ user: profile, isAuthenticated: true, isLoading: false });
+  }
+
+  // -------------------------------------------------------------------
   // Sign In
   // -------------------------------------------------------------------
 
@@ -293,10 +337,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     async (email: string, password: string): Promise<SignInResult> => {
       const client = await getApiClient();
 
-      const response = await client.post<TokenResponse | TwoFactorLoginResponse>(
-        API_ENDPOINTS.auth.login,
-        { email, password },
-      );
+      const response = await client.post<
+        TokenResponse | TwoFactorLoginResponse | PasswordChangeRequiredResponse
+      >(API_ENDPOINTS.auth.login, { email, password });
 
       const data = response.data;
 
@@ -305,17 +348,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
         return { type: 'requires_2fa', tempToken: data.temp_token };
       }
 
-      // Standard login - store tokens and fetch profile
-      const tokenData = data as TokenResponse;
-      await setTokens(tokenData.access_token, tokenData.refresh_token);
+      const pending = holdPasswordChange(data);
+      if (pending) return pending;
 
-      // Fetch full profile from /users/profile for complete data
-      const profileResponse = await client.get<UserProfile>(API_ENDPOINTS.users.profile);
-      const profile = profileResponse.data;
-
-      setUserProfile(profile);
-      setState({ user: profile, isAuthenticated: true, isLoading: false });
-
+      await establishSession(data as TokenResponse);
       return { type: 'success' };
     },
     [],
@@ -326,25 +362,57 @@ export function AuthProvider({ children }: AuthProviderProps) {
   // -------------------------------------------------------------------
 
   const verify2FA = useCallback(
-    async (tempToken: string, code: string): Promise<void> => {
+    async (tempToken: string, code: string): Promise<SignInResult> => {
       const client = await getApiClient();
 
-      const response = await client.post<TokenResponse>(
+      const response = await client.post<TokenResponse | PasswordChangeRequiredResponse>(
         API_ENDPOINTS.auth.login2faVerify,
         { temp_token: tempToken, code },
       );
 
-      await setTokens(response.data.access_token, response.data.refresh_token);
+      const pending = holdPasswordChange(response.data);
+      if (pending) return pending;
 
-      // Fetch full profile
-      const profileResponse = await client.get<UserProfile>(API_ENDPOINTS.users.profile);
-      const profile = profileResponse.data;
-
-      setUserProfile(profile);
-      setState({ user: profile, isAuthenticated: true, isLoading: false });
+      await establishSession(response.data as TokenResponse);
+      return { type: 'success' };
     },
     [],
   );
+
+  // -------------------------------------------------------------------
+  // Mandatory password change (backend migration 338)
+  // -------------------------------------------------------------------
+
+  const requestForcedPasswordChange = useCallback(async (): Promise<void> => {
+    const changeToken = changeTokenRef.current;
+    if (!changeToken) throw new Error('No pending password change');
+    const client = await getApiClient();
+    await client.post(API_ENDPOINTS.auth.forcedPasswordChangeRequest, { change_token: changeToken });
+  }, []);
+
+  const completeForcedPasswordChange = useCallback(
+    async (code: string, newPassword: string): Promise<void> => {
+      const changeToken = changeTokenRef.current;
+      if (!changeToken) throw new Error('No pending password change');
+      const client = await getApiClient();
+      const response = await client.post<TokenResponse>(
+        API_ENDPOINTS.auth.forcedPasswordChangeConfirm,
+        { change_token: changeToken, verification_code: code, new_password: newPassword },
+      );
+      changeTokenRef.current = null;
+      setPendingPasswordChangeEmail(null);
+      // Stored biometric credentials hold the replaced password: drop them,
+      // the user re-enables biometrics with the new one.
+      await clearBiometricCredentials();
+      await establishSession(response.data);
+    },
+    [],
+  );
+
+  const cancelForcedPasswordChange = useCallback((): void => {
+    changeTokenRef.current = null;
+    setPendingPasswordChangeEmail(null);
+  }, []);
 
   // -------------------------------------------------------------------
   // Sign Up
@@ -467,11 +535,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
       ...state,
       signIn,
       verify2FA,
+      pendingPasswordChangeEmail,
+      requestForcedPasswordChange,
+      completeForcedPasswordChange,
+      cancelForcedPasswordChange,
       signUp,
       signOut,
       refreshUser,
     }),
-    [state, signIn, verify2FA, signUp, signOut, refreshUser],
+    [
+      state, signIn, verify2FA, pendingPasswordChangeEmail, requestForcedPasswordChange,
+      completeForcedPasswordChange, cancelForcedPasswordChange, signUp, signOut, refreshUser,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -64,6 +64,12 @@ const DEFAULT_MESSAGES: Record<string, string> = {
  * 3. Generic Error instances
  * 4. Unknown thrown values
  */
+function pickErrorCode(data: Record<string, unknown>): string | undefined {
+  if (typeof data.error_code === 'string') return data.error_code;
+  if (typeof data.code === 'string') return data.code;
+  return undefined;
+}
+
 export function extractApiError(error: unknown): ApiError {
   // Case 1: Axios error with response from the server
   if (isAxiosError(error) && error.response) {
@@ -103,9 +109,9 @@ export function extractApiError(error: unknown): ApiError {
           i18nKey: getErrorI18nKey(status),
           status,
           detail,
-          code: typeof (data as Record<string, unknown>).code === 'string'
-            ? (data as Record<string, unknown>).code as string
-            : undefined,
+          // Backend TranslatedException sends a stable `error_code` (ERR_*);
+          // `code` kept for older endpoints.
+          code: pickErrorCode(data as Record<string, unknown>),
           isNetworkError: false,
           isAuthError: isAuth,
         };

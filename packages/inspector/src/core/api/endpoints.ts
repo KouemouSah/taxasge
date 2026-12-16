@@ -18,6 +18,9 @@ export const API_ENDPOINTS = {
     twoFactorDisable: '/auth/2fa/disable',
     twoFactorStatus: '/auth/2fa/status',
     login2faVerify: '/auth/login/2fa-verify',
+    /** Mandatory change after login (backend migration 338) */
+    forcedPasswordChangeRequest: '/auth/password/forced-change/request',
+    forcedPasswordChangeConfirm: '/auth/password/forced-change/confirm',
   },
 
   users: {

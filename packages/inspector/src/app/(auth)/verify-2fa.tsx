@@ -170,8 +170,8 @@ export default function Verify2FAScreen() {
       setIsSubmitting(true);
 
       try {
-        await verify2fa(temp_token, data.code);
-        router.replace('/(tabs)');
+        const outcome = await verify2fa(temp_token, data.code);
+        router.replace(outcome.passwordChangeRequired ? '/(auth)/forced-password-change' : '/(tabs)');
       } catch (err) {
         const apiError = extractApiError(err);
         // Check for specific error codes
