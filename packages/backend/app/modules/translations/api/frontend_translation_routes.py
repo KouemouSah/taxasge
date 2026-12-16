@@ -36,13 +36,14 @@ from app.modules.permissions.middleware.permission_middleware import permission_
 from app.database.connection import get_database as get_db
 from app.modules.auth.middleware.auth_middleware import get_current_user
 from app.core.cache import get_translations_cache, CacheKeys, invalidate_translations_cache
+# Frontend translation categories are prefixed with 'frontend.' (frontend.common,
+# frontend.nav, ...). Publishing DB -> packages/web/messages is done by the
+# GitHub Actions job publish-translations.yml, not by this API (no repo token
+# in the runtime since incident 2026-12-14).
+from app.core.i18n_json import FRONTEND_CATEGORY_PREFIX, unflatten_json
 
 
 router = APIRouter(prefix="/translations/frontend", tags=["Frontend Translations"])
-
-# Frontend translation categories are prefixed with 'frontend.'
-# Example: frontend.common, frontend.nav, frontend.admin
-FRONTEND_CATEGORY_PREFIX = "frontend."
 
 
 def flatten_json(data: dict, parent_key: str = '', sep: str = '.') -> Dict[str, str]:
@@ -60,25 +61,6 @@ def flatten_json(data: dict, parent_key: str = '', sep: str = '.') -> Dict[str, 
         else:
             items.append((new_key, str(value) if value is not None else ""))
     return dict(items)
-
-
-def unflatten_json(data: Dict[str, str], sep: str = '.') -> dict:
-    """
-    Unflatten dot-notation keys back into nested JSON.
-
-    Example:
-        {"common.save": "Guardar"} -> {"common": {"save": "Guardar"}}
-    """
-    result = {}
-    for key, value in data.items():
-        parts = key.split(sep)
-        current = result
-        for part in parts[:-1]:
-            if part not in current:
-                current[part] = {}
-            current = current[part]
-        current[parts[-1]] = value
-    return result
 
 
 # ============================================================================
@@ -743,198 +725,3 @@ async def delete_frontend_translation(
         raise HTTPException(status_code=404, detail="Translation not found")
 
     return {"message": "Translation deleted successfully"}
-
-
-# ============================================================================
-# GITHUB PUBLISHING ENDPOINT
-# ============================================================================
-
-GITHUB_REPO_OWNER = "KouemouSah"
-GITHUB_REPO_NAME = "taxasge"
-GITHUB_BRANCH = "develop"
-GITHUB_MESSAGE_FILES_PATH = "packages/web/messages"
-
-
-def deep_merge_dicts(base: dict, updates: dict) -> dict:
-    """
-    Deep merge two dictionaries. Updates values from 'updates' into 'base',
-    preserving keys in 'base' that don't exist in 'updates'.
-    """
-    result = base.copy()
-    for key, value in updates.items():
-        if key in result and isinstance(result[key], dict) and isinstance(value, dict):
-            result[key] = deep_merge_dicts(result[key], value)
-        else:
-            result[key] = value
-    return result
-
-
-@router.post("/publish-to-github")
-async def publish_translations_to_github(
-    conn: asyncpg.Connection = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(get_current_user),
-    _perm: None = Depends(permission_required("admin.manage_system")),
-):
-    """
-    Publish frontend translations to GitHub repository.
-
-    Exports translations from database and MERGES them with existing file content,
-    preserving keys that exist in the file but not in the database.
-    Then commits to GitHub, which triggers the frontend deployment workflow.
-
-    Requires:
-        - GitHub PAT configured in Secret Manager (github-pat)
-        - User must be authenticated
-
-    Returns:
-        Commit URL and deployment status
-    """
-    import httpx
-    import base64
-    from app.core.secrets import get_github_pat
-
-    # Get GitHub PAT from Secret Manager
-    github_token = get_github_pat()
-    if not github_token:
-        raise HTTPException(
-            status_code=500,
-            detail="GitHub PAT not configured. Please add 'github-pat' secret in Secret Manager."
-        )
-
-    user_id = current_user.id if hasattr(current_user, 'id') else None
-    logger.info(f"Publishing translations to GitHub by user: {user_id}")
-
-    # GitHub API setup
-    github_api = "https://api.github.com"
-    headers = {
-        "Authorization": f"Bearer {github_token}",
-        "Accept": "application/vnd.github.v3+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-    }
-
-    try:
-        # Export translations for each language
-        languages = ["es", "fr", "en"]
-        db_translations = {}
-
-        for lang in languages:
-            query = f"""
-                SELECT
-                    REPLACE(category, 'frontend.', '') as namespace,
-                    key_code,
-                    {lang} as translation
-                FROM translations
-                WHERE category LIKE 'frontend.%'
-                ORDER BY category, key_code
-            """
-            results = await conn.fetch(query)
-
-            # Build flat dict with full path
-            flat_translations = {}
-            for r in results:
-                namespace = r["namespace"]
-                key = r["key_code"]
-                full_key = f"{namespace}.{key}" if key else namespace
-                flat_translations[full_key] = r["translation"] or ""
-
-            # Unflatten to nested JSON
-            db_translations[lang] = unflatten_json(flat_translations)
-
-        logger.info(f"Exported DB translations for {len(languages)} languages")
-
-        commit_results = []
-
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            for lang in languages:
-                file_path = f"{GITHUB_MESSAGE_FILES_PATH}/{lang}.json"
-
-                # Get current file content and SHA from GitHub
-                get_url = f"{github_api}/repos/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}/contents/{file_path}?ref={GITHUB_BRANCH}"
-                get_resp = await client.get(get_url, headers=headers)
-
-                sha = None
-                existing_content = {}
-
-                if get_resp.status_code == 200:
-                    resp_data = get_resp.json()
-                    sha = resp_data.get("sha")
-                    # Decode existing file content
-                    try:
-                        encoded_content = resp_data.get("content", "")
-                        decoded_bytes = base64.b64decode(encoded_content)
-                        existing_content = json.loads(decoded_bytes.decode("utf-8"))
-                        logger.info(f"Fetched existing {lang}.json with {len(existing_content)} top-level keys")
-                    except Exception as e:
-                        logger.warning(f"Could not decode existing {lang}.json: {e}")
-                        existing_content = {}
-                elif get_resp.status_code != 404:
-                    logger.error(f"GitHub API error getting {file_path}: {get_resp.text}")
-
-                # Merge existing content with DB translations
-                # This preserves keys in the file that don't exist in the database
-                merged_content = deep_merge_dicts(existing_content, db_translations[lang])
-                content = json.dumps(merged_content, ensure_ascii=False, indent=2)
-                logger.info(f"Merged {lang}.json: {len(existing_content)} existing + DB updates = {len(merged_content)} top-level keys")
-
-                # Update/Create file
-                put_url = f"{github_api}/repos/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}/contents/{file_path}"
-                put_data = {
-                    "message": f"chore(i18n): Update {lang}.json translations from admin UI",
-                    "content": base64.b64encode(content.encode("utf-8")).decode("ascii"),
-                    "branch": GITHUB_BRANCH,
-                }
-                if sha:
-                    put_data["sha"] = sha
-
-                put_resp = await client.put(put_url, headers=headers, json=put_data)
-
-                if put_resp.status_code in [200, 201]:
-                    result = put_resp.json()
-                    commit_results.append({
-                        "file": f"{lang}.json",
-                        "status": "updated" if sha else "created",
-                        "commit_sha": result.get("commit", {}).get("sha", "")[:7],
-                        "commit_url": result.get("commit", {}).get("html_url", ""),
-                    })
-                    logger.info(f"✅ {lang}.json published to GitHub")
-                else:
-                    error_msg = put_resp.json().get("message", put_resp.text)
-                    logger.error(f"❌ Failed to publish {lang}.json: {error_msg}")
-                    commit_results.append({
-                        "file": f"{lang}.json",
-                        "status": "failed",
-                        "error": error_msg,
-                    })
-
-        # Check if all succeeded
-        success_count = sum(1 for r in commit_results if r["status"] in ["updated", "created"])
-
-        if success_count == 3:
-            return {
-                "message": "Translations published to GitHub successfully!",
-                "status": "success",
-                "files": commit_results,
-                "deployment_note": "Frontend deployment will start automatically via GitHub Actions (~5-10 min)",
-                "branch": GITHUB_BRANCH,
-            }
-        elif success_count > 0:
-            return {
-                "message": f"Partial success: {success_count}/3 files published",
-                "status": "partial",
-                "files": commit_results,
-            }
-        else:
-            raise HTTPException(
-                status_code=500,
-                detail={
-                    "message": "Failed to publish translations",
-                    "files": commit_results,
-                }
-            )
-
-    except httpx.HTTPError as e:
-        logger.error(f"HTTP error publishing to GitHub: {e}")
-        raise HTTPException(status_code=500, detail=f"GitHub API error: {str(e)}")
-    except Exception as e:
-        logger.error(f"Error publishing to GitHub: {e}")
-        raise HTTPException(status_code=500, detail=str(e))

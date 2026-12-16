@@ -81,7 +81,6 @@ import {
   useUpdateFrontendTranslation,
   useCreateFrontendTranslation,
   useSyncFrontendFromJson,
-  usePublishToGithub,
   useSourceEntities,
   useSourceContent,
   useEntityGroupedTranslations,
@@ -104,6 +103,11 @@ import type {
   EnumValueWithTranslation,
 } from '@/modules/translations/types'
 import { ENTITY_TYPE_OPTIONS, LANGUAGE_OPTIONS, MODIFIABLE_ENUM_OPTIONS } from '@/modules/translations/types'
+
+// Publishing DB -> messages files runs in GitHub Actions (PR to develop, also
+// nightly). The backend holds no GitHub token since incident 2026-12-14.
+const PUBLISH_TRANSLATIONS_WORKFLOW_URL =
+  'https://github.com/KouemouSah/taxasge/actions/workflows/publish-translations.yml'
 
 // =============================================================================
 // ENTITY TRANSLATIONS TAB
@@ -1515,7 +1519,6 @@ function FrontendTranslationsTab() {
   const updateMutation = useUpdateFrontendTranslation()
   const createMutation = useCreateFrontendTranslation()
   const syncMutation = useSyncFrontendFromJson()
-  const publishMutation = usePublishToGithub()
 
   const handleDelete = async (tr: SystemTranslation) => {
     if (!confirm(t('common.deleteConfirm', { entity: tr.key_code }))) return
@@ -1594,39 +1597,6 @@ function FrontendTranslationsTab() {
     }
   }
 
-  const handlePublishToGithub = async () => {
-    if (!confirm(t('frontend.publishConfirm') || 'Publish all translations to GitHub? This will commit changes and trigger a deployment.')) {
-      return
-    }
-
-    try {
-      const result = await publishMutation.mutateAsync()
-      const successCount = result.files.filter(f => f.status === 'updated' || f.status === 'created').length
-      const failedCount = result.files.filter(f => f.status === 'failed').length
-
-      if (result.status === 'success') {
-        toast({
-          title: t('common.success'),
-          description: `${t('frontend.publishComplete') || 'Published to GitHub'}: ${successCount} ${t('frontend.filesUpdated') || 'files updated'}`,
-        })
-      } else if (result.status === 'partial') {
-        toast({
-          variant: 'destructive',
-          title: t('frontend.publishPartial') || 'Partial publish',
-          description: `${successCount} ${t('frontend.filesUpdated') || 'files updated'}, ${failedCount} ${t('frontend.filesFailed') || 'files failed'}`,
-        })
-      } else {
-        toast({
-          variant: 'destructive',
-          title: t('common.error'),
-          description: result.files[0]?.error || t('frontend.publishFailed') || 'Publish failed',
-        })
-      }
-    } catch (err) {
-      toast({ variant: 'destructive', title: t('common.error'), description: String(err) })
-    }
-  }
-
   return (
     <div className="space-y-6">
       {/* Stats Cards */}
@@ -1671,18 +1641,20 @@ function FrontendTranslationsTab() {
             </div>
             <div className="flex items-center gap-2">
               <Button
+                asChild
                 variant="default"
                 size="sm"
-                onClick={handlePublishToGithub}
-                disabled={publishMutation.isPending}
                 className="bg-[#24292e] hover:bg-[#1a1e22] text-white"
               >
-                {publishMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                ) : (
+                <a
+                  href={PUBLISH_TRANSLATIONS_WORKFLOW_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={t('frontend.publishToGithubHint')}
+                >
                   <Github className="h-4 w-4 mr-2" />
-                )}
-                {t('frontend.publishToGithub') || 'Publish to GitHub'}
+                  {t('frontend.publishToGithub')}
+                </a>
               </Button>
               <Button
                 variant="outline"

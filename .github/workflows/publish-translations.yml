@@ -1,0 +1,107 @@
+# =============================================================================
+# Publish translations: database (`translations`, frontend.*) -> web messages
+# =============================================================================
+# Replaces the backend endpoint POST /translations/frontend/publish-to-github,
+# which committed straight to develop with a long-lived GitHub token held by
+# the Cloud Run runtime (token stolen during incident 2026-12-14).
+#
+# Flow (GITHUB_TOKEN only, no PAT):
+#   1. export DB -> packages/web/messages/{es,fr,en}.json (file-only keys kept)
+#   2. no diff -> stop. Diff -> force-push branch bot/i18n-sync and open (or
+#      refresh) one pull request to develop.
+#   3. dispatch ci.yml on that branch: events created by GITHUB_TOKEN do not
+#      start workflows, except workflow_dispatch. The CI jobs report on the
+#      branch head SHA, which satisfies the ruleset's required checks.
+#   4. a human merges the PR -> deploy-frontend-staging.yml ships it.
+#
+# Triggers: manual (admin UI links here) + nightly, so edits made in the
+# admin UI never stay unpublished for more than a day.
+# Requires repo setting "Allow GitHub Actions to create pull requests".
+# =============================================================================
+
+name: Publish translations (DB -> PR)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 3 * * *'   # 03:30 UTC daily
+
+concurrency:
+  group: publish-translations
+  cancel-in-progress: false
+
+permissions:
+  contents: write        # push bot/i18n-sync
+  pull-requests: write   # open / update the PR
+  actions: write         # dispatch ci.yml on the branch
+
+env:
+  BRANCH: bot/i18n-sync
+
+jobs:
+  publish:
+    name: Export DB translations and open PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: develop
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.11'
+
+      - name: Install exporter dependency
+        run: pip install "asyncpg>=0.29,<1"
+
+      - name: Export translations from the database
+        id: export
+        working-directory: packages/backend
+        env:
+          # Supabase session pooler (IPv4: runners have no IPv6).
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          python scripts/i18n/export_frontend_messages.py --messages-dir ../web/messages > "$RUNNER_TEMP/changed.txt"
+          echo "Changed files:"; cat "$RUNNER_TEMP/changed.txt"
+          if [ -s "$RUNNER_TEMP/changed.txt" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Push branch and open / refresh the pull request
+        if: steps.export.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name  'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git switch -c "$BRANCH"
+          git add packages/web/messages/*.json
+          git commit -m "chore(i18n): sync frontend messages from database"
+          git push --force origin "$BRANCH"
+
+          PR=$(gh pr list --head "$BRANCH" --base develop --state open --json number --jq '.[0].number')
+          if [ -z "$PR" ]; then
+            gh pr create --head "$BRANCH" --base develop \
+              --title "chore(i18n): sync frontend messages from database" \
+              --body "Automatic export of the \`translations\` table (frontend.*) by publish-translations.yml. Database values win; keys only present in the files are kept. Merging deploys the frontend."
+          else
+            echo "PR #$PR refreshed with the new export."
+          fi
+
+          gh workflow run ci.yml --ref "$BRANCH"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Publish translations"
+            if [ "${{ steps.export.outputs.changed }}" = "true" ]; then
+              echo "Changed: $(tr '\n' ' ' < "$RUNNER_TEMP/changed.txt") — PR from \`$BRANCH\` opened/refreshed, CI dispatched."
+            else
+              echo "Message files already match the database — nothing to publish."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

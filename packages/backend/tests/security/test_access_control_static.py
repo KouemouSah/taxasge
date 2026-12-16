@@ -78,12 +78,18 @@ def test_translation_write_routes_require_permission(rel):
     assert offenders == [], f"Write routes without permission: {offenders}"
 
 
-def test_publish_to_github_requires_system_admin_permission():
-    for node, dec, _m, route in _route_functions(APP / "modules/translations/api/frontend_translation_routes.py"):
-        if route == "/publish-to-github":
-            assert "admin.manage_system" in _permissions(node)
-            return
-    pytest.fail("publish-to-github route not found")
+def test_runtime_holds_no_github_write_token():
+    """The stolen `github-pat` secret let the backend commit to the repo. The
+    runtime no longer talks to the GitHub API: translations are published by
+    the publish-translations.yml job through a pull request."""
+    routes = [r for _n, _d, _m, r in _route_functions(APP / "modules/translations/api/frontend_translation_routes.py")]
+    assert "/publish-to-github" not in routes
+    offenders = [
+        str(p.relative_to(APP))
+        for p in _all_py()
+        if any(t in p.read_text(encoding="utf-8", errors="ignore") for t in ("github-pat", "api.github.com"))
+    ]
+    assert offenders == [], f"GitHub token / API usage in runtime code: {offenders}"
 
 
 def test_admin_users_info_route_requires_permission():
