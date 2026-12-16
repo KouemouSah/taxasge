@@ -10,6 +10,11 @@ import io
 import shutil
 import subprocess
 import sys
+from pathlib import Path
+
+# Run as `python scripts/container_smoke.py`: sys.path[0] is scripts/, so make
+# the backend root (where the `app` package lives) importable explicitly.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 FAILURES: list[str] = []
 
