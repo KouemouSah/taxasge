@@ -101,7 +101,7 @@ class TestGetSessionsEndpointRealDB:
             "3. Create active sessions in database\n"
             "4. Replace 'REPLACE_WITH_REAL_TOKEN' below with actual token\n"
             "\n"
-            "See RAPPORT_TESTS_REELS.md for detailed setup instructions"
+            "Steps above are the full setup (no external guide)"
         )
 
         # UNCOMMENT AND REPLACE TOKEN AFTER SETUP:
@@ -279,7 +279,6 @@ NOTES:
 - NO MOCKS are used - all tests use real Supabase database
 - Tests validate real JWT tokens, real sessions, real metadata
 - Setup is manual but validates actual production behavior
-- See RAPPORT_TESTS_REELS.md for more examples
 
 Following system_instructions.md rule:
 "ne travaille pas avec des mock mais travailles et fait des tests

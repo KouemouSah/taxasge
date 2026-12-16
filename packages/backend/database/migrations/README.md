@@ -16,7 +16,6 @@ migrations/
 │   ├── README.md
 │   ├── 010_*.sql ... 336_*.sql
 │   └── (4 unnumbered legacy SQLs)
-├── 040_secrets_to_configure.md    # documentation note (legacy companion)
 ├── 189_encrypt_totp_secrets.py    # one-off helper script (legacy)
 └── 337_my_next_migration.sql      # → put any new migration here
 ```

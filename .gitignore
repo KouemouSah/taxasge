@@ -173,3 +173,6 @@ test-data/*.jpg
 test-data/*.png
 test-data/*.md
 !test-data/README.md
+
+# Expo local cache (build artefacts, never versioned)
+.expo/

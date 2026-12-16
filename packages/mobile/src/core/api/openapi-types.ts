@@ -16020,37 +16020,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/translations/frontend/publish-to-github": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Publish Translations To Github
-         * @description Publish frontend translations to GitHub repository.
-         *
-         *     Exports translations from database and MERGES them with existing file content,
-         *     preserving keys that exist in the file but not in the database.
-         *     Then commits to GitHub, which triggers the frontend deployment workflow.
-         *
-         *     Requires:
-         *         - GitHub PAT configured in Secret Manager (github-pat)
-         *         - User must be authenticated
-         *
-         *     Returns:
-         *         Commit URL and deployment status
-         */
-        post: operations["publish_translations_to_github_api_v1_translations_frontend_publish_to_github_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/translations/system/categories": {
         parameters: {
             query?: never;
@@ -71420,26 +71389,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    publish_translations_to_github_api_v1_translations_frontend_publish_to_github_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
                 };
             };
         };

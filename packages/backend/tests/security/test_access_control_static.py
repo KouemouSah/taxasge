@@ -50,7 +50,7 @@ def _permissions(node) -> set:
 
 
 def _all_py():
-    return [p for p in APP.rglob("*.py") if "skeletons_backup" not in p.parts]
+    return list(APP.rglob("*.py"))
 
 
 def test_every_debug_route_is_guarded():
@@ -78,12 +78,18 @@ def test_translation_write_routes_require_permission(rel):
     assert offenders == [], f"Write routes without permission: {offenders}"
 
 
-def test_publish_to_github_requires_system_admin_permission():
-    for node, dec, _m, route in _route_functions(APP / "modules/translations/api/frontend_translation_routes.py"):
-        if route == "/publish-to-github":
-            assert "admin.manage_system" in _permissions(node)
-            return
-    pytest.fail("publish-to-github route not found")
+def test_runtime_holds_no_github_write_token():
+    """The stolen `github-pat` secret let the backend commit to the repo. The
+    runtime no longer talks to the GitHub API: translations are published by
+    the publish-translations.yml job through a pull request."""
+    routes = [r for _n, _d, _m, r in _route_functions(APP / "modules/translations/api/frontend_translation_routes.py")]
+    assert "/publish-to-github" not in routes
+    offenders = [
+        str(p.relative_to(APP))
+        for p in _all_py()
+        if any(t in p.read_text(encoding="utf-8", errors="ignore") for t in ("github-pat", "api.github.com"))
+    ]
+    assert offenders == [], f"GitHub token / API usage in runtime code: {offenders}"
 
 
 def test_admin_users_info_route_requires_permission():
@@ -205,3 +211,17 @@ def test_every_pisa_render_uses_safe_link_callback():
                 if kw.get("link_callback") != "safe_link_callback":
                     offenders.append(f"{path.relative_to(APP)}:{node.lineno}")
     assert offenders == [], f"pisa.CreatePDF without safe_link_callback: {offenders}"
+
+
+def test_no_workflow_uses_a_personal_access_token():
+    """Incident 2026-12-14: a GitHub token was stolen and abused. Workflows use
+    the short-lived GITHUB_TOKEN only (auto-tag dispatches downstream builds
+    with `gh workflow run`), never a long-lived PAT stored as a secret."""
+    offenders = [
+        f"{wf.name}:{n}"
+        for wf in sorted(WORKFLOWS.glob("*.y*ml"))
+        for n, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), 1)
+        if not line.lstrip().startswith("#")
+        and any(t in line for t in ("secrets.GH_PAT", "secrets.GITHUB_PAT", "secrets.PAT"))
+    ]
+    assert offenders == [], f"PAT referenced in workflows: {offenders}"

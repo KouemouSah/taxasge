@@ -3672,7 +3672,8 @@
         },
         "title": "Frontend UI Translations",
         "totalKeys": "Total Keys",
-        "updated": "updated"
+        "updated": "updated",
+        "publishToGithubHint": "Opens the GitHub Actions workflow that exports translations from the database and proposes a pull request (also runs nightly). Merging it deploys the frontend."
       },
       "subtitle": "Manage all backend and frontend translations in one place",
       "system": {

@@ -3877,7 +3877,8 @@
         },
         "title": "Traductions UI Frontend",
         "totalKeys": "Total Clés",
-        "updated": "mises à jour"
+        "updated": "mises à jour",
+        "publishToGithubHint": "Ouvre le workflow GitHub Actions qui exporte les traductions de la base et propose une pull request (exécuté aussi chaque nuit). Le frontend est déployé à sa fusion."
       },
       "subtitle": "Gérer toutes les traductions backend et frontend en un seul endroit",
       "system": {

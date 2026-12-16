@@ -55,7 +55,7 @@ jobs:
 
       - name: Run tests
         run: |
-          pytest tests/test_config.py tests/test_init_database.py -v --no-cov
+          pytest tests/test_config.py tests/test_init_database.py tests/test_i18n_json.py -v --no-cov
 
       # Security regression gate (incident 2026-12-14). Must never be made
       # non-blocking: no `|| true`, no continue-on-error.
