@@ -69,6 +69,11 @@ jobs:
           pip install pyyaml
           pytest deploy -q --tb=short -p no:cacheprovider
 
+      # Vertex budget kill switch (stdlib only, own package).
+      - name: Run security-guard tests
+        working-directory: ${{ github.workspace }}/packages/security-guard
+        run: python -m pytest tests -q -p no:cacheprovider
+
       - name: Check backend health
         run: |
           echo "Backend tests completed successfully"
