@@ -180,3 +180,23 @@ def test_dockerfile_installs_nothing_and_runs_unprivileged():
     assert "pip" not in df
     assert "USER 10001" in df
     assert "@sha256:" in df
+
+
+def get(port, path):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c.request("GET", path)
+    r = c.getresponse()
+    return r.status, json.loads(r.read() or b"{}")
+
+
+def test_health_path_is_reachable_on_cloud_run(server):
+    # Cloud Run's front end swallows paths ending in "z" (/healthz -> 404 from Google).
+    assert not main.HEALTH_PATH.endswith("z")
+    assert get(server, main.HEALTH_PATH) == (200, {"ok": True})
+    assert get(server, "/healthz")[0] == 404
+
+
+def test_deploy_workflow_probes_the_real_health_path():
+    wf = (Path(__file__).resolve().parents[3] / ".github/workflows/deploy-security-guard.yml").read_text()
+    assert f'"$URL{main.HEALTH_PATH}"' in wf
+    assert "healthz" not in wf

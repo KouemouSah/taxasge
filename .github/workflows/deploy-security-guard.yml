@@ -107,8 +107,8 @@ jobs:
       - name: Verify private and healthy
         run: |
           URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT_ID" --format='value(status.url)')
-          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/healthz")
-          echo "anonymous /healthz -> $code"
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/health")
+          echo "anonymous /health -> $code"
           if [ "$code" != "403" ] && [ "$code" != "401" ]; then
             echo "::error::security-guard answers anonymous callers ($code)"; exit 1
           fi

@@ -12,6 +12,7 @@ from typing import FrozenSet
 
 from guard import GuardError, handle_budget
 
+HEALTH_PATH = "/health"
 MAX_BODY = 64 * 1024
 
 
@@ -37,7 +38,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:  # health probe
-        self._reply(200 if self.path == "/healthz" else 404, {"ok": self.path == "/healthz"})
+        # Not /healthz: Cloud Run's front end reserves paths ending in "z" and
+        # answers 404 itself, so such a probe never reaches the container.
+        self._reply(200 if self.path == HEALTH_PATH else 404, {"ok": self.path == HEALTH_PATH})
 
     def do_POST(self) -> None:
         if self.path != "/budget":
