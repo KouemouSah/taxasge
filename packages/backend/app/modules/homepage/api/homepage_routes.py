@@ -991,7 +991,7 @@ async def semantic_search(
             ],
             total_results=len(raw_results),
             execution_time_ms=round(execution_time, 1),
-            embedding_model="text-embedding-004",
+            embedding_model=get_settings().GEMINI_EMBEDDING_MODEL,
             cached=False,
         )
 

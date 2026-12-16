@@ -1174,9 +1174,13 @@ async def reindex_legislacion_pdfs(
             # Check existing chunks BEFORE parsing
             existing = set()
             if not force:
+                # Only chunks embedded with the CURRENT model count as indexed:
+                # chunks left by an older model are re-embedded (mixed vector
+                # spaces silently degrade cosine similarity).
                 rows = await db.fetch(
-                    "SELECT chunk_id FROM legislacion_documents WHERE document_name = $1",
-                    doc_name,
+                    "SELECT chunk_id FROM legislacion_documents "
+                    "WHERE document_name = $1 AND embedding_model = $2",
+                    doc_name, settings.GEMINI_EMBEDDING_MODEL,
                 )
                 existing = {r['chunk_id'] for r in rows}
 
@@ -1253,48 +1257,48 @@ async def reindex_legislacion_pdfs(
                                 chunk_idx = i // step
                                 chunk_id = f'{doc_name.lower()}_p{page_num}_c{chunk_idx}'
 
-                            # Skip if already indexed
-                            if chunk_id in existing and not force:
-                                total_stats['skipped'] += 1
-                                continue
+                                # Skip if already indexed
+                                if chunk_id in existing and not force:
+                                    total_stats['skipped'] += 1
+                                    continue
 
-                            # Embed immediately (don't accumulate in memory)
-                            embedding = await embedding_service.generate_embedding(
-                                chunk_text.strip(),
-                                task_type='RETRIEVAL_DOCUMENT',
-                                title=f"{doc_name} - Página {page_num}",
-                            )
-                            if not embedding:
-                                total_stats['failed'] += 1
-                                continue
+                                # Embed immediately (don't accumulate in memory)
+                                embedding = await embedding_service.generate_embedding(
+                                    chunk_text.strip(),
+                                    task_type='RETRIEVAL_DOCUMENT',
+                                    title=f"{doc_name} - Página {page_num}",
+                                )
+                                if not embedding:
+                                    total_stats['failed'] += 1
+                                    continue
 
-                            embedding_str = '[' + ','.join(str(x) for x in embedding) + ']'
-                            await db.execute(
-                                """
-                                INSERT INTO legislacion_documents
-                                    (document_name, page_number, chunk_id, content,
-                                     embedding, embedding_model, embedding_generated_at)
-                                VALUES ($1, $2, $3, $4, $5::vector, $6, NOW())
-                                ON CONFLICT (document_name, chunk_id) DO UPDATE SET
-                                    content = EXCLUDED.content,
-                                    embedding = EXCLUDED.embedding,
-                                    embedding_model = EXCLUDED.embedding_model,
-                                    embedding_generated_at = NOW(),
-                                    updated_at = NOW()
-                                """,
-                                doc_name,
-                                page_num,
-                                chunk_id,
-                                chunk_text.strip(),
-                                embedding_str,
-                                settings.GEMINI_EMBEDDING_MODEL,
-                            )
+                                embedding_str = '[' + ','.join(str(x) for x in embedding) + ']'
+                                await db.execute(
+                                    """
+                                    INSERT INTO legislacion_documents
+                                        (document_name, page_number, chunk_id, content,
+                                         embedding, embedding_model, embedding_generated_at)
+                                    VALUES ($1, $2, $3, $4, $5::vector, $6, NOW())
+                                    ON CONFLICT (document_name, chunk_id) DO UPDATE SET
+                                        content = EXCLUDED.content,
+                                        embedding = EXCLUDED.embedding,
+                                        embedding_model = EXCLUDED.embedding_model,
+                                        embedding_generated_at = NOW(),
+                                        updated_at = NOW()
+                                    """,
+                                    doc_name,
+                                    page_num,
+                                    chunk_id,
+                                    chunk_text.strip(),
+                                    embedding_str,
+                                    settings.GEMINI_EMBEDDING_MODEL,
+                                )
 
-                            if chunk_id in existing:
-                                total_stats['updated'] += 1
-                            else:
-                                total_stats['inserted'] += 1
-                            chunks_this_file += 1
+                                if chunk_id in existing:
+                                    total_stats['updated'] += 1
+                                else:
+                                    total_stats['inserted'] += 1
+                                chunks_this_file += 1
 
                         # Page memory freed when loop moves to next page
 

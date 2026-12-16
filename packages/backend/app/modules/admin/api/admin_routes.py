@@ -98,8 +98,7 @@ async def check_secrets_configuration(
             "smtp_from_email": settings.SMTP_FROM_EMAIL,
             "smtp_from_name": settings.SMTP_FROM_NAME,
             "smtp_use_tls": settings.SMTP_USE_TLS,
-            "smtp_password_configured": bool(settings.SMTP_PASSWORD and len(settings.SMTP_PASSWORD) > 0),
-            "smtp_password_length": len(settings.SMTP_PASSWORD) if settings.SMTP_PASSWORD else 0
+            "smtp_password_configured": bool(settings.SMTP_PASSWORD),
         }
 
         return {

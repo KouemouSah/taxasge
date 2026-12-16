@@ -738,27 +738,20 @@ except Exception as exc:
 # Threshold 1024 avoids the CPU overhead on tiny health-check responses.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
-# CORS middleware - Aligned with Cloud Run deployments
-# Note: Firebase Hosting staging channels use pattern: https://PROJECT--CHANNEL-ID.web.app
-_PROD_ORIGINS = [
-    "https://taxasge.emacsah.com",           # Custom domain (Cloud Run frontend)
-    "https://taxasge-frontend-staging-xrlbgdr5eq-uc.a.run.app",  # Cloud Run direct URL
-    "https://taxasge-dev.web.app",
-    "https://taxasge-pro.web.app",
-    "https://taxasge-dev.firebaseapp.com",
-    "https://taxasge-pro.firebaseapp.com",
-]
-_DEV_ORIGINS = [
-    "http://localhost:3000",
-    "http://localhost:3001",
-]
+# CORS middleware - origin policy lives in app/core/cors_policy.py (single source
+# shared with the error handlers below; staging channels matched with fullmatch).
+from app.core.cors_policy import (  # noqa: E402
+    STAGING_ORIGIN_REGEX as _STAGING_ORIGIN_REGEX,
+    allowed_origins as _allowed_origins,
+    cors_headers_for as _cors_headers_for,
+)
 
 app.add_middleware(
     CORSMiddleware,
     # In debug/staging: allow both localhost AND production origins
     # In production: production origins only
-    allow_origins=(_DEV_ORIGINS + _PROD_ORIGINS) if settings.DEBUG else _PROD_ORIGINS,
-    allow_origin_regex=r"https://taxasge-(dev|frontend-staging)--[\w-]+\.(web\.app|run\.app)",  # Allow staging channels
+    allow_origins=_allowed_origins(settings.DEBUG),
+    allow_origin_regex=_STAGING_ORIGIN_REGEX,  # Starlette applies fullmatch
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
     allow_headers=["Authorization", "Content-Type", "Accept", "Accept-Language", "X-Cron-Secret"],
@@ -773,19 +766,8 @@ except ImportError:
     TreasuryError = None
 
 def get_cors_headers(request: Request) -> dict:
-    """Get CORS headers based on request origin."""
-    origin = request.headers.get("origin", "")
-    allowed_origins = (_DEV_ORIGINS + _PROD_ORIGINS) if settings.DEBUG else _PROD_ORIGINS
-    # Check if origin is allowed or matches staging pattern
-    import re
-    if origin in allowed_origins or re.match(r"https://taxasge-(dev|frontend-staging)--[\w-]+\.(web\.app|run\.app)", origin):
-        return {
-            "Access-Control-Allow-Origin": origin,
-            "Access-Control-Allow-Credentials": "true",
-            "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS, PATCH",
-            "Access-Control-Allow-Headers": "*",
-        }
-    return {}
+    """Get CORS headers based on request origin (see app/core/cors_policy.py)."""
+    return _cors_headers_for(request.headers.get("origin", ""), settings.DEBUG)
 
 import asyncpg as _asyncpg  # noqa: E402 — used by DB error handlers below
 from app.core.db_error_handler import build_db_error_response  # noqa: E402
