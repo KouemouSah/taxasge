@@ -450,8 +450,8 @@ Une règle `N/A` n'a **pas** réussi — elle n'a rien trouvé qu'elle sache lir
 
 ### Risque actif à traiter (pas une dette esthétique)
 
-**`token-storage` = 7 sur `packages/web`** — le jeton d'accès est lu/écrit dans `localStorage`
-(`LoginForm.tsx:44` en écriture, 6 lectures). `localStorage` est lisible par **tout script de l'origine** :
+**`token-storage` = 6 sur `packages/web`** — le jeton d'accès est lu depuis `localStorage`
+(6 lectures ; l'écriture de `LoginForm.tsx`, composant orphelin, a été supprimée le 2026-12-16). `localStorage` est lisible par **tout script de l'origine** :
 combiné à une XSS, c'est une prise de compte complète. Les 7 sinks XSS ont été fermés le 2026-08-20,
 ce qui réduit la probabilité — pas l'impact.
 

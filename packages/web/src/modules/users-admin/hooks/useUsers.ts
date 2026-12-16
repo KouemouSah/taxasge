@@ -126,6 +126,29 @@ export function useSetUserActive() {
 /**
  * Search users
  */
+export function useForcePasswordChange() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: string) => usersApi.forcePasswordChange(id),
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: usersKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: usersKeys.detail(id) })
+    },
+  })
+}
+
+export function useForcePasswordChangeBulk() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (body: { roles?: UserRole[]; include_self?: boolean }) => usersApi.forcePasswordChangeBulk(body),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: usersKeys.lists() })
+    },
+  })
+}
+
 export function useSearchUsers(params?: {
   q?: string
   role?: UserRole

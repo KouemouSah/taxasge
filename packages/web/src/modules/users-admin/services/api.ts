@@ -16,6 +16,8 @@
  * - GET    /api/v1/admin/users/search       → search_users
  * - GET    /api/v1/admin/users/stats        → get_user_stats
  * - GET    /api/v1/admin/users/{user_id}/activities → get_user_activities
+ * - POST   /api/v1/admin/users/{user_id}/force-password-change → force_password_change
+ * - POST   /api/v1/admin/users/force-password-change → force_password_change_bulk
  */
 
 import { fetchClient } from '@/core/api'
@@ -45,6 +47,7 @@ function transformUserResponse(backendUser: any): User {
     // Transform status to is_active boolean
     is_active: backendUser.status === 'active' || backendUser.is_active === true,
     two_factor_enabled: backendUser.two_factor_enabled ?? false,
+    password_must_change: backendUser.password_must_change ?? false,
     created_at: backendUser.created_at,
     updated_at: backendUser.updated_at,
     last_login: backendUser.last_login,
@@ -154,6 +157,22 @@ export const usersApi = {
    * - Backend prevents deletion of admin users (400 error)
    * - Returns: { message: "User deleted successfully" }
    */
+  /**
+   * Require a password change at next sign-in and sign the user out everywhere.
+   * BACKEND: POST /api/v1/admin/users/{id}/force-password-change (permission user.suspend)
+   */
+  forcePasswordChange: async (id: string): Promise<{ flagged: number; sessions_revoked: number }> => {
+    return fetchClient.post<{ flagged: number; sessions_revoked: number }>(`${ADMIN_USERS_BASE}/${id}/force-password-change`, {});
+  },
+
+  /**
+   * Same for every account (optionally limited to roles). The caller is excluded unless include_self.
+   * BACKEND: POST /api/v1/admin/users/force-password-change (permission user.suspend)
+   */
+  forcePasswordChangeBulk: async (body: { roles?: UserRole[]; include_self?: boolean }): Promise<{ flagged: number }> => {
+    return fetchClient.post<{ flagged: number }>(`${ADMIN_USERS_BASE}/force-password-change`, body);
+  },
+
   delete: async (id: string): Promise<void> => {
     await fetchClient.delete<{ message: string }>(`${ADMIN_USERS_BASE}/${id}`);
   },

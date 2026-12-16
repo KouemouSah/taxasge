@@ -32,6 +32,8 @@ export interface User {
   role_name?: string | null  // Role name if role_id is set
   is_active: boolean  // Transformed from backend 'status' field
   two_factor_enabled: boolean
+  /** Must change the password at next sign-in (backend migration 338) */
+  password_must_change: boolean
   created_at: string
   updated_at?: string
   last_login?: string | null
