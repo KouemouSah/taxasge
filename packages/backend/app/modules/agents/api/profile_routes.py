@@ -121,6 +121,7 @@ async def get_my_profile_with_menu(
 
 from pydantic import BaseModel
 from enum import Enum
+from app.core.client_ip import client_ip
 
 
 class WorkflowSourceType(str, Enum):
@@ -651,7 +652,7 @@ async def activate_agent(
     The agent can then log in with their email and password.
     """
     # Rate limit: 5 attempts per 15 min per IP (prevent distributed brute-force)
-    ip = req.client.host if req.client else "unknown"
+    ip = (client_ip(req) or "unknown")
     is_allowed_ip, _ = await check_rate_limit(
         identifier=ip, endpoint="/agents/activate", max_requests=5, window_seconds=900
     )
@@ -802,7 +803,7 @@ async def activate_admin(
     The admin can then log in with their email and password.
     """
     # Rate limit: 5 attempts per 15 min per IP (prevent distributed brute-force)
-    ip = req.client.host if req.client else "unknown"
+    ip = (client_ip(req) or "unknown")
     is_allowed_ip, _ = await check_rate_limit(
         identifier=ip, endpoint="/agents/admin/activate", max_requests=5, window_seconds=900
     )

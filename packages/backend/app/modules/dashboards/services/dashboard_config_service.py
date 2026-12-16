@@ -42,6 +42,7 @@ from app.modules.dashboards.models import (
 from app.modules.dashboards.repositories import DashboardConfigRepository
 from app.modules.dashboards.services.dashboards_service import DashboardNotFoundError
 from app.modules.dashboards.services.grafana_api_client import GrafanaApiClient
+from app.core.client_ip import client_ip
 
 
 class DashboardAlreadyExists(Exception):
@@ -284,7 +285,7 @@ class DashboardConfigService:
         request: Optional[Request] = None,
     ) -> DashboardConfigDTO:
         """POST /admin/configs — create a new dashboard (mig 323)."""
-        ip = request.client.host if request and request.client else None
+        ip = (client_ip(request) if request else None)
         ua = request.headers.get("user-agent") if request else None
 
         async with self._pool.acquire() as conn:
@@ -342,7 +343,7 @@ class DashboardConfigService:
         Mig 323: no longer rejects unknown dashboard_ids based on a hardcoded
         registry. The BD row must exist; if not, returns 404.
         """
-        ip = request.client.host if request and request.client else None
+        ip = (client_ip(request) if request else None)
         ua = request.headers.get("user-agent") if request else None
 
         async with self._pool.acquire() as conn:
@@ -384,7 +385,7 @@ class DashboardConfigService:
         request: Optional[Request] = None,
     ) -> DashboardConfigDTO:
         """PATCH /admin/configs/{id}/metadata — i18n + presentation update."""
-        ip = request.client.host if request and request.client else None
+        ip = (client_ip(request) if request else None)
         ua = request.headers.get("user-agent") if request else None
 
         async with self._pool.acquire() as conn:
@@ -435,7 +436,7 @@ class DashboardConfigService:
         request: Optional[Request] = None,
     ) -> DashboardConfigDTO:
         """DELETE /admin/configs/{id} — soft-delete (is_active=false)."""
-        ip = request.client.host if request and request.client else None
+        ip = (client_ip(request) if request else None)
         ua = request.headers.get("user-agent") if request else None
 
         async with self._pool.acquire() as conn:
@@ -519,7 +520,7 @@ class DashboardConfigService:
         the others. Each item gets its own savepoint so partial success
         is the normal case.
         """
-        ip = request.client.host if request and request.client else None
+        ip = (client_ip(request) if request else None)
         ua = request.headers.get("user-agent") if request else None
 
         result = GrafanaImportResponse()

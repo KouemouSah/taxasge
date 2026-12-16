@@ -17,6 +17,7 @@ import asyncpg
 
 from app.core.cache import check_rate_limit, get_cache
 from app.database.connection import get_database
+from app.core.client_ip import client_ip
 
 router = APIRouter(tags=["Public Directory"])
 
@@ -35,7 +36,7 @@ async def _check_public_rate_limit(request: Request) -> None:
     Graceful degradation: if Redis is down, allow the request
     (prefer availability over strict rate limiting).
     """
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = (client_ip(request) or "unknown")
     try:
         allowed, remaining = await check_rate_limit(
             f"public_dir:{client_ip}", "/public/companies", RATE_LIMIT_MAX, RATE_LIMIT_WINDOW

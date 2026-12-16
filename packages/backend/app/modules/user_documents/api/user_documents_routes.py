@@ -67,6 +67,7 @@ from ..models.user_document import (
 )
 from ..repositories.user_documents_repository import user_documents_repository
 from ..services.user_documents_service import validate_file_integrity
+from app.core.client_ip import client_ip
 
 
 router = APIRouter()
@@ -78,7 +79,7 @@ router = APIRouter()
 
 def _get_client_info(request: Request) -> tuple:
     """Extract IP address and user agent from request."""
-    ip_address = request.client.host if request.client else None
+    ip_address = client_ip(request)
     user_agent = request.headers.get("user-agent")
     return ip_address, user_agent
 

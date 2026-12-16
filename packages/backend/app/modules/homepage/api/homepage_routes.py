@@ -33,6 +33,7 @@ from app.modules.homepage.repositories import HomepageRepository
 from app.modules.fiscal_services.models.service_details import ServiceDetailsResponse
 from app.modules.fiscal_services.repositories.service_details_repository import ServiceDetailsRepository
 from app.core.cache import get_services_cache, CacheKeys, check_rate_limit
+from app.core.client_ip import client_ip
 
 
 # ============================================================================
@@ -45,7 +46,7 @@ RATE_LIMIT_LISTING = (120, 60)     # 120 requests per minute per IP
 
 async def enforce_rate_limit(request: Request, max_req: int, window: int):
     """Raise 429 if rate limit exceeded for the client IP."""
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = (client_ip(request) or "unknown")
     endpoint = request.url.path
     is_allowed, remaining = await check_rate_limit(client_ip, endpoint, max_req, window)
     if not is_allowed:

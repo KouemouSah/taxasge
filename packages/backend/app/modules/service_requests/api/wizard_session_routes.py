@@ -49,6 +49,7 @@ from ..services.wizard_session_service import (
     WizardDocumentValidationError,
     WizardPersistError,
 )
+from app.core.client_ip import client_ip
 
 
 router = APIRouter(prefix="/wizard-sessions", tags=["Wizard Sessions (Cache-First)"])
@@ -60,7 +61,7 @@ router = APIRouter(prefix="/wizard-sessions", tags=["Wizard Sessions (Cache-Firs
 
 def _get_client_info(request: Request) -> tuple:
     """Extract IP address and user agent from request."""
-    ip_address = request.client.host if request.client else None
+    ip_address = client_ip(request)
     user_agent = request.headers.get("user-agent")
     return ip_address, user_agent
 

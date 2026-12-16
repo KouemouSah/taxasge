@@ -35,6 +35,7 @@ from app.modules.auth.models.auth_models import (
     TokenRefreshResponse,
     LogoutResponse,
 )
+from app.core.client_ip import client_ip
 
 # Create router
 router = APIRouter()
@@ -294,7 +295,7 @@ class TwoFactorVerifyRequest(BaseModel):
 # Dependency to get client info from request
 def get_client_info(request: Request) -> tuple[Optional[str], Optional[str]]:
     """Extract client IP and user agent from request"""
-    ip_address = request.client.host if request.client else None
+    ip_address = client_ip(request)
     user_agent = request.headers.get("user-agent")
     return ip_address, user_agent
 
@@ -514,7 +515,7 @@ async def register(
     """
     try:
         # Rate limit: 5 attempts per 15 minutes per IP
-        ip_address = req.client.host if req.client else "unknown"
+        ip_address = (client_ip(req) or "unknown")
         is_allowed, remaining = await check_rate_limit(
             identifier=ip_address,
             endpoint="/auth/register",
@@ -707,7 +708,7 @@ async def login(
     """
     try:
         # Rate limit: 10 attempts per 15 minutes per IP
-        ip_address_rl = req.client.host if req.client else "unknown"
+        ip_address_rl = (client_ip(req) or "unknown")
         is_allowed, remaining = await check_rate_limit(
             identifier=ip_address_rl,
             endpoint="/auth/login",
@@ -783,7 +784,7 @@ async def verify_2fa_login(
     """
     # Rate limit: 5 attempts per 5 minutes per IP (brute-force 6-digit codes)
     if req:
-        ip = req.client.host if req.client else "unknown"
+        ip = (client_ip(req) or "unknown")
         is_allowed, remaining = await check_rate_limit(
             identifier=ip, endpoint="/auth/login/2fa-verify", max_requests=5, window_seconds=300
         )
@@ -1065,7 +1066,7 @@ async def confirm_password_reset(request: PasswordResetConfirmRequest, req: Requ
     """
     # Rate limit: 5 per 15 min per IP (prevent token brute-force)
     if req:
-        ip = req.client.host if req.client else "unknown"
+        ip = (client_ip(req) or "unknown")
         is_allowed, remaining = await check_rate_limit(
             identifier=ip, endpoint="/auth/password/reset/confirm", max_requests=5, window_seconds=900
         )
@@ -1237,7 +1238,7 @@ async def verify_password_change(request: PasswordChangeVerifyRequest, req: Requ
     """
     # Rate limit: 5 per 5 min per IP (brute-force 6-digit codes = 1M possibilities)
     if req:
-        ip = req.client.host if req.client else "unknown"
+        ip = (client_ip(req) or "unknown")
         is_allowed, remaining = await check_rate_limit(
             identifier=ip, endpoint="/auth/password/change/verify", max_requests=5, window_seconds=300
         )
@@ -1322,7 +1323,7 @@ async def verify_email(request: EmailVerifyRequest, req: Request = None):
     """
     # Rate limit: 5 per 5 min per IP (brute-force 6-digit codes)
     if req:
-        ip = req.client.host if req.client else "unknown"
+        ip = (client_ip(req) or "unknown")
         is_allowed, remaining = await check_rate_limit(
             identifier=ip, endpoint="/auth/email/verify", max_requests=5, window_seconds=300
         )
@@ -1551,7 +1552,7 @@ async def cron_auth_cleanup(req: Request):
     request_secret = req.headers.get("X-Cron-Secret", "")
 
     if not request_secret or request_secret != cron_secret:
-        logger.warning(f"[AuthCleanup] Unauthorized cron attempt from {req.client.host if req.client else 'unknown'}")
+        logger.warning(f"[AuthCleanup] Unauthorized cron attempt from {(client_ip(req) or 'unknown')}")
         raise TranslatedException(ErrorCode.FORBIDDEN)
 
     from app.database.connection import db_manager

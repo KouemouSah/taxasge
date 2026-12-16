@@ -4,7 +4,7 @@ Request telemetry middleware (Phase C.2 / mig 329).
 Pure ASGI middleware (NOT BaseHTTPMiddleware — too heavy, consumes the body).
 Captures every HTTP request that enters facil-backend with:
 - method, path, status_code, latency_ms, request/response bytes
-- ip_address (X-Forwarded-For first hop, fallback request.client.host)
+- ip_address (rightmost trusted X-Forwarded-For entry, app/core/client_ip.py)
 - user_agent / referer (truncated)
 - trace_id (from active OTEL span — Phase A.4 + B)
 - user_id / user_role (from request.scope state set by upstream auth)
@@ -68,19 +68,11 @@ def _is_excluded(path: str) -> bool:
 
 
 def _get_client_ip(scope: Scope) -> str | None:
-    """Extract client IP from headers (X-Forwarded-For) or scope.client."""
-    headers = dict(scope.get("headers") or [])
-    xff = headers.get(b"x-forwarded-for") or headers.get(b"X-Forwarded-For")
-    if xff:
-        # X-Forwarded-For: client, proxy1, proxy2 — take first (real client)
-        return xff.decode("ascii", errors="ignore").split(",")[0].strip() or None
-    real_ip = headers.get(b"x-real-ip")
-    if real_ip:
-        return real_ip.decode("ascii", errors="ignore").strip() or None
-    client = scope.get("client")
-    if client and isinstance(client, (tuple, list)) and len(client) >= 1:
-        return str(client[0])
-    return None
+    """Client IP (see app/core/client_ip.py): rightmost trusted XFF entry,
+    never the caller-controlled first one (geo + suspicious flags rely on it)."""
+    from app.core.client_ip import client_ip_from_scope
+
+    return client_ip_from_scope(scope)
 
 
 def _truncate(s: str | None, n: int) -> str | None:

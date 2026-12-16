@@ -40,7 +40,7 @@ env:
   # Ratchets measured 2026-12-16 — lower them when fixed, never raise them.
   NPM_PROD_MAX_CRITICAL: '4'
   NPM_PROD_MAX_HIGH: '26'
-  PIP_MAX_VULNS: '-1'      # -1 = baseline not measured yet (report only)
+  PIP_MAX_VULNS: '17'      # measured on the first Linux run (starlette 0.41.3 x7, python-jose, ecdsa, ...)
   STAGING_BACKEND: https://taxasge-backend-staging-xrlbgdr5eq-uc.a.run.app
   STAGING_FRONTEND: https://taxasge-frontend-staging-xrlbgdr5eq-uc.a.run.app
 
