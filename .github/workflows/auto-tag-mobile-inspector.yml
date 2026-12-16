@@ -22,8 +22,9 @@
 #   - paths-filter at the workflow level ensures unrelated pushes (backend,
 #     web, docs, .claude/) do not fire this workflow at all.
 #
-# Required permission:
+# Required permissions (GITHUB_TOKEN only, no PAT):
 #   contents: write — to push the tag back to origin.
+#   actions: write  — to dispatch the downstream build on that tag.
 # ============================================================================
 
 name: Auto-tag Mobile/Inspector
@@ -40,7 +41,8 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: write   # push the tag
+  actions: write    # gh workflow run on that tag (downstream EAS build)
 
 jobs:
   detect-and-tag:
@@ -54,15 +56,14 @@ jobs:
           # Need full history so `git describe --tags --match` can find the
           # most recent tag in each namespace.
           fetch-depth: 0
-          # MUST be a PAT, not GITHUB_TOKEN. GitHub deliberately blocks the
-          # default GITHUB_TOKEN from triggering downstream workflows when
-          # it pushes a tag — so a tag pushed with GITHUB_TOKEN would NOT
-          # fire mobile-eas-build / inspector-build (verified empirically
-          # on tag inspector-v1.0.0 / 2026-04-30: tag pushed, no downstream
-          # run). Using GH_PAT (already in repo secrets) restores the
-          # cascade. See:
+          # Default GITHUB_TOKEN — no PAT since incident 2026-12-14.
+          # A tag pushed with GITHUB_TOKEN does NOT fire `on: push: tags`
+          # workflows (verified 2026-04-30), so the push steps below start
+          # the downstream build explicitly with `gh workflow run --ref <tag>`:
+          # workflow_dispatch is the documented event GITHUB_TOKEN may
+          # trigger. The downstream job then sees github.ref=refs/tags/<tag>
+          # and resolves the production profile exactly as on a tag push.
           # https://docs.github.com/en/actions/using-workflows/triggering-a-workflow#triggering-a-workflow-from-a-workflow
-          token: ${{ secrets.GH_PAT }}
 
       - name: Skip if commit message contains [skip-release]
         id: skip
@@ -131,11 +132,14 @@ jobs:
 
       - name: Push mobile tag
         if: steps.changes.outputs.mobile == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           TAG='${{ steps.mobile_tag.outputs.tag }}'
           git tag -a "$TAG" -m "Auto-release $TAG (mobile changes on develop@${GITHUB_SHA::8})"
           git push origin "$TAG"
-          echo "Pushed mobile tag $TAG → mobile-eas-build.yml will fire."
+          gh workflow run mobile-eas-build.yml --ref "$TAG"
+          echo "Pushed mobile tag $TAG and dispatched mobile-eas-build.yml on it."
 
       # ──────────────────────────────────────────────────────────────────────
       # Inspector tag: inspector-v*.*.*
@@ -159,11 +163,14 @@ jobs:
 
       - name: Push inspector tag
         if: steps.changes.outputs.inspector == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           TAG='${{ steps.inspector_tag.outputs.tag }}'
           git tag -a "$TAG" -m "Auto-release $TAG (inspector changes on develop@${GITHUB_SHA::8})"
           git push origin "$TAG"
-          echo "Pushed inspector tag $TAG → inspector-build.yml will fire."
+          gh workflow run inspector-build.yml --ref "$TAG"
+          echo "Pushed inspector tag $TAG and dispatched inspector-build.yml on it."
 
       - name: Summary
         if: always() && steps.skip.outputs.skip != 'true'

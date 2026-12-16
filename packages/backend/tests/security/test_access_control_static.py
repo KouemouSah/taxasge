@@ -50,7 +50,7 @@ def _permissions(node) -> set:
 
 
 def _all_py():
-    return [p for p in APP.rglob("*.py") if "skeletons_backup" not in p.parts]
+    return list(APP.rglob("*.py"))
 
 
 def test_every_debug_route_is_guarded():
@@ -205,3 +205,17 @@ def test_every_pisa_render_uses_safe_link_callback():
                 if kw.get("link_callback") != "safe_link_callback":
                     offenders.append(f"{path.relative_to(APP)}:{node.lineno}")
     assert offenders == [], f"pisa.CreatePDF without safe_link_callback: {offenders}"
+
+
+def test_no_workflow_uses_a_personal_access_token():
+    """Incident 2026-12-14: a GitHub token was stolen and abused. Workflows use
+    the short-lived GITHUB_TOKEN only (auto-tag dispatches downstream builds
+    with `gh workflow run`), never a long-lived PAT stored as a secret."""
+    offenders = [
+        f"{wf.name}:{n}"
+        for wf in sorted(WORKFLOWS.glob("*.y*ml"))
+        for n, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), 1)
+        if not line.lstrip().startswith("#")
+        and any(t in line for t in ("secrets.GH_PAT", "secrets.GITHUB_PAT", "secrets.PAT"))
+    ]
+    assert offenders == [], f"PAT referenced in workflows: {offenders}"

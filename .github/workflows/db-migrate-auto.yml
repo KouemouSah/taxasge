@@ -18,6 +18,8 @@
 #   3. End state: schema_migrations populated, future deploys fast
 #
 # Trigger: manual only (workflow_dispatch). No automatic firing.
+# Default mode = migrations-only, the mode deploy-backend-staging.yml uses
+# (hybrid re-runs seeds and swallows "already exists" errors).
 #
 # Safety: runs on staging DB. To run on a fresh env, use deploy/ system
 # (Phase A.5, future).
@@ -29,11 +31,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Mode (hybrid | strict | legacy-compat)'
+        description: 'Mode (migrations-only = same as deploy | hybrid | strict | legacy-compat)'
         required: true
-        default: 'hybrid'
+        default: 'migrations-only'
         type: choice
         options:
+          - migrations-only
           - hybrid
           - strict
           - legacy-compat
@@ -47,7 +50,7 @@ on:
 
 env:
   TARGET: ${{ github.event.inputs.target || 'staging' }}
-  MODE: ${{ github.event.inputs.mode || 'hybrid' }}
+  MODE: ${{ github.event.inputs.mode || 'migrations-only' }}
 
 jobs:
   migrate:
