@@ -4,7 +4,6 @@ A route renamed in the app would make the live smoke check a 404 instead of the
 expected 401/403 and hide a regression; this test fails first, in CI.
 """
 import importlib.util
-import re
 import sys
 from pathlib import Path
 
@@ -17,23 +16,29 @@ sys.modules["security_smoke"] = smoke  # required by @dataclass
 _spec.loader.exec_module(smoke)
 
 
-def _app_routes():
-    from app.main import app
+from starlette.routing import Match
 
-    routes = []
-    for r in app.routes:
-        path, methods = getattr(r, "path", None), getattr(r, "methods", None)
-        if path and methods:
-            pattern = "^" + re.sub(r"\{[^}]+\}", "[^/]+", path) + "$"
-            routes.append((set(methods), re.compile(pattern)))
-    return routes
-
-
-ROUTES = _app_routes()
+from app.main import app
 
 
 def _exists(method: str, path: str) -> bool:
-    return any(method in m and rx.match(path) for m, rx in ROUTES)
+    """Ask the router itself, exactly as it resolves a real request.
+
+    Walking app.routes broke with FastAPI 0.16x: include_router now keeps lazy
+    _IncludedRouter wrappers instead of flattening APIRoutes, so app.routes held
+    11 entries instead of ~1000. Route.matches() is the public Starlette API on
+    both shapes; Match.FULL requires path AND method (PARTIAL = wrong method).
+    """
+    scope = {"type": "http", "method": method, "path": path, "root_path": "", "path_params": {}}
+    return any(route.matches(scope)[0] == Match.FULL for route in app.routes)
+
+
+def test_router_introspection_sees_the_whole_app():
+    # Guards the guard: if matching ever silently returned False for everything,
+    # the "removed route stays removed" checks would pass vacuously.
+    assert _exists("POST", "/api/v1/auth/login")
+    assert not _exists("DELETE", "/api/v1/auth/login")
+    assert not _exists("GET", "/api/v1/definitely-not-a-route")
 
 
 @pytest.mark.parametrize("method,path", smoke.PROTECTED_ROUTES)
