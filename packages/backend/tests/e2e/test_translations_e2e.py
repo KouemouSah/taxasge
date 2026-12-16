@@ -5,6 +5,8 @@ Tests system translations, entity translations, and frontend translations.
 Run with: python -m pytest tests/e2e/test_translations_e2e.py -v -s
 """
 
+import os
+
 import requests
 from datetime import datetime
 import sys
@@ -49,11 +51,12 @@ def log_test(name: str, success: bool, message: str = "", skipped: bool = False)
 
 def get_auth_token():
     """Get authentication token - try multiple credentials"""
-    credentials = [
-        {"email": "kouemou.sah@gmail.com", "password": "Admin123!"},
-        {"email": "admin@taxasge.gq", "password": "Admin123!"},
-        {"email": "test@taxasge.gq", "password": "Test123!"},
-    ]
+    # Never commit credentials (this repository is public): provide them at run time.
+    #   E2E_EMAIL=... E2E_PASSWORD=... python <this script>
+    email, password = os.environ.get("E2E_EMAIL"), os.environ.get("E2E_PASSWORD")
+    if not email or not password:
+        sys.exit("Set E2E_EMAIL and E2E_PASSWORD (admin account of the target environment).")
+    credentials = [{"email": email, "password": password}]
 
     for cred in credentials:
         try:
