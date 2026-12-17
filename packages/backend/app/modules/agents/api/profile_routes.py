@@ -313,6 +313,7 @@ async def list_profiles(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=100),
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("agent.view")),
     db = Depends(get_database),
 ):
     """List agent profiles with filters, sorting, and pagination."""
@@ -366,6 +367,7 @@ async def list_profiles(
 async def get_profile(
     profile_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("agent.view")),
     db = Depends(get_database),
 ):
     """Get agent profile by ID"""
@@ -384,6 +386,7 @@ async def get_profile(
 async def get_profile_neighbors(
     profile_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("agent.view")),
     db=Depends(get_database),
 ):
     """Get prev/next agent IDs for navigation (lightweight — no full profiles loaded).
@@ -423,6 +426,7 @@ async def get_profile_neighbors(
 async def get_profile_by_user(
     user_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("agent.view")),
     db = Depends(get_database),
 ):
     """Get agent profile by user ID"""
@@ -529,6 +533,7 @@ async def deactivate_profile(
 async def reactivate_profile(
     profile_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("agent.deactivate")),
     db = Depends(get_database),
 ):
     """Reactivate agent profile"""
@@ -879,6 +884,7 @@ async def list_supervisors(
     ministry_id: Optional[int] = None,
     entity_id: Optional[str] = None,
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("agent.view")),
     db = Depends(get_database),
 ):
     """List supervisor agents"""
@@ -898,6 +904,7 @@ async def list_supervisors(
 async def list_available_by_ministry(
     ministry_id: int,
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("agent.view")),
     db = Depends(get_database),
 ):
     """List available agents for a ministry"""
@@ -909,6 +916,7 @@ async def list_available_by_ministry(
 async def list_available_by_entity(
     entity_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("agent.view")),
     db = Depends(get_database),
 ):
     """List available agents for an entity"""
@@ -930,6 +938,7 @@ workload_repository = WorkloadRepository()
 async def get_profile_workload(
     profile_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("agent.view_workload")),
     db = Depends(get_database),
 ):
     """Get agent workload by profile ID"""
@@ -981,6 +990,7 @@ async def update_profile_workload(
 async def get_profile_performance(
     profile_id: str,
     current_user: Dict[str, Any] = Depends(get_current_user),
+    _perm: None = Depends(permission_required("agent.view_performance")),
     db = Depends(get_database),
 ):
     """Get agent performance statistics by profile ID.

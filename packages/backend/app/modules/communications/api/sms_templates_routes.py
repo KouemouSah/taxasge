@@ -22,6 +22,7 @@ from loguru import logger
 
 from app.database.connection import get_database
 from app.modules.auth.middleware.auth_middleware import get_current_user
+from app.modules.permissions.middleware.permission_middleware import permission_required
 from app.modules.users.models.user import UserResponse
 from ..models.sms_template import (
     SmsTemplateCreate,
@@ -52,6 +53,7 @@ async def list_sms_templates(
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
     db: asyncpg.Connection = Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     List SMS templates with pagination and filters
@@ -97,6 +99,7 @@ async def get_sms_template(
     template_id: int,
     db: asyncpg.Connection = Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Get SMS template by ID
@@ -129,6 +132,7 @@ async def get_sms_template_by_code(
     template_code: str,
     db: asyncpg.Connection = Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Get SMS template by unique code
@@ -161,6 +165,7 @@ async def create_sms_template(
     template_data: SmsTemplateCreate,
     db: asyncpg.Connection = Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.manage")),
 ):
     """
     Create a new SMS template
@@ -210,6 +215,7 @@ async def update_sms_template(
     template_data: SmsTemplateUpdate,
     db: asyncpg.Connection = Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.manage")),
 ):
     """
     Update an SMS template
@@ -260,6 +266,7 @@ async def delete_sms_template(
     template_id: int,
     db: asyncpg.Connection = Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.manage")),
 ):
     """
     Delete an SMS template
@@ -295,6 +302,7 @@ async def delete_sms_template(
 async def get_sms_template_categories(
     db: asyncpg.Connection = Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Get list of template categories with counts
@@ -340,6 +348,7 @@ async def render_sms_template(
     request: SmsTemplateRenderRequest,
     db: asyncpg.Connection = Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Render SMS template with variable substitution
@@ -377,6 +386,7 @@ async def render_sms_template(
 async def calculate_character_count(
     content: str = Query(..., description="SMS content to analyze"),
     current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Calculate character count and SMS segmentation for content
