@@ -22,6 +22,7 @@ from app.config import get_settings
 from app.database.connection import get_database, get_db_pool
 from app.modules.auth.middleware.auth_middleware import get_current_user
 from app.modules.permissions.middleware.permission_middleware import permission_required
+from app.core.agent_scope import AgentScope, get_agent_scope
 from app.modules.users.models.user import UserResponse as User
 from ..services.agent_queue_service import agent_queue_service
 from ..services.appointment_scheduler import appointment_scheduler
@@ -260,10 +261,13 @@ async def get_queue(
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(100, ge=1, le=200, description="Items per page (max 200)"),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     agent_ctx: AgentContext = Depends(get_agent_context),
     _=Depends(permission_required("service_request.view_queue"))
 ):
     # Calculate offset for pagination
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    entity_code = scope.require_entity_or_default(entity_code)
     offset = (page - 1) * page_size
 
     # Global scope (main-office supervisor) sees all sites; others see only their site
@@ -316,6 +320,7 @@ async def get_queue(
 async def get_queue_stats(
     entity_code: Optional[str] = Query(None, description="Filter by entity code"),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     agent_ctx: AgentContext = Depends(get_agent_context),
     _=Depends(permission_required("service_request.view_queue_stats"))
 ):
@@ -327,6 +332,8 @@ async def get_queue_stats(
     #     CAMARA / MIN_* — every entity ends up seeing the same 4 bundle SRs.
     #   - Workflow-based entity (CNEDOGE_PASAPORTE, DGT, etc.): unchanged,
     #     count service_requests by workflow_code.
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    entity_code = scope.require_entity_or_default(entity_code)
     entity_workflows: list = []
     if entity_code:
         raw = await db.fetchval(
@@ -516,6 +523,11 @@ async def get_queue_stats(
     if entity_workflows:
         conditions.append(f"sr.workflow_code = ANY(${param_idx})")
         params.append(entity_workflows)
+        param_idx += 1
+    elif entity_code:
+        # Entity without workflows: never drop the filter (fail closed)
+        conditions.append(f"sr.entity_code = ${param_idx}")
+        params.append(entity_code)
         param_idx += 1
 
     # Site scope: only global-scope supervisors see all sites
@@ -768,6 +780,7 @@ async def list_requests_with_history(
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
     current_user: User = Depends(get_current_user),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     _=Depends(permission_required("service_request.view"))
 ):
     """
@@ -778,6 +791,8 @@ async def list_requests_with_history(
     - Supervisor (has service_request.view_all): sees all requests in the entity
     - Agent: sees only requests assigned to them
     """
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
     conn = db
 
     # Get user ID (correct way - current_user is UserResponse, not dict)
@@ -877,19 +892,39 @@ async def get_history_statistics(
     workflow_codes: Optional[List[str]] = Query(None, description="Filter by workflow codes"),
     current_user: User = Depends(get_current_user),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     _=Depends(permission_required("service_request.view"))
 ):
     """
     Get aggregated statistics for service request history.
     IMPORTANT: This route MUST be defined before /{request_id} to avoid route conflicts.
     """
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
+    for _wf in workflow_codes or []:
+        scope.require_workflow(_wf)
     conn = db
 
     # Workflow filter and look-back window are bound parameters ($1, $2).
     # The former filter quoted the workflow_codes query values into the SQL
     # text (SQL injection by any service_request.view holder).
-    workflow_filter = "AND ($1::text[] IS NULL OR sr.workflow_code = ANY($1::text[]))"
-    params = (workflow_codes or None, days)
+    # Without explicit workflow_codes the statistics cover the entity's own
+    # workflows (never every entity); an entity without workflows is matched
+    # on sr.entity_code.
+    if not workflow_codes:
+        raw_wf = await conn.fetchval(
+            "SELECT workflow_codes FROM entities WHERE code = $1 AND is_active = true",
+            entity_code,
+        )
+        if isinstance(raw_wf, str):
+            raw_wf = json.loads(raw_wf)
+        workflow_codes = [str(w) for w in (raw_wf or [])]
+    if workflow_codes:
+        workflow_filter = "AND sr.workflow_code = ANY($1::text[])"
+        params = (workflow_codes, days)
+    else:
+        workflow_filter = "AND sr.entity_code = $1"
+        params = (entity_code, days)
 
     # Action distribution query
     action_dist_query = f"""
@@ -1200,10 +1235,13 @@ async def get_my_escalations(
 async def get_request_for_review(
     request_id: UUID = Path(..., description="Service request ID"),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.view"))
 ):
     # Single query: service_request + user contact + latest payment (3 JOINs, 1 round-trip)
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request(db, request_id)
     row = await db.fetchrow("""
         SELECT sr.*,
                u.full_name AS user_name, u.email AS user_email, u.phone_number AS user_phone,
@@ -1273,10 +1311,13 @@ async def make_decision(
     decision: AgentDecision = Body(...),
     background_tasks: BackgroundTasks = BackgroundTasks(),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.process"))
 ):
     # ── PRE-FLIGHT: CTE fetches queue + request + idempotency check in 1 query ──
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request(db, request_id)
     preflight = await db.fetchrow("""
         WITH queue AS (
             SELECT id AS queue_id
@@ -1930,10 +1971,13 @@ async def escalate_request(
     request_id: UUID = Path(..., description="Service request ID"),
     escalation: EscalationRequest = Body(...),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.escalate"))
 ):
     # Verify request exists and belongs to agent's entity
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request(db, request_id)
     request = await db.fetchrow("""
         SELECT id, reference, status, entity_code, escalated
         FROM service_requests WHERE id = $1
@@ -2010,10 +2054,13 @@ async def escalate_request(
 async def resolve_escalation(
     request_id: UUID = Path(..., description="Service request ID"),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user: User = Depends(get_current_user),
     _=Depends(permission_required("queue.review")),  # Supervisor-only permission
 ):
     """Resolve (de-escalate) a service request. Supervisor only."""
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request(db, request_id)
     request = await db.fetchrow(
         "SELECT id, reference, status, escalated, escalated_by FROM service_requests WHERE id = $1",
         request_id
@@ -2072,10 +2119,13 @@ async def schedule_appointment(
     request_id: UUID = Path(..., description="Service request ID"),
     schedule: AppointmentSchedule = Body(...),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.schedule_appointment"))
 ):
     # Check if appointment exists
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request(db, request_id)
     existing = await db.fetchrow("""
         SELECT id FROM appointment_reservations
         WHERE service_request_id = $1
@@ -2145,10 +2195,13 @@ async def cancel_appointment(
     request_id: UUID = Path(..., description="Service request ID"),
     reason: Optional[str] = Body(None, embed=True),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.schedule_appointment"))
 ):
     # Get request info before cancellation (for notification)
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request(db, request_id)
     request_info = await db.fetchrow("""
         SELECT sr.user_id, sr.workflow_code,
                ah.appointment_date, ah.appointment_time, ah.location_name
@@ -2214,9 +2267,12 @@ async def get_available_slots(
     from_date: Optional[date] = Query(None, description="Start date (defaults to today)"),
     limit: int = Query(30, ge=1, description="Number of slots to return"),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.view"))
 ):
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
     if not from_date:
         from_date = date.today()
 
@@ -2275,10 +2331,13 @@ async def validate_document(
     document_id: str,
     body: DocumentValidationRequest = None,
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.review"))
 ):
     """Validate a document uploaded by a citizen."""
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request_of(db, "SELECT sr.entity_code, sr.workflow_code FROM service_request_documents srd JOIN service_requests sr ON sr.id = srd.service_request_id WHERE srd.id = $1::uuid", document_id, not_found="Document not found")
     # Get document with user info from service_request_documents
     doc = await db.fetchrow("""
         SELECT srd.id, srd.uploaded_by as user_id, srd.document_code as document_type,
@@ -2337,10 +2396,13 @@ async def reject_document(
     document_id: str,
     body: DocumentRejectionRequest,
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.review"))
 ):
     """Reject a document uploaded by a citizen."""
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request_of(db, "SELECT sr.entity_code, sr.workflow_code FROM service_request_documents srd JOIN service_requests sr ON sr.id = srd.service_request_id WHERE srd.id = $1::uuid", document_id, not_found="Document not found")
     # Get document with user info from service_request_documents
     doc = await db.fetchrow("""
         SELECT srd.id, srd.uploaded_by as user_id, srd.document_code as document_type,
@@ -2404,10 +2466,13 @@ async def reject_document(
 async def mark_appointment_arrived(
     request_id: str,
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.review"))
 ):
     """Mark that citizen arrived for appointment."""
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request(db, request_id)
     # Get request with user and appointment info
     request = await db.fetchrow("""
         SELECT sr.id, sr.user_id, sr.status, sr.workflow_code, sr.reference,
@@ -2472,10 +2537,13 @@ async def mark_appointment_arrived(
 async def mark_appointment_no_show(
     request_id: str,
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.review"))
 ):
     """Mark that citizen did not arrive for appointment (no-show)."""
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request(db, request_id)
     # Get request with user and appointment info
     request = await db.fetchrow("""
         SELECT sr.id, sr.user_id, sr.status, sr.workflow_code, sr.reference,
@@ -2722,10 +2790,15 @@ async def get_entity_service_requests(
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     agent_ctx: AgentContext = Depends(get_agent_context),
     _=Depends(permission_required("service_request.view"))
 ):
     """Get service requests for an entity with filters for dashboard views."""
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
+    if workflow_code:
+        scope.require_workflow(workflow_code)
     # Get entity's workflow codes
     entity = await db.fetchrow("""
         SELECT id, code, workflow_codes FROM entities WHERE code = $1 AND is_active = true
@@ -2776,6 +2849,11 @@ async def get_entity_service_requests(
         # asyncpg converts Python list to PostgreSQL array automatically
         conditions.append(f"sr.workflow_code = ANY(${param_idx})")
         params.append(entity_workflows)
+        param_idx += 1
+    else:
+        # Entity without workflows: never drop the filter (fail closed)
+        conditions.append(f"sr.entity_code = ${param_idx}")
+        params.append(entity_code)
         param_idx += 1
 
     # Filter by solicitud_type
@@ -3298,10 +3376,14 @@ async def get_request_preview(
     list_index: Optional[int] = Query(None, description="Current index in list for navigation"),
     list_total: Optional[int] = Query(None, description="Total items in list for navigation"),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.view"))
 ):
     """Get service request preview for split view."""
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
+    await scope.require_request(db, request_id)
     # Main query with all necessary joins (including payment + assignment for system columns)
     query = """
         SELECT
@@ -3576,10 +3658,13 @@ async def update_verification_checklist(
     request_id: UUID = Path(..., description="Service request ID"),
     body: VerificationChecklistUpdate = Body(...),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.review"))
 ):
     """Update verification checklist for a service request."""
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request(db, request_id)
     # Verify request exists and agent has access
     request = await db.fetchrow("""
         SELECT id, status, verification_details, verification_status
@@ -3705,6 +3790,7 @@ async def get_urgent_requests_widget(
     limit: int = Query(10, ge=0, description="Max items to return (0 = all)"),
     include_assigned: bool = Query(True, description="Include assigned requests"),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     agent_ctx: AgentContext = Depends(get_agent_context),
     _=Depends(permission_required("service_request.view"))
@@ -3712,6 +3798,8 @@ async def get_urgent_requests_widget(
     """Get urgent and assigned requests for dashboard widget.
     Scoped to agent's site (entity_location_id) unless global supervisor.
     """
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
 
     # Get entity's workflow codes
     entity = await db.fetchrow("""
@@ -3882,10 +3970,13 @@ async def get_today_appointments_widget(
     entity_code: str = Query(..., description="Entity code (e.g., CNEDOGE_PASAPORTE)"),
     include_past: bool = Query(True, description="Include past appointments from today"),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.view"))
 ):
     """Get today's appointments for dashboard widget."""
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
 
     # Get entity's workflow codes
     entity = await db.fetchrow("""
@@ -4003,10 +4094,13 @@ class WorkflowDistributionWidgetResponse(BaseModel):
 async def get_workflow_distribution_widget(
     entity_code: str = Query(..., description="Entity code (e.g., CNEDOGE_PASAPORTE)"),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.view"))
 ):
     """Get workflow distribution for dashboard widget."""
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
 
     # Get entity's workflow codes
     entity = await db.fetchrow("""
@@ -4152,10 +4246,13 @@ class AlertsWidgetResponse(BaseModel):
 async def get_alerts_widget(
     entity_code: str = Query(..., description="Entity code (e.g., CNEDOGE_PASAPORTE)"),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.view"))
 ):
     """Get system alerts for dashboard widget."""
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
 
     # Get entity's workflow codes
     entity = await db.fetchrow("""
@@ -4412,12 +4509,15 @@ async def get_team_workload_widget(
     entity_code: str = Query(..., description="Entity code to filter"),
     current_user: User = Depends(get_current_user),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     _=Depends(permission_required("agent.view_team"))
 ):
     """
     Get team workload from v_agents_workload_dashboard.
     Only for supervisors - shows all agents in their entity.
     """
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
     conn = db
     # Query the view for the entity
     rows = await conn.fetch("""
@@ -4525,12 +4625,15 @@ async def get_escalations_widget(
     limit: int = Query(10, ge=1, le=50),
     current_user: User = Depends(get_current_user),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     _=Depends(permission_required("agent.view_escalations"))
 ):
     """
     Get pending escalations from service_requests WHERE escalated = true.
     Scoped to entity's workflow_codes. Only for supervisors.
     """
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    entity_code = scope.require_entity_or_default(entity_code)
     conditions = ["sr.escalated = true"]
     params: list = []
     param_idx = 1
@@ -4541,13 +4644,17 @@ async def get_escalations_widget(
             "SELECT workflow_codes FROM entities WHERE code = $1",
             entity_code
         )
-        if entity and entity['workflow_codes']:
-            wf_codes = entity['workflow_codes']
-            if isinstance(wf_codes, str):
-                wf_codes = json.loads(wf_codes)
+        wf_codes = entity['workflow_codes'] if entity else None
+        if isinstance(wf_codes, str):
+            wf_codes = json.loads(wf_codes)
+        if wf_codes:
             conditions.append(f"sr.workflow_code = ANY(${param_idx})")
             params.append([str(c) for c in wf_codes])
-            param_idx += 1
+        else:
+            # Unknown entity or no workflows: never drop the filter (fail closed)
+            conditions.append(f"sr.entity_code = ${param_idx}")
+            params.append(entity_code)
+        param_idx += 1
 
     where_clause = " AND ".join(conditions)
     params.append(limit)
@@ -4901,12 +5008,15 @@ async def get_calendar_week_widget(
     week_offset: int = Query(0, description="Week offset from current (0=this week, 1=next, -1=previous)"),
     current_user: User = Depends(get_current_user),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     _=Depends(permission_required("service_request.view"))
 ):
     """
     Get appointments for the week displayed in a calendar format.
     Returns appointments grouped by day for a 7-day view.
     """
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
     from datetime import timedelta
     import locale
 
@@ -5101,6 +5211,7 @@ async def get_calendar_slots_widget(
     location_id: Optional[UUID] = Query(None, description="Filter by location"),
     agent_ctx: AgentContext = Depends(get_agent_context),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     _=Depends(permission_required("service_request.view"))
 ):
     """
@@ -5111,6 +5222,8 @@ async def get_calendar_slots_widget(
     - Priority 1: appointment_slot_configs.max_appointments_per_slot (configured)
     - Priority 2: Default = 2 if not configured
     """
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
     from datetime import timedelta
 
     DEFAULT_MAX_PER_SLOT = 2
@@ -5402,12 +5515,15 @@ async def get_today_appointments_list(
     location_id: Optional[UUID] = Query(None, description="Filter by location"),
     agent_ctx: AgentContext = Depends(get_agent_context),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     _=Depends(permission_required("service_request.view"))
 ):
     """
     Get detailed list of today's appointments for the agent's entity.
     Used in the "Aujourd'hui" tab of appointments page.
     """
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
     today = date.today()
 
     conn = db
@@ -5516,6 +5632,7 @@ async def get_slots_detailed(
     location_id: Optional[UUID] = Query(None, description="Filter by location"),
     agent_ctx: AgentContext = Depends(get_agent_context),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     _=Depends(permission_required("service_request.view"))
 ):
     """
@@ -5523,6 +5640,8 @@ async def get_slots_detailed(
     Used in the "Planifier" tab for scheduling appointments.
     Shows each time slot with its availability count.
     """
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
     from datetime import timedelta
 
     DEFAULT_MAX_PER_SLOT = 2
@@ -5727,12 +5846,15 @@ async def get_my_assigned_for_appointment(
     include_with_appointment: bool = Query(False, description="Include requests that already have an appointment"),
     current_user: User = Depends(get_current_user),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     _=Depends(permission_required("service_request.view"))
 ):
     """
     Get service requests assigned to the current agent for appointment scheduling.
     Returns requests eligible for appointments (certain statuses) with info about existing appointments.
     """
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
     conn = db
     user_id = UUID(str(current_user.id))
 
@@ -5830,6 +5952,7 @@ async def book_for_citizen(
     booking: AgentBookingRequest,
     agent_ctx: AgentContext = Depends(get_agent_context),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     _=Depends(permission_required("service_request.schedule_appointment"))
 ):
     """
@@ -5837,6 +5960,8 @@ async def book_for_citizen(
     This bypasses the hold mechanism and creates a direct reservation.
     Triggers APPOINTMENT_BOOKED event for notifications.
     """
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request(db, booking.request_id)
     conn = db
 
     # Security: must have an agent profile
@@ -5876,6 +6001,10 @@ async def book_for_citizen(
         FROM entity_locations
         WHERE id = $1 AND is_active = true
     """, booking.entity_location_id)
+
+    # BOLA 4b: the site must belong to the agent's entity scope too
+    if location and not scope.allows_entity(location["entity_code"]):
+        location = None
 
     if not location:
         return AgentBookingResponse(
@@ -6001,12 +6130,15 @@ async def reschedule_appointment(
     reschedule: RescheduleRequest = Body(...),
     current_user: User = Depends(get_current_user),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     _=Depends(permission_required("service_request.update"))
 ):
     """
     Reschedule an existing appointment to a new date/time.
     Triggers APPOINTMENT_RESCHEDULED event for notifications.
     """
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request_of(db, "SELECT sr.entity_code, sr.workflow_code FROM appointment_reservations ar JOIN service_requests sr ON sr.id = ar.service_request_id WHERE ar.id = $1::uuid", reservation_id, not_found="Reservation not found")
     conn = db
     # Get existing reservation
     existing = await conn.fetchrow("""
@@ -6144,9 +6276,12 @@ async def get_appointment_detail(
     reservation_id: UUID = Path(..., description="Appointment reservation ID"),
     current_user: User = Depends(get_current_user),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     _=Depends(permission_required("service_request.view"))
 ):
     """Get detailed appointment information."""
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request_of(db, "SELECT sr.entity_code, sr.workflow_code FROM appointment_reservations ar JOIN service_requests sr ON sr.id = ar.service_request_id WHERE ar.id = $1::uuid", reservation_id, not_found="Reservation not found")
     conn = db
     row = await conn.fetchrow("""
         SELECT
@@ -6216,10 +6351,13 @@ async def cancel_appointment_by_reservation(
     reservation_id: UUID = Path(..., description="Appointment reservation ID"),
     reason: Optional[str] = Body(None, embed=True),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.schedule_appointment"))
 ):
     # Find the reservation
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request_of(db, "SELECT sr.entity_code, sr.workflow_code FROM appointment_reservations ar JOIN service_requests sr ON sr.id = ar.service_request_id WHERE ar.id = $1::uuid", reservation_id, not_found="Reservation not found")
     reservation = await db.fetchrow("""
         SELECT ar.id, ar.service_request_id, ar.status, ar.appointment_date, ar.appointment_time,
                el.location_name, sr.user_id, sr.workflow_code
@@ -6300,10 +6438,13 @@ async def complete_appointment_by_reservation(
     reservation_id: UUID = Path(..., description="Appointment reservation ID"),
     notes: Optional[str] = Body(None, embed=True),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user),
     _=Depends(permission_required("service_request.schedule_appointment"))
 ):
     # Find the reservation
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request_of(db, "SELECT sr.entity_code, sr.workflow_code FROM appointment_reservations ar JOIN service_requests sr ON sr.id = ar.service_request_id WHERE ar.id = $1::uuid", reservation_id, not_found="Reservation not found")
     reservation = await db.fetchrow("""
         SELECT ar.id, ar.service_request_id, ar.status,
                sr.status::text as sr_status
@@ -6378,6 +6519,7 @@ async def get_request_history(
     page_size: int = Query(50, ge=1, le=100, description="Items per page"),
     current_user: User = Depends(get_current_user),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     _=Depends(permission_required("service_request.view"))
 ):
     """
@@ -6393,6 +6535,8 @@ async def get_request_history(
 
     Events are ordered by date descending (most recent first).
     """
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request(db, request_id)
     conn = db
     user_id = UUID(str(current_user.id))
 
@@ -6538,6 +6682,7 @@ async def export_request_history(
     include_assignments: bool = Query(True, description="Include assignment history"),
     current_user: User = Depends(get_current_user),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     _=Depends(permission_required("service_request.view"))
 ):
     """
@@ -6547,6 +6692,8 @@ async def export_request_history(
     - CSV format (Excel compatible with UTF-8 BOM)
     - PDF format (formatted timeline document)
     """
+    # BOLA 4b: entity scope (app/core/agent_scope.py)
+    await scope.require_request(db, request_id)
     conn = db
     user_id = UUID(str(current_user.id))
 
