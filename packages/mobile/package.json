@@ -22,7 +22,8 @@
     "build:prod:ios": "eas build --profile production --platform ios",
     "build:prod:all": "eas build --profile production --platform all",
     "design:audit": "node ../../tools/design-audit.mjs .",
-    "design:audit:strict": "node ../../tools/design-audit.mjs . --only contrast,unsafe-html,unsafe-link"
+    "design:audit:strict": "node ../../tools/design-audit.mjs . --only contrast,unsafe-html,unsafe-link",
+    "test": "jest --ci"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -92,12 +93,24 @@
   },
   "devDependencies": {
     "@sentry/cli": "^3.4.0",
+    "@testing-library/react-native": "^13.3.3",
+    "@types/jest": "^29.5.14",
     "@types/react": "~19.1.0",
     "@types/uuid": "^10.0.0",
     "babel-plugin-module-resolver": "^5.0.3",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",
+    "jest": "^29.7.0",
+    "jest-expo": "~54.0.18",
     "openapi-typescript": "^7.13.0",
+    "react-test-renderer": "19.1.0",
     "typescript": "~5.9.2"
+  },
+  "jest": {
+    "preset": "jest-expo",
+    "testMatch": [
+      "<rootDir>/src/**/__tests__/**/*.test.ts?(x)"
+    ],
+    "clearMocks": true
   }
 }

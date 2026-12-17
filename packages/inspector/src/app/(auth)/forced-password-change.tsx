@@ -23,13 +23,7 @@ import {
   forcedPasswordChangeSchema,
   type ForcedPasswordChangeInput,
 } from '@modules/auth/validations/auth-schemas';
-
-const ERROR_KEYS: Record<string, string> = {
-  ERR_INVALID_VERIFICATION: 'auth.forcedChange.invalidCode',
-  ERR_WEAK_PASSWORD: 'auth.forcedChange.weakPassword',
-  ERR_PASSWORD_REUSED: 'auth.forcedChange.reusedPassword',
-  ERR_TOO_MANY_ATTEMPTS: 'auth.forcedChange.tooManyAttempts',
-};
+import { forcedChangeErrorKey } from '@modules/auth/utils/forced-change-errors';
 
 export default function ForcedPasswordChangeScreen() {
   const { t } = useTranslation();
@@ -69,7 +63,7 @@ export default function ForcedPasswordChangeScreen() {
       backToSignIn();
       return;
     }
-    const key = apiError.code ? ERROR_KEYS[apiError.code] : undefined;
+    const key = forcedChangeErrorKey(apiError.code);
     setError(key ? t(key) : apiError.message);
   };
 
