@@ -67,9 +67,9 @@ class Settings(BaseSettings):
                     self.RECEIPT_VERIFICATION_SECRET = receipt_secret
                     logger.info("✅ RECEIPT_VERIFICATION_SECRET loaded from Secret Manager")
                 else:
-                    logger.warning(
-                        "⚠️ RECEIPT_VERIFICATION_SECRET not found in Secret Manager — "
-                        "falling back to JWT_SECRET_KEY for QR code tokens"
+                    logger.error(
+                        "RECEIPT_VERIFICATION_SECRET not found in Secret Manager — "
+                        "receipt/QR generation will fail until it is configured"
                     )
             except Exception as e:
                 logger.warning(f"⚠️ Could not load RECEIPT_VERIFICATION_SECRET from Secret Manager: {e}")
@@ -131,14 +131,16 @@ class Settings(BaseSettings):
     # Password hashing
     BCRYPT_ROUNDS: int = 12
 
-    # TOTP secret encryption key (Fernet, base64-encoded 32 bytes)
-    # If not set, derived from JWT_SECRET_KEY via SHA256 + base64
+    # Fernet keys (base64-encoded 32 bytes), Secret Manager only. Mandatory to
+    # enable/verify 2FA and to store provider API keys — never derived from
+    # JWT_SECRET_KEY (see app.core.secrets.get_fernet_key).
     TOTP_ENCRYPTION_KEY: str = Field(default="", env="TOTP_ENCRYPTION_KEY")
+    PROVIDER_ENCRYPTION_KEY: str = Field(default="", env="PROVIDER_ENCRYPTION_KEY")
 
     # Receipt verification (HMAC key for QR code security)
     # IMPORTANT: Set this as a PERMANENT env var in Cloud Run / Secret Manager.
     # This key signs the QR code tokens on all PDF receipts and service requests.
-    # If not set, falls back to JWT_SECRET_KEY (permanent) — but dedicated key is preferred.
+    # Mandatory: no fallback (app.core.secrets.get_receipt_verification_secret).
     # NEVER rotate this key after receipts have been issued: existing QR codes will break.
     RECEIPT_VERIFICATION_SECRET: str = Field(
         default="",

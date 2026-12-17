@@ -12,7 +12,6 @@ This service handles:
 - 2FA enable/disable operations
 """
 
-import base64
 import pyotp
 import qrcode
 import qrcode.image.svg
@@ -30,18 +29,9 @@ logger = logging.getLogger(__name__)
 
 
 def _get_fernet() -> Fernet:
-    """Get Fernet instance for TOTP secret encryption."""
-    from app.config import get_settings
-    settings = get_settings()
-    key = settings.TOTP_ENCRYPTION_KEY
-    if not key:
-        # Derive from JWT secret: SHA256 → base64-encode first 32 bytes → Fernet key
-        jwt_secret = settings.JWT_SECRET_KEY
-        derived = hashlib.sha256(jwt_secret.encode()).digest()
-        key = base64.urlsafe_b64encode(derived)
-    elif isinstance(key, str):
-        key = key.encode()
-    return Fernet(key)
+    """Fernet instance for TOTP secret encryption (dedicated key, fail-closed)."""
+    from app.core.secrets import get_fernet_key
+    return Fernet(get_fernet_key("TOTP_ENCRYPTION_KEY"))
 
 
 class TwoFactorService:
@@ -483,21 +473,23 @@ class TwoFactorService:
             return False
 
         # Decrypt TOTP secret (Fernet-encrypted in DB — migration 189)
+        decrypted_secret = None
         try:
             fernet = _get_fernet()
             secret_bytes = two_factor_secret.encode() if isinstance(two_factor_secret, str) else two_factor_secret
             decrypted_secret = fernet.decrypt(secret_bytes).decode()
         except Exception as e:
+            # Backup codes are bcrypt hashes, independent of the key: still
+            # try them below instead of locking the user out.
             logger.error(
-                f"CRITICAL: Failed to decrypt TOTP secret for user {user_id}: {e}. "
-                f"Possible cause: TOTP_ENCRYPTION_KEY or JWT_SECRET_KEY changed after 2FA setup. "
-                f"Recovery: re-encrypt secrets with new key or user must disable/re-enable 2FA."
+                f"CRITICAL: Failed to decrypt TOTP secret for user {user_id}: {type(e).__name__}. "
+                f"Possible cause: TOTP_ENCRYPTION_KEY missing or changed after 2FA setup. "
+                f"Recovery: the user re-enrols 2FA."
             )
-            raise Exception("2FA verification temporarily unavailable. Please contact support or use a backup code.")
 
         # Try TOTP code first (with replay protection)
         logger.info(f"Verifying TOTP code for user {user_id}")
-        if await self.verify_code_with_replay_protection(decrypted_secret, code, user_id):
+        if decrypted_secret and await self.verify_code_with_replay_protection(decrypted_secret, code, user_id):
             logger.info(f"✅ TOTP code verified successfully for user {user_id}")
             return True
 
@@ -538,6 +530,9 @@ class TwoFactorService:
                     )
 
                 return True
+
+        if decrypted_secret is None:
+            raise Exception("2FA verification temporarily unavailable. Please contact support or use a backup code.")
 
         logger.warning(f"❌ 2FA login verification failed for user {user_id}: Neither TOTP code nor backup code was valid")
         return False

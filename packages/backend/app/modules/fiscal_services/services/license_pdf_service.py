@@ -196,24 +196,9 @@ def _format_amount(amount) -> str:
 
 
 def _get_verification_secret() -> str:
-    """
-    Return the permanent HMAC secret for license verification tokens.
-
-    Priority:
-      1. RECEIPT_VERIFICATION_SECRET (dedicated, permanent)
-      2. JWT_SECRET_KEY (permanent in .env)
-
-    NEVER fall back to SECRET_KEY: it regenerates on every Cloud Run startup
-    and would invalidate all existing QR codes after each deployment.
-    """
-    from app.config import settings
-    secret = getattr(settings, 'RECEIPT_VERIFICATION_SECRET', None)
-    if secret:
-        return secret
-    jwt_key = getattr(settings, 'JWT_SECRET_KEY', None)
-    if jwt_key:
-        return jwt_key
-    return 'taxasge-verify-fallback-key'
+    """Permanent HMAC secret for license/certificate tokens (no fallback)."""
+    from app.core.secrets import get_receipt_verification_secret
+    return get_receipt_verification_secret()
 
 
 class LicensePDFService:

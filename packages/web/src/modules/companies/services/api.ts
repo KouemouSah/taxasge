@@ -242,9 +242,6 @@ export const companyDashboardApi = {
   /** Global stats — admin overview KPIs */
   getGlobalStats: () => get<GlobalStats>('/dashboard/global-stats'),
 
-  /** Refresh materialized views (cron) */
-  refreshStats: () => post<{ refreshed: string[]; count: number }>('/dashboard/cron/refresh-company-stats'),
-
   /** Rich cross-tabulated analytics for pro dashboards */
   getAnalytics: () => get<CompanyAnalytics>('/dashboard/analytics'),
 }

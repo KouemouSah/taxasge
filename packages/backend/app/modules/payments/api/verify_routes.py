@@ -15,30 +15,13 @@ import hashlib
 from loguru import logger
 
 from app.database.connection import db_manager
-from app.config import settings
 from app.modules.payments.services.receipt_service import receipt_service
 
 
 def _get_verification_secret() -> str:
-    """
-    Return the permanent HMAC secret for QR/verification tokens.
-
-    Priority:
-      1. RECEIPT_VERIFICATION_SECRET (dedicated, recommended)
-      2. JWT_SECRET_KEY (permanent in .env — never ephemeral)
-
-    NEVER fall back to SECRET_KEY: it regenerates on every Cloud Run startup
-    and would invalidate all existing QR codes after each deployment.
-    """
-    secret = settings.RECEIPT_VERIFICATION_SECRET
-    if secret:
-        return secret
-    # JWT_SECRET_KEY is always set permanently in .env / Cloud Run env
-    jwt_key = getattr(settings, 'JWT_SECRET_KEY', None)
-    if jwt_key:
-        return jwt_key
-    # Hard fallback — should never happen in practice
-    return 'taxasge-verify-fallback-key'
+    """Permanent HMAC secret for QR/verification tokens (no fallback)."""
+    from app.core.secrets import get_receipt_verification_secret
+    return get_receipt_verification_secret()
 
 
 def _verify_sr_token(reference: str, provided_token: str) -> bool:

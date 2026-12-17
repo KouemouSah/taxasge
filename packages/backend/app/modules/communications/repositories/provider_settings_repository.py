@@ -11,8 +11,6 @@ from datetime import datetime, timezone
 from uuid import UUID
 from loguru import logger
 from cryptography.fernet import Fernet
-import base64
-import os
 
 from ..models.provider_settings import (
     CommunicationProviderType,
@@ -25,40 +23,30 @@ from ..models.provider_settings import (
 class ProviderSettingsRepository:
     """Repository for communication provider settings"""
 
-    def __init__(self):
-        # Get encryption key from environment or generate one
-        self._encryption_key = self._get_encryption_key()
+    @staticmethod
+    def _fernet() -> Fernet:
+        """Dedicated PROVIDER_ENCRYPTION_KEY (no derivation, no constant).
 
-    def _get_encryption_key(self) -> bytes:
-        """Get or create encryption key for API secrets"""
-        key = os.environ.get("PROVIDER_ENCRYPTION_KEY")
-        if key:
-            return key.encode()
-        # Fallback to a derived key (not ideal for production)
-        secret = os.environ.get("JWT_SECRET_KEY", "default-secret-key")
-        return base64.urlsafe_b64encode(secret[:32].ljust(32).encode())
+        Resolved per call so a missing key fails the provider-settings
+        operation, not the application start-up.
+        """
+        from app.core.secrets import get_fernet_key
+        return Fernet(get_fernet_key("PROVIDER_ENCRYPTION_KEY"))
 
     def _encrypt(self, value: str) -> str:
-        """Encrypt a value"""
+        """Encrypt a value — raises instead of storing a placeholder."""
         if not value:
             return ""
-        try:
-            f = Fernet(self._encryption_key)
-            return f.encrypt(value.encode()).decode()
-        except Exception as e:
-            logger.error(f"Encryption failed: {e}")
-            # Return a placeholder if encryption fails
-            return "ENCRYPTION_FAILED"
+        return self._fernet().encrypt(value.encode()).decode()
 
     def _decrypt(self, value: str) -> str:
         """Decrypt a value"""
         if not value or value in ("", "ENCRYPTION_FAILED", "ENCRYPTED_API_KEY_PLACEHOLDER"):
             return ""
         try:
-            f = Fernet(self._encryption_key)
-            return f.decrypt(value.encode()).decode()
+            return self._fernet().decrypt(value.encode()).decode()
         except Exception as e:
-            logger.warning(f"Decryption failed: {e}")
+            logger.error(f"Provider secret decryption failed ({type(e).__name__}): re-enter the provider key")
             return ""
 
     async def create(

@@ -198,3 +198,43 @@ def validate_secrets_available() -> dict:
     status["all_critical_secrets_ok"] = all_ok
 
     return status
+
+
+# ---------------------------------------------------------------------------
+# Dedicated keys — never derived from, nor falling back to, JWT_SECRET_KEY.
+# Reusing the JWT key meant one rotation (2026-12-15, after the incident)
+# silently broke every TOTP secret, and one leak exposed every purpose at once.
+# ---------------------------------------------------------------------------
+
+_MIN_HMAC_KEY_LEN = 32
+
+
+def get_receipt_verification_secret() -> str:
+    """HMAC key of every public verification QR code.
+
+    Receipts, service-request summaries, licence dossiers, certificates and
+    inspection documents. No fallback: a missing key must fail the PDF/QR
+    generation, never sign with a guessable or repository-published value.
+    """
+    from app.config import get_settings
+
+    secret = getattr(get_settings(), "RECEIPT_VERIFICATION_SECRET", "") or ""
+    if len(secret) < _MIN_HMAC_KEY_LEN:
+        raise RuntimeError(
+            "RECEIPT_VERIFICATION_SECRET is missing or shorter than 32 characters"
+        )
+    return secret
+
+
+def get_fernet_key(setting_name: str) -> bytes:
+    """Fernet key from a dedicated setting (TOTP_ENCRYPTION_KEY, PROVIDER_ENCRYPTION_KEY).
+
+    Raises RuntimeError when absent so encryption fails closed instead of
+    deriving a key from another secret or from a constant.
+    """
+    from app.config import get_settings
+
+    key = getattr(get_settings(), setting_name, "") or ""
+    if not key:
+        raise RuntimeError(f"{setting_name} is not configured")
+    return key.encode() if isinstance(key, str) else key

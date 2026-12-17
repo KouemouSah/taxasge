@@ -5,6 +5,7 @@ All cron endpoints MUST use this dependency to verify the X-Cron-Secret header.
 Fail-closed: if CRON_SECRET is not configured, requests are BLOCKED (503).
 """
 
+import hmac
 from typing import Optional
 from fastapi import Header, HTTPException
 from loguru import logger
@@ -42,7 +43,7 @@ def verify_cron_auth(x_cron_secret: Optional[str] = Header(None)) -> bool:
         logger.warning("Cron request rejected: missing X-Cron-Secret header")
         raise HTTPException(status_code=403, detail="Missing cron authentication")
 
-    if x_cron_secret != expected_secret:
+    if not hmac.compare_digest(x_cron_secret.encode(), expected_secret.encode()):
         logger.warning("Cron request rejected: invalid X-Cron-Secret")
         raise HTTPException(status_code=403, detail="Invalid cron authentication")
 

@@ -1651,12 +1651,12 @@ async def cron_auth_cleanup(req: Request):
     - Expired refresh tokens (> 7 days past expiry)
     - Expired pending registrations
     """
-    # Verify cron secret — ALWAYS required (User-Agent is spoofable)
-    settings = get_settings()
-    cron_secret = getattr(settings, 'CRON_SECRET', None) or settings.JWT_SECRET_KEY
-    request_secret = req.headers.get("X-Cron-Secret", "")
-
-    if not request_secret or request_secret != cron_secret:
+    # Verify cron secret — ALWAYS required (User-Agent is spoofable). Shared
+    # fail-closed check (constant-time, never the JWT signing key).
+    from app.core.cron_auth import verify_cron_auth
+    try:
+        verify_cron_auth(req.headers.get("X-Cron-Secret"))
+    except HTTPException:
         logger.warning(f"[AuthCleanup] Unauthorized cron attempt from {(get_client_ip(req) or 'unknown')}")
         raise TranslatedException(ErrorCode.FORBIDDEN)
 

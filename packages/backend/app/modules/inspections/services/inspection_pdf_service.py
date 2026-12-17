@@ -42,23 +42,14 @@ except ImportError:
 
 
 def _get_verification_secret() -> str:
-    """Get HMAC secret — OWASP A02: No hardcoded fallback in production."""
-    try:
-        from app.core.secrets import get_secret
-        secret = get_secret("VERIFICATION_SECRET")
-        if secret:
-            return secret
-    except Exception:
-        pass
+    """HMAC secret for inspection QR tokens — the shared, mandatory receipt key.
 
-    from app.config import get_settings
-    settings = get_settings()
-    env = getattr(settings, "ENVIRONMENT", "development")
-    if env == "production":
-        logger.error("VERIFICATION_SECRET not configured in production!")
-        raise RuntimeError("VERIFICATION_SECRET must be set in production")
-    # Dev only fallback
-    return "dev-only-inspection-verify-not-for-production"
+    The former VERIFICATION_SECRET never existed in Secret Manager, so outside
+    ENVIRONMENT=production every inspection QR was signed with a constant
+    published in this repository.
+    """
+    from app.core.secrets import get_receipt_verification_secret
+    return get_receipt_verification_secret()
 
 
 def _get_base_url() -> str:
