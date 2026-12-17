@@ -386,6 +386,11 @@ class AgentProfileRepository:
             params.append(filters.entity_code)
             param_idx += 1
 
+        if filters.entity_codes is not None:
+            where_conditions.append(f"e.code = ANY(${param_idx}::text[])")
+            params.append(list(filters.entity_codes))
+            param_idx += 1
+
         if filters.entity_location_id:
             where_conditions.append(f"ap.entity_location_id = ${param_idx}")
             params.append(str(filters.entity_location_id))

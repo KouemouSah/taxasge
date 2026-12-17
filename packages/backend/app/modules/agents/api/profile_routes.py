@@ -47,10 +47,42 @@ from app.modules.agents.repositories.agent_profile_repository import AgentProfil
 from app.modules.auth.middleware.auth_middleware import get_current_user
 from app.modules.permissions.middleware.permission_middleware import permission_required
 from app.database.connection import get_database
+from app.core.agent_scope import AgentScope, get_agent_scope
 
 router = APIRouter(tags=["Agent Profiles"])
 
 profile_repository = AgentProfileRepository()
+
+
+# ─── BOLA 4b-3: agent profiles are visible within the reader's entity scope ──
+# Supervisors hold agent.view / agent.view_workload / agent.view_performance /
+# agent.manage_workload explicitly, and the /dashboard/admin/agents pages are
+# open to them; before 4b-3 every route returned every entity's agents.
+
+_PROFILE_ENTITY_SQL = """
+    SELECT e.code FROM agent_profiles ap
+    LEFT JOIN entities e ON e.id = ap.entity_id
+    WHERE {column} = $1::uuid
+"""
+
+
+async def _require_profile_in_scope(db, scope: AgentScope, profile_id=None, user_id=None) -> None:
+    """404 when the profile is missing, malformed or outside the scope (no existence oracle)."""
+    if scope.is_admin:
+        return
+    column, key = ("ap.id", profile_id) if profile_id is not None else ("ap.user_id", user_id)
+    try:
+        UUID(str(key))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent profile not found")
+    row = await db.fetchrow(_PROFILE_ENTITY_SQL.format(column=column), str(key))
+    if not row or not scope.allows_entity(row["code"]):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent profile not found")
+
+
+def _scoped_entity_codes(scope: AgentScope):
+    """None = no restriction (admin); otherwise the reader's entity codes."""
+    return None if scope.is_admin else sorted(scope.entity_codes)
 
 
 # ============================================================================
@@ -315,8 +347,12 @@ async def list_profiles(
     current_user: Dict[str, Any] = Depends(get_current_user),
     _perm: None = Depends(permission_required("agent.view")),
     db = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
 ):
     """List agent profiles with filters, sorting, and pagination."""
+    if entity_code:
+        scope.require_entity(entity_code.strip())
+    scoped_codes = _scoped_entity_codes(scope)
     filters = AgentListFilters(
         agent_type=agent_type,
         is_supervisor=is_supervisor,
@@ -328,6 +364,7 @@ async def list_profiles(
         availability=availability,
         is_active=is_active,
         search=search.strip() if search else None,
+        entity_codes=scoped_codes,
         sort_by=sort_by,
         sort_order=sort_order,
         limit=page_size,
@@ -342,12 +379,14 @@ async def list_profiles(
     from app.modules.agents.models.agent_profile import AgentGlobalStats
     stats_row = await db.fetchrow("""
         SELECT
-            COUNT(*) FILTER (WHERE is_active) as active,
-            COUNT(*) FILTER (WHERE is_supervisor) as supervisors,
-            COUNT(*) FILTER (WHERE agent_type = 'ministry_agent') as ministry,
-            COUNT(*) FILTER (WHERE agent_type = 'entity_agent') as entity
-        FROM agent_profiles
-    """)
+            COUNT(*) FILTER (WHERE ap.is_active) as active,
+            COUNT(*) FILTER (WHERE ap.is_supervisor) as supervisors,
+            COUNT(*) FILTER (WHERE ap.agent_type = 'ministry_agent') as ministry,
+            COUNT(*) FILTER (WHERE ap.agent_type = 'entity_agent') as entity
+        FROM agent_profiles ap
+        LEFT JOIN entities e ON e.id = ap.entity_id
+        WHERE $1::text[] IS NULL OR e.code = ANY($1::text[])
+    """, scoped_codes)
     stats = AgentGlobalStats(**dict(stats_row)) if stats_row else None
 
     # Calculate total pages
@@ -369,8 +408,10 @@ async def get_profile(
     current_user: Dict[str, Any] = Depends(get_current_user),
     _perm: None = Depends(permission_required("agent.view")),
     db = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
 ):
     """Get agent profile by ID"""
+    await _require_profile_in_scope(db, scope, profile_id=profile_id)
     profile = await profile_repository.get_with_details(db, profile_id=UUID(profile_id))
 
     if not profile:
@@ -388,6 +429,7 @@ async def get_profile_neighbors(
     current_user: Dict[str, Any] = Depends(get_current_user),
     _perm: None = Depends(permission_required("agent.view")),
     db=Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
 ):
     """Get prev/next agent IDs for navigation (lightweight — no full profiles loaded).
 
@@ -401,7 +443,9 @@ async def get_profile_neighbors(
                 ROW_NUMBER() OVER (ORDER BY ap.created_at DESC, ap.id) AS rn,
                 COUNT(*) OVER () AS total
             FROM agent_profiles ap
+            LEFT JOIN entities e ON e.id = ap.entity_id
             WHERE ap.is_active = true
+              AND ($2::text[] IS NULL OR e.code = ANY($2::text[]))
         )
         SELECT
             (SELECT id FROM ordered WHERE rn = o.rn - 1) AS prev_id,
@@ -411,7 +455,8 @@ async def get_profile_neighbors(
         FROM ordered o
         WHERE o.id = $1
     """
-    row = await db.fetchrow(query, UUID(profile_id))
+    await _require_profile_in_scope(db, scope, profile_id=profile_id)
+    row = await db.fetchrow(query, UUID(profile_id), _scoped_entity_codes(scope))
     if not row:
         raise HTTPException(status_code=404, detail="Agent profile not found")
     return {
@@ -428,8 +473,10 @@ async def get_profile_by_user(
     current_user: Dict[str, Any] = Depends(get_current_user),
     _perm: None = Depends(permission_required("agent.view")),
     db = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
 ):
     """Get agent profile by user ID"""
+    await _require_profile_in_scope(db, scope, user_id=user_id)
     profile = await profile_repository.get_with_details(db, user_id=UUID(user_id))
 
     if not profile:
@@ -886,12 +933,14 @@ async def list_supervisors(
     current_user: Dict[str, Any] = Depends(get_current_user),
     _perm: None = Depends(permission_required("agent.view")),
     db = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
 ):
     """List supervisor agents"""
     filters = AgentListFilters(
         is_supervisor=True,
         ministry_id=ministry_id,
         entity_id=UUID(entity_id) if entity_id else None,
+        entity_codes=_scoped_entity_codes(scope),
         is_active=True,
         limit=100,
     )
@@ -906,9 +955,12 @@ async def list_available_by_ministry(
     current_user: Dict[str, Any] = Depends(get_current_user),
     _perm: None = Depends(permission_required("agent.view")),
     db = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
 ):
-    """List available agents for a ministry"""
+    """List available agents for a ministry (rows outside the reader's scope are dropped)"""
     profiles = await profile_repository.list_available_by_ministry(db, ministry_id)
+    if not scope.is_admin:
+        profiles = [p for p in profiles if scope.allows_entity(p.get("entity_code"))]
     return [AgentProfileWithDetails(**p) for p in profiles]
 
 
@@ -918,9 +970,12 @@ async def list_available_by_entity(
     current_user: Dict[str, Any] = Depends(get_current_user),
     _perm: None = Depends(permission_required("agent.view")),
     db = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
 ):
-    """List available agents for an entity"""
+    """List available agents for an entity (rows outside the reader's scope are dropped)"""
     profiles = await profile_repository.list_available_by_entity(db, UUID(entity_id))
+    if not scope.is_admin:
+        profiles = [p for p in profiles if scope.allows_entity(p.get("entity_code"))]
     return [AgentProfileWithDetails(**p) for p in profiles]
 
 
@@ -940,8 +995,10 @@ async def get_profile_workload(
     current_user: Dict[str, Any] = Depends(get_current_user),
     _perm: None = Depends(permission_required("agent.view_workload")),
     db = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
 ):
     """Get agent workload by profile ID"""
+    await _require_profile_in_scope(db, scope, profile_id=profile_id)
     workload = await workload_repository.get_workload_by_profile_id(db, profile_id)
 
     if not workload:
@@ -963,9 +1020,11 @@ async def update_profile_workload(
     update_data: AgentWorkloadUpdate,
     current_user: Dict[str, Any] = Depends(get_current_user),
     db = Depends(get_database),
-    _: None = Depends(permission_required("agent.manage_workload"))
+    _: None = Depends(permission_required("agent.manage_workload")),
+    scope: AgentScope = Depends(get_agent_scope),
 ):
     """Update agent workload by profile ID - Requires agents.manage_workload permission"""
+    await _require_profile_in_scope(db, scope, profile_id=profile_id)
     # First check if workload exists
     existing = await workload_repository.get_workload_by_profile_id(db, profile_id)
     if not existing:
@@ -992,6 +1051,7 @@ async def get_profile_performance(
     current_user: Dict[str, Any] = Depends(get_current_user),
     _perm: None = Depends(permission_required("agent.view_performance")),
     db = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
 ):
     """Get agent performance statistics by profile ID.
 
@@ -999,6 +1059,7 @@ async def get_profile_performance(
     performance metrics from assignments table for the new architecture.
     """
     # Verify profile exists
+    await _require_profile_in_scope(db, scope, profile_id=profile_id)
     profile = await profile_repository.get_by_id(db, UUID(profile_id))
     if not profile:
         raise HTTPException(
@@ -1057,7 +1118,8 @@ from app.core.cache import get_cache
 async def get_alerts_dashboard(
     current_user: Dict[str, Any] = Depends(get_current_user),
     db = Depends(get_database),
-    _: None = Depends(permission_required("agent.view"))
+    _: None = Depends(permission_required("agent.view")),
+    scope: AgentScope = Depends(get_agent_scope),
 ):
     """
     Aggregated alerts dashboard for admin agent management.
@@ -1073,13 +1135,16 @@ async def get_alerts_dashboard(
     Cached for 60 seconds (real-time enough for admin monitoring).
     """
     cache = get_cache()
-    cache_key = "admin:agents:alerts-dashboard"
+    # Scoped per reader: a supervisor only sees its own entities (BOLA 4b-3)
+    scoped_codes = _scoped_entity_codes(scope)
+    scope_key = "all" if scoped_codes is None else ",".join(scoped_codes)
+    cache_key = f"admin:agents:alerts-dashboard:{scope_key}"
 
     cached = await cache.get(cache_key)
     if cached:
         return cached
 
-    result = await workload_repository.get_admin_alerts_dashboard(db)
+    result = await workload_repository.get_admin_alerts_dashboard(db, entity_codes=scoped_codes)
 
     if not result:
         return {
@@ -1093,7 +1158,7 @@ async def get_alerts_dashboard(
     # Async LLM briefing (non-blocking, same TTL as dashboard to avoid stale analysis)
     from app.modules.agents.services.llm_briefing_service import llm_briefing_service
 
-    briefing_key = "admin:agents:llm-briefing"
+    briefing_key = f"admin:agents:llm-briefing:{scope_key}"
     briefing = await cache.get(briefing_key)
     if not briefing:
         try:
@@ -1174,7 +1239,8 @@ async def admin_assistant_query(
     request: AdminAssistantRequest,
     current_user: Dict[str, Any] = Depends(get_current_user),
     db = Depends(get_database),
-    _: None = Depends(permission_required("agent.view"))
+    _: None = Depends(permission_required("agent.view")),
+    scope: AgentScope = Depends(get_agent_scope),
 ):
     """
     LLM-powered admin assistant for agent management Q&A.
@@ -1187,6 +1253,10 @@ async def admin_assistant_query(
 
     Rate limited: 10 requests per minute per user.
     """
+    # The assistant's tools read every entity's agents, workload and SLA data
+    # (and each call costs Gemini tokens): administrators only (BOLA 4b-3).
+    if not scope.is_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrators only")
     from app.core.cache import check_rate_limit
     from app.modules.agents.services.admin_assistant_service import admin_assistant_service
 

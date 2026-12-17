@@ -89,6 +89,7 @@ import {
   AgentApprovalFields,
   AgentScheduleFields,
 } from '@/modules/agents-admin/components/form-sections';
+import { getAuthData } from '@/core/auth/storage';
 
 // =============================================================================
 // VALIDATION SCHEMA
@@ -151,6 +152,12 @@ export default function AgentDetailPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('profile');
+  // Edit / (de)activation are administrator-only on the backend (BOLA 4b-3);
+  // supervisors get a read-only view. Read after hydration (localStorage).
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    setIsAdmin(getAuthData()?.user?.role === 'admin');
+  }, []);
   const [isEditing, setIsEditing] = useState(searchParams.get('mode') === 'edit');
   const [deactivateReason, setDeactivateReason] = useState('');
 
@@ -564,7 +571,7 @@ export default function AgentDetailPage() {
             </Button>
           </div>
 
-          {profile.is_active ? (
+          {!isAdmin ? null : profile.is_active ? (
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button variant="outline" className="text-red-600">
@@ -640,10 +647,12 @@ export default function AgentDetailPage() {
                 </span>
               </span>
             )}
-            <Button variant="outline" size="sm" className="ml-auto h-8 px-3 text-primary border-primary/30 hover:bg-primary/5" onClick={startEditingInfo}>
-              <Pencil className="h-3.5 w-3.5 mr-1.5" />
-              Editar info
-            </Button>
+            {isAdmin && (
+              <Button variant="outline" size="sm" className="ml-auto h-8 px-3 text-primary border-primary/30 hover:bg-primary/5" onClick={startEditingInfo}>
+                <Pencil className="h-3.5 w-3.5 mr-1.5" />
+                Editar info
+              </Button>
+            )}
           </div>
         ) : (
           /* ---- EDIT MODE ---- */
@@ -756,14 +765,14 @@ export default function AgentDetailPage() {
                   Type, permissions et paramètres de l&apos;agent
                 </CardDescription>
               </div>
-              {!isEditing ? (
+              {!isAdmin ? null : !isEditing ? (
                 <Button onClick={() => { setIsEditing(true); if (!editingInfo) startEditingInfo(); }}>Modifier</Button>
               ) : (
                 <Button variant="ghost" onClick={() => setIsEditing(false)}>Annuler</Button>
               )}
             </CardHeader>
             <CardContent>
-              {!isEditing ? (
+              {!(isEditing && isAdmin) ? (
                 /* ---- Read-only view — structured with separators ---- */
                 <div className="space-y-0 divide-y">
                   {/* Section 1: Type + Supervisor + Entity */}

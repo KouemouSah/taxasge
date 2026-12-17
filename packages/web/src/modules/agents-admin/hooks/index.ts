@@ -202,11 +202,12 @@ export function useAdminAssistant() {
 /**
  * Hook to list admin users
  */
-export function useAdminUsers(page = 1, pageSize = 50, search?: string) {
+export function useAdminUsers(page = 1, pageSize = 50, search?: string, enabled = true) {
   return useQuery({
     queryKey: [...agentQueryKeys.adminsList(page), { search }],
     queryFn: () => adminUsersApi.listAdmins(page, pageSize, search),
     staleTime: 30 * 1000,
+    enabled,
   });
 }
 
