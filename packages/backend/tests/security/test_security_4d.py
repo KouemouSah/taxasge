@@ -405,6 +405,38 @@ def test_sms_client_built_from_provider_settings_only():
     assert svc._provider.base_url == "https://acct.api.infobip.com"
 
 
+@pytest.mark.parametrize("url", [
+    "https://attacker.example.com",
+    "http://acct.api.infobip.com",
+    "https://acct.api.infobip.com.attacker.net",
+    "https://user:pw@acct.api.infobip.com",
+    "https://acct.api.infobip.com:8443",
+    "https://acct.api.infobip.com/redirect?to=x",
+    "https://169.254.169.254",
+    "",
+])
+def test_infobip_host_cannot_be_redirected(url):
+    from app.modules.communications.services.provider_settings_service import _validate_base_url
+    from app.modules.communications.services.sms_provider_service import (
+        InfobipSmsProvider, normalize_infobip_base_url,
+    )
+
+    with pytest.raises(ValueError):
+        normalize_infobip_base_url(url)
+    with pytest.raises(ValueError):
+        InfobipSmsProvider(api_key="k", base_url=url)
+    with pytest.raises(HTTPException) as exc:
+        _validate_base_url("INFOBIP_SMS", SimpleNamespace(api_base_url=url))
+    assert exc.value.status_code == 422
+
+
+def test_infobip_account_host_accepted():
+    from app.modules.communications.services.sms_provider_service import normalize_infobip_base_url
+
+    assert normalize_infobip_base_url("acct1.api.infobip.com") == "https://acct1.api.infobip.com"
+    assert normalize_infobip_base_url("https://ACCT1.api.infobip.com/") == "https://acct1.api.infobip.com"
+
+
 @pytest.mark.asyncio
 async def test_infobip_key_comes_from_secret_manager(monkeypatch):
     import app.core.secrets as secrets_mod

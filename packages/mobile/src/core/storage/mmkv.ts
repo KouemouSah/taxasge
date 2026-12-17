@@ -38,8 +38,8 @@ import * as Crypto from 'expo-crypto';
 const KEY_STORE_NAME = 'facil_mmkv_encryption_key_v2';
 /** MMKV (AES-CFB-128) accepts at most 16 bytes of key. */
 const KEY_LENGTH = 16;
-const KEY_ALPHABET =
-  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&()*+,-./:;<=>?@[]^_{|}~';
+/** Printable ASCII without space (94 symbols, ~6.55 bits each). */
+const CHARSET = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).join('');
 
 /**
  * Legacy store ids — wiped on init: two were encrypted with keys written in
@@ -164,12 +164,12 @@ function attachStore(store: DeferredStore, key: string | null): void {
 
 /** Unbiased random key of KEY_LENGTH chars (rejection sampling). */
 async function generateKey(): Promise<string> {
-  const limit = 256 - (256 % KEY_ALPHABET.length);
+  const limit = 256 - (256 % CHARSET.length);
   let out = '';
   while (out.length < KEY_LENGTH) {
     const bytes = await Crypto.getRandomBytesAsync(32);
     for (const b of bytes) {
-      if (b < limit) out += KEY_ALPHABET[b % KEY_ALPHABET.length];
+      if (b < limit) out += CHARSET[b % CHARSET.length];
       if (out.length === KEY_LENGTH) break;
     }
   }

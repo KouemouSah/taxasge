@@ -8,6 +8,9 @@ communication_provider_settings row; the API key comes from Secret Manager
 (`infobip-api-key`) — nothing account-specific is hard-coded here.
 """
 
+import re
+from urllib.parse import urlsplit
+
 import httpx
 from typing import Optional, List, Dict, Any
 from datetime import datetime, timezone
@@ -98,6 +101,32 @@ class BaseSmsProvider(ABC):
 # INFOBIP SMS PROVIDER
 # =============================================================================
 
+_INFOBIP_HOST = re.compile(r"^[a-z0-9]+\.api\.infobip\.com$")
+
+
+def normalize_infobip_base_url(base_url: Optional[str]) -> str:
+    """Return ``https://<account>.api.infobip.com`` or raise ValueError.
+
+    The API key (Secret Manager) is sent to this host on every call, and the
+    host is editable by admins: anything other than an Infobip account host
+    would hand the key to whoever controls the URL (incident 2026-12-14 started
+    with a self-granted admin role). No userinfo, port, path, query or http.
+    """
+    if not base_url or not base_url.strip():
+        raise ValueError("Infobip api_base_url is required (https://<account>.api.infobip.com)")
+    raw = base_url.strip()
+    parts = urlsplit(raw if "://" in raw else f"https://{raw}")
+    host = (parts.hostname or "").lower()
+    if (
+        parts.scheme != "https"
+        or parts.username or parts.password or parts.port
+        or parts.path not in ("", "/") or parts.query or parts.fragment
+        or not _INFOBIP_HOST.match(host)
+    ):
+        raise ValueError("Infobip api_base_url must be https://<account>.api.infobip.com")
+    return f"https://{host}"
+
+
 class InfobipSmsProvider(BaseSmsProvider):
     """
     Infobip SMS Provider Implementation
@@ -112,8 +141,7 @@ class InfobipSmsProvider(BaseSmsProvider):
         sender_id: str = "Facil"
     ):
         self.api_key = api_key
-        host = base_url.strip().rstrip("/").removeprefix("https://").removeprefix("http://")
-        self.base_url = f"https://{host}"
+        self.base_url = normalize_infobip_base_url(base_url)
         self.sender_id = sender_id
         self._client: Optional[httpx.Client] = None
 

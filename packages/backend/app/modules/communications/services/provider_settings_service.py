@@ -23,7 +23,19 @@ from ..repositories.provider_settings_repository import (
     SECRET_MANAGED_PROVIDER_KEYS,
     is_secret_managed,
 )
-from .sms_provider_service import get_sms_service
+from .sms_provider_service import get_sms_service, normalize_infobip_base_url
+
+
+def _validate_base_url(provider_code: str, data) -> None:
+    """422 unless an Infobip provider points at an Infobip account host
+    (the Secret Manager key is sent there)."""
+    url = getattr(data, "api_base_url", None)
+    if url is None or "INFOBIP" not in provider_code.upper():
+        return
+    try:
+        normalize_infobip_base_url(url)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
 
 
 def _reject_secret_managed_key(provider_code: str, data) -> None:
@@ -55,6 +67,7 @@ class ProviderSettingsService:
     ) -> ProviderSettingsResponse:
         """Create a new provider configuration"""
         _reject_secret_managed_key(data.provider_code, data)
+        _validate_base_url(data.provider_code, data)
         # Check if code already exists
         existing = await self.repository.find_by_code(db, data.provider_code)
         if existing:
@@ -135,6 +148,7 @@ class ProviderSettingsService:
             )
 
         _reject_secret_managed_key(existing.provider_code, data)
+        _validate_base_url(existing.provider_code, data)
 
         # If setting as default, unset other defaults of same type
         if data.is_default is True:
