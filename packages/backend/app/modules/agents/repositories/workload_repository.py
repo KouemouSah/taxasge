@@ -727,11 +727,14 @@ class WorkloadRepository:
             logger.error(f"Error fetching agent performance rankings: {str(e)}")
             raise
 
-    async def get_admin_alerts_dashboard(self, conn) -> dict:
+    async def get_admin_alerts_dashboard(self, conn, entity_codes=None) -> dict:
         """
         Single aggregated SQL returning all admin alerts.
         O(1) per CTE via existing partial indexes.
         Returns dict matching AdminAlertsDashboard model.
+
+        entity_codes: None = every entity (admin); a list restricts every
+        section to those entities (supervisor scope, BOLA 4b-3).
         """
         try:
             query = """
@@ -750,6 +753,7 @@ class WorkloadRepository:
                 JOIN users u ON u.id = ap.user_id
                 LEFT JOIN entities e ON e.id = ap.entity_id
                 WHERE ap.is_active = true
+                AND ($1::text[] IS NULL OR e.code = ANY($1::text[]))
                 AND GREATEST(
                     COALESCE(aw.last_assignment_at, ap.created_at),
                     COALESCE(aw.last_completion_at, ap.created_at)
@@ -767,6 +771,7 @@ class WorkloadRepository:
                 JOIN users u ON u.id = ap.user_id
                 LEFT JOIN entities e ON e.id = ap.entity_id
                 WHERE ap.is_active = true
+                AND ($1::text[] IS NULL OR e.code = ANY($1::text[]))
                 AND aw.capacity_percentage > 80
             ),
             stale_locks AS (
@@ -780,6 +785,7 @@ class WorkloadRepository:
                 JOIN agent_profiles ap ON ap.id = sp.assigned_agent_id
                 JOIN users u ON u.id = ap.user_id
                 WHERE sp.assigned_agent_id IS NOT NULL
+                AND ($1::text[] IS NULL OR sp.entity_code = ANY($1::text[]))
                 AND sp.assigned_at < NOW() - INTERVAL '4 hours'
                 AND sp.workflow_status = 'agent_reviewing'
             ),
@@ -790,6 +796,7 @@ class WorkloadRepository:
                        EXTRACT(EPOCH FROM (sp.sla_target_date - NOW())) / 3600 as hours_remaining
                 FROM service_payments sp
                 WHERE sp.workflow_status = 'pending_agent_review'
+                AND ($1::text[] IS NULL OR sp.entity_code = ANY($1::text[]))
                 AND sp.sla_target_date IS NOT NULL
                 AND sp.sla_target_date < NOW() + INTERVAL '24 hours'
                 AND sp.sla_target_date > NOW()
@@ -805,6 +812,7 @@ class WorkloadRepository:
                 JOIN agent_workloads aw ON aw.agent_profile_id = ap.id
                 LEFT JOIN entities e ON e.id = ap.entity_id
                 WHERE ap.is_active = true
+                AND ($1::text[] IS NULL OR e.code = ANY($1::text[]))
                 GROUP BY e.code, e.name
             )
             SELECT json_build_object(
@@ -819,7 +827,9 @@ class WorkloadRepository:
                 'workload_by_entity', COALESCE((SELECT json_agg(row_to_json(t)) FROM workload_summary t), '[]'::json)
             ) as dashboard
             """
-            row = await conn.fetchrow(query)
+            row = await conn.fetchrow(
+                query, None if entity_codes is None else sorted(entity_codes)
+            )
             if not row:
                 return {
                     'inactive_count': 0, 'overloaded_count': 0,

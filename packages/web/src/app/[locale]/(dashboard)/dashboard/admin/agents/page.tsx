@@ -50,6 +50,7 @@ import { AdminAssistantTab } from '@/modules/agents-admin/components/AdminAssist
 import { BackendUnavailableAlert } from '@/modules/admin/components';
 import { SortableHeader } from '@/components/ui/sortable-header';
 import { useSortState } from '@/hooks/use-sort-state';
+import { getAuthData } from '@/core/auth/storage';
 
 export default function AgentsPage() {
   const router = useRouter();
@@ -57,6 +58,15 @@ export default function AgentsPage() {
   const t = useTranslations('admin.agents');
   const tAdmin = useTranslations('admin');
   const tCommon = useTranslations('common');
+
+  // Agent administration (create, edit, (de)activate, delete, admin accounts,
+  // LLM assistant) is reserved to administrators by the backend; supervisors
+  // get a read-only view of their own entity. Read after hydration
+  // (getAuthData relies on localStorage).
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    setIsAdmin(getAuthData()?.user?.role === 'admin');
+  }, []);
   const { toast } = useToast();
 
   // Filters persisted in URL search params (preserved on back-navigation)
@@ -136,7 +146,7 @@ export default function AgentsPage() {
 
   const {
     data: adminsData, isLoading: adminsLoading, error: adminsError, refetch: refetchAdmins,
-  } = useAdminUsers(adminPage, adminPageSize, debouncedSearch || undefined);
+  } = useAdminUsers(adminPage, adminPageSize, debouncedSearch || undefined, isAdmin);
 
   const { data: alertsDashboard, isLoading: alertsLoading } = useAlertsDashboard();
 
@@ -294,31 +304,35 @@ export default function AgentsPage() {
           <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
           <p className="text-muted-foreground mt-2">{t('subtitle')}</p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={handleCreateAdmin}>
-            <Shield className="h-4 w-4 mr-2" />
-            {t('createAdmin')}
-          </Button>
-          <Button onClick={handleCreateAgent}>
-            <Plus className="h-4 w-4 mr-2" />
-            {t('createAgent')}
-          </Button>
-        </div>
+        {isAdmin && (
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={handleCreateAdmin}>
+              <Shield className="h-4 w-4 mr-2" />
+              {t('createAdmin')}
+            </Button>
+            <Button onClick={handleCreateAgent}>
+              <Plus className="h-4 w-4 mr-2" />
+              {t('createAgent')}
+            </Button>
+          </div>
+        )}
       </div>
 
       {isBackendUnavailable && <BackendUnavailableAlert />}
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className={`grid w-full ${isAdmin ? 'grid-cols-4' : 'grid-cols-2'}`}>
           <TabsTrigger value="agents" className="flex items-center gap-2">
             <UserCog className="h-4 w-4" />
             {t('tabs.agents')} ({agentStats.total})
           </TabsTrigger>
-          <TabsTrigger value="admins" className="flex items-center gap-2">
-            <Shield className="h-4 w-4" />
-            {t('tabs.admins')} ({adminStats.total})
-          </TabsTrigger>
+          {isAdmin && (
+            <TabsTrigger value="admins" className="flex items-center gap-2">
+              <Shield className="h-4 w-4" />
+              {t('tabs.admins')} ({adminStats.total})
+            </TabsTrigger>
+          )}
           <TabsTrigger value="overview" className="flex items-center gap-2">
             <Activity className="h-4 w-4" />
             {t('tabs.overview')}
@@ -328,10 +342,12 @@ export default function AgentsPage() {
               </Badge>
             )}
           </TabsTrigger>
-          <TabsTrigger value="assistant" className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4" />
-            {t('tabs.assistant')}
-          </TabsTrigger>
+          {isAdmin && (
+            <TabsTrigger value="assistant" className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4" />
+              {t('tabs.assistant')}
+            </TabsTrigger>
+          )}
         </TabsList>
 
         {/* Agents Tab */}
@@ -523,7 +539,7 @@ export default function AgentsPage() {
                             <Switch
                               checked={agent.is_active}
                               onCheckedChange={() => handleToggleAgentStatus(agent)}
-                              disabled={deactivateAgentMutation.isPending || reactivateAgentMutation.isPending}
+                              disabled={!isAdmin || deactivateAgentMutation.isPending || reactivateAgentMutation.isPending}
                             />
                             <span className={`text-xs ${agent.is_active ? 'text-green-700' : 'text-muted-foreground'}`}>
                               {agent.is_active ? t('status.active') : t('status.inactive')}
@@ -549,22 +565,26 @@ export default function AgentsPage() {
                               <DropdownMenuItem onClick={() => handleViewAgent(agent)}>
                                 <Eye className="h-4 w-4 mr-2" />{t('viewDetails')}
                               </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => handleEditAgent(agent)}>
-                                <Edit className="h-4 w-4 mr-2" />{t('modify')}
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem onClick={() => handleToggleAgentStatus(agent)}>
-                                {agent.is_active
-                                  ? <><UserX className="h-4 w-4 mr-2" />{t('deactivate')}</>
-                                  : <><UserCheck className="h-4 w-4 mr-2" />{t('reactivate')}</>}
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                className="text-red-600"
-                                onClick={() => { setSelectedAgent(agent); setSelectedUserId(agent.user_id); setDeleteDialogOpen(true); }}
-                              >
-                                <Trash2 className="h-4 w-4 mr-2" />{t('delete')}
-                              </DropdownMenuItem>
+                              {isAdmin && (
+                                <>
+                                  <DropdownMenuItem onClick={() => handleEditAgent(agent)}>
+                                    <Edit className="h-4 w-4 mr-2" />{t('modify')}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem onClick={() => handleToggleAgentStatus(agent)}>
+                                    {agent.is_active
+                                      ? <><UserX className="h-4 w-4 mr-2" />{t('deactivate')}</>
+                                      : <><UserCheck className="h-4 w-4 mr-2" />{t('reactivate')}</>}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    className="text-red-600"
+                                    onClick={() => { setSelectedAgent(agent); setSelectedUserId(agent.user_id); setDeleteDialogOpen(true); }}
+                                  >
+                                    <Trash2 className="h-4 w-4 mr-2" />{t('delete')}
+                                  </DropdownMenuItem>
+                                </>
+                              )}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </TableCell>
@@ -745,9 +765,11 @@ export default function AgentsPage() {
         </TabsContent>
 
         {/* Assistant IA Tab */}
-        <TabsContent value="assistant">
-          <AdminAssistantTab />
-        </TabsContent>
+        {isAdmin && (
+          <TabsContent value="assistant">
+            <AdminAssistantTab />
+          </TabsContent>
+        )}
       </Tabs>
 
       {/* Delete Confirmation Dialog */}

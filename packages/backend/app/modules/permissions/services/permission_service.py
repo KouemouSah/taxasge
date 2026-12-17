@@ -25,6 +25,45 @@ from app.core.cache import (
 )
 
 
+# ─────────────────────────────────────────────────────────────────────────
+# Supervisor auto-grant (BOLA 4b-3 — 2026-12-17)
+# ─────────────────────────────────────────────────────────────────────────
+# Supervisors are granted supervision permissions without an explicit
+# role_permissions row. Before 4b-3 the rule was "every permission of the
+# generic prefixes + every permission of ANY module the role touches", which
+# handed each supervisor 78-100 permissions never granted in the database,
+# among them agent.create (→ invite an ADMIN account: privilege escalation),
+# fiscal_service.create/delete/bulk_update (850-service catalogue and
+# tariffs), company.delete, payment.refund, webhook.create (the SSRF vector
+# of the 2026-12-14 incident) and treasury.view_all (global payment scope).
+#
+# Now: generic supervision prefixes minus agent administration, and the
+# "whole module" expansion only for supervision modules. Everything else
+# needs an explicit grant (role_permissions), like any other role.
+
+SUPERVISOR_GENERIC_PREFIXES = frozenset({
+    "agent", "assignment", "dashboard", "escalations", "reports", "rules", "stats", "workload",
+})
+SUPERVISOR_EXPANDABLE_MODULES = SUPERVISOR_GENERIC_PREFIXES | {"service_request"}
+SUPERVISOR_ENTITY_PREFIXES = frozenset({"service_requests", "appointments"})
+SUPERVISOR_NEVER_AUTO_GRANTED = frozenset({
+    # agent administration stays with admin / admin_agents / super_admin
+    "agent.create", "agent.update", "agent.deactivate", "agent.reactivate",
+})
+
+
+def supervisor_auto_grants(permission_name: str, role_modules, has_entity: bool) -> bool:
+    """Whether an active supervisor gets `permission_name` without an explicit grant."""
+    if permission_name in SUPERVISOR_NEVER_AUTO_GRANTED:
+        return False
+    prefix = permission_name.split(".")[0] if "." in permission_name else permission_name
+    if prefix in SUPERVISOR_GENERIC_PREFIXES:
+        return True
+    if prefix in SUPERVISOR_EXPANDABLE_MODULES and prefix in set(role_modules or ()):
+        return True
+    return has_entity and prefix in SUPERVISOR_ENTITY_PREFIXES
+
+
 class PermissionService:
     """Service for permission operations"""
 
@@ -178,25 +217,11 @@ class PermissionService:
             if not result or not result.get('is_supervisor'):
                 return False
 
-            # Get the permission prefix (e.g., "treasury" from "treasury.validate_payment")
-            perm_prefix = permission_name.split('.')[0] if '.' in permission_name else permission_name
-
-            # Generic permissions that ALL supervisors can access
-            generic_prefixes = ['agent', 'assignment', 'dashboard', 'escalations', 'reports', 'rules', 'stats', 'workload']
-            if perm_prefix in generic_prefixes:
-                return True
-
-            # Check if permission module is in supervisor's role modules
-            role_modules = result.get('role_modules') or []
-            if perm_prefix in role_modules:
-                return True
-
-            # Supervisors can also access service_requests if they have any entity
-            entity_code = result.get('entity_code')
-            if entity_code and perm_prefix in ['service_requests', 'appointments']:
-                return True
-
-            return False
+            return supervisor_auto_grants(
+                permission_name,
+                role_modules=result.get('role_modules') or [],
+                has_entity=bool(result.get('entity_code')),
+            )
 
         except Exception as e:
             logger.warning(f"Error checking supervisor status for {user_id}: {e}")
