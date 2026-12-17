@@ -56,7 +56,9 @@ export default function SignInScreen() {
 
     try {
       const result = await signIn(email.trim(), password);
-      if (result.requires2fa) {
+      if (result.passwordChangeRequired) {
+        router.push('/(auth)/forced-password-change');
+      } else if (result.requires2fa) {
         router.push({
           pathname: '/(auth)/verify-2fa',
           params: { temp_token: result.tempToken, email: email.trim() },

@@ -13,7 +13,7 @@ WORKDIR /app
 # Install system dependencies for building Python packages
 # Includes cairo dev libs for xhtml2pdf/pycairo PDF generation
 # Note: libgdk-pixbuf-2.0-dev (with dashes) for Debian Trixie
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     g++ \
     make \
@@ -48,7 +48,7 @@ WORKDIR /app
 # - tesseract-ocr-eng: English language data (fallback)
 # - poppler-utils: PDF rendering utilities (required by pdf2image)
 # - libcairo2, libpango*, libgdk-pixbuf-2.0-0: Cairo runtime for PDF generation
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     tesseract-ocr \
     tesseract-ocr-spa \

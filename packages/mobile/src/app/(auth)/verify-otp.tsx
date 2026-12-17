@@ -80,7 +80,11 @@ export default function VerifyOtpScreen() {
     setErrorMessage(null);
     setIsSubmitting(true);
     try {
-      await verify2FA(tempToken, otpValue);
+      const result = await verify2FA(tempToken, otpValue);
+      if (result.type === 'password_change_required') {
+        router.replace('/(auth)/forced-password-change');
+        return;
+      }
       // Navigate to dashboard after successful 2FA
       router.replace('/(tabs)');
     } catch (error) {

@@ -75,10 +75,13 @@ jobs:
       # web       4058 errors / 447 warnings   (4050 no-raw-color + 7 token-storage + 1 dark-mode-contract)
       # mobile     290 errors /   1 warning    (290 no-raw-color)
       # inspector   47 errors /   2 warnings
+      #
+      # 2026-12-16 (forced password change): web 4050 / 446 after removing the
+      # unused LoginForm (one of the 7 token-storage findings).
       - name: audit all packages
         env:
-          WEB_MAX_ERRORS: '4058'
-          WEB_MAX_WARNINGS: '447'
+          WEB_MAX_ERRORS: '4050'
+          WEB_MAX_WARNINGS: '446'
           MOBILE_MAX_ERRORS: '290'
           MOBILE_MAX_WARNINGS: '1'
           INSPECTOR_MAX_ERRORS: '47'

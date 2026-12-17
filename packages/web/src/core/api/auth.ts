@@ -101,6 +101,44 @@ interface TwoFactorLoginResponse {
   message: string;
 }
 
+/**
+ * Correct credentials on an account that must change its password first
+ * (backend migration 338). No session exists: change_token only unlocks
+ * /auth/password/forced-change/{request,confirm}.
+ */
+interface PasswordChangeRequiredResponse {
+  password_change_required: true;
+  change_token: string;
+  email: string; // masked
+  expires_in: number; // seconds
+  message: string;
+}
+
+/** Error carrying the backend's stable error_code (messages are server-side Spanish). */
+class AuthApiError extends Error {
+  readonly code?: string;
+  readonly status: number;
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'AuthApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function toAuthApiError(response: Response, fallback: string): Promise<AuthApiError> {
+  let body: unknown = null;
+  try { body = await response.json(); } catch { /* non-JSON error body */ }
+  const code = typeof body === 'object' && body !== null && typeof (body as Record<string, unknown>).error_code === 'string'
+    ? (body as Record<string, string>).error_code
+    : undefined;
+  return new AuthApiError(extractErrorMessage(body, fallback), response.status, code);
+}
+
+function isPasswordChangeRequired(r: unknown): r is PasswordChangeRequiredResponse {
+  return typeof r === 'object' && r !== null && (r as Record<string, unknown>).password_change_required === true;
+}
+
 interface TwoFactorVerifyRequest {
   temp_token: string;
   code: string;
@@ -170,7 +208,7 @@ interface LogoutResponse {
  * Login endpoint - POST /auth/login
  * Returns tokens if no 2FA, or temp_token if 2FA enabled
  */
-async function login(data: LoginRequest): Promise<TokenResponse | TwoFactorLoginResponse> {
+async function login(data: LoginRequest): Promise<TokenResponse | TwoFactorLoginResponse | PasswordChangeRequiredResponse> {
   // Attach device info for session binding + audit
   const deviceInfo = getDeviceInfo();
   const payload = {
@@ -199,7 +237,7 @@ async function login(data: LoginRequest): Promise<TokenResponse | TwoFactorLogin
  * Verify 2FA code - POST /auth/login/2fa-verify
  * Completes login after 2FA verification
  */
-async function verify2FA(data: TwoFactorVerifyRequest): Promise<TokenResponse> {
+async function verify2FA(data: TwoFactorVerifyRequest): Promise<TokenResponse | PasswordChangeRequiredResponse> {
   // Attach device fingerprint for 2FA device binding
   let fingerprint: string | undefined;
   try {
@@ -504,8 +542,44 @@ async function verifyPasswordChange(data: {
   return response.json();
 }
 
+/**
+ * Mandatory change, step 1 - POST /auth/password/forced-change/request
+ * E-mails a 6-digit code to the account.
+ */
+async function requestForcedPasswordChange(changeToken: string): Promise<{ message: string; email: string; expires_in_minutes: number }> {
+  const response = await fetch(`${AUTH_API_URL}/password/forced-change/request`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ change_token: changeToken }),
+  });
+  if (!response.ok) throw await toAuthApiError(response, 'Password change request failed');
+  return response.json();
+}
+
+/**
+ * Mandatory change, step 2 - POST /auth/password/forced-change/confirm
+ * Sets the new password and returns a full session.
+ */
+async function confirmForcedPasswordChange(data: {
+  change_token: string;
+  verification_code: string;
+  new_password: string;
+}): Promise<TokenResponse> {
+  const response = await fetch(`${AUTH_API_URL}/password/forced-change/confirm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) throw await toAuthApiError(response, 'Password change failed');
+  return response.json();
+}
+
 export const authApi = {
   login,
+  requestForcedPasswordChange,
+  confirmForcedPasswordChange,
   verify2FA,
   register,
   requestVerificationCode,
@@ -521,7 +595,10 @@ export const authApi = {
   getSessions,
 };
 
+export { AuthApiError, isPasswordChangeRequired };
+
 export type {
+  PasswordChangeRequiredResponse,
   LoginRequest,
   RegisterRequest,
   TokenResponse,

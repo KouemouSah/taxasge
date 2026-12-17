@@ -104,7 +104,23 @@
     "firstNameMin": "Minimum 2 caractères",
     "firstNameMax": "Maximum 50 caractères",
     "lastNameMin": "Minimum 2 caractères",
-    "lastNameMax": "Maximum 50 caractères"
+    "lastNameMax": "Maximum 50 caractères",
+    "forcedChange": {
+      "title": "Changez votre mot de passe",
+      "subtitle": "Par sécurité, vous devez choisir un nouveau mot de passe avant de continuer.",
+      "codeSentTo": "Un code à 6 chiffres a été envoyé à {{email}}.",
+      "sending": "Envoi du code…",
+      "code": "Code reçu par e-mail",
+      "resend": "Renvoyer le code",
+      "submit": "Changer et continuer",
+      "invalidCode": "Code invalide ou expiré.",
+      "weakPassword": "Le mot de passe est trop faible ou trop courant.",
+      "reusedPassword": "Le nouveau mot de passe doit être différent de l'ancien.",
+      "sessionExpired": "La session de changement a expiré. Reconnectez-vous.",
+      "tooManyAttempts": "Trop de tentatives. Patientez quelques minutes.",
+      "biometricReset": "Réactivez la connexion biométrique dans Réglages avec votre nouveau mot de passe.",
+      "changeFirst": "Changez d'abord votre mot de passe en vous connectant avec e-mail et mot de passe."
+    }
   },
   "home": {
     "title": "Accueil",

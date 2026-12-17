@@ -114,6 +114,20 @@ export const passwordResetConfirmSchema = z
     path: ['confirm_password'],
   });
 
+/** POST /auth/password/forced-change/confirm — mandatory change after login */
+export const forcedPasswordChangeSchema = z
+  .object({
+    verification_code: z.string().regex(/^\d{6}$/, 'auth.forcedChange.invalidCode'),
+    new_password: passwordStrengthSchema,
+    confirm_password: z.string().min(1, 'auth.confirmPasswordRequired'),
+  })
+  .refine((data) => data.new_password === data.confirm_password, {
+    message: 'auth.passwordMismatch',
+    path: ['confirm_password'],
+  });
+
+export type ForcedPasswordChangeInput = z.infer<typeof forcedPasswordChangeSchema>;
+
 /** POST /users/profile/change-password — aligned with web frontend */
 export const passwordChangeSchema = z
   .object({

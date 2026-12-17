@@ -42,6 +42,9 @@ export const API_ENDPOINTS = {
     passwordResetConfirm: '/auth/password/reset/confirm',
     passwordChange: '/auth/password/change',
     passwordChangeVerify: '/auth/password/change/verify',
+    /** Mandatory change after login (backend migration 338) */
+    forcedPasswordChangeRequest: '/auth/password/forced-change/request',
+    forcedPasswordChangeConfirm: '/auth/password/forced-change/confirm',
     emailVerify: '/auth/email/verify',
     emailResend: '/auth/email/resend',
     /** Complete login when 2FA is required (separate from 2FA setup verify) */

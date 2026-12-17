@@ -77,6 +77,7 @@ class UserRepository(BaseRepository[UserResponse]):
             two_factor_enabled=data.get("two_factor_enabled", False),
             two_factor_secret=data.get("two_factor_secret"),
             two_factor_backup_codes=backup_codes,  # Now properly parsed as list
+            password_must_change=bool(data.get("password_must_change") or False),
             citizen_profile=data.get("citizen_profile"),
             business_profile=data.get("business_profile"),
             # Funcionario fields
@@ -436,10 +437,16 @@ class UserRepository(BaseRepository[UserResponse]):
                 "updated_at": datetime.now(timezone.utc)
             }
 
-            # Always use direct PostgreSQL to bypass Supabase RLS restrictions
+            # Always use direct PostgreSQL to bypass Supabase RLS restrictions.
+            # Every successful change/reset also: lifts the mandatory-change flag
+            # (migration 338), stamps password_changed_at, clears any pending
+            # reset token and resets the lockout counters.
             query = """
                 UPDATE users
-                SET password_hash = $1, updated_at = $2
+                SET password_hash = $1, updated_at = $2,
+                    password_changed_at = $2, password_must_change = false,
+                    password_reset_token = NULL, password_reset_expires_at = NULL,
+                    failed_login_attempts = 0, locked_until = NULL
                 WHERE id = $3
             """
             result = await self.db_manager.execute_command(
@@ -450,6 +457,38 @@ class UserRepository(BaseRepository[UserResponse]):
         except Exception as e:
             logger.error(f"❌ Error updating password for user {user_id}: {e}")
             return False
+
+    async def flag_password_change(self, user_id: str) -> bool:
+        """Require a password change at next sign-in (migration 338)."""
+        result = await self.db_manager.execute_command(
+            "UPDATE users SET password_must_change = true, updated_at = NOW() "
+            "WHERE id = $1 AND password_hash IS NOT NULL",
+            user_id,
+        )
+        return result == "UPDATE 1"
+
+    async def flag_password_change_bulk(
+        self, roles: Optional[List[str]], exclude_user_id: Optional[str]
+    ) -> int:
+        """Flag every account with a password (optionally only ``roles``).
+
+        One set-based UPDATE: no per-user round trip, so it scales to millions
+        of rows. The caller then revokes sessions and refresh tokens with the
+        same filter (SessionRepository.revoke_sessions_of_flagged_users,
+        RefreshTokenRepository.revoke_tokens_of_flagged_users).
+        """
+        result = await self.db_manager.execute_command(
+            """
+            UPDATE users SET password_must_change = true, updated_at = NOW()
+            WHERE password_hash IS NOT NULL
+              AND password_must_change = false
+              AND ($1::text[] IS NULL OR role::text = ANY($1::text[]))
+              AND ($2::uuid IS NULL OR id <> $2::uuid)
+            """,
+            roles or None,
+            exclude_user_id,
+        )
+        return int(result.split()[-1]) if result and result.startswith("UPDATE") else 0
 
     async def update_last_login(self, user_id: str) -> bool:
         """Update user's last login timestamp"""

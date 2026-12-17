@@ -280,6 +280,33 @@ class TwoFactorLoginResponse(BaseModel):
     )
 
 
+class PasswordChangeRequiredResponse(BaseModel):
+    """Correct credentials but the password must be changed first (migration 338).
+    No session exists yet: change_token only unlocks /auth/password/forced-change/*."""
+
+    password_change_required: bool = Field(True)
+    change_token: str = Field(..., description="Restricted token (type pwd_change, 15 min)")
+    email: str = Field(..., description="Masked e-mail the code is sent to")
+    expires_in: int = Field(..., description="change_token lifetime in seconds")
+    message: str = Field(default="Password change required before signing in.")
+
+
+class ForcedPasswordChangeRequest(BaseModel):
+    change_token: str = Field(..., min_length=20, max_length=4096)
+
+
+class ForcedPasswordChangeRequestResponse(BaseModel):
+    message: str
+    email: str = Field(..., description="Masked destination e-mail")
+    expires_in_minutes: int
+
+
+class ForcedPasswordChangeConfirm(BaseModel):
+    change_token: str = Field(..., min_length=20, max_length=4096)
+    verification_code: str = Field(..., pattern=r"^\d{6}$")
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
 class TwoFactorVerifyRequest(BaseModel):
     """Request to verify 2FA code and complete login"""
 
@@ -677,7 +704,7 @@ async def register(
         )
 
 
-@router.post("/login", response_model=Union[TokenResponse, TwoFactorLoginResponse])
+@router.post("/login", response_model=Union[TokenResponse, TwoFactorLoginResponse, PasswordChangeRequiredResponse])
 async def login(
     request: LoginRequest,
     req: Request,
@@ -736,6 +763,10 @@ async def login(
             logger.info(f"User logged in, 2FA verification required: {request.email}")
             return TwoFactorLoginResponse(**result)
 
+        # Mandatory password change: no session, no cookies
+        if result.get("password_change_required"):
+            return PasswordChangeRequiredResponse(**result)
+
         logger.info(f"User logged in successfully: {request.email}")
         # Set tokens as HttpOnly cookies + return in body (backward compatible)
         token_resp = TokenResponse(**result)
@@ -751,7 +782,7 @@ async def login(
         raise TranslatedException(ErrorCode.INVALID_CREDENTIALS)
 
 
-@router.post("/login/2fa-verify", response_model=TokenResponse)
+@router.post("/login/2fa-verify", response_model=Union[TokenResponse, PasswordChangeRequiredResponse])
 async def verify_2fa_login(
     request: TwoFactorVerifyRequest,
     req: Request = None,
@@ -799,6 +830,9 @@ async def verify_2fa_login(
             code=request.code,
         )
 
+        if result.get("password_change_required"):
+            return PasswordChangeRequiredResponse(**result)
+
         logger.info("2FA login verification successful")
         # Set tokens as HttpOnly cookies + return in body (backward compatible)
         token_resp = TokenResponse(**result)
@@ -833,6 +867,15 @@ async def refresh_token(
     Raises:
         HTTPException: If refresh fails
     """
+    # Rate limit: 30 per 5 min per IP. Legit clients refresh once per access
+    # token lifetime; this only stops replay/brute-force of refresh tokens.
+    is_allowed, _ = await check_rate_limit(
+        identifier=(get_client_ip(req) or "unknown"),
+        endpoint="/auth/refresh", max_requests=30, window_seconds=300,
+    )
+    if not is_allowed:
+        raise TranslatedException(ErrorCode.TOO_MANY_ATTEMPTS)
+
     try:
         # Prefer HttpOnly cookie, fallback to body (backward compatible)
         refresh_tok = req.cookies.get("refresh_token") or request.refresh_token
@@ -900,8 +943,14 @@ async def logout(
 
         # Logout via AuthService
         auth_service = get_auth_service()
+        auth_header = req.headers.get("authorization") or ""
+        access_tok = (
+            auth_header[7:].strip() if auth_header.lower().startswith("bearer ")
+            else req.cookies.get("access_token")
+        )
         result = await auth_service.logout(
             refresh_token=refresh_tok,
+            access_token=access_tok,
             all_sessions=request.all_sessions,
         )
 
@@ -1163,41 +1212,9 @@ async def change_password(
                 detail="Current password is incorrect",
             )
 
-        # Generate verification code
-        import secrets
-        verification_code = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
-
-        # Store ONLY the verification code (no password hash!)
-        from app.repositories.pending_registration_repository import PendingRegistrationRepository
-        pending_repo = PendingRegistrationRepository()
-        await pending_repo.create(
-            email=user.get("email"),
-            verification_code=verification_code,
-            expires_in_minutes=10
-        )
-
-        # Send verification email
-        from app.modules.communications.services.email_service import EmailService
-        from app.config import get_settings
-        settings = get_settings()
-
-        email_service = EmailService(
-            smtp_host=settings.SMTP_HOST,
-            smtp_port=settings.SMTP_PORT,
-            smtp_username=settings.SMTP_USERNAME,
-            smtp_password=settings.SMTP_PASSWORD,
-            smtp_use_tls=settings.SMTP_USE_TLS,
-            smtp_from_email=settings.SMTP_FROM_EMAIL,
-            smtp_from_name=settings.SMTP_FROM_NAME
-        )
-
-        email_service.send_verification_code(
-            to_email=user.get("email"),
-            verification_code=verification_code,
-            user_name=user.get("first_name")
-        )
-
-        logger.info(f"Password change verification code sent to {user.get('email')}")
+        # Purpose-bound code (only usable by /password/change/verify)
+        from app.modules.auth.services.password_change_service import get_password_change_service
+        await get_password_change_service().send_change_code(user)
 
         return PasswordChangeResponse(
             message="Verification code sent to your email. Please enter the code and your new password to complete the change.",
@@ -1246,44 +1263,32 @@ async def verify_password_change(request: PasswordChangeVerifyRequest, req: Requ
             raise TranslatedException(ErrorCode.TOO_MANY_ATTEMPTS)
 
     try:
-        # Get pending registration by email
-        from app.repositories.pending_registration_repository import PendingRegistrationRepository
-        pending_repo = PendingRegistrationRepository()
+        from app.modules.auth.services.password_change_service import (
+            PasswordPolicyError, get_password_change_service,
+        )
+        service = get_password_change_service()
 
-        # Verify code using existing method (handles expiration, attempts, etc.)
-        is_valid = await pending_repo.verify_code(request.email, request.verification_code)
-
-        if not is_valid:
+        # Single-use code that must have been issued by /password/change
+        # (a registration or e-mail-verification code is refused)
+        if not await service.consume_code(request.email, request.verification_code):
             raise TranslatedException(ErrorCode.INVALID_VERIFICATION)
 
-        # Get user by email (use find_by_email_with_password to get Dict, not UserResponse)
         from app.repositories.user_repository import UserRepository
-        user_repo = UserRepository()
-        user = await user_repo.find_by_email_with_password(request.email)
-
+        user = await UserRepository().find_by_email_with_password(request.email)
         if not user:
-            # Clean up pending record even if user not found
-            await pending_repo.delete_by_email(request.email)
-            raise TranslatedException(ErrorCode.USER_NOT_FOUND)
+            raise TranslatedException(ErrorCode.INVALID_VERIFICATION)
 
-        # Hash the new password
-        from app.modules.auth.services.password_service import PasswordService
-        password_service = PasswordService()
-        new_password_hash = await password_service.hash_password(request.new_password)
-
-        # Update user password in database
-        success = await user_repo.update_password(user.get("id") if isinstance(user, dict) else user["id"], new_password_hash)
-
-        if not success:
-            raise TranslatedException(ErrorCode.SERVER_ERROR)
-
-        # Delete pending record
-        await pending_repo.delete_by_email(request.email)
-
-        logger.info(f"Password changed successfully for user {request.email}")
+        ip_address, user_agent = get_client_info(req) if req else (None, None)
+        try:
+            await service.apply_new_password(
+                user, request.new_password, reason="self_service",
+                ip_address=ip_address, user_agent=user_agent,
+            )
+        except PasswordPolicyError as policy:
+            raise TranslatedException(ErrorCode[policy.code])
 
         return PasswordChangeVerifyResponse(
-            message="Password changed successfully. You can now login with your new password."
+            message="Password changed successfully. All sessions were signed out; please sign in again."
         )
 
     except HTTPException:
@@ -1291,6 +1296,82 @@ async def verify_password_change(request: PasswordChangeVerifyRequest, req: Requ
     except Exception as e:
         logger.error(f"Password change verification error: {str(e)}")
         raise TranslatedException(ErrorCode.SERVER_ERROR)
+
+
+# =============================================================================
+# MANDATORY PASSWORD CHANGE (migration 338)
+# =============================================================================
+# Login with correct credentials on a flagged account returns
+# PasswordChangeRequiredResponse (no session). The client then:
+#   1. POST /password/forced-change/request {change_token}         -> code e-mailed
+#   2. POST /password/forced-change/confirm {change_token, code, new_password}
+#      -> new password set, every old session revoked, full TokenResponse.
+# Proof required: password (login) + mailbox (code). The change token alone
+# cannot sign in and is rejected by every other endpoint (type != "access").
+
+@router.post("/password/forced-change/request", response_model=ForcedPasswordChangeRequestResponse)
+async def forced_password_change_request(body: ForcedPasswordChangeRequest, req: Request):
+    """Send the e-mail code for a mandatory password change."""
+    is_allowed, _ = await check_rate_limit(
+        identifier=(get_client_ip(req) or "unknown"),
+        endpoint="/auth/password/forced-change/request", max_requests=5, window_seconds=900,
+    )
+    if not is_allowed:
+        raise TranslatedException(ErrorCode.TOO_MANY_ATTEMPTS)
+
+    from app.modules.auth.services.auth_service import PasswordChangeTokenError
+    from app.modules.auth.services.password_change_service import CODE_TTL_MINUTES
+    try:
+        masked = await get_auth_service().request_forced_password_change(body.change_token)
+    except PasswordChangeTokenError:
+        raise TranslatedException(ErrorCode.PASSWORD_CHANGE_SESSION_EXPIRED)
+    except Exception as e:
+        logger.error(f"Forced password change request failed: {e}")
+        raise TranslatedException(ErrorCode.SERVER_ERROR)
+
+    return ForcedPasswordChangeRequestResponse(
+        message="Verification code sent.", email=masked, expires_in_minutes=CODE_TTL_MINUTES,
+    )
+
+
+@router.post("/password/forced-change/confirm", response_model=TokenResponse)
+async def forced_password_change_confirm(body: ForcedPasswordChangeConfirm, req: Request):
+    """Verify the code, set the new password and sign the user in."""
+    # Same budget as other 6-digit code endpoints (brute force: 1M codes)
+    is_allowed, _ = await check_rate_limit(
+        identifier=(get_client_ip(req) or "unknown"),
+        endpoint="/auth/password/forced-change/confirm", max_requests=5, window_seconds=300,
+    )
+    if not is_allowed:
+        raise TranslatedException(ErrorCode.TOO_MANY_ATTEMPTS)
+
+    from app.modules.auth.services.auth_service import PasswordChangeCodeError, PasswordChangeTokenError
+    from app.modules.auth.services.password_change_service import PasswordPolicyError
+
+    ip_address, user_agent = get_client_info(req)
+    try:
+        result = await get_auth_service().complete_forced_password_change(
+            change_token=body.change_token,
+            code=body.verification_code,
+            new_password=body.new_password,
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+    except PasswordChangeTokenError:
+        raise TranslatedException(ErrorCode.PASSWORD_CHANGE_SESSION_EXPIRED)
+    except PasswordChangeCodeError:
+        raise TranslatedException(ErrorCode.INVALID_VERIFICATION)
+    except PasswordPolicyError as policy:
+        raise TranslatedException(ErrorCode[policy.code])
+    except Exception as e:
+        logger.error(f"Forced password change confirm failed: {e}")
+        raise TranslatedException(ErrorCode.SERVER_ERROR)
+
+    token_resp = TokenResponse(**result)
+    response = JSONResponse(content=token_resp.model_dump(mode="json"))
+    _set_refresh_cookie(response, result["refresh_token"])
+    _set_access_cookie(response, result["access_token"])
+    return response
 
 
 # =============================================================================

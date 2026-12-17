@@ -423,7 +423,13 @@ class SessionRepository:
         conn: Optional[asyncpg.Connection] = None
     ) -> int:
         """
-        Revoke all active sessions for a user
+        Revoke all active sessions for a user AND kill their live access tokens.
+
+        Access tokens are validated against the Redis key ``revoked:<sha256>``
+        (AuthService.validate_access_token) without reading the session row, so
+        a DB-only revocation left every issued access token usable until it
+        expired. Sessions store the same SHA-256 of the access token, so the
+        revocation keys are written here for every revoked session.
 
         Args:
             user_id: User ID
@@ -439,33 +445,79 @@ class SessionRepository:
                 UPDATE sessions
                 SET status = $1, revoked_at = $2
                 WHERE user_id = $3 AND status = $4
+                RETURNING access_token
             """
+            args = (SessionStatus.revoked.value, now, user_id, SessionStatus.active.value)
+            rows = await conn.fetch(query, *args) if conn else await self.db_manager.execute_query(query, *args)
 
-            if conn:
-                result = await conn.execute(
-                    query,
-                    SessionStatus.revoked.value,
-                    now,
-                    user_id,
-                    SessionStatus.active.value
-                )
-            else:
-                result = await self.db_manager.execute_command(
-                    query,
-                    SessionStatus.revoked.value,
-                    now,
-                    user_id,
-                    SessionStatus.active.value
-                )
+            hashes = [r["access_token"] for r in rows if r["access_token"]]
+            await self._cache_access_token_revocations(hashes)
 
-            count = int(result.split()[-1]) if result and result.startswith("UPDATE") else 0
-
-            logger.info(f"✅ Revoked {count} sessions for user {user_id}")
-            return count
+            logger.info(f"✅ Revoked {len(rows)} sessions for user {user_id} ({len(hashes)} access tokens blocked)")
+            return len(rows)
 
         except Exception as e:
             logger.error(f"❌ Error revoking user sessions: {str(e)}")
             return 0
+
+    # Longest access-token lifetime (JWTService default 60 min) + safety margin.
+    ACCESS_TOKEN_REVOCATION_TTL = 65 * 60
+    REVOCATION_BATCH_SIZE = 500
+
+    async def revoke_sessions_of_flagged_users(
+        self, roles: Optional[List[str]], exclude_user_id: Optional[str]
+    ) -> int:
+        """Revoke every active session of users who must change their password.
+
+        Set-based counterpart of :meth:`revoke_all_user_sessions` for the admin
+        bulk action: one UPDATE joined on ``users`` (same role/exclusion filter
+        as ``UserRepository.flag_password_change_bulk``), then the Redis
+        revocation keys so live access tokens die on every auth path.
+        """
+        try:
+            rows = await self.db_manager.execute_query(
+                """
+                UPDATE sessions s
+                SET status = $1, revoked_at = NOW()
+                FROM users u
+                WHERE s.user_id = u.id
+                  AND s.status = $2
+                  AND u.password_must_change = true
+                  AND ($3::text[] IS NULL OR u.role::text = ANY($3::text[]))
+                  AND ($4::uuid IS NULL OR u.id <> $4::uuid)
+                RETURNING s.access_token
+                """,
+                SessionStatus.revoked.value,
+                SessionStatus.active.value,
+                roles or None,
+                exclude_user_id,
+            )
+            await self._cache_access_token_revocations(
+                [r["access_token"] for r in rows if r["access_token"]]
+            )
+            return len(rows)
+        except Exception as e:
+            logger.error(f"❌ Error bulk-revoking sessions of flagged users: {str(e)}")
+            raise
+
+    async def _cache_access_token_revocations(self, token_hashes: List[str]) -> None:
+        """Write revoked:<sha256> keys read by AuthService.validate_access_token."""
+        if not token_hashes:
+            return
+        try:
+            from app.core.cache import get_cache
+            cache = get_cache()
+            # Chunked MSET: a bulk revocation can cover thousands of sessions.
+            for i in range(0, len(token_hashes), self.REVOCATION_BATCH_SIZE):
+                chunk = token_hashes[i:i + self.REVOCATION_BATCH_SIZE]
+                await cache.mset(
+                    {f"revoked:{h}": "1" for h in chunk},
+                    ttl=self.ACCESS_TOKEN_REVOCATION_TTL,
+                )
+        except Exception as e:
+            # Redis down: validate_access_token falls back to the DB session
+            # check, which now sees status=revoked. Degraded, not open.
+            logger.warning(f"Failed to cache access-token revocations: {e}")
 
     async def cleanup_expired_sessions(
         self,

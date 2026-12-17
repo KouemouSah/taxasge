@@ -28,7 +28,31 @@
     "codeExpired": "Code expired. Please request a new one.",
     "resendCode": "Resend code",
     "verify": "Verify",
-    "verifying": "Verifying..."
+    "verifying": "Verifying...",
+    "forcedChange": {
+      "title": "Change your password",
+      "subtitle": "For your security, you must choose a new password before continuing.",
+      "codeSentTo": "A 6-digit code was sent to {{email}}.",
+      "sending": "Sending the code…",
+      "code": "Code received by e-mail",
+      "resend": "Resend the code",
+      "newPassword": "New password",
+      "confirmPassword": "Confirm password",
+      "submit": "Change and continue",
+      "back": "Back to sign in",
+      "ruleLength": "At least 8 characters",
+      "ruleUpper": "One uppercase letter",
+      "ruleLower": "One lowercase letter",
+      "ruleDigit": "One number",
+      "ruleSpecial": "One special character",
+      "mismatch": "Passwords do not match",
+      "invalidCode": "Invalid or expired code.",
+      "weakPassword": "The password is too weak or too common.",
+      "reusedPassword": "The new password must be different from the previous one.",
+      "sessionExpired": "The password change session expired. Please sign in again.",
+      "tooManyAttempts": "Too many attempts. Please wait a few minutes.",
+      "rulesLabel": "Password requirements"
+    }
   },
   "dashboard": {
     "greeting": "Good morning, {{name}}",

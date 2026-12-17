@@ -28,7 +28,31 @@
     "codeExpired": "Codigo expirado. Solicite uno nuevo.",
     "resendCode": "Reenviar codigo",
     "verify": "Verificar",
-    "verifying": "Verificando..."
+    "verifying": "Verificando...",
+    "forcedChange": {
+      "title": "Cambie su contraseña",
+      "subtitle": "Por seguridad, debe elegir una nueva contraseña antes de continuar.",
+      "codeSentTo": "Hemos enviado un código de 6 dígitos a {{email}}.",
+      "sending": "Enviando el código…",
+      "code": "Código recibido por correo",
+      "resend": "Reenviar el código",
+      "newPassword": "Nueva contraseña",
+      "confirmPassword": "Confirmar la contraseña",
+      "submit": "Cambiar y continuar",
+      "back": "Volver al inicio de sesión",
+      "ruleLength": "8 caracteres mínimo",
+      "ruleUpper": "Una mayúscula",
+      "ruleLower": "Una minúscula",
+      "ruleDigit": "Un número",
+      "ruleSpecial": "Un carácter especial",
+      "mismatch": "Las contraseñas no coinciden",
+      "invalidCode": "Código inválido o expirado.",
+      "weakPassword": "La contraseña es demasiado débil o demasiado común.",
+      "reusedPassword": "La nueva contraseña debe ser diferente de la anterior.",
+      "sessionExpired": "La sesión de cambio ha expirado. Inicie sesión de nuevo.",
+      "tooManyAttempts": "Demasiados intentos. Espere unos minutos.",
+      "rulesLabel": "Requisitos de la contraseña"
+    }
   },
   "dashboard": {
     "greeting": "Buenos dias, {{name}}",

@@ -5,6 +5,7 @@ export default function AuthLayout() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="sign-in" />
       <Stack.Screen name="verify-2fa" />
+      <Stack.Screen name="forced-password-change" options={{ gestureEnabled: false }} />
     </Stack>
   );
 }
