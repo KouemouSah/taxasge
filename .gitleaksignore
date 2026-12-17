@@ -1,0 +1,4 @@
+# False positives only, one exact fingerprint each (commit:file:rule:line) with the reason.
+# Never add a real secret here: rotate it instead.
+# 0c311f53d: printable-ASCII charset used to generate the device key (no secret); removed in f1d80bc7b.
+0c311f53d499af274e958bae798b0de74647490a:packages/mobile/src/core/storage/mmkv.ts:generic-api-key:38
