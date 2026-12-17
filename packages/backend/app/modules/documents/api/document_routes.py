@@ -15,6 +15,8 @@ from uuid import UUID
 import uuid
 from datetime import datetime, timezone
 from loguru import logger
+
+from app.core.ids import same_id
 import json
 import io
 
@@ -370,7 +372,7 @@ async def get_document(
             )
 
         # Check access permissions: ownership OR admin permission
-        if document.user_id != current_user.id:
+        if not same_id(document.user_id, current_user.id):
             perm_service = create_permission_service(db)
             has_admin_perm = await perm_service.has_permission(str(current_user.id), "documents.view_all")
 
@@ -418,7 +420,7 @@ async def download_document(
             )
 
         # Check access permissions: ownership OR admin permission
-        if document.user_id != current_user.id:
+        if not same_id(document.user_id, current_user.id):
             perm_service = create_permission_service(db)
             has_admin_perm = await perm_service.has_permission(str(current_user.id), "documents.download_all")
 
@@ -474,7 +476,7 @@ async def process_document(
             )
 
         # Check access permissions
-        if document.user_id != current_user.id:
+        if not same_id(document.user_id, current_user.id):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access denied"
@@ -532,7 +534,7 @@ async def run_ocr(
             )
 
         # Check access permissions
-        if document.user_id != current_user.id:
+        if not same_id(document.user_id, current_user.id):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access denied"

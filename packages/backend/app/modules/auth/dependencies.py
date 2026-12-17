@@ -12,8 +12,11 @@ from app.modules.auth.middleware.auth_middleware import (
     get_current_user_optional,
     get_current_admin_user,
 )
+from fastapi import Depends
+
 from app.modules.permissions.middleware.permission_middleware import (
     permission_required,
+    permission_required_any,
     require_permission,
     require_any_permission,
     require_all_permissions,
@@ -45,13 +48,20 @@ def require_permissions(permissions: list[str]):
     if not permissions:
         raise ValueError("At least one permission must be specified")
 
-    # Use the first permission for single permission check
-    # For multiple permissions, the caller should use require_any_permission
-    if len(permissions) == 1:
-        return permission_required(permissions[0])
-    else:
-        # For multiple permissions, require all of them
-        return require_any_permission(*permissions)
+    # permission_required*/ return None (they are guards, not user providers),
+    # and require_any_permission is a decorator, not a dependency. Callers of
+    # require_permissions use the result as ``current_user``: return the user
+    # once the guard passed. get_current_user is cached per request by
+    # FastAPI, so the guard and this dependency share one lookup.
+    guard = permission_required_any(*permissions)
+
+    async def _require_permissions_dependency(
+        _guard: None = Depends(guard),
+        current_user=Depends(get_current_user),
+    ):
+        return current_user
+
+    return _require_permissions_dependency
 
 
 __all__ = [

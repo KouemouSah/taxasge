@@ -1257,7 +1257,7 @@ async def list_pending_verifications(
     page_size: int = Query(20, ge=1, le=100),
     auto_validable_only: bool = Query(False, description="Only return auto-validable requests (cross-validation passed)"),
     pre_verified_only: bool = Query(False, description="Only return pre-verified requests (matricula in verified_identifiers)"),
-    current_user=Depends(require_permissions(["funcionario.verificacion.read_all"])),
+    current_user=Depends(require_permissions(["funcionario_verificacion.read_all"])),
 ):
     """
     List pending verifications for agent dashboard.
@@ -1268,7 +1268,7 @@ async def list_pending_verifications(
 
     Pre-verified requests can be approved faster as the matricula is already confirmed.
 
-    Requires permission: funcionario.verificacion.read_all
+    Requires permission: funcionario_verificacion.read_all
     """
     result = await verificacion_service.list_pending(
         page=page,
@@ -1334,13 +1334,13 @@ async def list_pending_verifications(
 @router.get("/{verificacion_id}", response_model=VerificacionDetailResponse)
 async def get_verification_detail(
     verificacion_id: UUID,
-    current_user=Depends(require_permissions(["funcionario.verificacion.read_all"])),
+    current_user=Depends(require_permissions(["funcionario_verificacion.read_all"])),
 ):
     """
     Get detailed verification info for agent review.
 
     Includes full verification_data with extractions.
-    Requires permission: funcionario.verificacion.read_all
+    Requires permission: funcionario_verificacion.read_all
     """
     verification = await verificacion_service.get_verification(verificacion_id)
     if not verification:
@@ -1391,12 +1391,12 @@ async def get_verification_detail(
 async def process_verification(
     verificacion_id: UUID,
     data: VerificacionProcessRequest,
-    current_user=Depends(require_permissions(["funcionario.verificacion.process"])),
+    current_user=Depends(require_permissions(["funcionario_verificacion.process"])),
 ):
     """
     Process a verification (approve or reject).
 
-    Requires permission: funcionario.verificacion.process
+    Requires permission: funcionario_verificacion.process
     """
     logger.info(
         f"[Verificacion] Process request: verificacion={verificacion_id}, "
@@ -1425,13 +1425,13 @@ async def process_verification(
 @router.post("/batch-approve", response_model=BatchApproveResponse)
 async def batch_approve_verifications(
     data: BatchApproveRequest,
-    current_user=Depends(require_permissions(["funcionario.verificacion.process"])),
+    current_user=Depends(require_permissions(["funcionario_verificacion.process"])),
 ):
     """
     Batch approve multiple verifications.
 
     Only approves auto-validable verifications (cross-validation passed).
-    Requires permission: funcionario.verificacion.process
+    Requires permission: funcionario_verificacion.process
     """
     logger.info(
         f"[Verificacion] Batch approve request: {len(data.verificacion_ids)} items, agent={current_user.id}"

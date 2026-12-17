@@ -13,6 +13,8 @@ from fastapi.security import HTTPBearer
 from typing import Dict, Any
 from loguru import logger
 
+from app.core.ids import same_id
+
 from app.modules.payments.models import (
     PaymentCreate,
     PaymentUpdate,
@@ -49,8 +51,12 @@ async def create_payment(
     if payment.user_id != user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User ID mismatch")
 
-    # Check idempotency (prevent double-click duplicates)
+    # Check idempotency (prevent double-click duplicates). The key is unique
+    # across ALL users: replaying someone else's key must not hand back their
+    # payment (IDOR) — it is a conflict.
     existing = await repository.get_by_idempotency_key(db, payment.idempotency_key)
+    if existing and not same_id(existing.get("user_id"), user_id):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Idempotency key already used")
     if existing:
         logger.info(f"Idempotency key {payment.idempotency_key} already used, returning existing payment")
         return PaymentResponse(**existing)
@@ -86,7 +92,7 @@ async def get_payment(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment not found")
 
     # Check ownership
-    if payment["user_id"] != user_id:
+    if not same_id(payment["user_id"], user_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your payment")
 
     return PaymentResponse(**payment)
@@ -120,24 +126,21 @@ async def update_payment(
     db=Depends(get_database),
 ):
     """
-    Update payment status
+    Update payment status (back-office only).
 
-    Users can update their own payments (limited fields)
-    Admins with payments.update permission can update any payment (all fields)
+    Every PaymentUpdate field (status, bank_reference, paid_at) is payment
+    state: letting the payer set it would let a citizen mark their own payment
+    as completed. Requires ``payment.update`` — owners included.
     """
     user_id = current_user.id if hasattr(current_user, 'id') else current_user.get("sub")
+
+    perm_service = create_permission_service(db)
+    if not await perm_service.has_permission(str(user_id), "payment.update"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     payment = await repository.get_by_id(db, payment_id)
     if not payment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment not found")
-
-    # Check if user has admin permission
-    perm_service = create_permission_service(db)
-    has_admin_perm = await perm_service.has_permission(user_id, "payments.update")
-
-    # Check ownership OR admin permission
-    if payment["user_id"] != user_id and not has_admin_perm:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     updated = await repository.update(db, payment_id, update_data)
     logger.info(f"Payment {payment_id} updated by {user_id}")
@@ -161,7 +164,7 @@ async def create_payment_plan(
     if not payment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment not found")
 
-    if payment["user_id"] != user_id:
+    if not same_id(payment["user_id"], user_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your payment")
 
     # Ensure payment_id matches
@@ -186,7 +189,7 @@ async def get_payment_plan(
     # Get payment to check ownership
     payment = await repository.get_by_id(db, plan["payment_id"])
     owner_id = current_user.id if hasattr(current_user, 'id') else current_user.get("sub")
-    if payment["user_id"] != owner_id:
+    if not payment or not same_id(payment["user_id"], owner_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your payment plan")
 
     return PaymentPlanResponse(**plan)

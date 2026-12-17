@@ -24,6 +24,8 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import Optional, List, Dict, Any
 from loguru import logger
 
+from app.core.ids import same_id
+
 from datetime import datetime
 
 from app.core.events import EventBus, EventType
@@ -44,6 +46,10 @@ from app.database.connection import get_database
 
 # Create router
 router = APIRouter(tags=["Declarations"])
+
+# DeclarationUpdate fields only the processing side may write (requires
+# declaration.update). Owners editing their DRAFT keep the financial inputs.
+_PROCESSOR_ONLY_FIELDS = frozenset({"status", "processor_notes", "rejection_reason"})
 security = HTTPBearer()
 
 # Initialize repository and service
@@ -225,7 +231,7 @@ async def get_declaration(
             )
 
         # Security: Check ownership OR admin permission
-        if declaration["user_id"] != user_id:
+        if not same_id(declaration["user_id"], user_id):
             # Check if user has admin permission to view any declaration
             perm_service = create_permission_service(db)
             has_admin_perm = await perm_service.has_permission(user_id, "declaration.view_all")
@@ -290,7 +296,7 @@ async def update_declaration(
         has_admin_perm = await perm_service.has_permission(user_id, "declaration.update")
 
         # Security: Check ownership OR admin permission
-        if declaration["user_id"] != user_id and not has_admin_perm:
+        if not same_id(declaration["user_id"], user_id) and not has_admin_perm:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Not authorized to update this declaration",
@@ -302,6 +308,14 @@ async def update_declaration(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Only DRAFT declarations can be updated by users",
+            )
+
+        # Workflow fields belong to the processing agent, never to the
+        # taxpayer: an owner editing a draft cannot approve it or write the
+        # processor's notes.
+        if not has_admin_perm:
+            update_data = DeclarationUpdate(
+                **update_data.dict(exclude_unset=True, exclude=_PROCESSOR_ONLY_FIELDS)
             )
 
         # Update declaration
@@ -369,7 +383,7 @@ async def delete_declaration(
         has_admin_perm = await perm_service.has_permission(user_id, "declaration.delete")
 
         # Security: Check ownership OR admin permission
-        if declaration["user_id"] != user_id and not has_admin_perm:
+        if not same_id(declaration["user_id"], user_id) and not has_admin_perm:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Not authorized to delete this declaration",
@@ -448,7 +462,7 @@ async def submit_declaration(
             )
 
         # Security: Check ownership
-        if declaration["user_id"] != user_id:
+        if not same_id(declaration["user_id"], user_id):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Not authorized to submit this declaration",
@@ -555,7 +569,7 @@ async def get_declaration_workflow_status(
             )
 
         # Security: Check ownership OR admin permission
-        if declaration["user_id"] != user_id:
+        if not same_id(declaration["user_id"], user_id):
             perm_service = create_permission_service(db)
             has_admin_perm = await perm_service.has_permission(user_id, "declaration.view_all")
 

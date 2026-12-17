@@ -296,6 +296,11 @@ async def get_current_user_optional(
             logger.warning(f"Non-active user {user_id} accessing optional auth endpoint")
             return None
 
+        # Same rule as get_current_user: until the mandatory password change
+        # is done, the account gets no authenticated capability (anonymous).
+        if getattr(user, "password_must_change", False):
+            return None
+
         return user
 
     except Exception as e:
