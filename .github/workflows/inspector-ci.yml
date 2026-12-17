@@ -1,5 +1,5 @@
 # ============================================================================
-# Facil Inspector — CI (TypeScript + Lint)
+# Facil Inspector — CI (TypeScript + Jest + Lint)
 # ============================================================================
 # Runs on every push/PR with inspector changes.
 # Fast gate: catches type errors and lint issues before build.
@@ -19,6 +19,9 @@ on:
     branches: [develop, main]
     paths:
       - 'packages/inspector/src/**'
+      - 'packages/inspector/package.json'
+      - 'packages/inspector/package-lock.json'
+      - '.github/workflows/inspector-ci.yml'
 
 concurrency:
   group: inspector-ci-${{ github.ref }}
@@ -44,6 +47,10 @@ jobs:
 
       - name: TypeScript check
         run: cd packages/inspector && npx tsc --noEmit
+
+      - name: Unit tests (Jest)
+        # Blocking: auth security invariants (forced password change, permission gate).
+        run: cd packages/inspector && npm test
 
       - name: Lint check
         run: cd packages/inspector && npx eslint src --ext .ts,.tsx --max-warnings=50 || true

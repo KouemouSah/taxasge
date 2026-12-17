@@ -74,6 +74,10 @@ jobs:
       - name: TypeScript check
         run: cd ${{ env.WORKING_DIR }} && npx tsc --noEmit --pretty
 
+      - name: Unit tests (Jest)
+        # Blocking: auth security invariants (forced password change, token handling).
+        run: cd ${{ env.WORKING_DIR }} && npm test
+
       - name: ESLint
         # Threshold aligned with the project memory #35 contract (100 warnings cap).
         # `--quiet` filters output to errors only; the cap still drives the exit code.

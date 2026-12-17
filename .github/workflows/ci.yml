@@ -144,6 +144,9 @@ jobs:
         working-directory: packages/web
         env:
           NEXT_PUBLIC_API_URL: https://taxasge-backend-staging.run.app
+          # The default V8 heap (~2 GB) sits at the edge for this app: the build
+          # OOM-ed intermittently (exit 134). ubuntu-latest runners have 16 GB.
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npm run build
 
       - name: Check frontend health
