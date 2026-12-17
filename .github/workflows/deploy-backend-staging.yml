@@ -28,6 +28,11 @@ jobs:
   test:
     name: Backend Tests
     runs-on: ubuntu-latest
+    # Same test environment as ci-tests.yml. Since 2026-12-17 the JWT service
+    # refuses to start without a real signing key unless ENVIRONMENT=testing,
+    # so without this the security gate failed and blocked every deploy.
+    env:
+      ENVIRONMENT: testing
     defaults:
       run:
         working-directory: packages/backend
