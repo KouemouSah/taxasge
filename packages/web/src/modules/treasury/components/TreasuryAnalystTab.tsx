@@ -62,6 +62,8 @@ export function TreasuryAnalystTab() {
     analyzingText: t('analyzing'),
     analyzingDesc: t('analyzingDesc'),
     errorMessage: t('error'),
+    unavailableMessage: t('unavailable'),
+    limitMessage: t('limitReached'),
     emptyStateText: t('emptyState'),
     emptyExamplesText: t('emptyExamples'),
     labels: {

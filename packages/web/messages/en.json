@@ -361,7 +361,9 @@
         "unlimited": "Unlimited",
         "notConfigured": "Not configured",
         "schedule": "Schedule"
-      }
+      },
+      "assistantUnavailable": "The AI assistant is temporarily disabled. Please try again later.",
+      "assistantLimitReached": "You have reached the AI assistant question limit. Please try again later."
     },
     "assignments": {
       "title": "Assignments",
@@ -8651,7 +8653,9 @@
         "entityComparison": "Entity comparison",
         "rejectionAnalysis": "Rejection analysis"
       },
-      "nav": "AI Analyst"
+      "nav": "AI Analyst",
+      "unavailable": "The AI assistant is temporarily disabled. Please try again later.",
+      "limitReached": "You have reached the AI assistant question limit. Please try again later."
     },
     "workload": {
       "title": "Workload",
@@ -9423,7 +9427,9 @@
         "configQuestion": "Workflow configuration: required documents, steps, current tariffs.",
         "tariffs": "Tariffs",
         "tariffsQuestion": "Tariff breakdown by workflow: base price, surcharges, exemptions."
-      }
+      },
+      "unavailable": "The AI assistant is temporarily disabled. Please try again later.",
+      "limitReached": "You have reached the AI assistant question limit. Please try again later."
     },
     "escalation": {
       "subtitle": "Escalate a case to your supervisor for review",

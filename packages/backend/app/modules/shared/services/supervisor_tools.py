@@ -6,9 +6,11 @@ questions about service requests, agent workload, SLA, and pipeline
 for ANY entity with workflow_codes.
 
 All functions:
-  - Accept (db, **kwargs) where kwargs includes _entity_code, _entity_location_id, _is_main_office
+  - Accept (db, **kwargs); their ONLY authority is the server-injected `_scope`
+    (`scope_of(kwargs)` → AnalystScope, fail closed — phase B 2026-12-17)
   - Use parameterized queries ($1, $2) — NEVER string interpolation
-  - Are scoped by entity_code + entity_location_id (satellite = site-only, main_office = all)
+  - Are scoped by entity (own + child entities, exact match) + site
+    (satellite = site-only, main office = every site); admin = global
   - Return JSON-serializable dicts
   - Handle 0 rows gracefully (empty results, not errors)
 
@@ -21,10 +23,16 @@ import asyncio
 import json
 
 from app.core.ai_telemetry import traced_generate_sync
-from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List
 
 from loguru import logger
+
+from app.modules.shared.services.analyst_scope import (
+    AnalystScope,
+    require_workflow,
+    scope_of,
+    scope_workflow_codes,
+)
 
 try:
     from vertexai.generative_models import FunctionDeclaration
@@ -33,21 +41,19 @@ except ImportError:
     _VERTEX_AVAILABLE = False
 
 
-# ── Site scoping helper ──────────────────────────────────────────────────────
+# ── Scope helpers ────────────────────────────────────────────────────────────
 
-def _site_filter(kwargs: dict, alias: str, param_offset: int, col: str = "entity_location_id"):
-    """Build site-scoping WHERE clause for service_requests or agent_profiles.
+def _scope_label(scope: AnalystScope) -> str:
+    """Value returned under the historical `entity_code` key."""
+    return "ALL" if scope.is_admin else ",".join(scope.entity_codes)
 
-    Returns (sql_clause, params) — empty if main_office or no location.
-    Unlike Treasury (which needs subselect via validated_by_agent_id),
-    service_requests and agent_profiles have entity_location_id directly.
-    """
-    is_main = kwargs.get("_is_main_office", True)
-    location_id = kwargs.get("_entity_location_id")
-    if is_main or not location_id:
-        return "", []
-    param_num = param_offset + 1
-    return f"AND {alias}.{col} = ${param_num}", [location_id]
+
+def _int_arg(value: Any, default: int, lo: int, hi: int) -> int:
+    """Clamp a model-provided integer argument."""
+    try:
+        return max(lo, min(hi, int(value)))
+    except (TypeError, ValueError):
+        return default
 
 
 # ── Terminal statuses (requests considered "done") ───────────────────────────
@@ -60,30 +66,30 @@ _TERMINAL_STATUSES = ("COMPLETED", "REJECTED", "EXPIRED", "CANCELLED")
 
 async def get_request_stats(db, days: int = 30, **kwargs) -> Dict[str, Any]:
     """Count service requests by status and workflow for the entity."""
-    entity_code = kwargs.get("_entity_code", "")
-    sc, sp = _site_filter(kwargs, "sr", 2)
+    scope = scope_of(kwargs)
+    days = _int_arg(days, 30, 1, 366)
+    entity_code = _scope_label(scope)
+    sc, sp = scope.request_clause("sr", 1)
 
     # By status
     by_status = await db.fetch(f"""
         SELECT sr.status::text AS status, COUNT(*) AS count
         FROM service_requests sr
-        WHERE sr.entity_code = $1
-          AND sr.created_at >= NOW() - make_interval(days => $2)
+        WHERE sr.created_at >= NOW() - make_interval(days => $1)
           {sc}
         GROUP BY sr.status
         ORDER BY count DESC
-    """, entity_code, days, *sp)
+    """, days, *sp)
 
     # By workflow
     by_workflow = await db.fetch(f"""
         SELECT sr.workflow_code, sr.status::text AS status, COUNT(*) AS count
         FROM service_requests sr
-        WHERE sr.entity_code = $1
-          AND sr.created_at >= NOW() - make_interval(days => $2)
+        WHERE sr.created_at >= NOW() - make_interval(days => $1)
           {sc}
         GROUP BY sr.workflow_code, sr.status
         ORDER BY sr.workflow_code, count DESC
-    """, entity_code, days, *sp)
+    """, days, *sp)
 
     total = sum(r["count"] for r in by_status)
     return {
@@ -100,8 +106,9 @@ async def get_request_stats(db, days: int = 30, **kwargs) -> Dict[str, Any]:
 
 async def get_request_pipeline(db, **kwargs) -> Dict[str, Any]:
     """Status funnel for the entity (last 90 days)."""
-    entity_code = kwargs.get("_entity_code", "")
-    sc, sp = _site_filter(kwargs, "sr", 1)
+    scope = scope_of(kwargs)
+    entity_code = _scope_label(scope)
+    sc, sp = scope.request_clause("sr", 0)
 
     # Ordered pipeline with amounts
     rows = await db.fetch(f"""
@@ -109,8 +116,7 @@ async def get_request_pipeline(db, **kwargs) -> Dict[str, Any]:
                COUNT(*) AS count,
                COALESCE(SUM(sr.total_amount), 0) AS amount
         FROM service_requests sr
-        WHERE sr.entity_code = $1
-          AND sr.created_at >= NOW() - INTERVAL '90 days'
+        WHERE sr.created_at >= NOW() - INTERVAL '90 days'
           {sc}
         GROUP BY sr.status
         ORDER BY CASE sr.status::text
@@ -127,7 +133,7 @@ async def get_request_pipeline(db, **kwargs) -> Dict[str, Any]:
             WHEN 'REJECTED' THEN 11
             ELSE 12
         END
-    """, entity_code, *sp)
+    """, *sp)
 
     return {
         "entity_code": entity_code,
@@ -141,8 +147,9 @@ async def get_request_pipeline(db, **kwargs) -> Dict[str, Any]:
 
 async def get_request_sla(db, **kwargs) -> Dict[str, Any]:
     """SLA analysis: average processing times and overdue requests."""
-    entity_code = kwargs.get("_entity_code", "")
-    sc, sp = _site_filter(kwargs, "sr", 1)
+    scope = scope_of(kwargs)
+    entity_code = _scope_label(scope)
+    sc, sp = scope.request_clause("sr", 0)
 
     row = await db.fetchrow(f"""
         WITH times AS (
@@ -151,8 +158,7 @@ async def get_request_sla(db, **kwargs) -> Dict[str, Any]:
                 EXTRACT(EPOCH FROM (sr.completed_at - sr.submitted_at)) / 3600.0 AS hours_total,
                 EXTRACT(EPOCH FROM (NOW() - sr.submitted_at)) / 3600.0 AS hours_pending
             FROM service_requests sr
-            WHERE sr.entity_code = $1
-              AND sr.submitted_at >= NOW() - INTERVAL '90 days'
+            WHERE sr.submitted_at >= NOW() - INTERVAL '90 days'
               {sc}
         )
         SELECT
@@ -175,7 +181,7 @@ async def get_request_sla(db, **kwargs) -> Dict[str, Any]:
                 WHERE status NOT IN ('COMPLETED','REJECTED','EXPIRED','CANCELLED')
             ) AS active_count
         FROM times
-    """, entity_code, *sp)
+    """, *sp)
 
     active = row["active_count"] or 0
     overdue_48h = row["overdue_48h"] or 0
@@ -195,8 +201,10 @@ async def get_request_sla(db, **kwargs) -> Dict[str, Any]:
 
 async def get_request_rejections(db, days: int = 30, **kwargs) -> Dict[str, Any]:
     """Rejection analysis: rates by workflow, top rejection reasons."""
-    entity_code = kwargs.get("_entity_code", "")
-    sc, sp = _site_filter(kwargs, "sr", 2)
+    scope = scope_of(kwargs)
+    days = _int_arg(days, 30, 1, 366)
+    entity_code = _scope_label(scope)
+    sc, sp = scope.request_clause("sr", 1)
 
     # Rejection rate by workflow
     by_workflow = await db.fetch(f"""
@@ -204,26 +212,24 @@ async def get_request_rejections(db, days: int = 30, **kwargs) -> Dict[str, Any]
                COUNT(*) AS total,
                COUNT(*) FILTER (WHERE sr.status = 'REJECTED') AS rejected
         FROM service_requests sr
-        WHERE sr.entity_code = $1
-          AND sr.created_at >= NOW() - make_interval(days => $2)
+        WHERE sr.created_at >= NOW() - make_interval(days => $1)
           {sc}
         GROUP BY sr.workflow_code
         ORDER BY rejected DESC
-    """, entity_code, days, *sp)
+    """, days, *sp)
 
     # Top rejection reasons
     top_reasons = await db.fetch(f"""
         SELECT sr.workflow_code, sr.rejection_reason, COUNT(*) AS count
         FROM service_requests sr
-        WHERE sr.entity_code = $1
-          AND sr.status = 'REJECTED'
+        WHERE sr.status = 'REJECTED'
           AND sr.rejection_reason IS NOT NULL
-          AND sr.updated_at >= NOW() - make_interval(days => $2)
+          AND sr.updated_at >= NOW() - make_interval(days => $1)
           {sc}
         GROUP BY sr.workflow_code, sr.rejection_reason
         ORDER BY count DESC
         LIMIT 10
-    """, entity_code, days, *sp)
+    """, days, *sp)
 
     total_all = sum(r["total"] for r in by_workflow)
     total_rejected = sum(r["rejected"] for r in by_workflow)
@@ -251,8 +257,10 @@ async def get_request_rejections(db, days: int = 30, **kwargs) -> Dict[str, Any]
 
 async def get_request_trends(db, days: int = 30, **kwargs) -> Dict[str, Any]:
     """Daily submission and completion trends."""
-    entity_code = kwargs.get("_entity_code", "")
-    sc, sp = _site_filter(kwargs, "sr", 2)
+    scope = scope_of(kwargs)
+    days = _int_arg(days, 30, 1, 366)
+    entity_code = _scope_label(scope)
+    sc, sp = scope.request_clause("sr", 1)
 
     rows = await db.fetch(f"""
         SELECT DATE(sr.created_at) AS date,
@@ -260,12 +268,11 @@ async def get_request_trends(db, days: int = 30, **kwargs) -> Dict[str, Any]:
                COUNT(*) FILTER (WHERE sr.status = 'COMPLETED') AS completed,
                COUNT(*) FILTER (WHERE sr.status = 'REJECTED') AS rejected
         FROM service_requests sr
-        WHERE sr.entity_code = $1
-          AND sr.created_at >= NOW() - make_interval(days => $2)
+        WHERE sr.created_at >= NOW() - make_interval(days => $1)
           {sc}
         GROUP BY DATE(sr.created_at)
         ORDER BY date
-    """, entity_code, days, *sp)
+    """, days, *sp)
 
     return {
         "entity_code": entity_code,
@@ -285,8 +292,9 @@ async def get_request_trends(db, days: int = 30, **kwargs) -> Dict[str, Any]:
 
 async def get_entity_agents(db, **kwargs) -> Dict[str, Any]:
     """List agents for the entity with workload and availability."""
-    entity_code = kwargs.get("_entity_code", "")
-    sc, sp = _site_filter(kwargs, "ap", 1, col="entity_location_id")
+    scope = scope_of(kwargs)
+    entity_code = _scope_label(scope)
+    sc, sp = scope.agent_clause("ap", 0)
 
     rows = await db.fetch(f"""
         SELECT u.full_name,
@@ -302,14 +310,12 @@ async def get_entity_agents(db, **kwargs) -> Dict[str, Any]:
                el.city
         FROM agent_profiles ap
         JOIN users u ON u.id = ap.user_id
-        JOIN entities e ON e.id = ap.entity_id
         LEFT JOIN agent_workloads aw ON ap.id = aw.agent_profile_id
         LEFT JOIN entity_locations el ON el.id = ap.entity_location_id
-        WHERE e.code = $1
-          AND ap.is_active = true
+        WHERE ap.is_active = true
           {sc}
         ORDER BY ap.is_supervisor DESC, u.full_name
-    """, entity_code, *sp)
+    """, *sp)
 
     return {
         "entity_code": entity_code,
@@ -336,8 +342,9 @@ async def get_entity_agents(db, **kwargs) -> Dict[str, Any]:
 
 async def get_agent_ranking(db, days: int = 30, **kwargs) -> Dict[str, Any]:
     """Agent performance ranking for the entity."""
-    entity_code = kwargs.get("_entity_code", "")
-    sc, sp = _site_filter(kwargs, "ap", 1, col="entity_location_id")
+    scope = scope_of(kwargs)
+    entity_code = _scope_label(scope)
+    sc, sp = scope.agent_clause("ap", 0)
 
     rows = await db.fetch(f"""
         SELECT u.full_name,
@@ -351,12 +358,10 @@ async def get_agent_ranking(db, days: int = 30, **kwargs) -> Dict[str, Any]:
         FROM agent_performance_stats aps
         JOIN agent_profiles ap ON ap.id = aps.agent_profile_id
         JOIN users u ON u.id = ap.user_id
-        JOIN entities e ON e.id = ap.entity_id
-        WHERE e.code = $1
-          AND ap.is_active = true
+        WHERE ap.is_active = true
           {sc}
         ORDER BY aps.current_month_processed DESC NULLS LAST
-    """, entity_code, *sp)
+    """, *sp)
 
     return {
         "entity_code": entity_code,
@@ -378,8 +383,10 @@ async def get_agent_ranking(db, days: int = 30, **kwargs) -> Dict[str, Any]:
 
 async def get_pending_detail(db, limit: int = 20, **kwargs) -> Dict[str, Any]:
     """Detailed list of pending/active requests."""
-    entity_code = kwargs.get("_entity_code", "")
-    sc, sp = _site_filter(kwargs, "sr", 2)
+    scope = scope_of(kwargs)
+    limit = _int_arg(limit, 20, 1, 100)
+    entity_code = _scope_label(scope)
+    sc, sp = scope.request_clause("sr", 1)
 
     rows = await db.fetch(f"""
         SELECT sr.reference, sr.workflow_code, sr.status::text AS status,
@@ -391,12 +398,11 @@ async def get_pending_detail(db, limit: int = 20, **kwargs) -> Dict[str, Any]:
         FROM service_requests sr
         LEFT JOIN users u ON u.id = sr.user_id
         LEFT JOIN users ag ON ag.id = sr.assigned_to
-        WHERE sr.entity_code = $1
-          AND sr.status::text NOT IN ('COMPLETED', 'REJECTED', 'EXPIRED', 'CANCELLED')
+        WHERE sr.status::text NOT IN ('COMPLETED', 'REJECTED', 'EXPIRED', 'CANCELLED')
           {sc}
         ORDER BY sr.submitted_at ASC
-        LIMIT $2
-    """, entity_code, limit, *sp)
+        LIMIT $1
+    """, limit, *sp)
 
     return {
         "entity_code": entity_code,
@@ -425,15 +431,16 @@ async def get_workflow_config(db, workflow_code: str = "", **kwargs) -> Dict[str
     """Get workflow configuration: documents required, steps, metadata.
 
     Reads from PredefinedWorkflow objects registered in WorkflowEngine.
-    No SQL — these are code-defined configurations.
+    The workflow must belong to the caller's scope (read from the DB).
     """
     from app.modules.service_requests.services.workflow_engine import workflow_engine
-    from app.modules.service_requests.models.enums import SolicitudType
 
+    scope = scope_of(kwargs)
     if not workflow_code:
-        # List all workflows for the entity — use workflow_codes from context
-        entity_code = kwargs.get("_entity_code", "")
-        wf_codes = kwargs.get("workflow_codes") or []
+        # List all workflows of the scoped entities (from the DB, never from
+        # the model or a client-side context).
+        entity_code = _scope_label(scope)
+        wf_codes = await _listable_workflows(db, scope, kwargs)
         seen = set()
         entity_workflows = []
         for code in wf_codes:
@@ -460,7 +467,8 @@ async def get_workflow_config(db, workflow_code: str = "", **kwargs) -> Dict[str
             ],
         }
 
-    # Specific workflow
+    # Specific workflow — must be one of the scope's workflows
+    workflow_code = await require_workflow(db, scope, workflow_code)
     wf = workflow_engine.get_workflow_by_string(workflow_code)
     if not wf:
         return {"error": f"Workflow '{workflow_code}' no encontrado."}
@@ -516,13 +524,15 @@ async def get_workflow_tariffs(db, workflow_code: str = "", **kwargs) -> Dict[st
 
     Reads DIRECTLY from PredefinedWorkflow TariffConfig — no SQL.
     Reads fixed_amounts dict directly to avoid case-sensitivity bug in get_tariff().
+    The workflow must belong to the caller's scope (read from the DB).
     """
     from app.modules.service_requests.services.workflow_engine import workflow_engine
 
+    scope = scope_of(kwargs)
     if not workflow_code:
-        # List tariffs for all entity workflows — use workflow_codes from context
-        entity_code = kwargs.get("_entity_code", "")
-        wf_codes = kwargs.get("workflow_codes") or []
+        # List tariffs for all workflows of the scoped entities (from the DB)
+        entity_code = _scope_label(scope)
+        wf_codes = await _listable_workflows(db, scope, kwargs)
         seen = set()
         entity_workflows = []
         for code in wf_codes:
@@ -539,7 +549,8 @@ async def get_workflow_tariffs(db, workflow_code: str = "", **kwargs) -> Dict[st
             tariffs.extend(tariff_data)
         return {"entity_code": entity_code, "tariffs": tariffs}
 
-    # Specific workflow
+    # Specific workflow — must be one of the scope's workflows
+    workflow_code = await require_workflow(db, scope, workflow_code)
     wf = workflow_engine.get_workflow_by_string(workflow_code)
     if not wf:
         return {"error": f"Workflow '{workflow_code}' no encontrado."}
@@ -549,6 +560,19 @@ async def get_workflow_tariffs(db, workflow_code: str = "", **kwargs) -> Dict[st
         "workflow_name": wf.service_name_es,
         "tariffs": _extract_tariff_data(wf),
     }
+
+
+async def _listable_workflows(db, scope: AnalystScope, kwargs: Dict[str, Any]) -> List[str]:
+    """Workflows a listing may show: the scope's workflows from the DB.
+
+    Admin has no entity workflows of its own; it lists the workflows the
+    server put in its context (never model-provided: `workflow_codes` is a
+    scope kwarg stripped from model arguments).
+    """
+    allowed = await scope_workflow_codes(db, scope)
+    if allowed is None:
+        return [w for w in (kwargs.get("workflow_codes") or []) if isinstance(w, str)]
+    return sorted(allowed)
 
 
 def _extract_tariff_data(wf) -> List[Dict[str, Any]]:
@@ -610,17 +634,20 @@ def _extract_tariff_data(wf) -> List[Dict[str, Any]]:
 # FUNCTION MAP + DECLARATIONS
 # ============================================================================
 
+# Direct references: the former lambdas passed `days` / `limit` /
+# `workflow_code` both positionally and inside **kw, so any call where the
+# model set that argument raised "got multiple values for argument".
 SUPERVISOR_FUNCTION_MAP: Dict[str, Callable] = {
-    "get_request_stats": lambda db, **kw: get_request_stats(db, kw.get("days", 30), **kw),
-    "get_request_pipeline": lambda db, **kw: get_request_pipeline(db, **kw),
-    "get_request_sla": lambda db, **kw: get_request_sla(db, **kw),
-    "get_request_rejections": lambda db, **kw: get_request_rejections(db, kw.get("days", 30), **kw),
-    "get_request_trends": lambda db, **kw: get_request_trends(db, kw.get("days", 30), **kw),
-    "get_entity_agents": lambda db, **kw: get_entity_agents(db, **kw),
-    "get_agent_ranking": lambda db, **kw: get_agent_ranking(db, **kw),
-    "get_pending_detail": lambda db, **kw: get_pending_detail(db, kw.get("limit", 20), **kw),
-    "get_workflow_config": lambda db, **kw: get_workflow_config(db, kw.get("workflow_code", ""), **kw),
-    "get_workflow_tariffs": lambda db, **kw: get_workflow_tariffs(db, kw.get("workflow_code", ""), **kw),
+    "get_request_stats": get_request_stats,
+    "get_request_pipeline": get_request_pipeline,
+    "get_request_sla": get_request_sla,
+    "get_request_rejections": get_request_rejections,
+    "get_request_trends": get_request_trends,
+    "get_entity_agents": get_entity_agents,
+    "get_agent_ranking": get_agent_ranking,
+    "get_pending_detail": get_pending_detail,
+    "get_workflow_config": get_workflow_config,
+    "get_workflow_tariffs": get_workflow_tariffs,
 }
 
 # Gemini FunctionDeclarations — only available when Vertex AI SDK is installed
@@ -987,19 +1014,16 @@ async def generate_supervisor_briefing(
 
     Args:
         db: Database connection (not used directly — each query gets its own).
-        entity_context: Dict with _entity_code, _entity_location_id, _is_main_office, etc.
+        entity_context: Dict with `scope` (AnalystScope built by the route —
+            the only authority), entity_name for the prompt.
 
     Returns:
         {briefing: str, priority: str, recommendations: list}
     """
     from app.database.connection import db_manager
 
-    kwargs = {
-        "_entity_code": entity_context.get("entity_code", ""),
-        "_entity_location_id": entity_context.get("entity_location_id"),
-        "_is_main_office": entity_context.get("is_main_office", True),
-        "workflow_codes": entity_context.get("workflow_codes", []),
-    }
+    # Fail closed before any query: no server-built scope, no briefing.
+    kwargs = {"_scope": scope_of({"_scope": entity_context.get("scope")})}
 
     async def _safe_stats():
         async with db_manager.get_connection() as conn:

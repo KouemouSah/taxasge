@@ -83,6 +83,8 @@ export function SupervisorAssistantTab({ entityCode, entityName, isSupervisor = 
     analyzingText: t('analyzingText'),
     analyzingDesc: t('analyzingDesc'),
     errorMessage: t('errorMessage'),
+    unavailableMessage: t('unavailable'),
+    limitMessage: t('limitReached'),
     emptyStateText: t('emptyStateText', { entityName }),
     emptyExamplesText: t('emptyExamplesText'),
     labels: {
