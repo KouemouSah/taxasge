@@ -63,11 +63,14 @@ jobs:
         run: |
           pytest tests/security -v --no-cov
 
-  # Job 2: Build and Deploy to Cloud Run
+  # Job 3: Build and Deploy to Cloud Run (after the migrations)
   deploy:
     name: Deploy to Cloud Run
     runs-on: ubuntu-latest
-    needs: test
+    # Migrations run BEFORE the new revision takes traffic: on 2026-12-17 the
+    # post-deploy order left the new code ~3 min without the column it reads
+    # (migration 338). See the expand/contract rule on the migrate job.
+    needs: [test, migrate]
     permissions:
       contents: read
       id-token: write   # OIDC token for Workload Identity Federation
@@ -205,11 +208,16 @@ jobs:
           echo "url=$URL" >> $GITHUB_OUTPUT
           echo "✅ Backend deployed to: $URL"
 
-  # Job 3: Run Database Migrations (post-deploy)
+  # Job 2: Run Database Migrations (pre-deploy)
+  # Expand/contract rule: the migrations run while the PREVIOUS revision still
+  # serves traffic, so every migration must stay compatible with it (add
+  # nullable/defaulted columns, new tables, new indexes CONCURRENTLY). Drops,
+  # renames and NOT NULL without default ship in a later release, once no
+  # deployed code reads the old shape.
   migrate:
     name: Run Database Migrations
     runs-on: ubuntu-latest
-    needs: deploy
+    needs: test
     # Blocking on purpose: a failed migration must show red. The former inline
     # runner split SQL on ';' (broke PL/pgSQL DO blocks) and hid the failure
     # behind continue-on-error ("0 OK, 1 warnings" without a cause).
@@ -334,7 +342,7 @@ jobs:
 
           echo "✅ Embeddings generated!"
 
-  # Job 4: Verify deployment
+  # Job 6: Verify deployment
   verify:
     name: Verify Deployment
     runs-on: ubuntu-latest
