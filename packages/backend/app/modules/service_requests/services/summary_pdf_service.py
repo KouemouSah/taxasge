@@ -331,13 +331,11 @@ class SummaryPDFService:
         """
         Generate HMAC-SHA256 verification token for service request QR codes.
         Uses the same pattern as receipt verification tokens.
-        Message: reference string, signed with RECEIPT_VERIFICATION_SECRET or SECRET_KEY.
+        Message: reference string, signed with RECEIPT_VERIFICATION_SECRET (no fallback).
         Returns first 16 hex chars (64 bits).
         """
-        # Never fall back to SECRET_KEY (ephemeral — regenerated on each Cloud Run startup).
-        secret_key = settings.RECEIPT_VERIFICATION_SECRET
-        if not secret_key:
-            secret_key = getattr(settings, 'JWT_SECRET_KEY', 'taxasge-sr-hmac-fallback')
+        from app.core.secrets import get_receipt_verification_secret
+        secret_key = get_receipt_verification_secret()
         message = f"sr-verify|{reference}"
         signature = hmac_lib.new(
             secret_key.encode('utf-8'),

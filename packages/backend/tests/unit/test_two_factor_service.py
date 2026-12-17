@@ -246,8 +246,15 @@ class TestVerifyAndEnable2FA:
     """Unit tests for 2FA verification and activation"""
 
     @pytest.mark.asyncio
-    async def test_verify_and_enable_2fa_valid_code(self, two_factor_service):
-        """Test: verify_and_enable_2fa() succeeds with valid code"""
+    async def test_verify_and_enable_2fa_valid_code(self, two_factor_service, monkeypatch):
+        """Test: verify_and_enable_2fa() succeeds with valid code
+
+        The TOTP secret is encrypted with the dedicated TOTP_ENCRYPTION_KEY
+        (mandatory since hardening 4c-2; no derivation from the JWT key).
+        """
+        from cryptography.fernet import Fernet
+        from app.config import get_settings
+        monkeypatch.setattr(get_settings(), "TOTP_ENCRYPTION_KEY", Fernet.generate_key().decode())
         secret = pyotp.random_base32()
         totp = pyotp.TOTP(secret)
         valid_code = totp.now()

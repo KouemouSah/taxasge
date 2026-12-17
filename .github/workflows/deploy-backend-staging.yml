@@ -189,6 +189,8 @@ jobs:
             --set-secrets="JWT_SECRET_KEY=jwt-secret-key:latest" \
             --set-secrets="CRON_SECRET=cron-secret:latest" \
             --set-secrets="RECEIPT_VERIFICATION_SECRET=receipt-verification-secret:latest" \
+            --set-secrets="TOTP_ENCRYPTION_KEY=totp-encryption-key:latest" \
+            --set-secrets="PROVIDER_ENCRYPTION_KEY=provider-encryption-key:latest" \
             --set-secrets="SENTRY_DSN=sentry-dsn-backend:latest" \
             --set-secrets="GRAFANA_SA_TOKEN=grafana-sa-token:latest" \
             --set-secrets="OTEL_EXPORTER_OTLP_HEADERS=grafana-otlp-token:latest" \

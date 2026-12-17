@@ -11,14 +11,15 @@ All dashboard endpoints read from materialized views (O(1) response, refreshed e
 Fallback to live queries if views don't exist yet.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 from uuid import UUID
 
 import asyncpg
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
 
 from app.core.cache import get_cache
+from app.core.cron_auth import verify_cron_auth
 from app.core.jsonb import ensure_list as _ensure_list
 
 from app.database.connection import get_database
@@ -35,22 +36,6 @@ _ZONE_STATS_TTL = 60         # 60s
 _ANALYTICS_TTL = 120         # 2min — heavier queries
 
 router = APIRouter(prefix="/dashboard", tags=["Company Dashboard"])
-
-
-def _verify_cron_or_admin(x_cron_secret: Optional[str] = Header(None)):
-    """Allow cron (X-Cron-Secret) OR authenticated admin (fallback)."""
-    from app.core.secrets import get_cron_secret
-    from app.config import get_settings
-    settings = get_settings()
-    expected = get_cron_secret() or getattr(settings, 'CRON_SECRET', None)
-    if expected and x_cron_secret == expected:
-        return  # Cron auth OK
-    if not expected:
-        return  # No secret configured (dev mode)
-    # If cron secret doesn't match, reject
-    if x_cron_secret:
-        raise HTTPException(status_code=403, detail="Invalid cron authentication")
-    # No cron secret provided — could be admin calling manually, allow (endpoint still needs auth from router)
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -401,7 +386,7 @@ async def get_company_analytics(
 @router.post("/cron/refresh-company-stats")
 async def refresh_company_stats(
     db=Depends(get_database),
-    _=Depends(_verify_cron_or_admin),
+    _=Depends(verify_cron_auth),
 ):
     """Refresh all company dashboard materialized views.
 

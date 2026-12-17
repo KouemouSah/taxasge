@@ -23,6 +23,7 @@ Parallel execution uses separate pooled connections (asyncpg requirement).
 Entity-scoped: all queries filtered by user's entity context.
 """
 
+import inspect
 import abc
 import asyncio
 import json
@@ -80,6 +81,34 @@ FIRST_CALL_MAX_TOKENS = 1024  # Increased from 512: multi-tool selection needs m
 SECOND_CALL_MAX_TOKENS = 2048
 MAX_TOOL_ROUNDS = 2  # Default; subclass can override up to 3
 
+
+
+# Keyword arguments that carry the caller's authorization scope. Only the
+# server (``_build_entity_kwargs``) may set them; values proposed by the model
+# are dropped before the merge.
+SCOPE_KWARGS = frozenset({"workflow_codes"})
+
+
+def strip_scope_kwargs(fn_args: Dict[str, Any]) -> Dict[str, Any]:
+    """Drop every model-supplied scope argument (``_*`` and SCOPE_KWARGS)."""
+    dropped = [k for k in fn_args if k.startswith("_") or k in SCOPE_KWARGS]
+    if dropped:
+        logger.warning(f"LLM tool call tried to set scope kwargs {sorted(dropped)} — ignored")
+    return {k: v for k, v in fn_args.items() if not (k.startswith("_") or k in SCOPE_KWARGS)}
+
+
+def accepted_kwargs(fn, kwargs: Dict[str, Any]) -> Dict[str, Any]:
+    """Keep only the kwargs ``fn`` declares (all of them if it takes **kwargs).
+
+    Replaces the former ``TypeError`` fallback, which re-called the function
+    with the model's arguments alone — i.e. without the authorization scope,
+    where ``_is_main_office`` then defaulted to the global view.
+    """
+    params = inspect.signature(fn).parameters.values()
+    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params):
+        return dict(kwargs)
+    names = {p.name for p in params}
+    return {k: v for k, v in kwargs.items() if k in names}
 
 class BaseAnalystService(abc.ABC):
     """Abstract base for Gemini function-calling analyst agents."""
@@ -459,20 +488,14 @@ class BaseAnalystService(abc.ABC):
                     logger.warning(f"{service_name}: unknown function '{fn_name}'")
                     return fn_name, {"error": f"Función desconocida: {fn_name}"}
                 try:
-                    # Precedence: entity_kwargs (auth scope) > fn_args (Gemini) > slot_kwargs (NLP defaults)
-                    merged_args = {**slot_kwargs, **fn_args, **entity_kwargs}
+                    # Precedence: entity_kwargs (auth scope) > fn_args (Gemini) > slot_kwargs (NLP defaults).
+                    # Scope kwargs come from the server only: strip any the model sent,
+                    # otherwise an absent context key (e.g. no _entity_code) is filled by Gemini.
+                    merged_args = {**slot_kwargs, **strip_scope_kwargs(fn_args), **entity_kwargs}
+                    fn = function_map[fn_name]
                     async with db_manager.get_connection() as conn:
-                        result = await function_map[fn_name](conn, **merged_args)
+                        result = await fn(conn, **accepted_kwargs(fn, merged_args))
                     return fn_name, result
-                except TypeError:
-                    # Function doesn't accept some kwargs — fall back to fn_args only
-                    try:
-                        async with db_manager.get_connection() as conn:
-                            result = await function_map[fn_name](conn, **fn_args)
-                        return fn_name, result
-                    except Exception as e:
-                        logger.error(f"{service_name} function {fn_name} failed: {e}")
-                        return fn_name, {"error": str(e)}
                 except Exception as e:
                     logger.error(f"{service_name} function {fn_name} failed: {e}")
                     return fn_name, {"error": str(e)}
