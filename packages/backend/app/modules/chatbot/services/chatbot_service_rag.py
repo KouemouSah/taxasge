@@ -13,6 +13,8 @@ Date: 2025-01-22
 from typing import Dict, Any, List, Optional, AsyncGenerator
 from loguru import logger
 import asyncio
+
+from app.core.ids import same_id
 import hashlib
 import json
 import re
@@ -128,7 +130,12 @@ class ChatbotServiceRAG:
         try:
             # Load persisted conversation history if available
             if not conversation_history and db:
-                persisted = await self._load_conversation(db, conversation_id)
+                owned, persisted = await self._load_conversation(db, conversation_id, user_id)
+                if not owned:
+                    # Someone else's conversation id: never read it, never
+                    # append to it — continue in a fresh conversation.
+                    logger.warning("Foreign conversation_id supplied — starting a new conversation")
+                    conversation_id = str(uuid.uuid4())
                 if persisted:
                     conversation_history = persisted
                     logger.info(f"Loaded {len(persisted)} persisted messages for {conversation_id}")
@@ -1681,20 +1688,36 @@ Keep it helpful and concise."""
     # ========================================================================
 
     async def _load_conversation(
-        self, db: asyncpg.Connection, conversation_id: str
-    ) -> Optional[List[Dict[str, str]]]:
-        """Load conversation history from DB. Returns list of messages or None."""
+        self, db: asyncpg.Connection, conversation_id: str, user_id: Optional[str] = None
+    ) -> tuple:
+        """Load the caller's conversation history.
+
+        Returns ``(owned, messages)``. ``owned`` is False when the id exists
+        but belongs to someone else (another user, or an anonymous thread for
+        an authenticated caller and vice versa) — the caller must then switch
+        to a new id. A missing row is owned (the caller creates it).
+        """
         try:
             row = await db.fetchrow(
-                "SELECT messages FROM chatbot_conversations WHERE conversation_id = $1",
+                "SELECT messages, user_id FROM chatbot_conversations WHERE conversation_id = $1",
                 conversation_id,
             )
-            if row and row["messages"]:
-                messages = json.loads(row["messages"]) if isinstance(row["messages"], str) else row["messages"]
-                return messages
         except Exception as e:
             logger.warning(f"Failed to load conversation {conversation_id}: {e}")
-        return None
+            return True, None
+        if not row:
+            return True, None
+        owner = row["user_id"]
+        if owner is None and user_id is None:
+            owned = True
+        else:
+            owned = same_id(owner, user_id)
+        if not owned:
+            return False, None
+        messages = row["messages"]
+        if messages and isinstance(messages, str):
+            messages = json.loads(messages)
+        return True, (messages or None)
 
     async def _save_conversation(
         self,
@@ -1721,6 +1744,7 @@ Keep it helpful and concise."""
                     messages = chatbot_conversations.messages || $3::jsonb,
                     message_count = chatbot_conversations.message_count + 2,
                     last_message_at = NOW()
+                WHERE chatbot_conversations.user_id IS NOT DISTINCT FROM EXCLUDED.user_id
                 """,
                 conversation_id,
                 user_id,

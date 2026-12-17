@@ -919,7 +919,7 @@ async def trigger_verification(
     summary="Get detailed verification info with navigation"
 )
 async def get_verification_details(
-    request_id: str,
+    request_id: UUID,
     entity_code: str = Query(..., description="Entity code for navigation context"),
     current_user: User = Depends(get_current_user)
 ):
@@ -947,7 +947,7 @@ async def get_verification_details(
         (await resolve_agent_scope(conn, current_user)).require_entity(entity_code)
 
         # Verify access to this specific request
-        has_access = await check_verification_access(conn, UUID(request_id), user_id, has_view_all)
+        has_access = await check_verification_access(conn, request_id, user_id, has_view_all)
         if not has_access:
             logger.warning(f"User {current_user.email} denied access to verification {request_id}")
             raise HTTPException(
@@ -981,7 +981,7 @@ async def get_verification_details(
             FROM service_requests sr
             JOIN users u ON u.id = sr.user_id
             WHERE sr.id = $1
-        """, UUID(request_id))
+        """, request_id)
 
         if not sr:
             raise HTTPException(
@@ -1006,7 +1006,7 @@ async def get_verification_details(
                 ON dvc.document_code = srd.document_code AND dvc.is_active = true
             WHERE srd.service_request_id = $1
             ORDER BY srd.created_at
-        """, UUID(request_id))
+        """, request_id)
 
         documents = []
         identifiers = []
@@ -1170,7 +1170,7 @@ async def get_verification_details(
             )
             SELECT prev_id, next_id FROM ordered WHERE id = $2
         """
-        nav = await conn.fetchrow(prev_next_query, workflow_codes, UUID(request_id))
+        nav = await conn.fetchrow(prev_next_query, workflow_codes, request_id)
         previous_id = str(nav['prev_id']) if nav and nav['prev_id'] else None
         next_id = str(nav['next_id']) if nav and nav['next_id'] else None
 
@@ -1201,7 +1201,7 @@ async def get_verification_details(
     summary="Verify a single identifier and store in cache"
 )
 async def verify_identifier(
-    request_id: str,
+    request_id: UUID,
     body: VerifyIdentifierRequest,
     current_user: User = Depends(get_current_user),
     repo: VerifiedIdentifiersRepository = Depends(get_repository)
@@ -1229,7 +1229,7 @@ async def verify_identifier(
         has_view_all = await check_user_has_view_all_permission(conn, user_id)
 
         # Verify access to this specific request
-        has_access = await check_verification_access(conn, UUID(request_id), user_id, has_view_all)
+        has_access = await check_verification_access(conn, request_id, user_id, has_view_all)
         if not has_access:
             logger.warning(f"User {current_user.email} denied verify access to {request_id}")
             raise HTTPException(
@@ -1241,7 +1241,7 @@ async def verify_identifier(
         sr = await conn.fetchrow("""
             SELECT id, user_id, verification_details, verification_status
             FROM service_requests WHERE id = $1
-        """, UUID(request_id))
+        """, request_id)
 
         if not sr:
             raise HTTPException(
@@ -1288,7 +1288,7 @@ async def verify_identifier(
             FROM service_request_documents srd
             JOIN document_verification_config dvc ON dvc.document_code = srd.document_code
             WHERE srd.service_request_id = $1 AND dvc.is_active = true
-        """, UUID(request_id))
+        """, request_id)
 
         all_types = [d['identifier_type'] for d in docs]
         all_verified = all(
@@ -1305,7 +1305,7 @@ async def verify_identifier(
                 verification_status = $2,
                 updated_at = NOW()
             WHERE id = $3
-        """, json.dumps(verification_details), new_status, UUID(request_id))
+        """, json.dumps(verification_details), new_status, request_id)
 
         logger.info(f"Identifier {body.identifier_type} verified manually for request {request_id} by {current_user.id}")
 
@@ -1325,7 +1325,7 @@ async def verify_identifier(
               AND sr.verification_status IN ('pending', 'partial')
               AND dvc.identifier_type = $2
               AND dvc.is_active = true
-        """, UUID(request_id), body.identifier_type)
+        """, request_id, body.identifier_type)
 
         propagated_count = 0
         for other_sr in other_requests:

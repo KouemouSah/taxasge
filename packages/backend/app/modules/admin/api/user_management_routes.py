@@ -8,6 +8,8 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import Optional, List
 from datetime import datetime, timezone
 from loguru import logger
+
+from app.core.ids import same_id
 from pydantic import BaseModel, Field, field_validator
 
 security = HTTPBearer()
@@ -227,11 +229,11 @@ async def get_user(
     try:
         # Users can view their own profile without special permission
         # For viewing other users, check permission
-        if current_user.id != user_id:
+        if not same_id(current_user.id, user_id):
             # This will check users.view permission (admins auto-approved)
             from app.modules.permissions.services.permission_service import create_permission_service
             perm_service = create_permission_service(db)
-            has_perm = await perm_service.has_permission(current_user.id, "users.view")
+            has_perm = await perm_service.has_permission(current_user.id, "user.view")
             if not has_perm:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -288,10 +290,10 @@ async def update_user(
     try:
         # Users can update their own profile without special permission
         # For updating other users, check permission
-        if current_user.id != user_id:
+        if not same_id(current_user.id, user_id):
             from app.modules.permissions.services.permission_service import create_permission_service
             perm_service = create_permission_service(db)
-            has_perm = await perm_service.has_permission(current_user.id, "users.update_any")
+            has_perm = await perm_service.has_permission(current_user.id, "user.update_any")
             if not has_perm:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -305,10 +307,10 @@ async def update_user(
         }
 
         # Check if user can modify protected fields
-        if current_user.id != user_id and "status" in update_data:
+        if not same_id(current_user.id, user_id) and "status" in update_data:
             from app.modules.permissions.services.permission_service import create_permission_service
             perm_service = create_permission_service(db)
-            has_perm = await perm_service.has_permission(current_user.id, "users.update_any")
+            has_perm = await perm_service.has_permission(current_user.id, "user.update_any")
             if not has_perm:
                 del update_data["status"]
 
@@ -623,10 +625,10 @@ async def get_user_activities(
     try:
         # Users can view their own activities without special permission
         # For viewing other users' activities, check permission
-        if current_user.id != user_id:
+        if not same_id(current_user.id, user_id):
             from app.modules.permissions.services.permission_service import create_permission_service
             perm_service = create_permission_service(db)
-            has_perm = await perm_service.has_permission(current_user.id, "users.view_any_activities")
+            has_perm = await perm_service.has_permission(current_user.id, "user.view_any_activities")
             if not has_perm:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -636,7 +638,7 @@ async def get_user_activities(
         activities = await user_repository.get_user_activities(user_id, limit)
 
         # Log activity (but don't create infinite loop)
-        if current_user.id != user_id:
+        if not same_id(current_user.id, user_id):
             activity = UserActivity(
                 user_id=current_user.id,
                 action="view_user_activities",

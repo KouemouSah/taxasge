@@ -327,6 +327,12 @@ def get_client_info(request: Request) -> tuple[Optional[str], Optional[str]]:
     return ip_address, user_agent
 
 
+# Account states that must not use ANY authenticated auth endpoint. Kept
+# lenient on purpose otherwise: pending_verification must reach /email/resend
+# and password_must_change accounts reach /password/change (e-mail code flow).
+_BLOCKED_ACCOUNT_STATUSES = frozenset({"suspended", "deactivated", "inactive"})
+
+
 # Dependency to get current user from token
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -352,6 +358,24 @@ async def get_current_user(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or expired access token",
                 headers={"WWW-Authenticate": "Bearer"},
+            )
+
+        # The JWT carries no account state: a token issued before a
+        # suspension stays cryptographically valid until it expires.
+        from app.repositories.user_repository import get_user_repository
+        user = await get_user_repository().get_by_id(token_data.get("sub"))
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Could not validate credentials",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        account_status = user.get("status")
+        account_status = getattr(account_status, "value", account_status)
+        if account_status in _BLOCKED_ACCOUNT_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account suspended or deactivated. Contact administrator.",
             )
 
         return token_data
