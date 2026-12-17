@@ -488,7 +488,7 @@ Run this SQL in Supabase SQL Editor:
 
 ```sql
 -- Generate bcrypt hash for password
--- In Python: from passlib.hash import bcrypt; print(bcrypt.hash("Test2FA@Password123!"))
+-- In Python: import bcrypt; print(bcrypt.hashpw(b"<password>", bcrypt.gensalt(12)).decode())
 
 INSERT INTO users (
     email,
@@ -529,8 +529,8 @@ ON CONFLICT (email) DO UPDATE SET
 
 ```python
 # In Python terminal or script
-from passlib.hash import bcrypt
-password_hash = bcrypt.hash("Test2FA@Password123!")
+import bcrypt
+password_hash = bcrypt.hashpw(b"<password>", bcrypt.gensalt(12)).decode()
 print(password_hash)
 # Copy output and replace in SQL above
 ```

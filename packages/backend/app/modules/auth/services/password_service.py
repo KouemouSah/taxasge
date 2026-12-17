@@ -10,6 +10,10 @@ from typing import Optional
 from loguru import logger
 
 
+# bcrypt hashes at most 72 bytes of input (not characters).
+BCRYPT_MAX_BYTES = 72
+
+
 class PasswordService:
     """Service for password hashing and verification"""
 
@@ -56,8 +60,11 @@ class PasswordService:
             if len(password) < 8:
                 raise ValueError("Password must be at least 8 characters")
 
-            if len(password) > 72:
-                raise ValueError("Password must not exceed 72 characters (bcrypt limit)")
+            if len(password.encode('utf-8')) > BCRYPT_MAX_BYTES:
+                raise ValueError(
+                    f"Password must not exceed {BCRYPT_MAX_BYTES} bytes (bcrypt limit; "
+                    "accented letters and emoji use 2-4 bytes each)"
+                )
 
             # Run bcrypt in thread executor to avoid blocking the event loop
             loop = asyncio.get_running_loop()
@@ -73,9 +80,15 @@ class PasswordService:
             raise Exception(f"Failed to hash password: {str(e)}")
 
     def _verify_password_sync(self, password: str, hashed_password: str) -> bool:
-        """Synchronous bcrypt verify (CPU-intensive)"""
+        """Synchronous bcrypt verify (CPU-intensive).
+
+        bcrypt only reads the first 72 BYTES; bcrypt<5 truncated silently, so
+        hashes created before bcrypt 5 were computed on those 72 bytes. bcrypt>=5
+        raises on longer input, so we truncate the encoded bytes ourselves —
+        never the str (72 characters can be up to 288 UTF-8 bytes).
+        """
         return bcrypt.checkpw(
-            password.encode('utf-8'),
+            password.encode('utf-8')[:BCRYPT_MAX_BYTES],
             hashed_password.encode('utf-8')
         )
 
@@ -100,10 +113,7 @@ class PasswordService:
                 logger.warning("Invalid types for password verification")
                 return False
 
-            # Truncate password to bcrypt limit
-            if len(password) > 72:
-                password = password[:72]
-
+            # Byte-level truncation happens in _verify_password_sync.
             # Run bcrypt in thread executor to avoid blocking the event loop
             loop = asyncio.get_running_loop()
             result = await loop.run_in_executor(
@@ -155,6 +165,10 @@ class PasswordService:
         if len(password) >= 16:
             score += 10
 
+        if len(password.encode("utf-8")) > BCRYPT_MAX_BYTES:
+            issues.append(f"Password is longer than {BCRYPT_MAX_BYTES} bytes")
+            suggestions.append("Use a shorter password (accented letters and emoji count 2-4 bytes)")
+
         # Character diversity checks
         has_lowercase = any(c.islower() for c in password)
         has_uppercase = any(c.isupper() for c in password)
@@ -188,7 +202,10 @@ class PasswordService:
         # Common patterns check
         common_patterns = [
             "password", "123456", "qwerty", "admin", "letmein",
-            "welcome", "monkey", "dragon", "master", "sunshine"
+            "welcome", "monkey", "dragon", "master", "sunshine",
+            # Platform names: every default password published in the public
+            # repository history (2025-2026) was built on them.
+            "taxasge", "facil",
         ]
 
         password_lower = password.lower()
