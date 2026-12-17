@@ -28,7 +28,31 @@
     "codeExpired": "Code expire. Veuillez en demander un nouveau.",
     "resendCode": "Renvoyer le code",
     "verify": "Verifier",
-    "verifying": "Verification..."
+    "verifying": "Verification...",
+    "forcedChange": {
+      "title": "Changez votre mot de passe",
+      "subtitle": "Par sécurité, vous devez choisir un nouveau mot de passe avant de continuer.",
+      "codeSentTo": "Un code à 6 chiffres a été envoyé à {{email}}.",
+      "sending": "Envoi du code…",
+      "code": "Code reçu par e-mail",
+      "resend": "Renvoyer le code",
+      "newPassword": "Nouveau mot de passe",
+      "confirmPassword": "Confirmer le mot de passe",
+      "submit": "Changer et continuer",
+      "back": "Retour à la connexion",
+      "ruleLength": "8 caractères minimum",
+      "ruleUpper": "Une majuscule",
+      "ruleLower": "Une minuscule",
+      "ruleDigit": "Un chiffre",
+      "ruleSpecial": "Un caractère spécial",
+      "mismatch": "Les mots de passe ne correspondent pas",
+      "invalidCode": "Code invalide ou expiré.",
+      "weakPassword": "Le mot de passe est trop faible ou trop courant.",
+      "reusedPassword": "Le nouveau mot de passe doit être différent de l'ancien.",
+      "sessionExpired": "La session de changement a expiré. Reconnectez-vous.",
+      "tooManyAttempts": "Trop de tentatives. Patientez quelques minutes.",
+      "rulesLabel": "Exigences du mot de passe"
+    }
   },
   "dashboard": {
     "greeting": "Bonjour, {{name}}",

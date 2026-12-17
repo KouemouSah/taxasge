@@ -3,20 +3,13 @@ Authentication Service for TaxasGE Backend
 Orchestrates authentication operations using repositories and services
 """
 
-import asyncio
 import hashlib
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any, Tuple
 from loguru import logger
 
 
-def _safe_create_task(coro):
-    """Create an asyncio task with error logging (fire-and-forget safe)."""
-    task = asyncio.create_task(coro)
-    task.add_done_callback(
-        lambda t: logger.error(f"Background task failed: {t.exception()}") if not t.cancelled() and t.exception() else None
-    )
-    return task
+from app.modules.auth.services.auth_audit import audit_auth_event, fire_and_forget as _safe_create_task
 
 from app.repositories.user_repository import UserRepository
 from app.modules.auth.repositories.session_repository import SessionRepository
@@ -33,6 +26,14 @@ from app.modules.auth.models.auth_models import (
 )
 from app.modules.permissions.repositories.user_permission_repository import UserPermissionRepository
 from app.database.connection import db_manager
+
+
+class PasswordChangeTokenError(Exception):
+    """Change token invalid/expired/already used, or account not eligible."""
+
+
+class PasswordChangeCodeError(Exception):
+    """E-mailed code wrong, expired, exhausted or issued for another purpose."""
 
 
 class AuthService:
@@ -56,26 +57,8 @@ class AuthService:
         user_agent: Optional[str] = None,
         details: Optional[Dict[str, Any]] = None,
     ) -> None:
-        """Log auth event to audit_logs table (fire-and-forget, never blocks auth flow)."""
-        try:
-            import json
-            query = """
-                INSERT INTO audit_logs (
-                    user_id, entity_type, entity_id, action,
-                    new_values, ip_address, user_agent, created_at
-                ) VALUES ($1, 'auth', COALESCE($2, 'system'), $3, $4, $5, $6, NOW())
-            """
-            await db_manager.execute_command(
-                query,
-                user_id,
-                user_id or "system",
-                action,
-                json.dumps(details) if details else None,
-                ip_address,
-                user_agent,
-            )
-        except Exception as e:
-            logger.warning(f"Failed to log auth audit event {action}: {e}")
+        """Log auth event to audit_logs (fire-and-forget, never blocks auth flow)."""
+        await audit_auth_event(action, user_id, ip_address, user_agent, details)
 
     async def register(
         self,
@@ -281,7 +264,8 @@ class AuthService:
 
             logger.info(f"User logged in: {user.email} (ID: {user.id})")
 
-            # Check if 2FA is enabled for this user
+            # Check if 2FA is enabled for this user (mandatory change is
+            # enforced after the second factor, in verify_2fa_login)
             if user.two_factor_enabled:
                 logger.info(f"2FA required for user {user.email}")
 
@@ -307,94 +291,200 @@ class AuthService:
                     "message": "2FA verification required. Please provide your 2FA code.",
                 }
 
-            # Standard login flow (no 2FA)
-            # LOCKOUT: Reset failed login attempts on successful login
+            # LOCKOUT: Reset failed login attempts on successful authentication
             await self.user_repo.reset_failed_login(user.id)
 
-            # Update last login
-            await self.user_repo.update_last_login(user.id)
+            # Migration 338: no session until the password is changed
+            if user.password_must_change:
+                return self._password_change_required(user, remember_me, ip_address, user_agent)
 
-            # Create tokens and session (with extended expiry if remember_me)
-            tokens = await self._create_session(
-                user_id=user.id,
-                email=user.email,
-                role=user.role,
-                ip_address=ip_address,
-                user_agent=user_agent,
-                remember_me=remember_me,
+            return await self._finish_login(
+                user, user_role_id,
+                ip_address=ip_address, user_agent=user_agent, remember_me=remember_me,
+                audit_action="LOGIN_SUCCESS",
             )
-
-            # Fetch user permissions + RBAC role code (from role + user-specific grants)
-            user_permissions = []
-            role_code = None
-            try:
-                async with db_manager.get_connection() as db:
-                    perm_repo = UserPermissionRepository(db)
-                    user_permissions = await perm_repo.get_all_permission_names(user.id)
-                    logger.debug(f"Loaded {len(user_permissions)} permissions for user {user.email}")
-
-                    # Cache warming: pre-populate Redis permissions cache at login
-                    # Eliminates cold-start latency on first authenticated request
-                    try:
-                        from app.core.cache import get_permissions_cache, CacheKeys
-                        cache = get_permissions_cache()
-                        cache_key = CacheKeys.user_permissions(user.id)
-                        await cache.set(cache_key, user_permissions, ttl=600)  # 10 min
-                        logger.debug(f"Warmed permissions cache for {user.email} ({len(user_permissions)} perms)")
-                    except Exception as cache_err:
-                        logger.warning(f"Cache warming failed for {user.email}: {cache_err}")
-
-                    # Resolve RBAC role code from users.role_id → roles.code
-                    if user_role_id:
-                        row = await db.fetchrow(
-                            "SELECT code FROM roles WHERE id = $1", user_role_id
-                        )
-                        if row:
-                            role_code = row["code"]
-                            logger.debug(f"Resolved RBAC role code for {user.email}: {role_code}")
-            except Exception as perm_error:
-                logger.warning(f"Failed to load permissions for user {user.email}: {perm_error}")
-                # Continue without permissions - user will have role-based access
-
-            # Prepare user response
-            user_response = UserResponse(
-                id=user.id,
-                email=user.email,
-                role=user.role,
-                status=user.status,
-                first_name=user.first_name,
-                last_name=user.last_name,
-                phone_number=user.phone_number,
-                address=user.address,
-                city=user.city,
-                preferred_language=user.preferred_language,
-                avatar_url=user.avatar_url,
-                created_at=user.created_at,
-                updated_at=user.updated_at,
-                last_login=datetime.now(timezone.utc),
-                email_verified=user.email_verified,
-                two_factor_enabled=user.two_factor_enabled,
-                role_code=role_code,
-                permissions=user_permissions,
-            )
-
-            # Audit: LOGIN_SUCCESS
-            _safe_create_task(self._audit_auth_event(
-                action="LOGIN_SUCCESS",
-                user_id=user.id,
-                ip_address=ip_address,
-                user_agent=user_agent,
-                details={"email": user.email, "role": user.role.value if hasattr(user.role, 'value') else user.role},
-            ))
-
-            return {
-                **tokens,
-                "user": user_response.dict(),
-            }
 
         except Exception as e:
             logger.error(f"Login failed: {str(e)}")
             raise
+
+    # ------------------------------------------------------------------
+    # Login completion (shared by password login, 2FA and forced change)
+    # ------------------------------------------------------------------
+    async def _finish_login(
+        self,
+        user: UserResponse,
+        user_role_id: Optional[str],
+        *,
+        ip_address: Optional[str],
+        user_agent: Optional[str],
+        remember_me: bool,
+        audit_action: str,
+    ) -> Dict[str, Any]:
+        """Create the session, load permissions + RBAC role code, audit, build the response."""
+        await self.user_repo.update_last_login(user.id)
+
+        tokens = await self._create_session(
+            user_id=user.id,
+            email=user.email,
+            role=user.role,
+            ip_address=ip_address,
+            user_agent=user_agent,
+            remember_me=remember_me,
+        )
+
+        user_permissions = []
+        role_code = None
+        try:
+            async with db_manager.get_connection() as db:
+                perm_repo = UserPermissionRepository(db)
+                user_permissions = await perm_repo.get_all_permission_names(user.id)
+
+                # Cache warming: first authenticated request avoids a cold permissions lookup
+                try:
+                    from app.core.cache import get_permissions_cache, CacheKeys
+                    await get_permissions_cache().set(
+                        CacheKeys.user_permissions(user.id), user_permissions, ttl=600
+                    )
+                except Exception as cache_err:
+                    logger.warning(f"Cache warming failed for {user.email}: {cache_err}")
+
+                if user_role_id:
+                    row = await db.fetchrow("SELECT code FROM roles WHERE id = $1", user_role_id)
+                    if row:
+                        role_code = row["code"]
+        except Exception as perm_error:
+            logger.warning(f"Failed to load permissions for user {user.email}: {perm_error}")
+            # Continue without permissions - user will have role-based access
+
+        user_response = UserResponse(
+            id=user.id,
+            email=user.email,
+            role=user.role,
+            status=user.status,
+            first_name=user.first_name,
+            last_name=user.last_name,
+            phone_number=user.phone_number,
+            address=user.address,
+            city=user.city,
+            preferred_language=user.preferred_language,
+            avatar_url=user.avatar_url,
+            created_at=user.created_at,
+            updated_at=user.updated_at,
+            last_login=datetime.now(timezone.utc),
+            email_verified=user.email_verified,
+            two_factor_enabled=user.two_factor_enabled,
+            role_code=role_code,
+            permissions=user_permissions,
+        )
+
+        _safe_create_task(self._audit_auth_event(
+            action=audit_action,
+            user_id=user.id,
+            ip_address=ip_address,
+            user_agent=user_agent,
+            details={"email": user.email, "role": user.role.value if hasattr(user.role, "value") else user.role},
+        ))
+
+        return {**tokens, "user": user_response.dict()}
+
+    # ------------------------------------------------------------------
+    # Mandatory password change (migration 338)
+    # ------------------------------------------------------------------
+    PASSWORD_CHANGE_TOKEN_TYPE = "pwd_change"
+    PASSWORD_CHANGE_TOKEN_MINUTES = 15
+
+    @staticmethod
+    def _mask_email(email: str) -> str:
+        local, _, domain = email.partition("@")
+        return f"{local[:2]}***@{domain}" if domain else "***"
+
+    def _password_change_required(
+        self,
+        user: UserResponse,
+        remember_me: bool,
+        ip_address: Optional[str],
+        user_agent: Optional[str],
+    ) -> Dict[str, Any]:
+        """Restricted outcome of a correct login: a short-lived token whose only
+        use is /auth/password/forced-change/{request,confirm}. Its type is not
+        "access", so every authenticated dependency rejects it."""
+        change_token = self.jwt_service.create_access_token(
+            subject=user.id,
+            user_data={
+                "email": user.email,
+                "role": user.role.value,
+                "type": self.PASSWORD_CHANGE_TOKEN_TYPE,
+                "remember_me": remember_me,
+            },
+            expires_delta=timedelta(minutes=self.PASSWORD_CHANGE_TOKEN_MINUTES),
+        )
+        _safe_create_task(self._audit_auth_event(
+            action="LOGIN_PASSWORD_CHANGE_REQUIRED",
+            user_id=user.id,
+            ip_address=ip_address,
+            user_agent=user_agent,
+            details={"email": user.email},
+        ))
+        return {
+            "password_change_required": True,
+            "change_token": change_token,
+            "email": self._mask_email(user.email),
+            "expires_in": self.PASSWORD_CHANGE_TOKEN_MINUTES * 60,
+            "message": "Password change required before signing in.",
+        }
+
+    async def _load_password_change_subject(self, change_token: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+        """Validate a change token and return (claims, raw user row)."""
+        claims = self.jwt_service.decode_token(change_token)
+        if not claims or claims.get("type") != self.PASSWORD_CHANGE_TOKEN_TYPE:
+            raise PasswordChangeTokenError("Invalid or expired password change session")
+        user = await self.user_repo.get_by_id(claims["sub"])
+        if (
+            not user
+            or user.get("status") != UserStatus.active.value
+            or not user.get("password_must_change")
+        ):
+            # Flag already lifted (token re-used) or account no longer active
+            raise PasswordChangeTokenError("Invalid or expired password change session")
+        return claims, user
+
+    async def request_forced_password_change(self, change_token: str) -> str:
+        """E-mail the confirmation code. Returns the masked e-mail."""
+        from app.modules.auth.services.password_change_service import get_password_change_service
+
+        _, user = await self._load_password_change_subject(change_token)
+        email = await get_password_change_service().send_change_code(user)
+        return self._mask_email(email)
+
+    async def complete_forced_password_change(
+        self,
+        change_token: str,
+        code: str,
+        new_password: str,
+        ip_address: Optional[str] = None,
+        user_agent: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Verify the e-mailed code, set the new password, then sign the user in."""
+        from app.modules.auth.services.password_change_service import get_password_change_service
+
+        claims, user = await self._load_password_change_subject(change_token)
+        service = get_password_change_service()
+        if not await service.consume_code(user["email"], code):
+            raise PasswordChangeCodeError("Invalid or expired verification code")
+
+        await service.apply_new_password(
+            user, new_password, reason="forced_after_incident",
+            ip_address=ip_address, user_agent=user_agent,
+        )
+
+        fresh = await self.user_repo.get_by_id(user["id"])
+        return await self._finish_login(
+            self.user_repo._map_to_model(fresh), fresh.get("role_id"),
+            ip_address=ip_address, user_agent=user_agent,
+            remember_me=bool(claims.get("remember_me")),
+            audit_action="LOGIN_SUCCESS_AFTER_PASSWORD_CHANGE",
+        )
 
     async def refresh_tokens(
         self,
@@ -442,6 +532,11 @@ class AuthService:
             # Check user status
             if user.status != UserStatus.active:
                 raise Exception("User account is not active")
+
+            # Migration 338: a refresh token issued before the flag was set must
+            # not keep the session alive; the client falls back to login.
+            if user.password_must_change:
+                raise Exception("Password change required")
 
             # Update token last used
             await self.token_repo.update_last_used(token_record.id)
@@ -906,28 +1001,22 @@ class AuthService:
             email = user_data["email"]
             first_name = user_data.get("first_name")
 
-            # Validate new password strength
-            password_check = self.password_service.check_password_strength(new_password)
-            if not password_check["valid"]:
-                raise Exception(
-                    f"Password is too weak: {', '.join(password_check['issues'])}"
-                )
-
-            # Hash new password (async — runs bcrypt in thread executor)
-            new_password_hash = await self.password_service.hash_password(new_password)
-
-            # Update password
-            password_updated = await self.user_repo.update_password(
-                user_id=user_id,
-                password_hash=new_password_hash
+            # Strength, re-use check, update (lifts the mandatory-change flag and
+            # clears the reset token), revocation of every session, audit.
+            from app.modules.auth.services.password_change_service import (
+                PasswordPolicyError, get_password_change_service,
             )
-
-            if not password_updated:
+            try:
+                await get_password_change_service().apply_new_password(
+                    user_data, new_password, reason="reset_link",
+                )
+            except PasswordPolicyError as policy:
+                if policy.code == "PASSWORD_REUSED":
+                    raise Exception("New password must be different from the current password")
+                raise Exception(f"Password is too weak: {', '.join(policy.issues)}")
+            except RuntimeError:
                 logger.error(f"Failed to update password for user {user_id}")
                 raise Exception("Failed to update password")
-
-            # Clear reset token
-            await self.user_repo.clear_password_reset_token(user_id)
 
             # Send confirmation email
             from app.config import get_settings
@@ -1035,7 +1124,6 @@ class AuthService:
 
             user_id = token_data["sub"]
             email = token_data["email"]
-            role = token_data["role"]
             remember_me = token_data.get("remember_me", False)
             ip_address = token_data.get("ip_address")
             user_agent = token_data.get("user_agent")
@@ -1062,72 +1150,24 @@ class AuthService:
 
             logger.info(f"2FA verification successful for user {email}")
 
+            # Status may have changed during the 5-minute window (e.g. suspended)
+            if user_data.get("status") != UserStatus.active.value:
+                raise Exception("Account is not active")
+
             # LOCKOUT: Reset failed login attempts on successful 2FA login
             await self.user_repo.reset_failed_login(user_id)
 
-            # Update last login
-            await self.user_repo.update_last_login(user_id)
-
-            # Create tokens and session (with extended expiry if remember_me)
-            tokens = await self._create_session(
-                user_id=user_id,
-                email=email,
-                role=UserRole(role),
-                ip_address=ip_address,
-                user_agent=user_agent,
-                remember_me=remember_me,
-            )
-
-            # Fetch user permissions + RBAC role code (from role + user-specific grants)
-            user_permissions = []
-            role_code_2fa = None
-            try:
-                async with db_manager.get_connection() as db:
-                    perm_repo = UserPermissionRepository(db)
-                    user_permissions = await perm_repo.get_all_permission_names(user_id)
-                    logger.debug(f"Loaded {len(user_permissions)} permissions for user {email} (2FA login)")
-
-                    # Resolve RBAC role code from users.role_id → roles.code
-                    user_role_id_2fa = user_data.get("role_id")
-                    if user_role_id_2fa:
-                        row = await db.fetchrow(
-                            "SELECT code FROM roles WHERE id = $1", user_role_id_2fa
-                        )
-                        if row:
-                            role_code_2fa = row["code"]
-            except Exception as perm_error:
-                logger.warning(f"Failed to load permissions for user {email}: {perm_error}")
-                # Continue without permissions - user will have role-based access
-
-            # Map user data to UserResponse model
             user = self.user_repo._map_to_model(user_data)
 
-            # Prepare user response
-            user_response = UserResponse(
-                id=user.id,
-                email=user.email,
-                role=user.role,
-                status=user.status,
-                first_name=user.first_name,
-                last_name=user.last_name,
-                phone_number=user.phone_number,
-                address=user.address,
-                city=user.city,
-                preferred_language=user.preferred_language,
-                avatar_url=user.avatar_url,
-                created_at=user.created_at,
-                updated_at=user.updated_at,
-                last_login=datetime.now(timezone.utc),
-                email_verified=user.email_verified,
-                two_factor_enabled=user.two_factor_enabled,
-                role_code=role_code_2fa,
-                permissions=user_permissions,
-            )
+            # Migration 338: no session until the password is changed
+            if user.password_must_change:
+                return self._password_change_required(user, remember_me, ip_address, user_agent)
 
-            return {
-                **tokens,
-                "user": user_response.dict(),
-            }
+            return await self._finish_login(
+                user, user_data.get("role_id"),
+                ip_address=ip_address, user_agent=user_agent, remember_me=remember_me,
+                audit_action="LOGIN_SUCCESS_2FA",
+            )
 
         except Exception as e:
             logger.error(f"2FA login verification failed: {str(e)}")

@@ -78,6 +78,9 @@ export default function SignInScreen() {
           pathname: '/(auth)/verify-otp',
           params: { tempToken: result.tempToken },
         });
+      } else if (result.type === 'password_change_required') {
+        // The submitted password is about to be replaced: never store it.
+        router.push('/(auth)/forced-password-change');
       } else {
         // Save credentials for biometric login (prompt only on first success)
         const available = await isBiometricAvailable();
@@ -122,6 +125,8 @@ export default function SignInScreen() {
           pathname: '/(auth)/verify-otp',
           params: { tempToken: result.tempToken },
         });
+      } else if (result.type === 'password_change_required') {
+        router.push('/(auth)/forced-password-change');
       } else {
         router.replace('/(tabs)');
       }
@@ -131,7 +136,7 @@ export default function SignInScreen() {
     } finally {
       setBiometricLoading(false);
     }
-  }, [signIn, router]);
+  }, [signIn, router, t]);
 
   return (
     <SafeAreaView

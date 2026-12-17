@@ -43,7 +43,7 @@ import {
 function BiometricSettingsContent() {
   const router = useRouter();
   const { t } = useTranslation();
-  const { user, signIn } = useAuth();
+  const { user, signIn, cancelForcedPasswordChange } = useAuth();
   const { colors, spacing, borderRadius } = useAppTheme();
 
   const [hardwareReady, setHardwareReady] = useState<boolean | null>(null);
@@ -102,6 +102,12 @@ function BiometricSettingsContent() {
         );
         return;
       }
+      if (result.type === 'password_change_required') {
+        // This password is being retired: never store it for biometrics.
+        cancelForcedPasswordChange();
+        setPwError(t('auth.forcedChange.changeFirst'));
+        return;
+      }
       await saveBiometricCredentials(user.email, pwInput);
       setEnabled(true);
       setPwDialog(false);
@@ -113,7 +119,7 @@ function BiometricSettingsContent() {
     } finally {
       setBusy(false);
     }
-  }, [user, pwInput, signIn, t]);
+  }, [user, pwInput, signIn, cancelForcedPasswordChange, t]);
 
   return (
     <SafeAreaView

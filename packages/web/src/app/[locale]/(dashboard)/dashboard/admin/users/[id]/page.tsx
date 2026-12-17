@@ -50,6 +50,7 @@ import {
   UserCheck,
   RefreshCw,
   AlertTriangle,
+  KeyRound,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import usersApi from '@/modules/users-admin/services/api';
@@ -62,6 +63,7 @@ export default function UserDetailPage() {
   const params = useParams();
   const locale = useLocale();
   const t = useTranslations('admin.users');
+  const tForce = useTranslations('auth.forcedChangeAdmin');
   const { toast } = useToast();
   const { getRoleLabel } = useUserLabels();
 
@@ -76,6 +78,7 @@ export default function UserDetailPage() {
   const [deactivateDialogOpen, setDeactivateDialogOpen] = useState(false);
   const [deactivateReason, setDeactivateReason] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [forceDialogOpen, setForceDialogOpen] = useState(false);
 
   // Fetch user
   const fetchUser = async () => {
@@ -149,6 +152,29 @@ export default function UserDetailPage() {
       setIsProcessing(false);
       setDeactivateDialogOpen(false);
       setDeactivateReason('');
+    }
+  };
+
+  const handleForcePasswordChange = async () => {
+    if (!user) return;
+
+    setIsProcessing(true);
+    try {
+      await usersApi.forcePasswordChange(user.id);
+      toast({
+        title: t('successTitle'),
+        description: tForce('forcePasswordChangeDone'),
+      });
+      fetchUser();
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: t('errorTitle'),
+        description: tForce('forcePasswordChangeError'),
+      });
+    } finally {
+      setIsProcessing(false);
+      setForceDialogOpen(false);
     }
   };
 
@@ -251,11 +277,23 @@ export default function UserDetailPage() {
                   2FA activé
                 </Badge>
               )}
+              {user.password_must_change && (
+                <Badge variant="outline" className="border-warning text-warning-subtle-foreground">
+                  <KeyRound className="h-3 w-3 mr-1" aria-hidden />
+                  {tForce('mustChangePassword')}
+                </Badge>
+              )}
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
+          {!user.password_must_change && (
+            <Button variant="outline" onClick={() => setForceDialogOpen(true)}>
+              <KeyRound className="h-4 w-4 mr-2" aria-hidden />
+              {tForce('forcePasswordChange')}
+            </Button>
+          )}
           {user.is_active ? (
             <Button
               variant="outline"
@@ -470,6 +508,29 @@ export default function UserDetailPage() {
                 <Power className="h-4 w-4 mr-2" />
               )}
               Activer
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Force password change Dialog */}
+      <AlertDialog open={forceDialogOpen} onOpenChange={setForceDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{tForce('confirmTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {tForce('confirmMessage', { email: user.email })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isProcessing}>{tForce('cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={handleForcePasswordChange} disabled={isProcessing}>
+              {isProcessing ? (
+                <RefreshCw className="h-4 w-4 mr-2 animate-spin" aria-hidden />
+              ) : (
+                <KeyRound className="h-4 w-4 mr-2" aria-hidden />
+              )}
+              {tForce('confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

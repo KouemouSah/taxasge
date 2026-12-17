@@ -58,6 +58,7 @@ import {
   UserCheck,
   Download,
   FileSpreadsheet,
+  KeyRound,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import usersApi from '@/modules/users-admin/services/api';
@@ -82,6 +83,7 @@ export default function UsersPage() {
   const locale = useLocale();
   const t = useTranslations('admin.users');
   const tCommon = useTranslations('common');
+  const tForce = useTranslations('auth.forcedChangeAdmin');
   const { toast } = useToast();
   const router = useRouter();
   const { getRoleLabel } = useUserLabels();
@@ -103,6 +105,7 @@ export default function UsersPage() {
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [deactivateReason, setDeactivateReason] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [forceAllDialogOpen, setForceAllDialogOpen] = useState(false);
 
   // Fetch users with server-side pagination
   const fetchUsers = useCallback(async () => {
@@ -401,7 +404,42 @@ export default function UsersPage() {
         });
       },
     },
-  ], [t, toast]);
+    {
+      id: 'force-password-change',
+      label: tForce('forceSelected'),
+      icon: <KeyRound className="h-4 w-4" aria-hidden />,
+      variant: 'outline',
+      requiresConfirmation: true,
+      confirmTitle: tForce('confirmTitle'),
+      confirmDescription: tForce('forceSelectedMessage'),
+      confirmButtonLabel: tForce('confirm'),
+      onExecute: async (selectedUsers) => {
+        const pending = selectedUsers.filter((u) => !u.password_must_change);
+        for (const user of pending) {
+          await usersApi.forcePasswordChange(user.id);
+        }
+        toast({
+          title: t('successTitle'),
+          description: tForce('forceSelectedDone', { count: pending.length }),
+        });
+        fetchUsers();
+      },
+    },
+  ], [t, tForce, toast, fetchUsers]);
+
+  const handleForceAll = async () => {
+    setIsProcessing(true);
+    try {
+      const { flagged } = await usersApi.forcePasswordChangeBulk({});
+      toast({ title: t('successTitle'), description: tForce('forceAllDone', { count: flagged }) });
+      fetchUsers();
+    } catch {
+      toast({ variant: 'destructive', title: t('errorTitle'), description: tForce('forcePasswordChangeError') });
+    } finally {
+      setIsProcessing(false);
+      setForceAllDialogOpen(false);
+    }
+  };
 
   // Export helpers
   const getUserExportData = () =>
@@ -419,15 +457,41 @@ export default function UsersPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
-          <Users className="h-8 w-8" />
-          {t('title')}
-        </h1>
-        <p className="text-muted-foreground mt-2">
-          {t('subtitle')}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
+            <Users className="h-8 w-8" />
+            {t('title')}
+          </h1>
+          <p className="text-muted-foreground mt-2">
+            {t('subtitle')}
+          </p>
+        </div>
+        <Button variant="outline" onClick={() => setForceAllDialogOpen(true)}>
+          <KeyRound className="h-4 w-4 mr-2" aria-hidden />
+          {tForce('forceAll')}
+        </Button>
       </div>
+
+      <AlertDialog open={forceAllDialogOpen} onOpenChange={setForceAllDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{tForce('forceAll')}</AlertDialogTitle>
+            <AlertDialogDescription>{tForce('forceAllMessage')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isProcessing}>{tCommon('cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={handleForceAll} disabled={isProcessing}>
+              {isProcessing ? (
+                <RefreshCw className="h-4 w-4 mr-2 animate-spin" aria-hidden />
+              ) : (
+                <KeyRound className="h-4 w-4 mr-2" aria-hidden />
+              )}
+              {tForce('confirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Backend Unavailable Alert */}
       {isBackendUnavailable && <BackendUnavailableAlert />}

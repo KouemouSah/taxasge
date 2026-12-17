@@ -7,7 +7,7 @@
  * HF-1: Enriches profile with agent context from /profiles/me.
  */
 
-import React, { createContext, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { apiGet, apiPost } from '@core/api/client';
 import { API_ENDPOINTS } from '@core/api/endpoints';
@@ -26,6 +26,7 @@ import {
   updateBiometricToken,
 } from '@core/security/biometric-login';
 import type {
+  PasswordChangeRequiredResponse,
   LogoutRequest,
   LogoutResponse,
   TokenRefreshResponse,
@@ -55,11 +56,24 @@ export interface AuthContextValue {
   isLoading: boolean;
   isSupervisor: boolean;
   agentContext: AgentContext | null;
-  signIn: (email: string, password: string) => Promise<{ requires2fa?: boolean; tempToken?: string }>;
+  signIn: (email: string, password: string) => Promise<SignInOutcome>;
   signInWithBiometric: (refreshToken: string, email: string) => Promise<void>;
-  verify2fa: (tempToken: string, code: string) => Promise<void>;
+  verify2fa: (tempToken: string, code: string) => Promise<SignInOutcome>;
+  /** Masked e-mail of the pending mandatory password change, or null. */
+  pendingPasswordChangeEmail: string | null;
+  requestForcedPasswordChange: () => Promise<void>;
+  completeForcedPasswordChange: (code: string, newPassword: string) => Promise<void>;
+  cancelForcedPasswordChange: () => void;
   signOut: (allSessions?: boolean) => Promise<void>;
   refreshProfile: () => Promise<void>;
+}
+
+/** Outcome of signIn / verify2fa. */
+export interface SignInOutcome {
+  requires2fa?: boolean;
+  tempToken?: string;
+  /** Correct credentials but the password must be changed first (migration 338). */
+  passwordChangeRequired?: boolean;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
@@ -175,20 +189,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => { cancelled = true; };
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const response = await apiPost<TokenResponse | TwoFactorLoginResponse>(
-      API_ENDPOINTS.auth.login,
-      { email, password },
-    );
+  // Mandatory password change: the restricted token and the real e-mail stay
+  // in memory only (never in navigation params or secure storage).
+  const changeTokenRef = useRef<string | null>(null);
+  const changeEmailRef = useRef<string | null>(null);
+  const [pendingPasswordChangeEmail, setPendingPasswordChangeEmail] = useState<string | null>(null);
 
-    if ('requires_2fa' in response && response.requires_2fa) {
-      return { requires2fa: true, tempToken: response.temp_token };
-    }
-
-    const tokenResponse = response as TokenResponse;
+  /** Inspection permission gate + tokens + agent profile + biometric refresh token. */
+  async function establishSession(tokenResponse: TokenResponse, email: string): Promise<void> {
     const profile = tokenResponse.user;
-
-    // Check inspection permissions
     const perms = profile.permissions ?? [];
     const hasInspection = perms.some((p) => INSPECTION_PERMISSIONS.includes(p));
     if (!hasInspection) {
@@ -202,7 +211,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // Save refresh token for biometric login (not password)
     await saveBiometricToken(email, tokenResponse.refresh_token);
+  }
 
+  /** Hold a mandatory-change challenge, if that is what the server answered. */
+  function holdPasswordChange(data: unknown, email: string): SignInOutcome | null {
+    const d = data as Partial<PasswordChangeRequiredResponse> | null;
+    if (!d || d.password_change_required !== true || typeof d.change_token !== 'string') return null;
+    changeTokenRef.current = d.change_token;
+    changeEmailRef.current = email;
+    setPendingPasswordChangeEmail(d.email ?? '');
+    return { passwordChangeRequired: true };
+  }
+
+  const signIn = useCallback(async (email: string, password: string): Promise<SignInOutcome> => {
+    const response = await apiPost<TokenResponse | TwoFactorLoginResponse | PasswordChangeRequiredResponse>(
+      API_ENDPOINTS.auth.login,
+      { email, password },
+    );
+
+    if ('requires_2fa' in response && response.requires_2fa) {
+      changeEmailRef.current = email;
+      return { requires2fa: true, tempToken: response.temp_token };
+    }
+
+    const pending = holdPasswordChange(response, email);
+    if (pending) return pending;
+
+    await establishSession(response as TokenResponse, email);
     return {};
   }, []);
 
@@ -237,23 +272,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await updateBiometricToken(newRefreshToken);
   }, []);
 
-  const verify2fa = useCallback(async (tempToken: string, code: string) => {
-    const response = await apiPost<TokenResponse>(
+  const verify2fa = useCallback(async (tempToken: string, code: string): Promise<SignInOutcome> => {
+    const response = await apiPost<TokenResponse | PasswordChangeRequiredResponse>(
       API_ENDPOINTS.auth.login2faVerify,
       { temp_token: tempToken, code },
     );
 
-    const profile = response.user;
-    const perms = profile.permissions ?? [];
-    const hasInspection = perms.some((p) => INSPECTION_PERMISSIONS.includes(p));
-    if (!hasInspection) {
-      throw new Error('Su cuenta no tiene permisos de inspeccion. Contacte al administrador.');
-    }
+    const email = changeEmailRef.current ?? '';
+    const pending = holdPasswordChange(response, email);
+    if (pending) return pending;
 
-    await setTokens(response.access_token, response.refresh_token);
-    const enriched = await enrichWithAgentProfile(profile);
-    setUserProfile(enriched);
-    setUser(enriched);
+    const tokenResponse = response as TokenResponse;
+    await establishSession(tokenResponse, email || tokenResponse.user.email);
+    return {};
+  }, []);
+
+  const requestForcedPasswordChange = useCallback(async (): Promise<void> => {
+    const changeToken = changeTokenRef.current;
+    if (!changeToken) throw new Error('No pending password change');
+    await apiPost(API_ENDPOINTS.auth.forcedPasswordChangeRequest, { change_token: changeToken });
+  }, []);
+
+  const completeForcedPasswordChange = useCallback(async (code: string, newPassword: string): Promise<void> => {
+    const changeToken = changeTokenRef.current;
+    if (!changeToken) throw new Error('No pending password change');
+    const response = await apiPost<TokenResponse>(
+      API_ENDPOINTS.auth.forcedPasswordChangeConfirm,
+      { change_token: changeToken, verification_code: code, new_password: newPassword },
+    );
+    const email = changeEmailRef.current || response.user.email;
+    changeTokenRef.current = null;
+    changeEmailRef.current = null;
+    setPendingPasswordChangeEmail(null);
+    await establishSession(response, email);
+  }, []);
+
+  const cancelForcedPasswordChange = useCallback((): void => {
+    changeTokenRef.current = null;
+    changeEmailRef.current = null;
+    setPendingPasswordChangeEmail(null);
   }, []);
 
   const signOut = useCallback(async (allSessions = false) => {
@@ -291,9 +348,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     signIn,
     signInWithBiometric,
     verify2fa,
+    pendingPasswordChangeEmail,
+    requestForcedPasswordChange,
+    completeForcedPasswordChange,
+    cancelForcedPasswordChange,
     signOut,
     refreshProfile,
-  }), [user, isAuthenticated, isLoading, isSupervisor, agentContext, signIn, signInWithBiometric, verify2fa, signOut, refreshProfile]);
+  }), [
+    user, isAuthenticated, isLoading, isSupervisor, agentContext, signIn, signInWithBiometric, verify2fa,
+    pendingPasswordChangeEmail, requestForcedPasswordChange, completeForcedPasswordChange,
+    cancelForcedPasswordChange, signOut, refreshProfile,
+  ]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

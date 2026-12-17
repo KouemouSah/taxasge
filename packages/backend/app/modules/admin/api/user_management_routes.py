@@ -8,6 +8,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import Optional, List
 from datetime import datetime, timezone
 from loguru import logger
+from pydantic import BaseModel, Field, field_validator
 
 security = HTTPBearer()
 from app.modules.users.models.user import (
@@ -152,7 +153,7 @@ async def create_user(
             )
 
         # Hash password using bcrypt
-        password_hash = password_service.hash_password(user_create.password)
+        password_hash = await password_service.hash_password(user_create.password)
 
         # Create user
         new_user = await user_repository.create_user(user_create, password_hash)
@@ -461,6 +462,102 @@ async def delete_user(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error deleting user. Please try again or contact support."
         )
+
+
+# -----------------------------------------------------------------------------
+# Mandatory password change (migration 338)
+# Permission: user.suspend — same class of account-security control as
+# suspending an account (existing permission, already granted to admins).
+# -----------------------------------------------------------------------------
+_ALLOWED_ROLES = {r.value for r in UserRole}
+
+
+class ForcePasswordChangeBulkRequest(BaseModel):
+    roles: Optional[List[str]] = Field(
+        None, description="Limit to these roles; omit for every account"
+    )
+    include_self: bool = Field(False, description="Also flag the calling admin")
+
+    @field_validator("roles")
+    @classmethod
+    def _known_roles(cls, v):
+        if v is not None:
+            unknown = sorted(set(v) - _ALLOWED_ROLES)
+            if unknown:
+                raise ValueError(f"Unknown roles: {', '.join(unknown)}")
+            if not v:
+                return None
+        return v
+
+
+@router.post("/force-password-change")
+async def force_password_change_bulk(
+    body: ForcePasswordChangeBulkRequest,
+    admin_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("user.suspend")),
+):
+    """Require every matching account to change its password; signs them out now.
+
+    Flag, then revoke sessions (+ live access tokens via Redis) and refresh
+    tokens of every flagged matching account, all set-based. Accounts flagged
+    earlier (e.g. by migration 338) are signed out too.
+    """
+    from app.modules.auth.repositories.session_repository import SessionRepository
+    from app.repositories.refresh_token_repository import RefreshTokenRepository
+
+    exclude_user_id = None if body.include_self else str(admin_user.id)
+    flagged = await user_repository.flag_password_change_bulk(
+        roles=body.roles, exclude_user_id=exclude_user_id,
+    )
+    sessions_revoked = await SessionRepository().revoke_sessions_of_flagged_users(
+        roles=body.roles, exclude_user_id=exclude_user_id,
+    )
+    tokens_revoked = await RefreshTokenRepository().revoke_tokens_of_flagged_users(
+        roles=body.roles, exclude_user_id=exclude_user_id,
+    )
+    await user_repository.log_user_activity(UserActivity(
+        user_id=admin_user.id,
+        action="force_password_change_bulk",
+        resource="users",
+        metadata={
+            "roles": body.roles or "all",
+            "include_self": body.include_self,
+            "flagged": flagged,
+            "sessions_revoked": sessions_revoked,
+            "refresh_tokens_revoked": tokens_revoked,
+        },
+        timestamp=datetime.now(timezone.utc),
+    ))
+    logger.warning(
+        f"Admin {admin_user.id} forced a password change on {flagged} account(s), "
+        f"{sessions_revoked} session(s) revoked"
+    )
+    return {"flagged": flagged, "sessions_revoked": sessions_revoked}
+
+
+@router.post("/{user_id}/force-password-change")
+async def force_password_change(
+    user_id: str = Path(..., description="User ID", pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"),
+    admin_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("user.suspend")),
+):
+    """Require one account to change its password; signs it out everywhere now."""
+    if not await user_repository.flag_password_change(user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    from app.modules.auth.repositories.session_repository import SessionRepository
+    from app.repositories.refresh_token_repository import RefreshTokenRepository
+    revoked = await SessionRepository().revoke_all_user_sessions(user_id)
+    await RefreshTokenRepository().revoke_all_user_tokens(user_id)
+
+    await user_repository.log_user_activity(UserActivity(
+        user_id=admin_user.id,
+        action="force_password_change",
+        resource="users",
+        metadata={"target_user_id": user_id, "sessions_revoked": revoked},
+        timestamp=datetime.now(timezone.utc),
+    ))
+    return {"flagged": 1, "sessions_revoked": revoked}
 
 
 @router.get("/search", response_model=List[UserResponse])

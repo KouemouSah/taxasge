@@ -17,7 +17,9 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { Shield, Eye, EyeOff, Loader2 } from 'lucide-react';
-import { authApi } from '@/core/api/auth';
+import { authApi, isPasswordChangeRequired } from '@/core/api/auth';
+import type { PasswordChangeRequiredResponse, TokenResponse } from '@/core/api/auth';
+import { ForcedPasswordChange } from '@/modules/auth/components/ForcedPasswordChange';
 import { setAuthData } from '@/core/auth/storage';
 import { loginSchema } from '@/core/validations/auth';
 import { z } from 'zod';
@@ -40,6 +42,51 @@ export default function AgentAuthPage() {
   const [requires2FA, setRequires2FA] = useState(false);
   const [tempToken, setTempToken] = useState('');
   const [twoFactorCode, setTwoFactorCode] = useState('');
+
+  // Mandatory password change (backend migration 338)
+  const [pwdChallenge, setPwdChallenge] = useState<PasswordChangeRequiredResponse | null>(null);
+
+  const isStaffRole = (role: string) =>
+    role === 'admin' || role === 'agent' || role.startsWith('agent_') || role.startsWith('supervisor_');
+
+  /** Finish a login that produced a full session. False when not a staff account. */
+  const completeLogin = (response: TokenResponse): boolean => {
+    const role = response.user.role?.toLowerCase() || '';
+    if (!isStaffRole(role)) {
+      toast({
+        variant: 'destructive',
+        title: t('accessDenied'),
+        description: t('agentOnlyPortal'),
+      });
+      return false;
+    }
+
+    setAuthData(response);
+    toast({
+      title: t('loginSuccess'),
+      description: t('loginWelcome', { name: response.user.first_name || response.user.email }),
+    });
+
+    // Redirect based on role
+    setTimeout(() => {
+      if (role === 'admin') {
+        router.push(`/${locale}/dashboard/admin`);
+      } else if (role.startsWith('supervisor_')) {
+        router.push(`/${locale}/dashboard/supervisor`);
+      } else {
+        router.push(`/${locale}/dashboard/agent`);
+      }
+    }, 500);
+    return true;
+  };
+
+  const resetLoginFlow = () => {
+    setPwdChallenge(null);
+    setRequires2FA(false);
+    setTempToken('');
+    setTwoFactorCode('');
+    setPassword('');
+  };
 
   // Handler Login
   const handleLogin = async (e: React.FormEvent) => {
@@ -69,38 +116,15 @@ export default function AgentAuthPage() {
         return;
       }
 
+      // Correct password but the account must change it first
+      if (isPasswordChangeRequired(response)) {
+        setPwdChallenge(response);
+        return;
+      }
+
       // Standard login (no 2FA)
       if ('access_token' in response) {
-        // Verify this is an agent/admin/supervisor account
-        const role = response.user.role?.toLowerCase() || '';
-        if (role !== 'admin' && role !== 'agent' && !role.startsWith('agent_') && !role.startsWith('supervisor_')) {
-          toast({
-            variant: 'destructive',
-            title: t('accessDenied'),
-            description: t('agentOnlyPortal'),
-          });
-          setLoading(false);
-          return;
-        }
-
-        setAuthData(response);
-
-        toast({
-          title: t('loginSuccess'),
-          description: t('loginWelcome', { name: response.user.first_name || response.user.email }),
-        });
-
-        // Redirect based on role
-        setTimeout(() => {
-          const userRole = response.user.role?.toLowerCase() || '';
-          if (userRole === 'admin') {
-            router.push(`/${locale}/dashboard/admin`);
-          } else if (userRole.startsWith('supervisor_')) {
-            router.push(`/${locale}/dashboard/supervisor`);
-          } else {
-            router.push(`/${locale}/dashboard/agent`);
-          }
-        }, 500);
+        completeLogin(response);
       }
     } catch (error: unknown) {
       if (error instanceof z.ZodError) {
@@ -145,23 +169,19 @@ export default function AgentAuthPage() {
         code: twoFactorCode,
       });
 
-      setAuthData(response);
+      if (isPasswordChangeRequired(response)) {
+        setRequires2FA(false);
+        setTempToken('');
+        setTwoFactorCode('');
+        setPwdChallenge(response);
+        return;
+      }
 
-      toast({
-        title: t('loginSuccess'),
-        description: t('loginWelcome', { name: response.user.first_name || response.user.email }),
-      });
-
-      setTimeout(() => {
-        const userRole = response.user.role?.toLowerCase() || '';
-        if (userRole === 'admin') {
-          router.push(`/${locale}/dashboard/admin`);
-        } else if (userRole.startsWith('supervisor_')) {
-          router.push(`/${locale}/dashboard/supervisor`);
-        } else {
-          router.push(`/${locale}/dashboard/agent`);
-        }
-      }, 500);
+      if (!completeLogin(response)) {
+        setRequires2FA(false);
+        setTempToken('');
+        setTwoFactorCode('');
+      }
     } catch (error: unknown) {
       toast({
         variant: 'destructive',
@@ -190,7 +210,23 @@ export default function AgentAuthPage() {
             </Link>
           </div>
 
-          {/* Auth Card */}
+          {/* Mandatory password change replaces the auth card */}
+          {pwdChallenge ? (
+            <ForcedPasswordChange
+              challenge={pwdChallenge}
+              onSuccess={(session) => {
+                setPwdChallenge(null);
+                toast({ title: t('forcedChange.successTitle'), description: t('forcedChange.successMessage') });
+                if (!completeLogin(session)) resetLoginFlow();
+              }}
+              onCancel={(reason) => {
+                resetLoginFlow();
+                if (reason === 'expired') {
+                  toast({ variant: 'destructive', title: t('forcedChange.errorTitle'), description: t('forcedChange.sessionExpired') });
+                }
+              }}
+            />
+          ) : (
           <Card className="shadow-xl border-0 bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm">
             <CardHeader className="text-center pb-2">
               <CardTitle className="text-2xl font-bold">{t('agentPortalTitle')}</CardTitle>
@@ -338,6 +374,7 @@ export default function AgentAuthPage() {
               )}
             </CardContent>
           </Card>
+          )}
 
           {/* Info Text */}
           <p className="text-center text-sm text-muted-foreground mt-6">

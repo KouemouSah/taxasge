@@ -104,7 +104,23 @@
     "firstNameMin": "Mínimo 2 caracteres",
     "firstNameMax": "Máximo 50 caracteres",
     "lastNameMin": "Mínimo 2 caracteres",
-    "lastNameMax": "Máximo 50 caracteres"
+    "lastNameMax": "Máximo 50 caracteres",
+    "forcedChange": {
+      "title": "Cambie su contraseña",
+      "subtitle": "Por seguridad, debe elegir una nueva contraseña antes de continuar.",
+      "codeSentTo": "Hemos enviado un código de 6 dígitos a {{email}}.",
+      "sending": "Enviando el código…",
+      "code": "Código recibido por correo",
+      "resend": "Reenviar el código",
+      "submit": "Cambiar y continuar",
+      "invalidCode": "Código inválido o expirado.",
+      "weakPassword": "La contraseña es demasiado débil o demasiado común.",
+      "reusedPassword": "La nueva contraseña debe ser diferente de la anterior.",
+      "sessionExpired": "La sesión de cambio ha expirado. Inicie sesión de nuevo.",
+      "tooManyAttempts": "Demasiados intentos. Espere unos minutos.",
+      "biometricReset": "Vuelva a activar el acceso biométrico en Ajustes con su nueva contraseña.",
+      "changeFirst": "Cambie primero su contraseña iniciando sesión con correo y contraseña."
+    }
   },
   "home": {
     "title": "Inicio",

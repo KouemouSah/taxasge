@@ -219,8 +219,13 @@ class UserResponse(BaseModel):
 
     # Two-Factor Authentication fields (TASK-M01-011)
     two_factor_enabled: Optional[bool] = Field(default=False, description="Whether 2FA is enabled")
-    two_factor_secret: Optional[str] = Field(None, description="TOTP secret (base32 encoded)")
-    two_factor_backup_codes: Optional[List[str]] = Field(None, description="Hashed backup codes")
+    # SECURITY: kept on the model for server-side use but NEVER serialized
+    # (exclude=True): /users/profile and every response_model=UserResponse
+    # used to send the TOTP secret and the backup-code hashes to the client.
+    two_factor_secret: Optional[str] = Field(None, exclude=True, description="TOTP secret (server-side only)")
+    two_factor_backup_codes: Optional[List[str]] = Field(None, exclude=True, description="Hashed backup codes (server-side only)")
+    # Migration 338: true = only the e-mail-verified password change is allowed.
+    password_must_change: bool = Field(default=False, description="Password must be changed before any other action")
 
     # Extended profile data based on role
     citizen_profile: Optional[CitizenProfile] = None

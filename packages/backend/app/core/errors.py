@@ -45,6 +45,11 @@ class ErrorCode(str, Enum):
     TOO_MANY_ATTEMPTS = "ERR_TOO_MANY_ATTEMPTS"
     ACCOUNT_SUSPENDED = "ERR_ACCOUNT_SUSPENDED"
     ACCOUNT_EXISTS = "ERR_ACCOUNT_EXISTS"
+    # Mandatory password change (migration 338) and password policy
+    PASSWORD_CHANGE_REQUIRED = "ERR_PASSWORD_CHANGE_REQUIRED"
+    PASSWORD_CHANGE_SESSION_EXPIRED = "ERR_PASSWORD_CHANGE_SESSION_EXPIRED"
+    WEAK_PASSWORD = "ERR_WEAK_PASSWORD"
+    PASSWORD_REUSED = "ERR_PASSWORD_REUSED"
 
     # --- Entity ---
     USER_NOT_FOUND = "ERR_USER_NOT_FOUND"
@@ -159,6 +164,26 @@ ERROR_CATALOG: dict[ErrorCode, _T] = {
         "es": "Credenciales inválidas",
         "fr": "Identifiants invalides",
         "en": "Invalid credentials",
+    },
+    ErrorCode.PASSWORD_CHANGE_REQUIRED: {
+        "es": "Debe cambiar su contraseña antes de continuar",
+        "fr": "Vous devez changer votre mot de passe avant de continuer",
+        "en": "You must change your password before continuing",
+    },
+    ErrorCode.PASSWORD_CHANGE_SESSION_EXPIRED: {
+        "es": "La sesión de cambio de contraseña ha expirado. Inicie sesión de nuevo.",
+        "fr": "La session de changement de mot de passe a expiré. Reconnectez-vous.",
+        "en": "The password change session has expired. Please sign in again.",
+    },
+    ErrorCode.WEAK_PASSWORD: {
+        "es": "La contraseña no cumple los requisitos de seguridad",
+        "fr": "Le mot de passe ne respecte pas les exigences de sécurité",
+        "en": "The password does not meet the security requirements",
+    },
+    ErrorCode.PASSWORD_REUSED: {
+        "es": "La nueva contraseña debe ser diferente de la actual",
+        "fr": "Le nouveau mot de passe doit être différent de l'actuel",
+        "en": "The new password must be different from the current one",
     },
     ErrorCode.INVALID_VERIFICATION: {
         "es": "Código de verificación inválido o expirado",
@@ -409,6 +434,10 @@ _CODE_TO_STATUS: dict[ErrorCode, int] = {
     ErrorCode.TOKEN_EXPIRED: 401,
     ErrorCode.INVALID_CREDENTIALS: 401,
     ErrorCode.INVALID_VERIFICATION: 400,
+    ErrorCode.PASSWORD_CHANGE_REQUIRED: 403,
+    ErrorCode.PASSWORD_CHANGE_SESSION_EXPIRED: 401,
+    ErrorCode.WEAK_PASSWORD: 400,
+    ErrorCode.PASSWORD_REUSED: 400,
     ErrorCode.TOO_MANY_ATTEMPTS: 429,
     ErrorCode.ACCOUNT_SUSPENDED: 403,
     ErrorCode.ACCOUNT_EXISTS: 409,

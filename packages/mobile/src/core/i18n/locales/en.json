@@ -104,7 +104,23 @@
     "firstNameMin": "Minimum 2 characters",
     "firstNameMax": "Maximum 50 characters",
     "lastNameMin": "Minimum 2 characters",
-    "lastNameMax": "Maximum 50 characters"
+    "lastNameMax": "Maximum 50 characters",
+    "forcedChange": {
+      "title": "Change your password",
+      "subtitle": "For your security, you must choose a new password before continuing.",
+      "codeSentTo": "A 6-digit code was sent to {{email}}.",
+      "sending": "Sending the code…",
+      "code": "Code received by e-mail",
+      "resend": "Resend the code",
+      "submit": "Change and continue",
+      "invalidCode": "Invalid or expired code.",
+      "weakPassword": "The password is too weak or too common.",
+      "reusedPassword": "The new password must be different from the previous one.",
+      "sessionExpired": "The password change session expired. Please sign in again.",
+      "tooManyAttempts": "Too many attempts. Please wait a few minutes.",
+      "biometricReset": "Re-enable biometric sign-in in Settings with your new password.",
+      "changeFirst": "Change your password first by signing in with e-mail and password."
+    }
   },
   "home": {
     "title": "Home",

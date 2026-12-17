@@ -315,6 +315,38 @@ class PendingRegistrationRepository:
             logger.error(f"Error verifying code for {email}: {e}")
             return None
 
+    # Purpose stamped in metadata.registration_type for password-change codes.
+    PASSWORD_CHANGE_PURPOSE = "password_change"
+
+    async def create_purpose_code(
+        self, email: str, verification_code: str, purpose: str, expires_in_minutes: int = 10
+    ) -> str:
+        """Store a single-purpose code (e.g. password change) for an EXISTING account."""
+        return await self.create(
+            email=email,
+            verification_code=verification_code,
+            expires_in_minutes=expires_in_minutes,
+            metadata={"registration_type": purpose},
+        )
+
+    async def consume_purpose_code(self, email: str, code: str, purpose: str) -> bool:
+        """Verify a code issued for ``purpose`` and delete it (single use).
+
+        verify_code() ignored the purpose: any pending code for an e-mail
+        (registration, /auth/email/resend, invitation) could set that account's
+        password through /auth/password/change/verify. A code whose hash matches
+        but whose purpose differs is rejected and left in place for its own flow.
+        """
+        metadata = await self.verify_code_and_get_data(email, code)
+        if metadata is None:
+            return False
+        if metadata.get("registration_type") != purpose:
+            logger.warning(f"Code for {email} presented for '{purpose}' but issued for "
+                           f"'{metadata.get('registration_type') or 'user'}': rejected")
+            return False
+        await self.delete_by_email(email)
+        return True
+
     async def delete_by_email(self, email: str) -> bool:
         """
         Delete pending registration

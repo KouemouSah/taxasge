@@ -1,8 +1,6 @@
 # Trivy ignores — each entry is justified and tracked (reviewed 2026-12-16).
-
-# DS-0029 (apt-get without --no-install-recommends) — packages/backend/Dockerfile.
-# The runtime stage relies on recommended packages (fonts / shared data used by
-# pango, cairo and tesseract for PDF rendering and OCR). Removing them needs a
-# rendering regression test first. Tracked in
-# .claude/plans/SECURITY_GUARDRAILS_2026-12-16.md (Phase 5, Docker hardening).
-DS-0029
+#
+# (empty) DS-0029 was removed on 2026-12-16: packages/backend/Dockerfile now
+# installs with --no-install-recommends, and the runtime needs (OCR languages,
+# PDF rendering, poppler, opencv) are proven by the CI job
+# `backend-image-smoke` (scripts/container_smoke.py run inside the image).

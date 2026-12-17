@@ -62,9 +62,12 @@ export function extractApiError(error: unknown): ApiError {
           message: detail,
           status,
           detail,
-          code: typeof (data as Record<string, unknown>).code === 'string'
-            ? (data as Record<string, unknown>).code as string
-            : undefined,
+          // Backend TranslatedException sends a stable `error_code` (ERR_*).
+          code: typeof (data as Record<string, unknown>).error_code === 'string'
+            ? (data as Record<string, unknown>).error_code as string
+            : typeof (data as Record<string, unknown>).code === 'string'
+              ? (data as Record<string, unknown>).code as string
+              : undefined,
           isNetworkError: false,
           isAuthError: isAuth,
         };

@@ -120,6 +120,13 @@ async def get_current_user(
                 detail=f"Account status: {user.status}. Please verify your email or contact support."
             )
 
+        # Migration 338: tokens issued before the flag was set stop working
+        # here; the client must sign in again and go through the e-mail-verified
+        # change (/auth/password/forced-change/*).
+        if user.password_must_change:
+            from app.core.errors import ErrorCode, TranslatedException
+            raise TranslatedException(ErrorCode.PASSWORD_CHANGE_REQUIRED)
+
         # Enrich with funcionario_status if user is a verified funcionario
         # Cached for 5 minutes to avoid DB query on every authenticated request
         if user.matricula_funcionario and user.funcionario_verified_at:

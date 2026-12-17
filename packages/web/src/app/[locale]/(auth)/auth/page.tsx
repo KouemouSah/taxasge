@@ -20,7 +20,9 @@ import { useToast } from "@/hooks/use-toast"
 import { User, Building2, Shield } from "lucide-react"
 import Header from "@/components/layout/Header"
 import Footer from "@/components/layout/Footer"
-import { authApi } from "@/core/api/auth"
+import { authApi, isPasswordChangeRequired } from "@/core/api/auth"
+import type { PasswordChangeRequiredResponse, TokenResponse } from "@/core/api/auth"
+import { ForcedPasswordChange } from "@/modules/auth/components/ForcedPasswordChange"
 import { setAuthData } from "@/core/auth/storage"
 import { loginSchema } from "@/core/validations/auth"
 import { z } from "zod"
@@ -45,6 +47,9 @@ export default function AuthPage() {
   const [tempToken, setTempToken] = useState("")
   const [twoFactorCode, setTwoFactorCode] = useState("")
   const [twoFactorExpired, setTwoFactorExpired] = useState(false)
+
+  // Mandatory password change (backend migration 338)
+  const [pwdChallenge, setPwdChallenge] = useState<PasswordChangeRequiredResponse | null>(null)
 
   // État Register
   const [registerEmail, setRegisterEmail] = useState("")
@@ -107,6 +112,51 @@ export default function AuthPage() {
     return () => clearInterval(interval)
   }, [])
 
+  /**
+   * Finish a login that produced a full session (password, 2FA or forced change).
+   * Returns false when the account must use the agent portal instead.
+   */
+  const completeLogin = (response: TokenResponse): boolean => {
+    // Validate role - agents and admins should use /auth/agent portal
+    const staffRoles = ['agent', 'admin']
+    if (staffRoles.includes(response.user.role)) {
+      toast({
+        variant: 'destructive',
+        title: t('accessDenied'),
+        description: t('userOnlyPortal'),
+        action: (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => router.push(`/${locale}/auth/agent`)}
+          >
+            {t('useAgentPortal')}
+          </Button>
+        ),
+      })
+      return false
+    }
+
+    setAuthData(response)
+    toast({
+      title: t('loginSuccess'),
+      description: t('loginWelcome', { name: response.user.first_name || response.user.email }),
+    })
+    // Email verification is mandatory during registration: accounts are pre-verified.
+    setTimeout(() => {
+      router.push(`/${locale}/dashboard`)
+    }, 500)
+    return true
+  }
+
+  const resetLoginFlow = () => {
+    setPwdChallenge(null)
+    setRequires2FA(false)
+    setTempToken("")
+    setTwoFactorCode("")
+    setLoginPassword("")
+  }
+
   // Handler Login
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -142,43 +192,15 @@ export default function AuthPage() {
         return
       }
 
-      // Standard login (no 2FA) - TypeScript now knows response is TokenResponse
+      // Correct password but the account must change it first
+      if (isPasswordChangeRequired(response)) {
+        setPwdChallenge(response)
+        return
+      }
+
+      // Standard login (no 2FA)
       if ('access_token' in response) {
-        // Validate role - agents and admins should use /auth/agent portal
-        const staffRoles = ['agent', 'admin']
-        if (staffRoles.includes(response.user.role)) {
-          toast({
-            variant: 'destructive',
-            title: t('accessDenied'),
-            description: t('userOnlyPortal'),
-            action: (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => router.push(`/${locale}/auth/agent`)}
-              >
-                {t('useAgentPortal')}
-              </Button>
-            ),
-          })
-          setLoginLoading(false)
-          return
-        }
-
-        setAuthData(response)
-
-        // Toast succès
-        toast({
-          title: t('loginSuccess'),
-          description: t('loginWelcome', { name: response.user.first_name || response.user.email }),
-        })
-
-        // Redirect to dashboard
-        // Note: Email verification is mandatory during registration,
-        // so all accounts are pre-verified. No need to check email_verified here.
-        setTimeout(() => {
-          router.push(`/${locale}/dashboard`)
-        }, 500)
+        completeLogin(response)
       }
     } catch (error: unknown) {
       if (error instanceof z.ZodError) {
@@ -266,43 +288,19 @@ export default function AuthPage() {
         code: twoFactorCode,
       })
 
-      // Validate role - agents and admins should use /auth/agent portal
-      const staffRoles = ['agent', 'admin']
-      if (staffRoles.includes(response.user.role)) {
-        toast({
-          variant: 'destructive',
-          title: t('accessDenied'),
-          description: t('userOnlyPortal'),
-          action: (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => router.push(`/${locale}/auth/agent`)}
-            >
-              {t('useAgentPortal')}
-            </Button>
-          ),
-        })
-        setLoginLoading(false)
+      if (isPasswordChangeRequired(response)) {
         setRequires2FA(false)
         setTempToken('')
         setTwoFactorCode('')
+        setPwdChallenge(response)
         return
       }
 
-      // Store tokens and user data
-      setAuthData(response)
-
-      // Success toast
-      toast({
-        title: t('loginSuccess'),
-        description: t('loginWelcome', { name: response.user.first_name || response.user.email }),
-      })
-
-      // Redirect to dashboard
-      setTimeout(() => {
-        router.push(`/${locale}/dashboard`)
-      }, 500)
+      if (!completeLogin(response)) {
+        setRequires2FA(false)
+        setTempToken('')
+        setTwoFactorCode('')
+      }
     } catch (error: unknown) {
       toast({
         variant: "destructive",
@@ -431,7 +429,23 @@ export default function AuthPage() {
             </p>
           </div>
 
-          {/* Auth Card */}
+          {/* Mandatory password change replaces the auth card */}
+          {pwdChallenge ? (
+            <ForcedPasswordChange
+              challenge={pwdChallenge}
+              onSuccess={(session) => {
+                setPwdChallenge(null)
+                toast({ title: t('forcedChange.successTitle'), description: t('forcedChange.successMessage') })
+                if (!completeLogin(session)) resetLoginFlow()
+              }}
+              onCancel={(reason) => {
+                resetLoginFlow()
+                if (reason === 'expired') {
+                  toast({ variant: 'destructive', title: t('forcedChange.errorTitle'), description: t('forcedChange.sessionExpired') })
+                }
+              }}
+            />
+          ) : (
           <Card>
             <CardHeader>
               <CardTitle>{t('authenticationTitle')}</CardTitle>
@@ -715,6 +729,7 @@ export default function AuthPage() {
               </Tabs>
             </CardContent>
           </Card>
+          )}
         </div>
       </main>
 

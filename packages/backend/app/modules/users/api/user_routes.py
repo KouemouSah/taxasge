@@ -165,9 +165,10 @@ async def change_password(
                     detail="User not found"
                 )
 
-            # Verify old password
+            # Verify old password (was called without await: a coroutine is
+            # truthy, so ANY old password used to pass)
             password_service = PasswordService()
-            if not password_service.verify_password(
+            if not await password_service.verify_password(
                 password_change.old_password,
                 result["password_hash"]
             ):
@@ -176,21 +177,22 @@ async def change_password(
                     detail="Current password is incorrect"
                 )
 
-            # Hash new password
-            new_password_hash = password_service.hash_password(password_change.new_password)
-
-            # Update password in database with RETURNING to confirm update
-            update_query = """
-                UPDATE users
-                SET password_hash = $1, updated_at = NOW()
-                WHERE id = $2
-                RETURNING id
-            """
-            update_result = await db.fetchrow(update_query, new_password_hash, user_uuid)
-
-            # Verify the update was successful
-            if not update_result:
-                logger.error(f"Password update failed for user {current_user.id} - no rows affected")
+            # Strength, re-use check, update, revocation of every other
+            # session and audit: same path as every other password change.
+            from app.core.errors import ErrorCode, TranslatedException
+            from app.modules.auth.services.password_change_service import (
+                PasswordPolicyError, get_password_change_service,
+            )
+            try:
+                await get_password_change_service().apply_new_password(
+                    {"id": str(user_uuid), "password_hash": result["password_hash"]},
+                    password_change.new_password,
+                    reason="profile",
+                )
+            except PasswordPolicyError as policy:
+                raise TranslatedException(ErrorCode[policy.code])
+            except RuntimeError:
+                logger.error(f"Password update failed for user {current_user.id}")
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail="Failed to update password"
@@ -638,7 +640,7 @@ async def delete_account(
                 )
 
             password_service = PasswordService()
-            if not password_service.verify_password(body.password, row["password_hash"]):
+            if not await password_service.verify_password(body.password, row["password_hash"]):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Current password is incorrect",
