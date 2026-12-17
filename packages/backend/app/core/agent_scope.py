@@ -20,6 +20,7 @@ the same rule the entity list uses (sr.workflow_code = ANY(entity workflows)),
 so shared workflows such as BUNDLE_PAYMENT keep working for ministries.
 
 Out-of-scope request ids answer 404 (not 403) so ids cannot be probed.
+Codes are matched exactly (see _exact).
 """
 
 from dataclasses import dataclass
@@ -64,8 +65,12 @@ _SCOPE_QUERY = """
 """
 
 
-def _norm(code: Optional[str]) -> Optional[str]:
-    return code.strip().upper() if code else None
+def _exact(code: Optional[str]) -> Optional[str]:
+    """Codes are compared EXACTLY as stored in `entities` (no case folding,
+    no trimming): the value checked here is the value the route then queries
+    with, so a variant such as 'dgt ' can never pass the check and select
+    something else (or nothing, and drop a filter) further down."""
+    return code if isinstance(code, str) and code else None
 
 
 @dataclass(frozen=True)
@@ -79,13 +84,13 @@ class AgentScope:
     def allows_entity(self, entity_code: Optional[str]) -> bool:
         if self.is_admin:
             return True
-        code = _norm(entity_code)
+        code = _exact(entity_code)
         return code is not None and code in self.entity_codes
 
     def allows_workflow(self, workflow_code: Optional[str]) -> bool:
         if self.is_admin:
             return True
-        code = _norm(workflow_code)
+        code = _exact(workflow_code)
         return code is not None and code in self.workflow_codes
 
     def allows_request(self, entity_code: Optional[str], workflow_code: Optional[str]) -> bool:
@@ -157,8 +162,8 @@ async def resolve_agent_scope(db: asyncpg.Connection, user: UserResponse) -> Age
     return AgentScope(
         user_id=user.id,
         is_admin=False,
-        entity_codes=frozenset(_norm(c) for c in (row["entity_codes"] or []) if c),
-        workflow_codes=frozenset(_norm(w) for w in (row["workflow_codes"] or []) if w),
+        entity_codes=frozenset(_exact(c) for c in (row["entity_codes"] or []) if c),
+        workflow_codes=frozenset(_exact(w) for w in (row["workflow_codes"] or []) if w),
     )
 
 

@@ -58,10 +58,18 @@ class FakeDb:
 
 # ─── AgentScope rules ────────────────────────────────────────────────
 
-def test_entity_scope_is_case_insensitive_and_bounded():
-    assert DGT.allows_entity("DGT") and DGT.allows_entity("dgt")
+def test_entity_scope_is_exact_and_bounded():
+    assert DGT.allows_entity("DGT")
     assert not DGT.allows_entity("CNEDOGE_PASAPORTE")
     assert not DGT.allows_entity(None) and not DGT.allows_entity("")
+
+
+@pytest.mark.parametrize("variant", ["dgt", "DGT ", " DGT", "Dgt"])
+def test_no_parser_differential_between_check_and_query(variant):
+    """The value checked is the value queried: a variant that the route's
+    `WHERE code = $1` would not match must not pass the check either."""
+    assert not DGT.allows_entity(variant)
+    assert not DGT.allows_workflow(variant.replace("DGT", "CONDUCIR_NUEVO"))
 
 
 def test_parent_entity_agent_sees_children():
@@ -128,7 +136,7 @@ async def test_resolve_scope_admin_skips_query_and_agent_is_mapped():
     assert scope.is_admin and db.calls == []
 
     agent_user = SimpleNamespace(id=uuid4(), role=SimpleNamespace(value="agent"))
-    db = FakeDb({"entity_codes": ["dgt"], "workflow_codes": ["conducir_nuevo", None]})
+    db = FakeDb({"entity_codes": ["DGT"], "workflow_codes": ["CONDUCIR_NUEVO", None]})
     scope = await resolve_agent_scope(db, agent_user)
     assert not scope.is_admin
     assert scope.entity_codes == {"DGT"} and scope.workflow_codes == {"CONDUCIR_NUEVO"}
@@ -232,3 +240,21 @@ async def test_queue_without_entity_no_longer_means_every_entity():
     with pytest.raises(HTTPException) as e:
         await ar.get_queue(entity_code="TESORO", db=FakeDb(), scope=DGT)
     assert e.value.status_code == 403
+
+
+# ─── fail-closed filters (an entity without workflows never means "all") ──
+
+def _fn_src(name):
+    tree = ast.parse(AGENT_ROUTES.read_text(encoding="utf-8"))
+    return next(ast.unparse(n) for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == name)
+
+
+@pytest.mark.parametrize("name", ["get_queue_stats", "get_entity_service_requests", "get_escalations_widget"])
+def test_entity_without_workflows_falls_back_to_entity_code_filter(name):
+    assert "sr.entity_code = $" in _fn_src(name)
+
+
+def test_history_statistics_never_spans_every_entity():
+    src = _fn_src("get_history_statistics")
+    assert "$1::text[] IS NULL" not in src  # the former "no filter" branch
+    assert "AND sr.entity_code = $1" in src

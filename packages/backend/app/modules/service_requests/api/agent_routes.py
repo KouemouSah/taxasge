@@ -524,6 +524,11 @@ async def get_queue_stats(
         conditions.append(f"sr.workflow_code = ANY(${param_idx})")
         params.append(entity_workflows)
         param_idx += 1
+    elif entity_code:
+        # Entity without workflows: never drop the filter (fail closed)
+        conditions.append(f"sr.entity_code = ${param_idx}")
+        params.append(entity_code)
+        param_idx += 1
 
     # Site scope: only global-scope supervisors see all sites
     if not agent_ctx.has_global_scope and agent_ctx.entity_location_id:
@@ -903,8 +908,23 @@ async def get_history_statistics(
     # Workflow filter and look-back window are bound parameters ($1, $2).
     # The former filter quoted the workflow_codes query values into the SQL
     # text (SQL injection by any service_request.view holder).
-    workflow_filter = "AND ($1::text[] IS NULL OR sr.workflow_code = ANY($1::text[]))"
-    params = (workflow_codes or None, days)
+    # Without explicit workflow_codes the statistics cover the entity's own
+    # workflows (never every entity); an entity without workflows is matched
+    # on sr.entity_code.
+    if not workflow_codes:
+        raw_wf = await conn.fetchval(
+            "SELECT workflow_codes FROM entities WHERE code = $1 AND is_active = true",
+            entity_code,
+        )
+        if isinstance(raw_wf, str):
+            raw_wf = json.loads(raw_wf)
+        workflow_codes = [str(w) for w in (raw_wf or [])]
+    if workflow_codes:
+        workflow_filter = "AND sr.workflow_code = ANY($1::text[])"
+        params = (workflow_codes, days)
+    else:
+        workflow_filter = "AND sr.entity_code = $1"
+        params = (entity_code, days)
 
     # Action distribution query
     action_dist_query = f"""
@@ -2830,6 +2850,11 @@ async def get_entity_service_requests(
         conditions.append(f"sr.workflow_code = ANY(${param_idx})")
         params.append(entity_workflows)
         param_idx += 1
+    else:
+        # Entity without workflows: never drop the filter (fail closed)
+        conditions.append(f"sr.entity_code = ${param_idx}")
+        params.append(entity_code)
+        param_idx += 1
 
     # Filter by solicitud_type
     if solicitud_type:
@@ -4619,13 +4644,17 @@ async def get_escalations_widget(
             "SELECT workflow_codes FROM entities WHERE code = $1",
             entity_code
         )
-        if entity and entity['workflow_codes']:
-            wf_codes = entity['workflow_codes']
-            if isinstance(wf_codes, str):
-                wf_codes = json.loads(wf_codes)
+        wf_codes = entity['workflow_codes'] if entity else None
+        if isinstance(wf_codes, str):
+            wf_codes = json.loads(wf_codes)
+        if wf_codes:
             conditions.append(f"sr.workflow_code = ANY(${param_idx})")
             params.append([str(c) for c in wf_codes])
-            param_idx += 1
+        else:
+            # Unknown entity or no workflows: never drop the filter (fail closed)
+            conditions.append(f"sr.entity_code = ${param_idx}")
+            params.append(entity_code)
+        param_idx += 1
 
     where_clause = " AND ".join(conditions)
     params.append(limit)
