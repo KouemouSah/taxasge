@@ -5,7 +5,7 @@ Handles user data persistence with PostgreSQL and Supabase
 
 import json
 from typing import Optional, List, Dict, Any
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from loguru import logger
 
 from app.repositories.base import BaseRepository
@@ -1074,71 +1074,34 @@ class UserRepository(BaseRepository[UserResponse]):
         Source: Account lockout feature (brute force protection)
         """
         try:
-            # Get current user data to check IP
-            query_get = """
-                SELECT failed_login_attempts, last_failed_ip, locked_until
-                FROM users
+            # One atomic UPDATE: concurrent failed attempts cannot overwrite each
+            # other (the former read-then-write lost increments), and the counter
+            # is per account only. It used to restart at 1 whenever the source IP
+            # changed, so alternating two IPs never reached the lockout threshold.
+            # Exponential backoff: 5 → 1 min, 6 → 5 min, 7 → 15 min, 8 → 1 h, 9+ → 24 h.
+            query = """
+                UPDATE users
+                SET failed_login_attempts = COALESCE(failed_login_attempts, 0) + 1,
+                    last_failed_ip = $2,
+                    locked_until = CASE
+                        WHEN COALESCE(failed_login_attempts, 0) + 1 < 5 THEN locked_until
+                        ELSE NOW() + make_interval(mins => CASE COALESCE(failed_login_attempts, 0) + 1
+                            WHEN 5 THEN 1 WHEN 6 THEN 5 WHEN 7 THEN 15 WHEN 8 THEN 60 ELSE 1440 END)
+                    END,
+                    updated_at = NOW()
                 WHERE id = $1
+                RETURNING failed_login_attempts, locked_until
             """
-            user_data = await self.db_manager.execute_single(query_get, user_id)
-
-            if not user_data:
+            row = await self.db_manager.execute_single(query, user_id, ip_address)
+            if not row:
                 logger.warning(f"User {user_id} not found for lockout increment")
                 return {"failed_attempts": 0, "locked_until": None, "was_locked": False}
 
-            current_attempts = user_data.get("failed_login_attempts", 0) or 0
-            last_ip = user_data.get("last_failed_ip")
-
-            # Reset counter if IP changed (different device/location)
-            if last_ip and last_ip != ip_address:
-                new_attempts = 1
-                logger.info(f"IP changed for user {user_id}, resetting attempts to 1")
-            else:
-                new_attempts = current_attempts + 1
-
-            # Check if we need to lock the account (exponential backoff)
-            locked_until = None
-            was_locked = False
-
-            if new_attempts >= 5:
-                # Exponential backoff: 1min, 5min, 15min, 1h, 24h
-                lockout_minutes_map = {
-                    5: 1,      # 5 attempts → 1 minute
-                    6: 5,      # 6 attempts → 5 minutes
-                    7: 15,     # 7 attempts → 15 minutes
-                    8: 60,     # 8 attempts → 1 hour
-                }
-                # 9+ attempts → 24 hours
-                lockout_minutes = lockout_minutes_map.get(new_attempts, 1440)
-                locked_until = datetime.now(timezone.utc) + timedelta(minutes=lockout_minutes)
-                was_locked = True
-                logger.warning(f"🔒 Account locked for user {user_id} for {lockout_minutes}min (attempt #{new_attempts})")
-
-            # Update database
-            now = datetime.now(timezone.utc)
-            if locked_until:
-                query_update = """
-                    UPDATE users
-                    SET failed_login_attempts = $1,
-                        last_failed_ip = $2,
-                        locked_until = $3,
-                        updated_at = $4
-                    WHERE id = $5
-                """
-                await self.db_manager.execute_command(
-                    query_update, new_attempts, ip_address, locked_until, now, user_id
-                )
-            else:
-                query_update = """
-                    UPDATE users
-                    SET failed_login_attempts = $1,
-                        last_failed_ip = $2,
-                        updated_at = $3
-                    WHERE id = $4
-                """
-                await self.db_manager.execute_command(
-                    query_update, new_attempts, ip_address, now, user_id
-                )
+            new_attempts = row["failed_login_attempts"]
+            was_locked = new_attempts >= 5
+            locked_until = row["locked_until"] if was_locked else None
+            if was_locked:
+                logger.warning(f"🔒 Account locked for user {user_id} until {locked_until} (attempt #{new_attempts})")
 
             return {
                 "failed_attempts": new_attempts,

@@ -22,6 +22,7 @@ from app.modules.communications.services.notification_template_service import (
     NotificationTemplateService,
 )
 from app.modules.auth.middleware.auth_middleware import get_current_user
+from app.modules.permissions.middleware.permission_middleware import permission_required
 from app.modules.users.models.user import UserResponse
 
 
@@ -43,7 +44,8 @@ service = NotificationTemplateService()
 async def create_notification_template(
     template_data: NotificationTemplateCreate,
     db: asyncpg.Connection = Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.manage")),
 ):
     """
     Create a new notification template
@@ -92,7 +94,8 @@ async def create_notification_template(
 async def get_notification_template(
     template_id: int,
     db: asyncpg.Connection = Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Get notification template by ID
@@ -119,7 +122,8 @@ async def get_notification_template(
 async def get_notification_template_by_code(
     template_code: str,
     db: asyncpg.Connection = Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Get notification template by template code
@@ -150,7 +154,8 @@ async def list_notification_templates(
     notification_type: Optional[str] = Query(None, description="Filter by notification type"),
     search: Optional[str] = Query(None, description="Search in template code and names"),
     db: asyncpg.Connection = Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     List notification templates with pagination and filters
@@ -197,7 +202,8 @@ async def update_notification_template(
     template_id: int,
     template_data: NotificationTemplateUpdate,
     db: asyncpg.Connection = Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.manage")),
 ):
     """
     Update notification template
@@ -225,7 +231,8 @@ async def update_notification_template(
 async def delete_notification_template(
     template_id: int,
     db: asyncpg.Connection = Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.manage")),
 ):
     """
     Delete notification template
@@ -253,7 +260,8 @@ async def delete_notification_template(
 async def preview_notification(
     preview_request: NotificationPreviewRequest,
     db: asyncpg.Connection = Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Preview notification with variable substitution
@@ -280,7 +288,8 @@ async def preview_notification(
 )
 async def get_active_templates(
     db: asyncpg.Connection = Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Get all active notification templates
