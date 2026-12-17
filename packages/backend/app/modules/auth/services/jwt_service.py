@@ -5,11 +5,28 @@ Handles JWT token generation, validation, and refresh
 
 import jwt
 import os
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
 from loguru import logger
 
-_DEFAULT_SECRET = "taxasge-jwt-secret-change-in-production"
+
+def _resolve_secret(explicit: Optional[str]) -> str:
+    """Signing key: explicit argument or JWT_SECRET_KEY, never a default.
+
+    A key written in the (public) repository would let anyone forge tokens,
+    so outside the test suite a missing key is a startup failure. Tests get
+    an ephemeral random key per process.
+    """
+    key = explicit or os.getenv("JWT_SECRET_KEY")
+    if key:
+        return key
+    if os.getenv("ENVIRONMENT") == "testing":
+        return secrets.token_urlsafe(48)
+    raise RuntimeError(
+        "CRITICAL: JWT_SECRET_KEY is not configured. Refusing to start: "
+        "tokens would be signed with a guessable key."
+    )
 
 
 class JWTService:
@@ -31,19 +48,7 @@ class JWTService:
             access_token_expire_minutes: Access token expiration in minutes
             refresh_token_expire_days: Refresh token expiration in days
         """
-        self.secret_key = secret_key or os.getenv("JWT_SECRET_KEY", _DEFAULT_SECRET)
-
-        environment = os.getenv("ENVIRONMENT", "development")
-        if self.secret_key == _DEFAULT_SECRET:
-            if environment in ("production", "staging"):
-                raise RuntimeError(
-                    "CRITICAL: JWT_SECRET_KEY is not configured! "
-                    "Set JWT_SECRET_KEY environment variable before starting in production/staging."
-                )
-            logger.warning(
-                "Using default JWT secret key! "
-                "Set JWT_SECRET_KEY environment variable in production"
-            )
+        self.secret_key = _resolve_secret(secret_key)
 
         self.algorithm = algorithm
         self.access_token_expire_minutes = access_token_expire_minutes

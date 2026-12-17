@@ -131,15 +131,13 @@ class TestApplicationEnvironment:
 class TestSecurityEnvironment:
     """Tests pour les variables de securite"""
 
-    def test_secret_key_exists(self, settings):
-        """Valider que SECRET_KEY existe"""
-        assert settings.SECRET_KEY is not None
-        assert len(settings.SECRET_KEY) > 0
-
-    def test_jwt_secret_key_exists(self, settings):
-        """Valider que JWT_SECRET_KEY existe"""
-        assert settings.JWT_SECRET_KEY is not None
-        assert len(settings.JWT_SECRET_KEY) > 0
+    def test_settings_carry_no_generated_signing_key(self, settings):
+        """The JWT signing key is never synthesized by Settings (it used to be
+        a random per-instance default, silently diverging between instances).
+        JWTService reads JWT_SECRET_KEY and fails closed — see
+        tests/security/test_security_4d.py."""
+        assert "SECRET_KEY" not in type(settings).model_fields
+        assert "JWT_SECRET_KEY" not in type(settings).model_fields
 
     def test_access_token_expire_minutes(self, settings):
         """Valider ACCESS_TOKEN_EXPIRE_MINUTES"""

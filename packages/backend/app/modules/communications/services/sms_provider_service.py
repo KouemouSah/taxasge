@@ -3,8 +3,13 @@ SMS Provider Service for TaxasGE Backend
 Handles SMS sending via Infobip API
 
 Module: Communications
-Provider: Infobip (y45e8g.api.infobip.com)
+Provider: Infobip. The account host (api_base_url) and sender come from the
+communication_provider_settings row; the API key comes from Secret Manager
+(`infobip-api-key`) — nothing account-specific is hard-coded here.
 """
+
+import re
+from urllib.parse import urlsplit
 
 import httpx
 from typing import Optional, List, Dict, Any
@@ -96,6 +101,32 @@ class BaseSmsProvider(ABC):
 # INFOBIP SMS PROVIDER
 # =============================================================================
 
+_INFOBIP_HOST = re.compile(r"^[a-z0-9]+\.api\.infobip\.com$")
+
+
+def normalize_infobip_base_url(base_url: Optional[str]) -> str:
+    """Return ``https://<account>.api.infobip.com`` or raise ValueError.
+
+    The API key (Secret Manager) is sent to this host on every call, and the
+    host is editable by admins: anything other than an Infobip account host
+    would hand the key to whoever controls the URL (incident 2026-12-14 started
+    with a self-granted admin role). No userinfo, port, path, query or http.
+    """
+    if not base_url or not base_url.strip():
+        raise ValueError("Infobip api_base_url is required (https://<account>.api.infobip.com)")
+    raw = base_url.strip()
+    parts = urlsplit(raw if "://" in raw else f"https://{raw}")
+    host = (parts.hostname or "").lower()
+    if (
+        parts.scheme != "https"
+        or parts.username or parts.password or parts.port
+        or parts.path not in ("", "/") or parts.query or parts.fragment
+        or not _INFOBIP_HOST.match(host)
+    ):
+        raise ValueError("Infobip api_base_url must be https://<account>.api.infobip.com")
+    return f"https://{host}"
+
+
 class InfobipSmsProvider(BaseSmsProvider):
     """
     Infobip SMS Provider Implementation
@@ -106,11 +137,11 @@ class InfobipSmsProvider(BaseSmsProvider):
     def __init__(
         self,
         api_key: str,
-        base_url: str = "y45e8g.api.infobip.com",
+        base_url: str,
         sender_id: str = "Facil"
     ):
         self.api_key = api_key
-        self.base_url = f"https://{base_url}"
+        self.base_url = normalize_infobip_base_url(base_url)
         self.sender_id = sender_id
         self._client: Optional[httpx.Client] = None
 
@@ -357,7 +388,7 @@ class SmsService:
     Main SMS service for TaxasGE
 
     Usage:
-        service = SmsService(provider="infobip", api_key="xxx")
+        service = get_sms_service(credentials)  # resolved provider credentials
         result = service.send_sms("+240222123456", "Your verification code is 123456")
     """
 
@@ -365,12 +396,14 @@ class SmsService:
         self,
         provider: str = "infobip",
         api_key: Optional[str] = None,
-        base_url: str = "y45e8g.api.infobip.com",
+        base_url: Optional[str] = None,
         sender_id: str = "Facil"
     ):
         if provider == "infobip":
             if not api_key:
                 raise ValueError("API key required for Infobip provider")
+            if not base_url:
+                raise ValueError("Account base URL required for Infobip provider")
             self._provider = InfobipSmsProvider(api_key, base_url, sender_id)
         elif provider == "mock":
             self._provider = MockSmsProvider()
@@ -405,23 +438,18 @@ class SmsService:
 # FACTORY FUNCTION
 # =============================================================================
 
-def get_sms_service(
-    api_key: Optional[str] = None,
-    provider: str = "infobip"
-) -> SmsService:
-    """
-    Get SMS service instance
+def get_sms_service(credentials: Dict[str, Any]) -> SmsService:
+    """Build the SMS client from resolved provider credentials.
 
-    Args:
-        api_key: Infobip API key
-        provider: Provider name (infobip or mock)
-
-    Returns:
-        Configured SmsService instance
+    `credentials` is the dict returned by
+    ProviderSettingsRepository.get_decrypted_credentials: api_key (Secret
+    Manager), api_base_url and config.sender_id (provider settings row).
+    Single construction point for every SMS sender.
     """
+    config = credentials.get("config") or {}
     return SmsService(
-        provider=provider,
-        api_key=api_key,
-        base_url="y45e8g.api.infobip.com",
-        sender_id="Facil"
+        provider="infobip",
+        api_key=credentials.get("api_key"),
+        base_url=credentials.get("api_base_url"),
+        sender_id=config.get("sender_id") or "Facil",
     )

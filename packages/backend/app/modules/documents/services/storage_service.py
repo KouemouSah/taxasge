@@ -804,7 +804,7 @@ class FirebaseStorageService:
     async def get_signed_url(
         self,
         file_path: str,
-        expiration_hours: int = 24,
+        expiration_hours: float = 24,
         user_id: Optional[str] = None
     ) -> str:
         """

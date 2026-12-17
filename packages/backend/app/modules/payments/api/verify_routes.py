@@ -14,6 +14,7 @@ import hmac as hmac_lib
 import hashlib
 from loguru import logger
 
+from app.core.rate_limit import rate_limit_dep
 from app.database.connection import db_manager
 from app.modules.payments.services.receipt_service import receipt_service
 
@@ -38,7 +39,24 @@ def _verify_sr_token(reference: str, provided_token: str) -> bool:
     ).hexdigest()[:16]
     return hmac_lib.compare_digest(expected, provided_token)
 
-router = APIRouter(tags=["Verification"])
+# Public, unauthenticated surface: every route is rate limited per IP so the
+# HMAC tokens and document numbers cannot be brute-forced or enumerated.
+# 30/min per IP covers a counter agent scanning documents behind a NAT.
+router = APIRouter(
+    tags=["Verification"],
+    dependencies=[rate_limit_dep(
+        endpoint="public_verify", user_max=30, user_window=60,
+        ip_max=30, ip_window=60,
+    )],
+)
+
+# Same answer for "unknown number" and "wrong token": a distinct
+# "not found" message would let anyone enumerate issued receipt numbers.
+_INVALID_RECEIPT_MESSAGE = "Recibo no valido / Invalid receipt"
+_INVALID_DOCUMENT_MESSAGE = (
+    "Documento no valido o posiblemente falsificado / Invalid or possibly forged document"
+)
+
 
 
 class ReceiptVerificationResponse(BaseModel):
@@ -266,7 +284,7 @@ async def verify_receipt(
                 return ReceiptVerificationResponse(
                     valid=False,
                     receipt_number=receipt_number,
-                    message="Recibo no encontrado / Receipt not found"
+                    message=_INVALID_RECEIPT_MESSAGE,
                 )
 
             # 2. Verify the HMAC token
@@ -285,7 +303,7 @@ async def verify_receipt(
                 return ReceiptVerificationResponse(
                     valid=False,
                     receipt_number=receipt_number,
-                    message="Token de verificacion invalido / Invalid verification token"
+                    message=_INVALID_RECEIPT_MESSAGE,
                 )
 
             # 3. Get additional data for valid receipt
@@ -317,11 +335,12 @@ async def verify_receipt(
             # Agent data (if manually validated)
             validated_by_name = None
             if payment["validated_by_agent_id"]:
+                # validated_by_agent_id is a FK to agent_profiles(id), not users.id
                 agent_query = """
                     SELECT u.first_name, u.last_name
-                    FROM users u
-                    JOIN agent_profiles ap ON ap.user_id = u.id
-                    WHERE u.id = $1
+                    FROM agent_profiles ap
+                    JOIN users u ON u.id = ap.user_id
+                    WHERE ap.id = $1
                 """
                 agent_data = await db.fetchrow(agent_query, payment["validated_by_agent_id"])
                 if agent_data:
@@ -431,7 +450,7 @@ async def verify_license(
             if not row:
                 return LicenseVerificationResponse(
                     valid=False, license_ref=license_ref,
-                    message="Licencia no encontrada / License not found",
+                    message=_INVALID_DOCUMENT_MESSAGE,
                 )
 
             # Verify HMAC token
@@ -440,7 +459,7 @@ async def verify_license(
                 logger.warning(f"License verification failed: invalid token for {license_ref}")
                 return LicenseVerificationResponse(
                     valid=False, license_ref=license_ref,
-                    message="Token de verificacion invalido / Invalid verification token",
+                    message=_INVALID_DOCUMENT_MESSAGE,
                 )
 
             logger.info(f"License {license_ref} verified successfully")
@@ -480,6 +499,9 @@ class CertificateVerificationResponse(BaseModel):
     valid: bool
     certificate_number: str
     message: str
+    # Discriminator used by the public web page to pick the renderer
+    # (without it the certificate page rendered blank).
+    verification_type: Literal["certificate"] = "certificate"
     company_name: Optional[str] = None
     representante_legal: Optional[str] = None
     registration_number: Optional[str] = None
@@ -535,16 +557,11 @@ async def verify_certificate(
             if not row:
                 return CertificateVerificationResponse(
                     valid=False, certificate_number=certificate_number,
-                    message="Certificado no encontrado / Certificate not found",
+                    message=_INVALID_DOCUMENT_MESSAGE,
                 )
 
-            if row["status"] != "complete":
-                return CertificateVerificationResponse(
-                    valid=False, certificate_number=certificate_number,
-                    message="Licencia no completada / License not complete",
-                )
-
-            # Verify certificate-specific HMAC (stronger than license dossier)
+            # Token first: nothing about the licence (not even its status)
+            # is disclosed to a caller who cannot prove they hold the document.
             total_str = str(row["total_amount"] or 0)
             year_str = str(row["fiscal_year"] or "")
             if not LicensePDFService.verify_certificate_token(
@@ -553,7 +570,13 @@ async def verify_certificate(
                 logger.warning(f"Certificate verification FAILED: {certificate_number}")
                 return CertificateVerificationResponse(
                     valid=False, certificate_number=certificate_number,
-                    message="Token invalido — documento posiblemente falsificado / Invalid token — possibly forged",
+                    message=_INVALID_DOCUMENT_MESSAGE,
+                )
+
+            if row["status"] != "complete":
+                return CertificateVerificationResponse(
+                    valid=False, certificate_number=certificate_number,
+                    message="Licencia no completada / License not complete",
                 )
 
             logger.info(f"Certificate {certificate_number} verified OK")

@@ -92,6 +92,12 @@ async def rebalance_entity_workload(
             LEFT JOIN workflows w ON w.code = sr.workflow_code
             WHERE a.agent_profile_id = $1
                 AND a.status = 'assigned'
+                -- Only service requests: payment_validation / obligation_processing
+                -- items carry a payment/obligation id in item_id and are routed
+                -- by site and fee_type (service_payments.assigned_agent_id,
+                -- license_obligations). Moving them here desynchronised those
+                -- tables and wrote history rows against a non-request id.
+                AND a.item_type = 'service_request'
             ORDER BY mobility_score ASC, a.assigned_at ASC
             LIMIT $2
         """, over_agent['agent_profile_id'], excess,

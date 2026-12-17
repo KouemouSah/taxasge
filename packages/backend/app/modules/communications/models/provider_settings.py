@@ -53,7 +53,7 @@ class ProviderSettingsCreate(BaseModel):
                 "provider_type": "sms",
                 "provider_name": "Infobip",
                 "provider_code": "INFOBIP_SMS",
-                "api_base_url": "https://y45e8g.api.infobip.com",
+                "api_base_url": "https://<account-id>.api.infobip.com",
                 "api_key": "your-api-key",
                 "config": {
                     "sender_id": "Facil",
@@ -91,6 +91,10 @@ class ProviderSettingsResponse(BaseModel):
 
     api_base_url: Optional[str]
     has_api_key: bool = Field(description="Whether API key is configured")
+    api_key_source: str = Field(
+        default="database",
+        description="'secret_manager' when the key is managed outside the platform (not editable here)",
+    )
     has_api_secret: bool = Field(description="Whether API secret is configured")
 
     config: Dict[str, Any]

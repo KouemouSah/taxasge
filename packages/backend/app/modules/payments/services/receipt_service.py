@@ -302,37 +302,27 @@ class ReceiptService:
             autoescape=True
         )
 
-    def _generate_receipt_number(self, payment_date: datetime = None) -> str:
-        """Generate unique receipt number. Format: REC-YYYYMMDD-XXXXX"""
-        date = payment_date or datetime.now(timezone.utc)
-        date_str = date.strftime("%Y%m%d")
-        import random
-        suffix = str(random.randint(10000, 99999))
-        return f"REC-{date_str}-{suffix}"
-
     async def generate_receipt_number_from_db(self, db: asyncpg.Connection) -> str:
-        """Generate unique receipt number using database sequence.
+        """Allocate the next official receipt number REC-YYYY-NNNNNN.
 
-        Uses pg_advisory_xact_lock to prevent race conditions where two
-        concurrent calls could generate the same receipt number.
+        Single atomic UPSERT on receipt_number_counters (migration 340): safe
+        under concurrency with or without an enclosing transaction. This is
+        the ONLY receipt-number generator — every path (agent validation,
+        gateway webhooks, fallbacks) must call it.
         """
         year = datetime.now(timezone.utc).year
-        # Acquire advisory lock to serialize receipt number generation
-        await db.execute("SELECT pg_advisory_xact_lock(hashtext('receipt_seq'))")
-        result = await db.fetchrow(
+        next_num = await db.fetchval(
             """
-            SELECT COALESCE(
-                MAX(CAST(SUBSTRING(receipt_number FROM 'REC-\\d{4}-(\\d+)') AS INTEGER)),
-                0
-            ) + 1 AS next_num
-            FROM service_payments
-            WHERE receipt_number IS NOT NULL
-            AND EXTRACT(YEAR FROM paid_at) = $1
+            INSERT INTO receipt_number_counters (year, last_value)
+            VALUES ($1, 1)
+            ON CONFLICT (year) DO UPDATE
+                SET last_value = receipt_number_counters.last_value + 1,
+                    updated_at = now()
+            RETURNING last_value
             """,
             year,
         )
-        next_num = result["next_num"] if result else 1
-        return f"REC-{year}-{next_num:06d}"
+        return f"REC-{year}-{int(next_num):06d}"
 
     def _generate_verification_token(
         self,

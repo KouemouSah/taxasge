@@ -394,7 +394,7 @@ async def reconcile_service_payment(db, merchant_reference: str, gateway_transac
 
         # 2. Get user data for receipt and notifications
         user_query = """
-            SELECT id, email, phone_number as phone, first_name, last_name, dni, preferred_language
+            SELECT id, email, phone_number as phone, first_name, last_name, document_number, preferred_language
             FROM users WHERE id = $1
         """
         user_data = await db.fetchrow(user_query, user_id)
@@ -419,9 +419,15 @@ async def reconcile_service_payment(db, merchant_reference: str, gateway_transac
                 gateway_transaction_id = $3,
                 updated_at = NOW()
             WHERE id = $1
+              AND status <> 'completed'
             RETURNING *
         """
         updated = await db.fetchrow(update_query, payment_id, paid_at, gateway_transaction_id)
+        if not updated:
+            # Duplicate/concurrent webhook delivery already completed it:
+            # idempotent success, no second receipt.
+            logger.info(f"Payment {payment_id} already completed — duplicate webhook ignored")
+            return True
 
         # 5. Generate and store receipt PDF
         receipt_number = None
@@ -442,11 +448,8 @@ async def reconcile_service_payment(db, merchant_reference: str, gateway_transac
             logger.info(f"BANGE payment receipt generated: {receipt_number}")
         except Exception as e:
             logger.error(f"Failed to generate receipt for BANGE payment {payment_id}: {e}")
-            # Generate fallback receipt number
-            year = datetime.now(timezone.utc).year
-            count_query = "SELECT COUNT(*) + 1 as n FROM service_payments WHERE receipt_number IS NOT NULL AND EXTRACT(YEAR FROM paid_at) = $1"
-            result = await db.fetchrow(count_query, year)
-            receipt_number = f"REC-{year}-{result['n']:06d}" if result else f"REC-{year}-000001"
+            # Fallback: still allocate a unique official number.
+            receipt_number = await receipt_service.generate_receipt_number_from_db(db)
             await db.execute("UPDATE service_payments SET receipt_number = $1 WHERE id = $2::uuid", receipt_number, payment_id)
 
         # 6. Update service_request payment status + INSERT assignment outbox

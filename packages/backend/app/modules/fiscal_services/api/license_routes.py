@@ -71,16 +71,63 @@ class AgentScope:
 
     UNSCOPED = None  # Sentinel, set after class definition
 
-    def verify_license(self, license_row: dict) -> None:
-        """IDOR check: raises 403 if license is outside agent's city scope."""
-        if not self.is_scoped or self.city_id is None:
+    async def ensure_license(self, conn, license_row: dict) -> None:
+        """IDOR check — the SAME predicates as the scoped list query.
+
+        A scoped agent may only open a licence that list_licenses would have
+        shown them: same city (when city-scoped), same processing mode, and at
+        least one obligation of their fee_type / ministry. Raises 403
+        otherwise. Unscoped (admin) callers pass.
+        """
+        if not self.is_scoped:
             return
-        license_city = license_row.get("city_id")
-        if license_city and license_city != self.city_id:
-            raise HTTPException(
-                status_code=403,
-                detail="License is outside your zone scope"
+        if self.city_id is not None and license_row.get("city_id") != self.city_id:
+            raise HTTPException(status_code=403, detail="License is outside your zone scope")
+        if (
+            self.processing_mode
+            and license_row.get("processing_mode") != self.processing_mode
+        ):
+            raise HTTPException(status_code=403, detail="License is outside your scope")
+        if self.fee_type or self.ministry_id is not None:
+            in_scope = await conn.fetchval(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM license_obligations lo
+                    WHERE lo.license_id = $1
+                      AND ($2::text IS NULL OR lo.fee_type = $2)
+                      AND ($3::int IS NULL OR lo.ministry_id = $3)
+                )
+                """,
+                license_row["id"], self.fee_type, self.ministry_id,
             )
+            if not in_scope:
+                raise HTTPException(status_code=403, detail="License is outside your scope")
+
+    async def ensure_obligations(self, conn, obligation_ids) -> None:
+        """Every targeted obligation must match the agent's fee_type/ministry.
+
+        Licence-level access is not enough: a licence mixes treasury,
+        municipal, chamber and ministry obligations, and an agent may only
+        read or process the lines of their own entity.
+        """
+        if not self.is_scoped or (not self.fee_type and self.ministry_id is None):
+            return
+        ids = list(obligation_ids)
+        if not ids:
+            return
+        outside = await conn.fetchval(
+            """
+            SELECT COUNT(*) FROM license_obligations lo
+            WHERE lo.id = ANY($1::uuid[])
+              AND NOT (
+                    ($2::text IS NULL OR lo.fee_type = $2)
+                AND ($3::int IS NULL OR lo.ministry_id = $3)
+              )
+            """,
+            ids, self.fee_type, self.ministry_id,
+        )
+        if outside:
+            raise HTTPException(status_code=403, detail="Obligation outside your scope")
 
 
 # Class-level sentinel for unscoped access
@@ -97,12 +144,16 @@ async def get_agent_scope(
     """FastAPI dependency: resolve agent's entity/city/fee_type/ministry scope.
 
     Resolved ONCE per request (FastAPI caches Depends results).
-    For non-agent users (admin, citizen), returns UNSCOPED (no filtering).
-    For agents, queries OmsAgentService.resolve_agent_context() (1 SQL query).
+    FAIL-CLOSED: only platform admins are unscoped. Every agent/supervisor
+    (users.role = 'agent') must resolve to an OMS processing scope — a role
+    outside OMS_PROCESSOR_ROLES or a profile without a site gets 403 instead
+    of the former global view (which let ONRC process every licence).
     On unexpected DB errors, fails hard (500) to prevent data leaks.
     """
-    if current_user.role not in ("agent", "supervisor"):
+    if current_user.role == "admin":
         return AgentScope.UNSCOPED
+    if current_user.role != "agent":
+        raise HTTPException(status_code=403, detail="No licence scope for this account")
 
     try:
         from app.modules.fiscal_services.services.oms_agent_service import (
@@ -118,9 +169,10 @@ async def get_agent_scope(
             processing_mode=ctx.get("queue_processing_mode"),
             is_scoped=True,
         )
-    except ValueError:
-        # Expected: user is not an OMS agent (citizen, admin, non-OMS agent)
-        return AgentScope.UNSCOPED
+    except ValueError as e:
+        # Not an OMS processor (e.g. ONRC) or no site: no licence access.
+        logger.warning(f"Licence scope denied for {current_user.id}: {e}")
+        raise HTTPException(status_code=403, detail="No licence scope for this account")
     except Exception as e:
         # Unexpected DB/infra error — fail hard to prevent data leak
         logger.error(f"Agent scope resolution failed for {current_user.id}: {e}")
@@ -288,7 +340,9 @@ async def list_my_scope_licenses(
 
     # Build scoped query
     year = fiscal_year or __import__("datetime").date.today().year
-    conditions = ["cl.fiscal_year = $1", "c.city_id = ANY($2)"]
+    # Licence city (cl.city_id) — the same column every other scoped licence
+    # query uses; the company's registered city can differ.
+    conditions = ["cl.fiscal_year = $1", "cl.city_id = ANY($2)"]
     params: list = [year, city_ids]
     idx = 3
 
@@ -298,7 +352,8 @@ async def list_my_scope_licenses(
         idx += 1
     if search:
         conditions.append(f"c.legal_name ILIKE ${idx}")
-        params.append(f"%{search}%")
+        escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        params.append(f"%{escaped}%")
         idx += 1
 
     where = " AND ".join(conditions)
@@ -371,13 +426,17 @@ async def open_license(
     data: LicenseCreate,
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    scope: AgentScope = Depends(get_agent_scope),
     _: None = Depends(permission_required("fiscal_service.manage_bundles")),
 ):
     """Open a new commercial license dossier.
 
     Atomic: creates the license + generates all obligations from bundle items
     for the specified zone. Snapshots penalty/deadline configs at creation time.
+    A city-scoped supervisor may only open dossiers in their own city.
     """
+    if scope.is_scoped and scope.city_id is not None and data.city_id != scope.city_id:
+        raise HTTPException(status_code=403, detail="City outside your zone scope")
     try:
         async with db.transaction():
             license_row = await LicenseService.open_license(
@@ -421,7 +480,7 @@ async def get_license(
     if not license_row:
         raise HTTPException(status_code=404, detail="License not found")
 
-    scope.verify_license(license_row)
+    await scope.ensure_license(db, license_row)
 
     return LicenseResponse(**license_row)
 
@@ -432,9 +491,14 @@ async def update_license(
     data: LicenseUpdate,
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    scope: AgentScope = Depends(get_agent_scope),
     _: None = Depends(permission_required("fiscal_service.manage_bundles")),
 ):
     """Update license status (admin action: suspend, close)."""
+    license_row = await LicenseService.get_license(db, license_id)
+    if not license_row:
+        raise HTTPException(status_code=404, detail="License not found")
+    await scope.ensure_license(db, license_row)
     try:
         async with db.transaction():
             result = await LicenseService.update_license_admin(
@@ -475,12 +539,18 @@ async def list_obligations(
     if not license_row:
         raise HTTPException(status_code=404, detail="License not found")
 
-    # Auto-scope by agent's context when no explicit filter requested
+    await scope.ensure_license(db, license_row)
+
+    # Auto-scope by agent's context. An explicit fee_type may only NARROW the
+    # agent's scope, never widen it (a chamber agent asking fee_type=tesoro
+    # used to receive treasury obligations).
     effective_fee_type = fee_type.value if fee_type else None
     effective_ministry_id = None
 
     if scope.is_scoped:
-        if not effective_fee_type and scope.fee_type:
+        if scope.fee_type:
+            if effective_fee_type and effective_fee_type != scope.fee_type:
+                raise HTTPException(status_code=403, detail="fee_type outside your scope")
             effective_fee_type = scope.fee_type
         if scope.ministry_id is not None:
             effective_ministry_id = scope.ministry_id
@@ -512,7 +582,7 @@ async def get_obligations_summary(
     if not license_row:
         raise HTTPException(status_code=404, detail="License not found")
 
-    scope.verify_license(license_row)
+    await scope.ensure_license(db, license_row)
 
     summary = await LicenseService.get_obligations_summary(db, license_id)
     return summary
@@ -538,7 +608,8 @@ async def get_obligation(
 
     license_row = await LicenseService.get_license(db, license_id)
     if license_row:
-        scope.verify_license(license_row)
+        await scope.ensure_license(db, license_row)
+    await scope.ensure_obligations(db, [obligation_id])
 
     return ObligationResponse(**obligation)
 
@@ -561,7 +632,8 @@ async def batch_update_obligations(
     license_row = await LicenseService.get_license(db, license_id)
     if not license_row:
         raise HTTPException(status_code=404, detail="License not found")
-    scope.verify_license(license_row)
+    await scope.ensure_license(db, license_row)
+    await scope.ensure_obligations(db, data.obligation_ids)
 
     try:
         async with db.transaction():
@@ -598,7 +670,8 @@ async def update_obligation_status(
     license_row = await LicenseService.get_license(db, license_id)
     if not license_row:
         raise HTTPException(status_code=404, detail="License not found")
-    scope.verify_license(license_row)
+    await scope.ensure_license(db, license_row)
+    await scope.ensure_obligations(db, [obligation_id])
 
     try:
         async with db.transaction():
@@ -635,7 +708,7 @@ async def list_compliance_events(
     license_row = await LicenseService.get_license(db, license_id)
     if not license_row:
         raise HTTPException(status_code=404, detail="License not found")
-    scope.verify_license(license_row)  # BOLA 4b-2: same zone check as detail/renew
+    await scope.ensure_license(db, license_row)  # BOLA 4b-2: same zone check as detail/renew
 
     events, total = await LicenseService.list_events(
         db, license_id, event_type=event_type,
@@ -671,7 +744,7 @@ async def renew_license(
     license_row = await LicenseService.get_license(db, license_id)
     if not license_row:
         raise HTTPException(status_code=404, detail="License not found")
-    scope.verify_license(license_row)
+    await scope.ensure_license(db, license_row)
 
     try:
         async with db.transaction():
@@ -711,7 +784,7 @@ async def check_previous_year(
     license_row = await LicenseService.get_license(db, license_id)
     if not license_row:
         raise HTTPException(status_code=404, detail="License not found")
-    scope.verify_license(license_row)
+    await scope.ensure_license(db, license_row)
 
     async with db.transaction():
         count = await LicenseService.check_previous_year_compliance(db, license_id)
@@ -739,7 +812,7 @@ async def download_license_pdf(
     # IDOR: verify license scope
     license_row = await LicenseService.get_license(db, license_id)
     if license_row:
-        scope.verify_license(license_row)
+        await scope.ensure_license(db, license_row)
 
     try:
         pdf_bytes = await license_pdf_service.generate_license_pdf(
@@ -768,15 +841,20 @@ async def renew_batch(
     fiscal_year: int = Query(..., ge=2020, le=2100, description="Target fiscal year"),
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    scope: AgentScope = Depends(get_agent_scope),
     _: None = Depends(permission_required("fiscal_service.manage_bundles")),
 ):
     """Batch-renew all complete licenses for a new fiscal year.
 
     Finds all licenses with status='complete' for current year and creates
     new dossiers for the target fiscal year. Skips if target year already exists.
+    Platform-wide operation: platform admins only (scoped supervisors would
+    otherwise renew licences of every city and entity).
 
     Returns a report with success/skipped/failed counts.
     """
+    if scope.is_scoped:
+        raise HTTPException(status_code=403, detail="Batch renewal is restricted to administrators")
     from datetime import date as _date
 
     current_year = _date.today().year

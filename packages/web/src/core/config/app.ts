@@ -67,14 +67,6 @@ export const appConfig = {
     sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN || '',
   },
 
-  // External Services
-  external: {
-    firebase: {
-      projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'taxasge-dev',
-      storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'taxasge-dev.firebasestorage.app',
-    },
-  },
-
   // Development
   dev: {
     debug: process.env.NEXT_PUBLIC_DEBUG === 'true',

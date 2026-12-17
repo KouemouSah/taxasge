@@ -7,7 +7,6 @@ Author: KOUEMOU SAH Jean Emac
 """
 
 import os
-import secrets
 from typing import List, Optional, Dict, Any
 from functools import lru_cache
 from loguru import logger
@@ -120,13 +119,13 @@ class Settings(BaseSettings):
     # SECURITY SETTINGS
     # ========================================================================
     
-    SECRET_KEY: str = Field(default_factory=lambda: secrets.token_urlsafe(32), env="SECRET_KEY")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, env="ACCESS_TOKEN_EXPIRE_MINUTES")
     REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=30, env="REFRESH_TOKEN_EXPIRE_DAYS")
     
     # JWT Configuration
     JWT_ALGORITHM: str = "HS256"
-    JWT_SECRET_KEY: str = Field(default_factory=lambda: secrets.token_urlsafe(32), env="JWT_SECRET_KEY")
+    # The signing key itself is read by JWTService from JWT_SECRET_KEY (Secret
+    # Manager in Cloud Run) with no default: a missing key fails at startup.
     
     # Password hashing
     BCRYPT_ROUNDS: int = 12

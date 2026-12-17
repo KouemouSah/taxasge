@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from loguru import logger
 
 from .sms_template_service import SmsTemplateService
-from .sms_provider_service import SmsService, SmsResult, SmsDeliveryStatus
+from .sms_provider_service import SmsService, SmsResult, SmsDeliveryStatus, get_sms_service
 from .provider_settings_service import ProviderSettingsService
 from ..models.sms_template import SmsTemplateRenderRequest
 
@@ -245,15 +245,7 @@ class SmsSendingService:
 
     def _get_sms_service(self, credentials: Dict[str, Any]) -> SmsService:
         """Get or create SMS service with credentials."""
-        api_key = credentials.get("api_key")
-
-        # Create new service (could add caching if needed)
-        return SmsService(
-            provider="infobip",
-            api_key=api_key,
-            base_url="y45e8g.api.infobip.com",
-            sender_id="Facil"
-        )
+        return get_sms_service(credentials)
 
 
 # =============================================================================
