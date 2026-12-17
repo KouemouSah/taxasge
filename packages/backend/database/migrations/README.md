@@ -115,13 +115,30 @@ psql $DATABASE_URL_LOCAL -f database/migrations/${NEXT}_my_change.sql
 cd packages/backend && pytest tests/test_init_database.py -v
 
 # 5. Commit + push to develop
-# The legacy deploy-backend-staging.yml will apply it on next deploy.
+# deploy-backend-staging.yml applies it on the next deploy, BEFORE the new
+# revision goes live (see "Expand / contract" below).
 # Optionally trigger DB Migrate (Auto Mode) to populate schema_migrations.
 ```
 
 **Do NOT create new files in `historical/`** — that directory is for
 already-applied migrations only. New migrations belong in the root of
 `migrations/` so the workflows pick them up.
+
+### Expand / contract (since 2026-12-17)
+
+`deploy-backend-staging.yml` runs the migrations **before** the new Cloud Run
+revision takes traffic, so each migration executes while the **previous**
+code still serves requests. A migration must therefore stay compatible with
+the code already deployed:
+
+- **Expand (same release as the code that uses it):** new tables, nullable or
+  defaulted columns, new indexes (`CREATE INDEX CONCURRENTLY` on large tables),
+  new enum values, backfills.
+- **Contract (a later release, once no deployed code reads the old shape):**
+  `DROP COLUMN/TABLE`, renames, `NOT NULL` without default, narrowing a type.
+
+Why: until 2026-12-17 the migrations ran after the deploy, and the new code
+ran ~3 minutes without the column it reads (migration 338).
 
 ---
 
