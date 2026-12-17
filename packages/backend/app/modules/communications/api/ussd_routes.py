@@ -23,6 +23,7 @@ import asyncpg
 
 from app.database.connection import get_database
 from app.modules.auth.middleware.auth_middleware import get_current_user
+from app.modules.permissions.middleware.permission_middleware import permission_required
 from app.modules.users.models.user import UserResponse
 
 from ..models.ussd import (
@@ -67,7 +68,8 @@ class DeleteResponse(BaseModel):
 async def create_ussd_config(
     config_data: UssdConfigCreate,
     db: asyncpg.Connection = Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.manage")),
 ):
     """
     Create new USSD configuration
@@ -126,7 +128,8 @@ async def list_ussd_configs(
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
     is_active: Optional[bool] = Query(None, description="Filter by active status"),
     db: asyncpg.Connection = Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     List USSD configurations
@@ -165,7 +168,8 @@ async def list_ussd_configs(
 async def get_ussd_config(
     config_id: int,
     db: asyncpg.Connection = Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Get USSD configuration by ID
@@ -205,7 +209,8 @@ async def get_ussd_config(
 async def get_ussd_config_by_operator(
     operator: UssdOperator,
     db: asyncpg.Connection = Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Get USSD configuration by operator
@@ -246,7 +251,8 @@ async def update_ussd_config(
     config_id: int,
     config_data: UssdConfigUpdate,
     db: asyncpg.Connection = Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.manage")),
 ):
     """
     Update USSD configuration
@@ -291,7 +297,8 @@ async def update_ussd_config(
 async def delete_ussd_config(
     config_id: int,
     db: asyncpg.Connection = Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.manage")),
 ):
     """
     Delete USSD configuration
@@ -340,7 +347,8 @@ async def delete_ussd_config(
 @router.post("/validate", response_model=MenuValidationResult)
 async def validate_menu_structure(
     request: ValidateMenuRequest,
-    current_user: UserResponse = Depends(get_current_user)
+    current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Validate USSD menu structure

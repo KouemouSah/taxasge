@@ -80,6 +80,7 @@ async def list_email_templates(
     is_active: Optional[bool] = Query(None, description="Filter by active status"),
     db: asyncpg.Connection = Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     List all email templates with pagination and filters
@@ -111,6 +112,7 @@ async def search_email_templates(
     page_size: int = Query(50, ge=1, le=100, description="Page size"),
     db: asyncpg.Connection = Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Search email templates by name or code
@@ -139,6 +141,7 @@ async def get_email_template(
     template_id: int,
     db: asyncpg.Connection = Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Get a single email template by ID
@@ -161,6 +164,7 @@ async def get_email_template_preview(
     template_id: int,
     db: asyncpg.Connection = Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    _perm: None = Depends(permission_required("communication.view")),
 ):
     """
     Get HTML content preview for an email template

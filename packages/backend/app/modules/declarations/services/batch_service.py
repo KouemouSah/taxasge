@@ -303,6 +303,19 @@ class BatchOperationsService:
 
                 declaration = declaration_map[declaration_id]
 
+                # Personal declaration (no company): only its owner may submit it.
+                if not declaration.get("company_id") and str(declaration.get("user_id")) != str(accountant_user_id):
+                    results.append(
+                        BatchSubmitItemResult(
+                            declaration_id=declaration_id,
+                            declaration_number=declaration.get("declaration_number"),
+                            status=BatchItemStatus.FAILED,
+                            error="Declaration not found",
+                            processing_time_ms=0,
+                        )
+                    )
+                    continue
+
                 # Validate accountant has access to declaration's company
                 if declaration.get("company_id"):
                     has_access = await self._validate_accountant_company_access(
@@ -617,7 +630,11 @@ class BatchOperationsService:
         """
 
         rows = await conn.fetch(query, declaration_ids)
-        return [dict(row) for row in rows]
+        # asyncpg returns uuid.UUID; ids are compared with, and serialized as, strings.
+        return [
+            {**dict(row), **{k: str(row[k]) for k in ("id", "user_id", "company_id") if row[k] is not None}}
+            for row in rows
+        ]
 
     async def _validate_declaration(
         self, conn: asyncpg.Connection, declaration: Dict[str, Any]
