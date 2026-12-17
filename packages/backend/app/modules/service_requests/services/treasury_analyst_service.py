@@ -427,13 +427,14 @@ async def _get_revenue_summary(db, days: int = 30, **kwargs) -> Dict[str, Any]:
     """, days, *v_params)
     sp_sql, sp_params = scope.payment_clause("sp", 1)
     by_entity = await db.fetch(f"""
-        SELECT sp.entity_code, e.name AS entity_name,
+        SELECT COALESCE(sr_e.entity_code, sp.entity_code) AS entity_code, e.name AS entity_name,
                COUNT(*) AS count, COALESCE(SUM(sp.total_amount), 0) AS amount
         FROM service_payments sp
-        LEFT JOIN entities e ON e.code = sp.entity_code
+        LEFT JOIN service_requests sr_e ON sr_e.id = sp.service_request_id
+        LEFT JOIN entities e ON e.code = COALESCE(sr_e.entity_code, sp.entity_code)
         WHERE sp.workflow_status = 'completed' AND sp.validated_at >= NOW() - make_interval(days => $1)
           {sp_sql}
-        GROUP BY sp.entity_code, e.name ORDER BY amount DESC
+        GROUP BY COALESCE(sr_e.entity_code, sp.entity_code), e.name ORDER BY amount DESC
     """, days, *sp_params)
     return {
         "period_days": days,
@@ -459,13 +460,14 @@ async def _get_revenue_by_service(db, days: int = 30, **kwargs) -> Dict[str, Any
         GROUP BY sr.workflow_code, fs.name_es ORDER BY amount DESC LIMIT 10
     """, days, *sp_params)
     by_entity = await db.fetch(f"""
-        SELECT sp.entity_code, e.name AS entity_name,
+        SELECT COALESCE(sr_e.entity_code, sp.entity_code) AS entity_code, e.name AS entity_name,
                COUNT(*) AS count, COALESCE(SUM(sp.total_amount), 0) AS amount
         FROM service_payments sp
-        LEFT JOIN entities e ON e.code = sp.entity_code
+        LEFT JOIN service_requests sr_e ON sr_e.id = sp.service_request_id
+        LEFT JOIN entities e ON e.code = COALESCE(sr_e.entity_code, sp.entity_code)
         WHERE sp.workflow_status = 'completed' AND sp.validated_at >= NOW() - make_interval(days => $1)
           {sp_sql}
-        GROUP BY sp.entity_code, e.name ORDER BY amount DESC LIMIT 10
+        GROUP BY COALESCE(sr_e.entity_code, sp.entity_code), e.name ORDER BY amount DESC LIMIT 10
     """, days, *sp_params)
     return {
         "period_days": days,
@@ -634,26 +636,30 @@ async def _get_top_payers(db, days: int = 30, limit: int = 10, **kwargs) -> Dict
 # ============================================================================
 
 async def _get_entity_comparison(db, days: int = 30, **kwargs) -> Dict[str, Any]:
-    """Revenue and volume comparison across the entities of the caller's scope.
+    """Revenue and volume comparison across the SERVICE entities of the
+    payments the caller's scope collects.
 
-    A non-admin scope covers its own collecting entity (and children), so the
-    comparison is limited to them; admin compares every entity.
+    The filter is on the collecting entity (TESORO collects for many
+    ministries); the grouping is on the entity of the paid service request,
+    so the treasury compares the entities it collects for (decision
+    2026-12-17). Admin compares every entity.
     """
     scope = scope_of(kwargs)
     sp_sql, sp_params = scope.payment_clause("sp", 1)
     rows = await db.fetch(f"""
-        SELECT sp.entity_code, e.name AS entity_name,
+        SELECT COALESCE(sr_e.entity_code, sp.entity_code) AS entity_code, e.name AS entity_name,
                COUNT(*) AS tx_count,
                COALESCE(SUM(sp.total_amount), 0) AS total_amount,
                COALESCE(AVG(sp.total_amount), 0) AS avg_amount,
                COALESCE(MIN(sp.total_amount), 0) AS min_amount,
                COALESCE(MAX(sp.total_amount), 0) AS max_amount
         FROM service_payments sp
-        LEFT JOIN entities e ON e.code = sp.entity_code
+        LEFT JOIN service_requests sr_e ON sr_e.id = sp.service_request_id
+        LEFT JOIN entities e ON e.code = COALESCE(sr_e.entity_code, sp.entity_code)
         WHERE sp.workflow_status = 'completed'
           AND sp.validated_at >= NOW() - make_interval(days => $1)
           {sp_sql}
-        GROUP BY sp.entity_code, e.name
+        GROUP BY COALESCE(sr_e.entity_code, sp.entity_code), e.name
         ORDER BY total_amount DESC
     """, days, *sp_params)
     grand_total = sum(float(r["total_amount"]) for r in rows) or 1

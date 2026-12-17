@@ -202,3 +202,12 @@ async def test_briefing_queries_are_scoped(briefing_env):
         if any(t in sql for t in SCOPED_TABLES):
             assert ["TESORO"] in list(args)
             assert LOCATION in args
+
+
+def test_entity_breakdowns_group_by_service_entity():
+    """Decision 2026-12-17: the treasury compares the entities it collects
+    for — filter on the collecting entity, group on the paid request's entity."""
+    with open(tas.__file__, encoding="utf-8") as fh:
+        src = fh.read()
+    assert src.count("GROUP BY COALESCE(sr_e.entity_code, sp.entity_code), e.name") == 3
+    assert "GROUP BY sp.entity_code" not in src
