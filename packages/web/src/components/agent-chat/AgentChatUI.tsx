@@ -421,13 +421,18 @@ export function AgentChatUI({ config }: { config: AgentChatConfig }) {
           ...prev,
           { id: nextId(), question, response, timestamp: new Date() },
         ]);
-      } catch {
+      } catch (err) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        const answer =
+          status === 503 ? config.unavailableMessage ?? config.errorMessage
+          : status === 429 ? config.limitMessage ?? config.errorMessage
+          : config.errorMessage;
         setHistory((prev) => [
           ...prev,
           {
             id: nextId(),
             question,
-            response: { answer: config.errorMessage, tools_used: [], data: {} },
+            response: { answer, tools_used: [], data: {} },
             timestamp: new Date(),
             isError: true,
           },
@@ -438,7 +443,7 @@ export function AgentChatUI({ config }: { config: AgentChatConfig }) {
         requestAnimationFrame(() => inputRef.current?.focus());
       }
     },
-    [mutation, history, config.errorMessage]
+    [mutation, history, config.errorMessage, config.unavailableMessage, config.limitMessage]
   );
 
   const handleSubmit = (e: React.FormEvent) => {

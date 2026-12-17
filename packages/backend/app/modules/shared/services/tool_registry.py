@@ -14,7 +14,7 @@ Registry is populated at module import time (lazy imports avoid circular deps).
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from loguru import logger
 
@@ -50,6 +50,18 @@ class ToolSet:
     # If present, DynamicAnalystService/orchestrator can delegate via process_fn.
     thinking_enabled: bool = True  # Enable thinking budget on final round (disable for batch/routing)
     self_reflection_enabled: bool = False  # Self-evaluate response quality (enable for reasoning agents)
+    # Optional tool groups exposed only to entities that run the matching
+    # workflows: name -> (declarations, function map). `group_selector(ctx)`
+    # returns the enabled group names; a group that is not enabled is absent
+    # from BOTH the declarations sent to Gemini and the dispatch map, so the
+    # model can neither see nor call it (not just a prompt hint).
+    tool_groups: Dict[str, Tuple[list, Dict[str, Callable]]] = field(default_factory=dict)
+    group_selector: Optional[Callable[[dict], Set[str]]] = None
+
+    def enabled_groups(self, ctx: dict) -> Set[str]:
+        if not self.tool_groups or self.group_selector is None:
+            return set()
+        return set(self.group_selector(ctx or {})) & set(self.tool_groups)
 
 
 @dataclass
@@ -233,6 +245,19 @@ def _register_admin(registry: ToolRegistry) -> None:
         logger.warning(f"ToolRegistry: admin registration failed: {e}")
 
 
+def supervisor_tool_groups(ctx: dict) -> Set[str]:
+    """Tool groups of a supervisor, from the entity's workflow codes (DB)."""
+    wc_upper = [str(w).upper() for w in (ctx or {}).get("workflow_codes", []) or []]
+    groups: Set[str] = set()
+    if any("INSPECCION" in w or "MATRICULACION" in w or "OMS" in w for w in wc_upper):
+        groups.add("inspection")
+    if any("LICENCIA" in w or "OMS" in w or "PATENTE" in w for w in wc_upper):
+        groups.add("license")
+    if any("PASAPORTE" in w or "RESIDENCIA" in w or "CONDUCIR" in w or "CARNET" in w for w in wc_upper):
+        groups.add("appointment")
+    return groups
+
+
 def _register_supervisor(registry: ToolRegistry) -> None:
     """Register supervisor agent with composable tools.
 
@@ -257,13 +282,14 @@ def _register_supervisor(registry: ToolRegistry) -> None:
             APPOINTMENT_FUNCTION_MAP, APPOINTMENT_FUNC_DECLS, APPOINTMENT_PROMPT_FRAGMENT,
         )
 
-        # Compose all tools
-        all_func_decls = list(SUPERVISOR_FUNC_DECLS) + INSPECTION_FUNC_DECLS + LICENSE_FUNC_DECLS + APPOINTMENT_FUNC_DECLS
-        all_func_map = {
-            **SUPERVISOR_FUNCTION_MAP,
-            **INSPECTION_FUNCTION_MAP,
-            **LICENSE_FUNCTION_MAP,
-            **APPOINTMENT_FUNCTION_MAP,
+        # Base tools for every supervisor; domain groups only for the
+        # entities whose workflows need them (see supervisor_tool_groups).
+        all_func_decls = list(SUPERVISOR_FUNC_DECLS)
+        all_func_map = dict(SUPERVISOR_FUNCTION_MAP)
+        tool_groups = {
+            "inspection": (list(INSPECTION_FUNC_DECLS), dict(INSPECTION_FUNCTION_MAP)),
+            "license": (list(LICENSE_FUNC_DECLS), dict(LICENSE_FUNCTION_MAP)),
+            "appointment": (list(APPOINTMENT_FUNC_DECLS), dict(APPOINTMENT_FUNCTION_MAP)),
         }
 
         def composable_prompt_fn(ctx: dict) -> str:
@@ -272,8 +298,6 @@ def _register_supervisor(registry: ToolRegistry) -> None:
             from app.modules.shared.services.base_analyst_service import DAYS_ES
 
             now = datetime.now(timezone.utc)
-            workflow_codes = ctx.get("workflow_codes", [])
-            wc_upper = [w.upper() for w in workflow_codes]
 
             # Start with base prompt
             prompt = SUPERVISOR_PROMPT_TEMPLATE
@@ -282,16 +306,13 @@ def _register_supervisor(registry: ToolRegistry) -> None:
             if "{day_of_week}" in prompt:
                 prompt = prompt.replace("{day_of_week}", DAYS_ES[now.weekday()])
 
-            # Append entity-specific tool sections
-            has_inspections = any("INSPECCION" in w or "MATRICULACION" in w or "OMS" in w for w in wc_upper)
-            has_licenses = any("LICENCIA" in w or "OMS" in w or "PATENTE" in w for w in wc_upper)
-            has_appointments = any("PASAPORTE" in w or "RESIDENCIA" in w or "CONDUCIR" in w or "CARNET" in w for w in wc_upper)
-
-            if has_inspections:
+            # Append the sections of the tool groups this entity actually gets
+            groups = supervisor_tool_groups(ctx)
+            if "inspection" in groups:
                 prompt += INSPECTION_PROMPT_FRAGMENT
-            if has_licenses:
+            if "license" in groups:
                 prompt += LICENSE_PROMPT_FRAGMENT
-            if has_appointments:
+            if "appointment" in groups:
                 prompt += APPOINTMENT_PROMPT_FRAGMENT
 
             return prompt
@@ -317,11 +338,13 @@ def _register_supervisor(registry: ToolRegistry) -> None:
             second_call_max_tokens=3072,
             agent_type_label="Supervisor Assistant (composable)",
             self_reflection_enabled=True,
+            tool_groups=tool_groups,
+            group_selector=supervisor_tool_groups,
         ))
         logger.info(
-            f"ToolRegistry: supervisor registered with {len(all_func_decls)} tools "
-            f"(10 base + {len(INSPECTION_FUNC_DECLS)} inspection + "
-            f"{len(LICENSE_FUNC_DECLS)} license + {len(APPOINTMENT_FUNC_DECLS)} appointment)"
+            f"ToolRegistry: supervisor registered with {len(all_func_decls)} base tools "
+            f"(+ groups: {len(INSPECTION_FUNC_DECLS)} inspection, "
+            f"{len(LICENSE_FUNC_DECLS)} license, {len(APPOINTMENT_FUNC_DECLS)} appointment)"
         )
     except ImportError as e:
         logger.warning(f"ToolRegistry: supervisor registration failed: {e}")

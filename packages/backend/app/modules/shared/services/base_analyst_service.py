@@ -34,6 +34,7 @@ from loguru import logger
 
 from app.config import get_settings
 from app.core.ai_telemetry import traced_generate_sync
+from app.modules.shared.services.analyst_scope import AnalystScope, ScopeDenied
 
 try:
     from vertexai.generative_models import (
@@ -496,6 +497,9 @@ class BaseAnalystService(abc.ABC):
                     async with db_manager.get_connection() as conn:
                         result = await fn(conn, **accepted_kwargs(fn, merged_args))
                     return fn_name, result
+                except ScopeDenied as e:
+                    logger.warning(f"{service_name} function {fn_name} denied: {e}")
+                    return fn_name, {"error": "Dato fuera de su ámbito o inexistente."}
                 except Exception as e:
                     logger.error(f"{service_name} function {fn_name} failed: {e}")
                     return fn_name, {"error": str(e)}
@@ -893,8 +897,11 @@ class BaseAnalystService(abc.ABC):
         - _is_main_office: whether user's site is the main office (global view)
         - _user_id: current user UUID
         - workflow_codes: entity's workflow codes (for config/tariff functions)
+        - _scope: AnalystScope built by the route (the only authority tools trust)
         """
         kwargs = {}
+        if isinstance(ctx.get("scope"), AnalystScope):
+            kwargs["_scope"] = ctx["scope"]
         if ctx.get("entity_code"):
             kwargs["_entity_code"] = ctx["entity_code"]
         if ctx.get("entity_location_id"):

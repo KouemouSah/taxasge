@@ -128,12 +128,16 @@ class DynamicAnalystService(BaseAnalystService):
 
     def _get_function_declarations(self) -> list:
         """Return Gemini FunctionDeclaration list from registry + A2A meta-functions."""
-        direct_decls = self._tool_set.function_declarations or []
-        return direct_decls + self._a2a_function_declarations
+        decls = list(self._tool_set.function_declarations or [])
+        for group in sorted(self._tool_set.enabled_groups(self._entity_ctx)):
+            decls += self._tool_set.tool_groups[group][0]
+        return decls + self._a2a_function_declarations
 
     def _get_function_map(self) -> Dict[str, Callable]:
         """Return function dispatch map from registry + A2A meta-functions."""
         direct_map = dict(self._tool_set.function_map)  # Copy to avoid mutation
+        for group in self._tool_set.enabled_groups(self._entity_ctx):
+            direct_map.update(self._tool_set.tool_groups[group][1])
         direct_map.update(self._a2a_function_map)
         return direct_map
 

@@ -44,6 +44,8 @@ export function AdminAssistantTab() {
     analyzingText: t('assistantAnalyzing'),
     analyzingDesc: t('assistantAnalyzingDesc'),
     errorMessage: t('assistantError'),
+    unavailableMessage: t('assistantUnavailable'),
+    limitMessage: t('assistantLimitReached'),
     emptyStateText: t('assistantEmptyState'),
     emptyExamplesText: t('assistantEmptyExamples'),
     labels: {

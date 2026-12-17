@@ -361,7 +361,9 @@
         "unlimited": "Illimitée",
         "notConfigured": "Non configuré",
         "schedule": "Horaires"
-      }
+      },
+      "assistantUnavailable": "L'assistant IA est temporairement désactivé. Réessayez plus tard.",
+      "assistantLimitReached": "Vous avez atteint la limite de questions à l'assistant IA. Réessayez plus tard."
     },
     "assignments": {
       "title": "Assignations",
@@ -8651,7 +8653,9 @@
         "entityComparison": "Comparaison entites",
         "rejectionAnalysis": "Analyse rejets"
       },
-      "nav": "Analyste IA"
+      "nav": "Analyste IA",
+      "unavailable": "L'assistant IA est temporairement désactivé. Réessayez plus tard.",
+      "limitReached": "Vous avez atteint la limite de questions à l'assistant IA. Réessayez plus tard."
     },
     "workload": {
       "title": "Charge de Travail",
@@ -9423,7 +9427,9 @@
         "configQuestion": "Configuration des workflows : documents requis, étapes, tarifs en vigueur.",
         "tariffs": "Tarifs",
         "tariffsQuestion": "Ventilation des tarifs par workflow : prix de base, suppléments, exonérations."
-      }
+      },
+      "unavailable": "L'assistant IA est temporairement désactivé. Réessayez plus tard.",
+      "limitReached": "Vous avez atteint la limite de questions à l'assistant IA. Réessayez plus tard."
     },
     "escalation": {
       "subtitle": "Escalader un dossier vers votre superviseur pour examen",

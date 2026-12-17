@@ -253,6 +253,11 @@ class Settings(BaseSettings):
         default="gemini-2.5-flash",
         env="GEMINI_CHAT_MODEL"
     )
+    # AI analyst kill switch (off by default since incident 2026-12-14: turn
+    # on explicitly per environment once Vertex is re-enabled) and per-user
+    # daily cap of Gemini calls it may trigger (nested tool calls included).
+    ANALYST_ENABLED: bool = Field(default=False, env="ANALYST_ENABLED")
+    ANALYST_DAILY_LLM_BUDGET: int = Field(default=100, ge=1, le=1000, env="ANALYST_DAILY_LLM_BUDGET")
     GEMINI_PRO_MODEL: str = Field(
         default="gemini-2.5-flash",
         env="GEMINI_PRO_MODEL"

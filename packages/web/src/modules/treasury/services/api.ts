@@ -1243,7 +1243,7 @@ export const treasuryApi = {
       body.session_id = sessionId;
     }
     const response = await apiClient.post<Record<string, unknown>>(
-      `${TREASURY_BASE}/analyst/ask`,
+      `/agents/analyst/ask`,
       body
     );
     return toCamelCase<TreasuryAnalystResponse>(response.data);
@@ -1251,7 +1251,7 @@ export const treasuryApi = {
 
   getAnalystBriefing: async () => {
     const response = await apiClient.get<Record<string, unknown>>(
-      `${TREASURY_BASE}/analyst/briefing`
+      `/agents/analyst/briefing`
     );
     return toCamelCase<TreasuryBriefingResponse>(response.data);
   },

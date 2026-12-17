@@ -6,12 +6,21 @@ GET  /agents/analyst/briefing — unified briefing (treasury + supervisor)
 
 Agent type is resolved 100% from DB (agent_profiles + entities).
 No entity names hardcoded in routing logic.
+
+Security (phase B — 2026-12-17):
+- `ANALYST_ENABLED` kill switch (503) and a per-user daily Gemini budget.
+- Data scope = AnalystScope (own entity + children, satellite site only);
+  it is built here, server-side, and is the only authority the tools trust.
+- The admin agent is reserved to `users.role = 'admin'`; holding a
+  permission such as `agent.view` no longer opens the global view.
+- Cache keys include the full scope, so two callers share a cached answer
+  only when they would have been shown exactly the same data.
 """
 
 import hashlib
 import re
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.jsonb import ensure_list
 
@@ -22,6 +31,12 @@ from pydantic import BaseModel, Field
 
 from app.database.connection import get_database
 from app.modules.auth.middleware.auth_middleware import get_current_user
+from app.modules.shared.services.analyst_budget import (
+    analyst_enabled,
+    consume_llm_budget,
+    current_analyst_user,
+)
+from app.modules.shared.services.analyst_scope import AnalystScope, resolve_analyst_scope
 from app.modules.users.models.user import UserResponse
 from app.modules.permissions.middleware.permission_middleware import permission_required
 
@@ -80,13 +95,12 @@ def _sanitize_question(question: str) -> str:
 
 # ── Agent Context Resolution (100% DB-driven) ───────────────────────────────
 
-# Rate limits per agent_type
+# Rate limits per agent_type (on top of the daily LLM budget)
 _RATE_LIMITS = {
-    "treasury": {"max_requests": 20, "window_seconds": 3600},    # 20/hour
-    "admin": {"max_requests": 10, "window_seconds": 60},          # 10/min
-    "supervisor": {"max_requests": 15, "window_seconds": 60},     # 15/min
-    "entity_agent": {"max_requests": 20, "window_seconds": 60},   # 20/min (field agents use it heavily)
-    "orchestrator": {"max_requests": 10, "window_seconds": 60},   # 10/min
+    "treasury": {"max_requests": 20, "window_seconds": 3600},     # 20/hour
+    "admin": {"max_requests": 10, "window_seconds": 60},           # 10/min
+    "supervisor": {"max_requests": 30, "window_seconds": 3600},    # 30/hour
+    "entity_agent": {"max_requests": 30, "window_seconds": 3600},  # 30/hour
 }
 
 # Cache TTL per agent_type (seconds)
@@ -95,7 +109,6 @@ _CACHE_TTL = {
     "supervisor": 120,   # 2 min
     "entity_agent": 60,  # 1 min (request-specific data changes fast)
     "admin": 0,          # no cache (real-time)
-    "orchestrator": 120, # 2 min
 }
 
 # Days of week in Spanish — imported from base
@@ -111,7 +124,7 @@ async def _resolve_agent_context(
     The agent_type is determined by:
       1. entities.entity_type = 'treasury' → treasury agent (intrinsic entity property)
       2. entities.workflow_codes length > 0 → supervisor agent
-      3. Admin users detected separately (superadmin/admin role, no agent_profile needed)
+      3. Admin users are handled by the caller (users.role = 'admin' only)
     """
     row = await db.fetchrow("""
         SELECT ap.entity_id, ap.is_supervisor, ap.entity_location_id,
@@ -179,28 +192,9 @@ async def _resolve_agent_context(
     }
 
 
-async def _resolve_admin_agent(
-    db: asyncpg.Connection, user_id: str
-) -> Optional[Dict[str, Any]]:
-    """Check if user has admin role permissions for the admin agent.
-
-    Admin users (superadmin/admin) may not have agent_profiles.
-    They access the admin agent via role-based permission check.
-    """
-    has_perm = await db.fetchval("""
-        SELECT EXISTS(
-            SELECT 1 FROM users u
-            JOIN role_permissions rp ON rp.role_id = u.role_id
-            JOIN permissions p ON p.id = rp.permission_id
-            WHERE u.id = $1 AND p.name = 'agent.view'
-        )
-    """, user_id)
-
-    if not has_perm:
-        return None
-
+def _admin_agent_context() -> Dict[str, Any]:
+    """Context of the admin agent — only ever built for users.role = 'admin'."""
     now = datetime.now(timezone.utc)
-
     return {
         "agent_type": "admin",
         "entity_code": "ADMIN",
@@ -218,6 +212,51 @@ async def _resolve_admin_agent(
     }
 
 
+def _role_of(user: UserResponse) -> str:
+    role = getattr(user, "role", "")
+    return role.value if hasattr(role, "value") else str(role or "")
+
+
+async def _resolve_caller(
+    db: asyncpg.Connection, current_user: UserResponse
+) -> Tuple[str, AnalystScope, Dict[str, Any]]:
+    """(user_id, scope, agent context) of the caller, or HTTP 401/404/503.
+
+    No scope (no active profile, no site, inactive entity) → 404, and the
+    analyst never falls back to a broader view.
+    """
+    if not analyst_enabled():
+        raise HTTPException(
+            status_code=503,
+            detail="El asistente IA está desactivado temporalmente.",
+        )
+    user_id = getattr(current_user, "id", None)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="User ID not found")
+    scope = await resolve_analyst_scope(db, str(user_id), _role_of(current_user))
+    if scope is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No se encontro perfil de agente. Contacte al administrador.",
+        )
+    if scope.is_admin:
+        agent_ctx = _admin_agent_context()
+    else:
+        agent_ctx = await _resolve_agent_context(db, str(user_id))
+        if not agent_ctx:
+            raise HTTPException(
+                status_code=404,
+                detail="No se encontro perfil de agente. Contacte al administrador.",
+            )
+    return str(user_id), scope, agent_ctx
+
+
+_BUDGET_EXHAUSTED = (
+    "Has agotado tu cupo diario de consultas al asistente IA. "
+    "Vuelve a intentarlo mañana."
+)
+
+
 # ── Unified Ask Endpoint ─────────────────────────────────────────────────────
 
 @router.post(
@@ -227,7 +266,7 @@ async def _resolve_admin_agent(
     description=(
         "Single endpoint for all AI analyst agents. "
         "Agent type is resolved automatically from user profile. "
-        "Supports treasury, supervisor, admin, and orchestrator agents."
+        "Supports treasury, supervisor, entity and admin agents (admin = users.role admin)."
     ),
 )
 async def analyst_ask(
@@ -242,32 +281,14 @@ async def analyst_ask(
     Resolves agent_type from user's agent_profile + entity:
     - Entity with entity_type='treasury' -> treasury agent (17 functions)
     - Entity with workflows -> supervisor agent (10 functions)
-    - Admin/superadmin role -> admin agent (11 functions)
+    - users.role admin -> admin agent (global scope)
 
     Rate limited per agent_type. Cached per agent_type + question hash.
     """
     from app.core.cache import check_rate_limit, get_cache
     from app.modules.shared.services.dynamic_analyst_service import create_analyst
 
-    # get_current_user returns a UserResponse model (no .get()): calling
-    # .get("sub") raised AttributeError → HTTP 500 for every caller.
-    user_id = getattr(current_user, "id", None)
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User ID not found")
-
-    # Resolve agent context from DB
-    agent_ctx = await _resolve_agent_context(db, str(user_id))
-
-    # Fallback: check if user is admin (no agent_profile needed)
-    if not agent_ctx:
-        agent_ctx = await _resolve_admin_agent(db, str(user_id))
-
-    if not agent_ctx:
-        raise HTTPException(
-            status_code=404,
-            detail="No se encontro perfil de agente. Contacte al administrador.",
-        )
-
+    user_id, scope, agent_ctx = await _resolve_caller(db, current_user)
     agent_type = agent_ctx["agent_type"]
 
     # Rate limit
@@ -279,16 +300,13 @@ async def analyst_ask(
         window_seconds=rate_cfg["window_seconds"],
     )
     if not is_allowed:
-        return AnalystAskResponse(
-            answer=(
+        # 429 (not a 200 "answer"): the clients show a localized message.
+        raise HTTPException(
+            status_code=429,
+            detail=(
                 f"Has alcanzado el limite de consultas "
-                f"({rate_cfg['max_requests']}/{rate_cfg['window_seconds']}s). "
-                f"Espera antes de intentar de nuevo."
+                f"({rate_cfg['max_requests']}/{rate_cfg['window_seconds']}s)."
             ),
-            tools_used=[],
-            data={},
-            artifacts=[],
-            agent_type=agent_type,
         )
 
     # Sanitize input
@@ -302,8 +320,10 @@ async def analyst_ask(
             agent_type=agent_type,
         )
 
-    # Build process context (includes workflow_codes for supervisor config functions)
+    # Build process context. `scope` is the only authority the tools trust;
+    # the other keys only feed prompts and NLP defaults.
     context: Dict[str, Any] = {
+        "scope": scope,
         "user_id": str(user_id),
         "entity_code": agent_ctx.get("entity_code"),
         "entity_location_id": agent_ctx.get("entity_location_id"),
@@ -329,16 +349,19 @@ async def analyst_ask(
     cache_key = None
     if cache_ttl > 0:
         cache = get_cache()
-        entity_code_key = agent_ctx.get("entity_code", "global")
-        location_key = agent_ctx.get("entity_location_id") or "main"
         question_hash = hashlib.sha256(sanitized.lower().encode()).hexdigest()[:16]
-        cache_key = f"analyst:{agent_type}:{entity_code_key}:{location_key}:{question_hash}"
+        cache_key = f"analyst:v3:{agent_type}:{scope.cache_key}:{question_hash}"
         cached = await cache.get(cache_key)
         if cached:
             cached["agent_type"] = agent_type
             return cached
 
+    # Daily LLM budget (nested tool calls are charged as they happen)
+    if not await consume_llm_budget(user_id, 1):
+        raise HTTPException(status_code=429, detail=_BUDGET_EXHAUSTED)
+
     # Create dynamic analyst and process
+    token = current_analyst_user.set(user_id)
     try:
         analyst = create_analyst(agent_type, agent_ctx)
         result = await analyst.process_question(db, sanitized, context=context)
@@ -354,6 +377,8 @@ async def analyst_ask(
             status_code=500,
             detail="Error al procesar la pregunta. Intente de nuevo.",
         )
+    finally:
+        current_analyst_user.reset(token)
 
     # Add agent_type to response
     result["agent_type"] = agent_type
@@ -384,18 +409,7 @@ async def analyst_briefing(
     """
     from app.core.cache import get_cache
 
-    # get_current_user returns a UserResponse model (no .get()): calling
-    # .get("sub") raised AttributeError → HTTP 500 for every caller.
-    user_id = getattr(current_user, "id", None)
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User ID not found")
-
-    agent_ctx = await _resolve_agent_context(db, str(user_id))
-    if not agent_ctx:
-        agent_ctx = await _resolve_admin_agent(db, str(user_id))
-    if not agent_ctx:
-        raise HTTPException(status_code=404, detail="No agent profile found")
-
+    user_id, scope, agent_ctx = await _resolve_caller(db, current_user)
     agent_type = agent_ctx["agent_type"]
 
     # Treasury briefing (existing implementation)
@@ -405,14 +419,19 @@ async def analyst_briefing(
         )
 
         cache = get_cache()
-        scope_key = agent_ctx.get("entity_location_id", "global")
-        cache_key = f"analyst:briefing:treasury:{scope_key}"
+        cache_key = f"analyst:v3:briefing:treasury:{scope.cache_key}"
         cached = await cache.get(cache_key)
         if cached:
             return cached
+        if not await consume_llm_budget(user_id, 1):
+            raise HTTPException(status_code=429, detail=_BUDGET_EXHAUSTED)
 
-        context = {"user_id": str(user_id), **agent_ctx}
-        result = await treasury_analyst_service.generate_briefing(db, context=context)
+        context = {**agent_ctx, "user_id": user_id, "scope": scope}
+        token = current_analyst_user.set(user_id)
+        try:
+            result = await treasury_analyst_service.generate_briefing(db, context=context)
+        finally:
+            current_analyst_user.reset(token)
         await cache.set(cache_key, result, ttl=300)
         return result
 
@@ -423,13 +442,18 @@ async def analyst_briefing(
         )
 
         cache = get_cache()
-        scope_key = agent_ctx.get("entity_location_id", agent_ctx.get("entity_code", "global"))
-        cache_key = f"analyst:briefing:supervisor:{scope_key}"
+        cache_key = f"analyst:v3:briefing:supervisor:{scope.cache_key}"
         cached = await cache.get(cache_key)
         if cached:
             return cached
+        if not await consume_llm_budget(user_id, 1):
+            raise HTTPException(status_code=429, detail=_BUDGET_EXHAUSTED)
 
-        result = await generate_supervisor_briefing(db, agent_ctx)
+        token = current_analyst_user.set(user_id)
+        try:
+            result = await generate_supervisor_briefing(db, {**agent_ctx, "scope": scope})
+        finally:
+            current_analyst_user.reset(token)
         await cache.set(cache_key, result, ttl=120)  # 2 min cache
         return result
 

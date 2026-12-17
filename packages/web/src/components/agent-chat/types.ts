@@ -83,6 +83,10 @@ export interface AgentChatConfig {
   analyzingDesc: string;
   /** Error message */
   errorMessage: string;
+  /** Shown when the assistant is switched off server-side (HTTP 503) */
+  unavailableMessage?: string;
+  /** Shown when the caller's rate limit or daily budget is reached (HTTP 429) */
+  limitMessage?: string;
   /** Empty state text */
   emptyStateText: string;
   emptyExamplesText: string;

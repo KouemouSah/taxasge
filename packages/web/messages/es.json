@@ -361,7 +361,9 @@
         "unlimited": "Ilimitada",
         "notConfigured": "No configurado",
         "schedule": "Horarios"
-      }
+      },
+      "assistantUnavailable": "El asistente IA está desactivado temporalmente. Vuelva a intentarlo más tarde.",
+      "assistantLimitReached": "Ha alcanzado el límite de consultas al asistente IA. Vuelva a intentarlo más tarde."
     },
     "assignments": {
       "title": "Asignaciones",
@@ -8651,7 +8653,9 @@
         "entityComparison": "Comparacion entidades",
         "rejectionAnalysis": "Analisis rechazos"
       },
-      "nav": "Analista IA"
+      "nav": "Analista IA",
+      "unavailable": "El asistente IA está desactivado temporalmente. Vuelva a intentarlo más tarde.",
+      "limitReached": "Ha alcanzado el límite de consultas al asistente IA. Vuelva a intentarlo más tarde."
     },
     "workload": {
       "title": "Carga de Trabajo",
@@ -9423,7 +9427,9 @@
         "configQuestion": "Configuración de workflows: documentos requeridos, pasos, tarifas vigentes.",
         "tariffs": "Tarifas",
         "tariffsQuestion": "Desglose de tarifas por workflow: precio base, suplementos, exenciones."
-      }
+      },
+      "unavailable": "El asistente IA está desactivado temporalmente. Vuelva a intentarlo más tarde.",
+      "limitReached": "Ha alcanzado el límite de consultas al asistente IA. Vuelva a intentarlo más tarde."
     },
     "escalation": {
       "subtitle": "Escalar un caso a su supervisor para revisión",

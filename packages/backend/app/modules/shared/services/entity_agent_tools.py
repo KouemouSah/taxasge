@@ -6,9 +6,9 @@ tools to look up requests, verify documents, check tariffs, and query
 appointment availability — all scoped to their entity.
 
 IMPORTANT: All functions accept (db, **kwargs) pattern.
-  - _entity_code is injected by BaseAnalystService._build_entity_kwargs()
+  - _scope (AnalystScope) is injected by BaseAnalystService._build_entity_kwargs()
   - Gemini provides the function-specific parameters (query, reference, etc.)
-  - Entity scoping is automatic — no need for Gemini to know entity_code
+  - Entity/site scoping is automatic and fail-closed (no _scope → ScopeDenied)
 
 10 function-calling tools for Gemini:
 1. search_requests       — Find requests by reference, NIF, or citizen name
@@ -23,8 +23,9 @@ IMPORTANT: All functions accept (db, **kwargs) pattern.
 10. get_sla_countdown    — SLA time remaining for pending items
 """
 
-from typing import Any, Dict, List
-from loguru import logger
+from typing import Any, Dict
+
+from app.modules.shared.services.analyst_scope import require_workflow, scope_of
 
 try:
     from vertexai.generative_models import FunctionDeclaration
@@ -34,49 +35,67 @@ except ImportError:
 
 
 # ============================================================================
-# SQL FUNCTIONS — All use (db, **kwargs) with _entity_code from context
+# SQL FUNCTIONS — authorization comes ONLY from the server-built `_scope`
+# (AnalystScope). Gemini provides the business parameters (query, reference…).
+# Identifiers are matched exactly; every row is restricted to the caller's
+# entities and, for a satellite site, to that site.
 # ============================================================================
 
+def _limit(kwargs: dict, default: int, cap: int) -> int:
+    try:
+        return max(1, min(int(kwargs.get("limit", default)), cap))
+    except (TypeError, ValueError):
+        return default
+
+
 async def search_requests(db, **kwargs) -> dict:
-    """Search service requests by reference, NIF, or citizen name."""
-    entity_code = kwargs.get("_entity_code", "")
-    query = kwargs.get("query", "")
-    limit = kwargs.get("limit", 10)
-    if not query:
-        return {"error": "Provide a search query (reference, NIF, or name)"}
-    rows = await db.fetch("""
-        SELECT sr.reference, sr.workflow_code, sr.status, sr.created_at::text,
+    """Search service requests by reference, NIF, or citizen name (in scope)."""
+    scope = scope_of(kwargs)
+    query = str(kwargs.get("query", "") or "").strip()
+    if len(query) < 3:
+        return {"error": "Provide a search query of at least 3 characters (reference, NIF, or name)"}
+    limit = _limit(kwargs, 10, 50)
+    sc, sp = scope.request_clause("sr", 2)
+    rows = await db.fetch(f"""
+        SELECT sr.reference, sr.workflow_code, sr.status::text AS status, sr.created_at::text,
                u.first_name || ' ' || u.last_name AS citizen_name,
                u.document_number AS nif
         FROM service_requests sr
         JOIN users u ON u.id = sr.user_id
-        WHERE sr.entity_code = $1
-          AND (sr.reference ILIKE '%' || $2 || '%'
-               OR u.document_number ILIKE '%' || $2 || '%'
-               OR u.first_name ILIKE '%' || $2 || '%'
-               OR u.last_name ILIKE '%' || $2 || '%')
+        WHERE (sr.reference = $1
+               OR u.document_number = $1
+               OR u.first_name ILIKE '%' || $1 || '%'
+               OR u.last_name ILIKE '%' || $1 || '%')
+          {sc}
         ORDER BY sr.created_at DESC
-        LIMIT $3
-    """, entity_code, query, limit)
+        LIMIT $2
+    """, query, limit, *sp)
     return {"results": [dict(r) for r in rows], "total": len(rows)}
 
 
-async def get_request_detail(db, **kwargs) -> dict:
-    """Get full detail of a service request by reference."""
-    ref = kwargs.get("request_reference", "")
-    if not ref:
-        return {"error": "Provide request_reference (e.g. SR-2026-00001)"}
-    row = await db.fetchrow("""
-        SELECT sr.id, sr.reference, sr.workflow_code, sr.solicitud_type, sr.status,
-               sr.priority::text, sr.base_amount, sr.total_amount, sr.currency,
+async def _request_in_scope(db, scope, reference: str):
+    """The in-scope service request with this exact reference, or None."""
+    sc, sp = scope.request_clause("sr", 1)
+    return await db.fetchrow(f"""
+        SELECT sr.id, sr.reference, sr.workflow_code, sr.solicitud_type, sr.status::text AS status,
+               sr.priority::text AS priority, sr.base_amount, sr.total_amount, sr.currency,
                sr.payment_status, sr.cita_date::text, sr.cita_time::text, sr.cita_location,
                sr.created_at::text, sr.submitted_at::text, sr.assigned_at::text,
                u.first_name || ' ' || u.last_name AS citizen_name,
                u.email AS citizen_email, u.document_number AS nif
         FROM service_requests sr
         JOIN users u ON u.id = sr.user_id
-        WHERE sr.reference = $1
-    """, ref)
+        WHERE sr.reference = $1 {sc}
+    """, reference, *sp)
+
+
+async def get_request_detail(db, **kwargs) -> dict:
+    """Full detail of an in-scope service request by exact reference."""
+    scope = scope_of(kwargs)
+    ref = str(kwargs.get("request_reference", "") or "").strip()
+    if not ref:
+        return {"error": "Provide request_reference (e.g. SR-2026-00001)"}
+    row = await _request_in_scope(db, scope, ref)
     if not row:
         return {"error": f"Request {ref} not found"}
     result = dict(row)
@@ -86,153 +105,172 @@ async def get_request_detail(db, **kwargs) -> dict:
         WHERE service_request_id = $1
         ORDER BY created_at
     """, row["id"])
+    result["id"] = str(result["id"])
     result["documents"] = [dict(d) for d in docs]
     return result
 
 
 async def get_pending_queue(db, **kwargs) -> dict:
-    """Get pending work queue items for the agent's entity."""
-    entity_code = kwargs.get("_entity_code", "")
-    limit = kwargs.get("limit", 20)
-    rows = await db.fetch("""
+    """Pending work queue items of the caller's entities (and site)."""
+    scope = scope_of(kwargs)
+    limit = _limit(kwargs, 20, 50)
+    ec, ep = scope.entity_clause("awq.entity_code", 1)
+    sc, sp = scope.site_clause("sr.entity_location_id", 1 + len(ep))
+    rows = await db.fetch(f"""
         SELECT awq.priority_score, awq.sla_deadline::text, awq.sla_status, awq.status,
                sr.reference, sr.workflow_code, sr.created_at::text,
                u.first_name || ' ' || u.last_name AS citizen_name
         FROM agent_work_queue awq
         JOIN service_requests sr ON sr.id = awq.item_id
         JOIN users u ON u.id = sr.user_id
-        WHERE awq.entity_code = $1
+        WHERE awq.item_type = 'service_request'
           AND awq.status IN ('pending', 'assigned')
+          {ec} {sc}
         ORDER BY awq.priority_score DESC, awq.sla_deadline ASC
-        LIMIT $2
-    """, entity_code, limit)
+        LIMIT $1
+    """, limit, *ep, *sp)
     return {"queue": [dict(r) for r in rows], "total": len(rows)}
 
 
 async def get_document_status(db, **kwargs) -> dict:
-    """Get document validation status for a service request."""
-    ref = kwargs.get("request_reference", "")
+    """Document validation status of an in-scope service request."""
+    scope = scope_of(kwargs)
+    ref = str(kwargs.get("request_reference", "") or "").strip()
     if not ref:
         return {"error": "Provide request_reference"}
-    rows = await db.fetch("""
+    sc, sp = scope.request_clause("sr", 1)
+    rows = await db.fetch(f"""
         SELECT srd.document_code, srd.document_name, srd.is_valid,
                srd.extraction_status, srd.extraction_confidence
         FROM service_request_documents srd
         JOIN service_requests sr ON sr.id = srd.service_request_id
-        WHERE sr.reference = $1
+        WHERE sr.reference = $1 {sc}
         ORDER BY srd.created_at
-    """, ref)
+    """, ref, *sp)
     return {
         "documents": [dict(r) for r in rows],
         "total": len(rows),
-        "all_valid": all(r["is_valid"] for r in rows if r["is_valid"] is not None),
+        "all_valid": bool(rows) and all(r["is_valid"] for r in rows if r["is_valid"] is not None),
     }
 
 
 async def check_tariff(db, **kwargs) -> dict:
-    """Get tariff breakdown for a workflow."""
-    workflow_code = kwargs.get("workflow_code", "")
-    if not workflow_code:
-        return {"error": "Provide workflow_code (e.g. pasaporte_nuevo)"}
-    row = await db.fetchrow("""
-        SELECT base_amount, currency, tariff_code, calculation_method
+    """Active tariff (and supplements) of a workflow of the caller's entities."""
+    scope = scope_of(kwargs)
+    workflow_code = await require_workflow(db, scope, kwargs.get("workflow_code"))
+    rows = await db.fetch("""
+        SELECT solicitud_type, amount, currency, tariff_type, percentage_rate, legal_reference
         FROM workflow_tariffs
-        WHERE workflow_code = $1
-        ORDER BY created_at DESC LIMIT 1
+        WHERE workflow_code = $1 AND is_active = true
+          AND (effective_from IS NULL OR effective_from <= CURRENT_DATE)
+          AND (effective_to IS NULL OR effective_to >= CURRENT_DATE)
+        ORDER BY solicitud_type NULLS FIRST
     """, workflow_code)
-    if not row:
+    if not rows:
         return {"error": f"No tariff found for {workflow_code}"}
     supplements = await db.fetch("""
-        SELECT wsc.supplement_code, ts.name_es, ts.amount, ts.currency
+        SELECT wsc.supplement_code, ts.name_es, ts.amount, ts.currency,
+               wsc.quantity_per_request, wsc.is_required
         FROM workflow_supplement_config wsc
         JOIN tariff_supplements ts ON ts.code = wsc.supplement_code
-        WHERE wsc.workflow_code = $1 AND ts.is_active = true
+        WHERE wsc.workflow_code = $1 AND wsc.is_active = true AND ts.is_active = true
     """, workflow_code)
-    result = dict(row)
-    result["supplements"] = [dict(s) for s in supplements]
-    return result
+    return {
+        "workflow_code": workflow_code,
+        "tariffs": [dict(r) for r in rows],
+        "supplements": [dict(s) for s in supplements],
+    }
 
 
 async def get_appointment_slots(db, **kwargs) -> dict:
-    """Get available appointment slots for the next N days."""
-    entity_code = kwargs.get("_entity_code", "")
-    rows = await db.fetch("""
-        SELECT asc2.day_of_week, asc2.start_time::text, asc2.max_appointments_per_slot,
-               el.location_name, c.name AS city
+    """Configured appointment slots of the caller's entities (and site)."""
+    scope = scope_of(kwargs)
+    ec, ep = scope.entity_clause("asc2.entity_code", 0)
+    sc, sp = scope.site_clause("asc2.entity_location_id", len(ep))
+    rows = await db.fetch(f"""
+        SELECT asc2.entity_code, asc2.day_of_week, asc2.start_time::text, asc2.end_time::text,
+               asc2.max_appointments_per_slot, el.location_name, el.city
         FROM appointment_slot_configs asc2
-        JOIN entity_locations el ON el.id = asc2.entity_location_id
-        JOIN entities e ON e.id = el.entity_id
-        LEFT JOIN cities c ON c.id = el.city_id
-        WHERE e.code = $1 AND asc2.is_active = true
+        LEFT JOIN entity_locations el ON el.id = asc2.entity_location_id
+        WHERE asc2.is_active = true {ec} {sc}
         ORDER BY asc2.day_of_week, asc2.start_time
-    """, entity_code)
+    """, *ep, *sp)
     return {"slots": [dict(r) for r in rows], "total": len(rows)}
 
 
 async def get_citizen_history(db, **kwargs) -> dict:
-    """Get previous service requests from a citizen by NIF."""
-    nif = kwargs.get("nif", "")
+    """A citizen's previous requests (exact NIF) — only those in the caller's scope."""
+    scope = scope_of(kwargs)
+    nif = str(kwargs.get("nif", "") or "").strip()
     if not nif:
         return {"error": "Provide citizen NIF"}
-    rows = await db.fetch("""
-        SELECT sr.reference, sr.workflow_code, sr.status, sr.created_at::text, sr.total_amount
+    sc, sp = scope.request_clause("sr", 1)
+    rows = await db.fetch(f"""
+        SELECT sr.reference, sr.workflow_code, sr.status::text AS status,
+               sr.created_at::text, sr.total_amount
         FROM service_requests sr
         JOIN users u ON u.id = sr.user_id
-        WHERE u.document_number = $1
+        WHERE u.document_number = $1 {sc}
         ORDER BY sr.created_at DESC
         LIMIT 20
-    """, nif)
+    """, nif, *sp)
     return {"requests": [dict(r) for r in rows], "total": len(rows)}
 
 
 async def get_workflow_steps(db, **kwargs) -> dict:
-    """Get procedure template steps for a workflow."""
-    workflow_code = kwargs.get("workflow_code", "")
-    if not workflow_code:
-        return {"error": "Provide workflow_code"}
+    """Procedure steps of a workflow of the caller's entities."""
+    scope = scope_of(kwargs)
+    workflow_code = await require_workflow(db, scope, kwargs.get("workflow_code"))
     rows = await db.fetch("""
-        SELECT pts.step_number, pts.name_es, pts.description_es, pts.is_optional
+        SELECT pts.step_number, pts.description_es, pts.instructions_es,
+               pts.requires_appointment, pts.is_optional
         FROM procedure_templates pt
         JOIN procedure_template_steps pts ON pts.template_id = pt.id
-        WHERE pt.template_code = $1
+        WHERE pt.template_code = $1 AND pt.is_active = true
         ORDER BY pts.step_number
     """, workflow_code)
-    return {"steps": [dict(r) for r in rows], "total": len(rows)}
+    return {"workflow_code": workflow_code, "steps": [dict(r) for r in rows], "total": len(rows)}
 
 
 async def get_entity_stats(db, **kwargs) -> dict:
-    """Get entity-level statistics for the last N days."""
-    entity_code = kwargs.get("_entity_code", "")
-    days = kwargs.get("days", 7)
-    row = await db.fetchrow("""
+    """Request statistics of the caller's entities (and site) for the last N days."""
+    scope = scope_of(kwargs)
+    try:
+        days = max(1, min(int(kwargs.get("days", 7)), 365))
+    except (TypeError, ValueError):
+        days = 7
+    sc, sp = scope.request_clause("sr", 1)
+    row = await db.fetchrow(f"""
         SELECT
             COUNT(*) AS total_requests,
-            COUNT(*) FILTER (WHERE status = 'COMPLETED') AS completed,
-            COUNT(*) FILTER (WHERE status = 'SUBMITTED') AS pending,
-            COUNT(*) FILTER (WHERE status = 'UNDER_REVIEW') AS in_review,
-            COUNT(*) FILTER (WHERE status = 'REJECTED') AS rejected,
-            COALESCE(SUM(total_amount) FILTER (WHERE status = 'COMPLETED'), 0) AS revenue
-        FROM service_requests
-        WHERE entity_code = $1
-          AND created_at >= NOW() - ($2 || ' days')::INTERVAL
-    """, entity_code, str(days))
+            COUNT(*) FILTER (WHERE sr.status::text = 'COMPLETED') AS completed,
+            COUNT(*) FILTER (WHERE sr.status::text = 'SUBMITTED') AS pending,
+            COUNT(*) FILTER (WHERE sr.status::text = 'UNDER_REVIEW') AS in_review,
+            COUNT(*) FILTER (WHERE sr.status::text = 'REJECTED') AS rejected,
+            COALESCE(SUM(sr.total_amount) FILTER (WHERE sr.status::text = 'COMPLETED'), 0) AS revenue
+        FROM service_requests sr
+        WHERE sr.created_at >= NOW() - make_interval(days => $1) {sc}
+    """, days, *sp)
     return dict(row) if row else {}
 
 
 async def get_sla_countdown(db, **kwargs) -> dict:
-    """Get SLA time remaining for pending queue items."""
-    entity_code = kwargs.get("_entity_code", "")
-    rows = await db.fetch("""
+    """SLA time remaining for pending queue items of the caller's entities (and site)."""
+    scope = scope_of(kwargs)
+    ec, ep = scope.entity_clause("awq.entity_code", 0)
+    sc, sp = scope.site_clause("sr.entity_location_id", len(ep))
+    rows = await db.fetch(f"""
         SELECT sr.reference, awq.sla_deadline::text, awq.sla_status,
                EXTRACT(EPOCH FROM (awq.sla_deadline - NOW())) / 3600 AS hours_remaining
         FROM agent_work_queue awq
         JOIN service_requests sr ON sr.id = awq.item_id
-        WHERE awq.entity_code = $1
+        WHERE awq.item_type = 'service_request'
           AND awq.status IN ('pending', 'assigned')
           AND awq.sla_deadline IS NOT NULL
+          {ec} {sc}
         ORDER BY awq.sla_deadline ASC
         LIMIT 10
-    """, entity_code)
+    """, *ep, *sp)
     critical = sum(1 for r in rows if r["hours_remaining"] is not None and float(r["hours_remaining"]) < 4)
     return {"items": [dict(r) for r in rows], "critical": critical}
 

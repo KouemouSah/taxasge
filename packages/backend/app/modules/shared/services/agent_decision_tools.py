@@ -10,36 +10,50 @@ not just formatted SQL results.
 
 SECURITY:
 - All SQL uses parameterized queries ($1, $2)
-- Entity-scoped via _entity_code
-- Site-scoped via _entity_location_id + _is_main_office
+- Scoped ONLY by the server-built `_scope` (AnalystScope): entities + site;
+  references are matched exactly; no scope → ScopeDenied (fail closed)
+- Every nested Gemini call is charged to the caller's daily budget
 """
 
 import asyncio
-from typing import Dict, Tuple, List, Optional, Any
+from typing import Any, Dict, List
 from loguru import logger
 
 from app.core.ai_telemetry import traced_generate_sync
+from app.modules.shared.services.analyst_budget import consume_nested_llm_budget
+from app.modules.shared.services.analyst_scope import ScopeDenied, require_workflow, scope_of
 
 
-def _site_filter(kwargs: dict, alias: str, param_offset: int) -> Tuple[str, List]:
-    """Site-scoping: satellite agents see only their location."""
-    is_main = kwargs.get("_is_main_office", True)
-    location_id = kwargs.get("_entity_location_id")
-    if is_main or not location_id:
-        return "", []
-    return f"AND {alias}.entity_location_id = ${param_offset + 1}", [location_id]
+async def _scoped_request(db, scope, reference: str, columns: str):
+    """The in-scope service request with this EXACT reference, or None.
+
+    Formerly `reference ILIKE '%' || $1 || '%'` over every entity: a fragment
+    such as "2026" opened (and sent to the LLM) another entity's dossier.
+    """
+    sc, sp = scope.request_clause("sr", 1)
+    return await db.fetchrow(f"""
+        SELECT {columns}
+        FROM service_requests sr
+        LEFT JOIN workflows w ON w.code = sr.workflow_code
+        LEFT JOIN users u ON u.id = sr.user_id
+        WHERE sr.reference = $1 {sc}
+    """, reference, *sp)
 
 
-def _entity_filter(kwargs: dict, alias: str, param_offset: int) -> Tuple[str, List]:
-    """Entity-scoping."""
-    entity_code = kwargs.get("_entity_code", "") or kwargs.get("entity_code", "")
-    if not entity_code:
-        return "", []
-    return f"AND {alias}.entity_code = ${param_offset + 1}", [entity_code]
+def _reference(kwargs: dict) -> str:
+    return str(kwargs.get("reference", "") or "").strip()
+
+
+def _require_admin(scope) -> None:
+    """System-wide tools (all entities, all agents) are for users.role admin."""
+    if not scope.is_admin:
+        raise ScopeDenied("system-wide tool restricted to administrators")
 
 
 async def _llm_analyze(data_context: str, analysis_prompt: str) -> str:
     """Call Gemini to REASON about gathered data. Returns analysis text."""
+    if not await consume_nested_llm_budget():
+        return "[Análisis IA no disponible: presupuesto diario agotado]"
     try:
         from app.modules.shared.services.vertex_ai_manager import VertexAIManager
         from app.config import get_settings
@@ -70,46 +84,43 @@ async def _llm_analyze(data_context: str, analysis_prompt: str) -> str:
 
 async def ai_decision_support(db, **kwargs) -> dict:
     """Analyze a dossier with LLM reasoning — recommends approve/reject with justification."""
-    reference = kwargs.get("reference", "")
+    scope = scope_of(kwargs)
+    reference = _reference(kwargs)
     if not reference:
         return {"error": "Proporcione la referencia del dossier"}
 
-    # GATHER: collect all relevant data
-    sr = await db.fetchrow("""
-        SELECT sr.id, sr.reference, sr.workflow_code, sr.solicitud_type,
-               sr.status::text, sr.total_amount, sr.currency,
-               sr.form_data, sr.validations, sr.notes, sr.submitted_at,
-               sr.entity_code, sr.rejection_reason, sr.escalated,
-               w.name_es as workflow_name, w.sla_hours
-        FROM service_requests sr
-        LEFT JOIN workflows w ON w.code = sr.workflow_code
-        WHERE sr.reference ILIKE '%' || $1 || '%'
-        LIMIT 1
-    """, reference)
+    # GATHER: collect all relevant data (exact reference, inside the scope)
+    sr = await _scoped_request(db, scope, reference, """
+        sr.id, sr.reference, sr.workflow_code, sr.solicitud_type,
+        sr.status::text AS status, sr.total_amount, sr.currency,
+        sr.form_data, sr.validations, sr.notes, sr.submitted_at,
+        sr.entity_code, sr.rejection_reason, sr.escalated, sr.user_id,
+        w.name_es as workflow_name, w.sla_hours""")
 
     if not sr:
         return {"error": f"Dossier '{reference}' no encontrado"}
 
-    # Citizen history
-    history = await db.fetchrow("""
+    # Citizen history — only the requests the caller may see
+    hc, hp = scope.request_clause("sr", 1)
+    history = await db.fetchrow(f"""
         SELECT COUNT(*) as total,
-               COUNT(*) FILTER (WHERE status::text = 'COMPLETED') as completed,
-               COUNT(*) FILTER (WHERE status::text = 'REJECTED') as rejected
-        FROM service_requests WHERE user_id = (SELECT user_id FROM service_requests WHERE id = $1)
-    """, sr["id"])
+               COUNT(*) FILTER (WHERE sr.status::text = 'COMPLETED') as completed,
+               COUNT(*) FILTER (WHERE sr.status::text = 'REJECTED') as rejected
+        FROM service_requests sr WHERE sr.user_id = $1 {hc}
+    """, sr["user_id"], *hp)
 
-    # Similar past decisions
-    similar = await db.fetch("""
-        SELECT status::text, rejection_reason, total_amount
-        FROM service_requests
-        WHERE workflow_code = $1 AND status::text IN ('COMPLETED', 'REJECTED')
-        ORDER BY updated_at DESC LIMIT 5
-    """, sr["workflow_code"])
+    # Similar past decisions — same workflow, inside the scope
+    mc, mp = scope.request_clause("sr", 1)
+    similar = await db.fetch(f"""
+        SELECT sr.status::text AS status, sr.rejection_reason, sr.total_amount
+        FROM service_requests sr
+        WHERE sr.workflow_code = $1 AND sr.status::text IN ('COMPLETED', 'REJECTED') {mc}
+        ORDER BY sr.updated_at DESC LIMIT 5
+    """, sr["workflow_code"], *mp)
 
-    # Document count
+    # Documents of THIS request (not every file the citizen ever uploaded)
     doc_count = await db.fetchval("""
-        SELECT COUNT(*) FROM uploaded_files
-        WHERE user_id = (SELECT user_id FROM service_requests WHERE id = $1)
+        SELECT COUNT(*) FROM service_request_documents WHERE service_request_id = $1
     """, sr["id"])
 
     # Build data context for LLM
@@ -166,35 +177,32 @@ Responde en español, formato conciso con viñetas.
 
 async def assess_request_risk(db, **kwargs) -> dict:
     """Deep risk scoring with LLM pattern analysis."""
-    reference = kwargs.get("reference", "")
+    scope = scope_of(kwargs)
+    reference = _reference(kwargs)
     if not reference:
         return {"error": "Proporcione la referencia"}
 
-    sr = await db.fetchrow("""
-        SELECT sr.id, sr.reference, sr.total_amount, sr.workflow_code,
-               sr.form_data, sr.submitted_at, sr.status::text, sr.entity_code,
-               w.name_es as workflow_name,
-               u.full_name, u.created_at as user_created_at
-        FROM service_requests sr
-        LEFT JOIN workflows w ON w.code = sr.workflow_code
-        LEFT JOIN users u ON u.id = sr.user_id
-        WHERE sr.reference ILIKE '%' || $1 || '%'
-        LIMIT 1
-    """, reference)
+    sr = await _scoped_request(db, scope, reference, """
+        sr.id, sr.reference, sr.total_amount, sr.workflow_code,
+        sr.form_data, sr.submitted_at, sr.status::text AS status, sr.entity_code, sr.user_id,
+        w.name_es as workflow_name,
+        u.full_name, u.created_at as user_created_at""")
 
     if not sr:
         return {"error": f"Dossier '{reference}' no encontrado"}
 
-    # Gather risk signals
-    rejection_count = await db.fetchval("""
-        SELECT COUNT(*) FROM service_requests
-        WHERE user_id = (SELECT user_id FROM service_requests WHERE id = $1) AND status::text = 'REJECTED'
-    """, sr["id"])
+    # Gather risk signals — inside the caller's scope only
+    rc, rp = scope.request_clause("sr", 1)
+    rejection_count = await db.fetchval(f"""
+        SELECT COUNT(*) FROM service_requests sr
+        WHERE sr.user_id = $1 AND sr.status::text = 'REJECTED' {rc}
+    """, sr["user_id"], *rp)
 
-    avg_amount = await db.fetchval("""
-        SELECT AVG(total_amount) FROM service_requests
-        WHERE workflow_code = $1 AND total_amount > 0 AND status::text = 'COMPLETED'
-    """, sr["workflow_code"])
+    ac, ap = scope.request_clause("sr", 1)
+    avg_amount = await db.fetchval(f"""
+        SELECT AVG(sr.total_amount) FROM service_requests sr
+        WHERE sr.workflow_code = $1 AND sr.total_amount > 0 AND sr.status::text = 'COMPLETED' {ac}
+    """, sr["workflow_code"], *ap)
 
     data_context = f"""
 DOSSIER: {sr['reference']} — {sr['workflow_name']}
@@ -231,36 +239,23 @@ Sé preciso y factual. Formato conciso.
 
 async def find_similar_cases(db, **kwargs) -> dict:
     """Find and ANALYZE past decisions for similar cases."""
-    workflow_code = kwargs.get("workflow_code", "")
-    limit = min(int(kwargs.get("limit", 5)), 10)
-    if not workflow_code:
+    scope = scope_of(kwargs)
+    if not kwargs.get("workflow_code"):
         return {"error": "Proporcione el workflow_code"}
+    workflow_code = await require_workflow(db, scope, kwargs.get("workflow_code"))
+    try:
+        limit = max(1, min(int(kwargs.get("limit", 5)), 10))
+    except (TypeError, ValueError):
+        limit = 5
 
-    conditions = ["sr.workflow_code = $1", "sr.status::text IN ('COMPLETED', 'REJECTED')"]
-    params = [workflow_code]
-    idx = 1
-
-    ef, ep = _entity_filter(kwargs, "sr", idx)
-    if ef:
-        conditions.append(ef.lstrip("AND "))
-        params.extend(ep)
-        idx += len(ep)
-    sf, sp = _site_filter(kwargs, "sr", idx)
-    if sf:
-        conditions.append(sf.lstrip("AND "))
-        params.extend(sp)
-        idx += len(sp)
-
-    params.append(limit)
-    where = " AND ".join(conditions)
-
+    sc, sp = scope.request_clause("sr", 2)
     rows = await db.fetch(f"""
-        SELECT sr.reference, sr.status::text, sr.total_amount, sr.currency,
+        SELECT sr.reference, sr.status::text AS status, sr.total_amount, sr.currency,
                sr.rejection_reason, sr.completed_at, sr.solicitud_type
         FROM service_requests sr
-        WHERE {where}
-        ORDER BY sr.updated_at DESC LIMIT ${idx + 1}
-    """, *params)
+        WHERE sr.workflow_code = $1 AND sr.status::text IN ('COMPLETED', 'REJECTED') {sc}
+        ORDER BY sr.updated_at DESC LIMIT $2
+    """, workflow_code, limit, *sp)
 
     if not rows:
         return {"workflow_code": workflow_code, "similar_cases": [], "count": 0, "analysis": "No hay casos similares."}
@@ -297,23 +292,18 @@ Formato conciso, máximo 200 palabras.
 
 async def summarize_request(db, **kwargs) -> dict:
     """LLM-generated executive summary of a dossier for quick agent review."""
-    reference = kwargs.get("reference", "")
+    scope = scope_of(kwargs)
+    reference = _reference(kwargs)
     if not reference:
         return {"error": "Proporcione la referencia"}
 
-    sr = await db.fetchrow("""
-        SELECT sr.id, sr.reference, sr.workflow_code, sr.solicitud_type,
-               sr.status::text, sr.total_amount, sr.currency,
-               sr.submitted_at, sr.payment_status, sr.cita_date,
-               sr.notes, sr.rejection_reason, sr.escalated, sr.form_data,
-               w.name_es as workflow_name, w.sla_hours,
-               u.full_name as citizen_name
-        FROM service_requests sr
-        LEFT JOIN workflows w ON w.code = sr.workflow_code
-        LEFT JOIN users u ON u.id = sr.user_id
-        WHERE sr.reference ILIKE '%' || $1 || '%'
-        LIMIT 1
-    """, reference)
+    sr = await _scoped_request(db, scope, reference, """
+        sr.id, sr.reference, sr.workflow_code, sr.solicitud_type,
+        sr.status::text AS status, sr.total_amount, sr.currency,
+        sr.submitted_at, sr.payment_status, sr.cita_date,
+        sr.notes, sr.rejection_reason, sr.escalated, sr.form_data,
+        w.name_es as workflow_name, w.sla_hours,
+        u.full_name as citizen_name""")
 
     if not sr:
         return {"error": f"Dossier '{reference}' no encontrado"}
@@ -372,22 +362,9 @@ Formato ficha compacta con ▸ indicadores.
 
 async def predict_sla_risk(db, **kwargs) -> dict:
     """Predict SLA risks with LLM analysis of patterns."""
-    conditions = ["sr.status::text NOT IN ('COMPLETED', 'CANCELLED', 'EXPIRED', 'REJECTED')"]
-    params = []
-    idx = 0
-
-    ef, ep = _entity_filter(kwargs, "sr", idx)
-    if ef:
-        conditions.append(ef.lstrip("AND "))
-        params.extend(ep)
-        idx += len(ep)
-    sf, sp = _site_filter(kwargs, "sr", idx)
-    if sf:
-        conditions.append(sf.lstrip("AND "))
-        params.extend(sp)
-        idx += len(sp)
-
-    where = " AND ".join(conditions)
+    scope = scope_of(kwargs)
+    sc, params = scope.request_clause("sr", 0)
+    where = "sr.status::text NOT IN ('COMPLETED', 'CANCELLED', 'EXPIRED', 'REJECTED')" + sc
 
     rows = await db.fetch(f"""
         SELECT sr.reference, sr.workflow_code, sr.status::text, sr.entity_code,
@@ -441,25 +418,29 @@ Formato tabla o lista priorizada.
 
 async def suggest_reassignment(db, **kwargs) -> dict:
     """LLM-reasoned reassignment based on workload, specialization, and performance."""
-    reference = kwargs.get("reference", "")
+    scope = scope_of(kwargs)
+    reference = _reference(kwargs)
     if not reference:
         return {"error": "Proporcione la referencia de la solicitud"}
 
-    sr = await db.fetchrow("""
+    sc, sp = scope.request_clause("sr", 1)
+    sr = await db.fetchrow(f"""
         SELECT sr.id, sr.reference, sr.workflow_code, sr.entity_code,
-               sr.assigned_to, sr.total_amount, sr.status::text,
+               sr.assigned_to, sr.total_amount, sr.status::text AS status,
                u.full_name as current_agent_name, w.name_es as workflow_name
         FROM service_requests sr
         LEFT JOIN users u ON u.id = sr.assigned_to
         LEFT JOIN workflows w ON w.code = sr.workflow_code
-        WHERE sr.reference ILIKE '%' || $1 || '%'
-        LIMIT 1
-    """, reference)
+        WHERE sr.reference = $1 {sc}
+    """, reference, *sp)
 
     if not sr:
         return {"error": f"Solicitud '{reference}' no encontrada"}
 
-    agents = await db.fetch("""
+    # Candidates: agents of the request's entity that the caller supervises
+    # (same entity, and the caller's site when they are on a satellite site).
+    ac, ap = scope.agent_clause("ap", 1)
+    agents = await db.fetch(f"""
         SELECT u.full_name, aw.current_assignments, aw.capacity_percentage,
                aw.workload_status::text, aw.completion_rate_7d, aw.quality_score_avg,
                ap.specializations
@@ -469,9 +450,10 @@ async def suggest_reassignment(db, **kwargs) -> dict:
         WHERE ap.entity_id = (SELECT id FROM entities WHERE code = $1 LIMIT 1)
           AND ap.is_active = true
           AND COALESCE(aw.workload_status::text, 'available') NOT IN ('overloaded', 'unavailable')
+          {ac}
         ORDER BY COALESCE(aw.capacity_percentage, 0) ASC
         LIMIT 5
-    """, sr["entity_code"])
+    """, sr["entity_code"], *ap)
 
     data_context = f"""
 SOLICITUD: {sr['reference']} — {sr['workflow_name']}
@@ -517,7 +499,8 @@ Proporciona tu recomendación con justificación clara.
 # ============================================================================
 
 async def get_system_health(db, **kwargs) -> dict:
-    """System health with LLM anomaly detection."""
+    """System health with LLM anomaly detection (administrators only)."""
+    _require_admin(scope_of(kwargs))
     status_counts = await db.fetch("""
         SELECT status::text, COUNT(*) as cnt FROM service_requests
         WHERE created_at >= NOW() - INTERVAL '7 days' GROUP BY status ORDER BY cnt DESC
@@ -565,7 +548,8 @@ Formato dashboard exécutif, conciso.
 # ============================================================================
 
 async def optimize_workload(db, **kwargs) -> dict:
-    """LLM-analyzed workload optimization suggestions."""
+    """LLM-analyzed workload optimization suggestions (administrators only)."""
+    _require_admin(scope_of(kwargs))
     rows = await db.fetch("""
         SELECT u.full_name, e.code as entity_code, e.name as entity_name,
                aw.current_assignments, aw.capacity_percentage,
@@ -664,7 +648,7 @@ try:
         ("predict_sla_risk", _FD(
             name="predict_sla_risk",
             description="Predicción IA de qué dossiers van a incumplir el SLA. Usa cuando se pregunta 'SLA en riesgo', 'qué va a vencer', 'urgencias'.",
-            parameters={"type": "object", "properties": {"entity_code": {"type": "string", "description": "Código entidad (opcional)"}}},
+            parameters={"type": "object", "properties": {}},
         )),
         ("suggest_reassignment", _FD(
             name="suggest_reassignment",
