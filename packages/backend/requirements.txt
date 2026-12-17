@@ -33,7 +33,7 @@ bcrypt>=4.2.0          # app/modules/auth/services/password_service.py
 python-multipart>=0.0.18
 cryptography>=44.0.1
 pyotp==2.9.0
-qrcode==7.4.2
+qrcode==8.2
 
 # Cache
 redis>=5.0.1  # redis.asyncio (aioredis was merged into redis-py)
