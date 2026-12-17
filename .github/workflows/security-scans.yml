@@ -38,9 +38,12 @@ env:
   ZIZMOR_VERSION: '1.33.1'
   PIP_AUDIT_VERSION: '2.10.1'
   # Ratchets measured 2026-12-16 — lower them when fixed, never raise them.
-  NPM_PROD_MAX_CRITICAL: '4'
-  NPM_PROD_MAX_HIGH: '26'
-  PIP_MAX_VULNS: '17'      # measured on the first Linux run (starlette 0.41.3 x7, python-jose, ecdsa, ...)
+  # 2026-12-16 deps PR: 4/26 -> 1/12. Left: next 14 EOL (critical, fix = Next 15.5
+  # major; image optimizer disabled meanwhile), firebase 13, sharp 0.35, zod 4,
+  # next-pwa/workbox (majors), xlsx (no upstream fix).
+  NPM_PROD_MAX_CRITICAL: '1'
+  NPM_PROD_MAX_HIGH: '12'
+  PIP_MAX_VULNS: '0'       # was 17 (starlette x7, python-jose, ecdsa): fastapi 0.168 / starlette 1.x, jose removed
   STAGING_BACKEND: https://taxasge-backend-staging-xrlbgdr5eq-uc.a.run.app
   STAGING_FRONTEND: https://taxasge-frontend-staging-xrlbgdr5eq-uc.a.run.app
 

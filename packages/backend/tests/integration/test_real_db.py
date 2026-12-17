@@ -12,6 +12,8 @@ NOTE: These tests use REAL database connections and REAL user data
 Test users: Uses existing users from Supabase (libressay@gmail.com, user@odoolab.site, validation@example.com)
 """
 
+import os
+
 import pytest
 import pytest_asyncio
 import asyncio
@@ -42,9 +44,10 @@ TEST_USERS = [
     }
 ]
 
-# Test password (MUST match actual password in Supabase)
-# If this password is wrong, login tests will fail
-TEST_PASSWORD = "Test123!"
+# Password of the TEST_USERS accounts, provided at run time (never committed:
+# this repository is public). The module is skipped when it is not set.
+TEST_PASSWORD = os.environ.get("REAL_DB_TEST_PASSWORD", "")
+pytestmark = pytest.mark.skipif(not TEST_PASSWORD, reason="REAL_DB_TEST_PASSWORD not set")
 
 
 @pytest_asyncio.fixture(scope="module")

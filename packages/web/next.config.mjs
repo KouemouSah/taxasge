@@ -24,31 +24,18 @@ const nextConfig = {
   output: 'standalone', // Enable standalone output for Docker
 
   images: {
-    unoptimized: false, // Enable image optimization
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: '**.run.app', // Cloud Run domains
-      },
-      {
-        protocol: 'https',
-        hostname: 'storage.googleapis.com',
-      },
-      {
-        protocol: 'https',
-        hostname: 'firebasestorage.googleapis.com',
-      },
-      {
-        protocol: 'https',
-        hostname: 'taxasge-dev.firebasestorage.app',
-        pathname: '/application-attachments/**',
-      },
-      {
-        protocol: 'https',
-        hostname: '**.supabase.co',
-      },
-    ],
-    formats: ['image/avif', 'image/webp'],
+    // SECURITY (2026-12-16): the /_next/image optimizer is DISABLED.
+    // Next 14.x is end-of-life and the Image Optimization API carries
+    // unauthenticated RCE / DoS / SSRF advisories fixed only in 15.5.x
+    // (GHSA-2xp9-vwfh-vxw4, GHSA-2464-fhr4-w9xw, GHSA-h64f-5h5j-jqjh,
+    // GHSA-9g9p-9gw9-jx7f, GHSA-3x4c-7xq6-9pq8). The previous remotePatterns
+    // (**.run.app, **.supabase.co, storage.googleapis.com) accepted images
+    // hosted by ANYONE on those platforms. Usage is tiny (logo, profile photo,
+    // QR data URL), so images are served as-is. Re-enable only after the
+    // Next 15.5+ migration, with remotePatterns pinned to our own hosts.
+    // Guarded by src/__tests__/next-config-security.test.ts.
+    unoptimized: true,
+    remotePatterns: [],
   },
 
   // SEO & Performance
