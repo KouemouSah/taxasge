@@ -885,18 +885,18 @@ async def get_history_statistics(
     """
     conn = db
 
-    # Build workflow filter
-    workflow_filter = ""
-    if workflow_codes:
-        workflow_list = ", ".join(f"'{w}'" for w in workflow_codes)
-        workflow_filter = f"AND sr.workflow_code IN ({workflow_list})"
+    # Workflow filter and look-back window are bound parameters ($1, $2).
+    # The former filter quoted the workflow_codes query values into the SQL
+    # text (SQL injection by any service_request.view holder).
+    workflow_filter = "AND ($1::text[] IS NULL OR sr.workflow_code = ANY($1::text[]))"
+    params = (workflow_codes or None, days)
 
     # Action distribution query
     action_dist_query = f"""
         SELECT h.action, COUNT(*) as count
         FROM service_request_history h
-        JOIN service_requests sr ON sr.id = h.request_id
-        WHERE h.performed_at >= NOW() - INTERVAL '{days} days'
+        JOIN service_requests sr ON sr.id = h.service_request_id
+        WHERE h.performed_at >= NOW() - make_interval(days => $2)
         {workflow_filter}
         GROUP BY h.action
         ORDER BY count DESC
@@ -906,16 +906,16 @@ async def get_history_statistics(
     time_by_status_query = f"""
         WITH status_durations AS (
             SELECT
-                h.request_id,
+                h.service_request_id,
                 h.new_status as status,
                 h.performed_at,
                 LEAD(h.performed_at) OVER (
-                    PARTITION BY h.request_id ORDER BY h.performed_at
+                    PARTITION BY h.service_request_id ORDER BY h.performed_at
                 ) as next_action_at
             FROM service_request_history h
-            JOIN service_requests sr ON sr.id = h.request_id
+            JOIN service_requests sr ON sr.id = h.service_request_id
             WHERE h.action = 'status_change'
-              AND h.performed_at >= NOW() - INTERVAL '{days} days'
+              AND h.performed_at >= NOW() - make_interval(days => $2)
             {workflow_filter}
         )
         SELECT
@@ -933,10 +933,10 @@ async def get_history_statistics(
         SELECT
             DATE(h.performed_at) as activity_date,
             COUNT(*) as action_count,
-            COUNT(DISTINCT h.request_id) as request_count
+            COUNT(DISTINCT h.service_request_id) as request_count
         FROM service_request_history h
-        JOIN service_requests sr ON sr.id = h.request_id
-        WHERE h.performed_at >= NOW() - INTERVAL '{days} days'
+        JOIN service_requests sr ON sr.id = h.service_request_id
+        WHERE h.performed_at >= NOW() - make_interval(days => $2)
         {workflow_filter}
         GROUP BY DATE(h.performed_at)
         ORDER BY activity_date DESC
@@ -947,18 +947,18 @@ async def get_history_statistics(
     totals_query = f"""
         SELECT
             COUNT(*) as total_actions,
-            COUNT(DISTINCT h.request_id) as total_requests
+            COUNT(DISTINCT h.service_request_id) as total_requests
         FROM service_request_history h
-        JOIN service_requests sr ON sr.id = h.request_id
-        WHERE h.performed_at >= NOW() - INTERVAL '{days} days'
+        JOIN service_requests sr ON sr.id = h.service_request_id
+        WHERE h.performed_at >= NOW() - make_interval(days => $2)
         {workflow_filter}
     """
 
     # Execute queries
-    action_rows = await conn.fetch(action_dist_query)
-    time_rows = await conn.fetch(time_by_status_query)
-    daily_rows = await conn.fetch(daily_activity_query)
-    totals_row = await conn.fetchrow(totals_query)
+    action_rows = await conn.fetch(action_dist_query, *params)
+    time_rows = await conn.fetch(time_by_status_query, *params)
+    daily_rows = await conn.fetch(daily_activity_query, *params)
+    totals_row = await conn.fetchrow(totals_query, *params)
 
     # Process results
     action_distribution = [
