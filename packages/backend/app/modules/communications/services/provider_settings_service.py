@@ -18,8 +18,27 @@ from ..models.provider_settings import (
     ProviderSettingsResponse,
     ProviderTestResponse
 )
-from ..repositories.provider_settings_repository import ProviderSettingsRepository
-from .sms_provider_service import SmsService, get_sms_service
+from ..repositories.provider_settings_repository import (
+    ProviderSettingsRepository,
+    SECRET_MANAGED_PROVIDER_KEYS,
+    is_secret_managed,
+)
+from .sms_provider_service import get_sms_service
+
+
+def _reject_secret_managed_key(provider_code: str, data) -> None:
+    """422 when an admin tries to store a key that lives in Secret Manager:
+    it would be silently ignored at send time."""
+    if not is_secret_managed(provider_code):
+        return
+    if getattr(data, "api_key", None) or getattr(data, "api_secret", None):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                f"The {provider_code} API key is managed in Secret Manager "
+                f"({SECRET_MANAGED_PROVIDER_KEYS[provider_code]}); it cannot be set here."
+            ),
+        )
 
 
 class ProviderSettingsService:
@@ -35,6 +54,7 @@ class ProviderSettingsService:
         created_by: Optional[UUID] = None
     ) -> ProviderSettingsResponse:
         """Create a new provider configuration"""
+        _reject_secret_managed_key(data.provider_code, data)
         # Check if code already exists
         existing = await self.repository.find_by_code(db, data.provider_code)
         if existing:
@@ -113,6 +133,8 @@ class ProviderSettingsService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Provider not found: {provider_id}"
             )
+
+        _reject_secret_managed_key(existing.provider_code, data)
 
         # If setting as default, unset other defaults of same type
         if data.is_default is True:
@@ -206,10 +228,7 @@ class ProviderSettingsService:
 
         try:
             # Create SMS service with provider credentials
-            sms_service = get_sms_service(
-                api_key=api_key,
-                provider="infobip"
-            )
+            sms_service = get_sms_service(credentials)
 
             # Try to get account balance as a connection test
             balance = sms_service.get_balance()

@@ -20,6 +20,18 @@ from ..models.provider_settings import (
 )
 
 
+# Providers whose API key lives in Secret Manager only (decision 2026-12-17):
+# the DB column is never read nor written for them, so a dump of the database
+# no longer contains a usable key and rotation is a Secret Manager operation.
+SECRET_MANAGED_PROVIDER_KEYS = {
+    "INFOBIP_SMS": "infobip-api-key",
+}
+
+
+def is_secret_managed(provider_code: Optional[str]) -> bool:
+    return provider_code in SECRET_MANAGED_PROVIDER_KEYS
+
+
 class ProviderSettingsRepository:
     """Repository for communication provider settings"""
 
@@ -265,8 +277,13 @@ class ProviderSettingsRepository:
         if isinstance(config, str):
             config = json.loads(config)
 
+        if is_secret_managed(provider_code):
+            from app.core.secrets import get_secret
+            api_key = get_secret(SECRET_MANAGED_PROVIDER_KEYS[provider_code])
+        else:
+            api_key = self._decrypt(row["api_key_encrypted"]) if row["api_key_encrypted"] else None
         return {
-            "api_key": self._decrypt(row["api_key_encrypted"]) if row["api_key_encrypted"] else None,
+            "api_key": api_key,
             "api_secret": self._decrypt(row["api_secret_encrypted"]) if row["api_secret_encrypted"] else None,
             "api_base_url": row["api_base_url"],
             "config": config
@@ -284,7 +301,10 @@ class ProviderSettingsRepository:
             provider_name=row["provider_name"],
             provider_code=row["provider_code"],
             api_base_url=row["api_base_url"],
-            has_api_key=bool(row["api_key_encrypted"]),
+            # Secret-managed keys are reported as present: their existence is
+            # checked by the connection test, never by reading the DB column.
+            has_api_key=is_secret_managed(row["provider_code"]) or bool(row["api_key_encrypted"]),
+            api_key_source="secret_manager" if is_secret_managed(row["provider_code"]) else "database",
             has_api_secret=bool(row["api_secret_encrypted"]),
             config=config or {},
             is_active=row["is_active"],

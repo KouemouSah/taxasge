@@ -82,6 +82,13 @@ class PaymentStatusResult:
     receipt_pdf_bytes: Optional[bytes] = None
     validated_by: Optional[str] = None
     error: Optional[str] = None
+    # Machine-readable failure reason. ALREADY_PROCESSED means a concurrent
+    # actor (second agent, double click, duplicate webhook) changed the
+    # payment state first — callers map it to HTTP 409.
+    error_code: Optional[str] = None
+
+
+ALREADY_PROCESSED = "ALREADY_PROCESSED"
 
 
 @dataclass

@@ -27,7 +27,7 @@ from app.modules.communications.services.email_service import EmailService, get_
 from app.modules.communications.services.communication_service import CommunicationService
 from app.modules.communications.models.communication import EmailTemplate
 from app.modules.communications.services.provider_settings_service import ProviderSettingsService
-from app.modules.communications.services.sms_provider_service import SmsService
+from app.modules.communications.services.sms_provider_service import get_sms_service
 from app.modules.communications.services.sms_template_service import SmsTemplateService
 from app.modules.communications.models.sms_template import SmsTemplateRenderRequest
 from app.modules.auth.middleware.auth_middleware import get_current_user
@@ -321,12 +321,7 @@ async def send_sms_with_template(
             )
 
         # 4. Send SMS
-        sms_service = SmsService(
-            provider="infobip",
-            api_key=api_key,
-            base_url="y45e8g.api.infobip.com",
-            sender_id="Facil"
-        )
+        sms_service = get_sms_service(credentials)
 
         result = sms_service.send_sms(
             to=request.to_phone,
@@ -459,12 +454,7 @@ async def notify_user_via_sms(
             )
 
         # 7. Send SMS
-        sms_service = SmsService(
-            provider="infobip",
-            api_key=api_key,
-            base_url="y45e8g.api.infobip.com",
-            sender_id="Facil"
-        )
+        sms_service = get_sms_service(credentials)
 
         result = sms_service.send_sms(
             to=user.phone_number,

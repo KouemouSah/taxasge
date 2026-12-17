@@ -8,6 +8,7 @@ Protected by admin.monitoring permission.
 
 from fastapi import APIRouter, Depends, Query, HTTPException
 from typing import Dict, Any
+from uuid import UUID
 from enum import Enum
 from datetime import datetime, timezone
 import asyncio
@@ -15,6 +16,7 @@ import asyncpg
 from loguru import logger
 
 from app.modules.auth.middleware.auth_middleware import get_current_user
+from app.modules.users.models.user import UserResponse
 from app.modules.permissions.middleware.permission_middleware import permission_required
 from app.database.connection import get_database, db_manager
 
@@ -26,7 +28,7 @@ async def get_slow_queries(
     limit: int = Query(20, le=50),
     min_calls: int = Query(5, ge=1),
     db: asyncpg.Connection = Depends(get_database),
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: UserResponse = Depends(get_current_user),
     _=Depends(permission_required("admin.monitoring")),
 ):
     """Top N slowest queries by mean execution time from pg_stat_statements."""
@@ -67,7 +69,7 @@ async def get_slow_queries(
 async def get_frequent_queries(
     limit: int = Query(20, le=50),
     db: asyncpg.Connection = Depends(get_database),
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: UserResponse = Depends(get_current_user),
     _=Depends(permission_required("admin.monitoring")),
 ):
     """Top N most-called queries from pg_stat_statements."""
@@ -94,7 +96,7 @@ async def get_frequent_queries(
 
 @router.get("/connection-pool")
 async def get_connection_pool_stats(
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: UserResponse = Depends(get_current_user),
     _=Depends(permission_required("admin.monitoring")),
 ):
     """Asyncpg connection pool metrics."""
@@ -114,7 +116,7 @@ async def get_connection_pool_stats(
 @router.get("/database-stats")
 async def get_database_stats(
     db: asyncpg.Connection = Depends(get_database),
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: UserResponse = Depends(get_current_user),
     _=Depends(permission_required("admin.monitoring")),
 ):
     """Table sizes, row estimates, and unused indexes."""
@@ -155,7 +157,7 @@ async def get_database_stats(
 @router.get("/lock-status")
 async def get_lock_status(
     db: asyncpg.Connection = Depends(get_database),
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: UserResponse = Depends(get_current_user),
     _=Depends(permission_required("admin.monitoring")),
 ):
     """Current PostgreSQL lock status and active connections."""
@@ -192,7 +194,7 @@ async def get_lock_status(
 
 @router.get("/operations/dashboard")
 async def get_operations_dashboard(
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: UserResponse = Depends(get_current_user),
     _=Depends(permission_required("admin.monitoring")),
 ):
     """Aggregated operational dashboard: payments, agents, pipeline, locks."""
@@ -334,7 +336,7 @@ async def get_operations_dashboard(
 
 @router.get("/operations/integrations")
 async def get_integration_health(
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: UserResponse = Depends(get_current_user),
     _=Depends(permission_required("admin.monitoring")),
 ):
     """Health status of all external integrations: DB, Redis, BANGE, Gemini."""
@@ -426,7 +428,7 @@ _ALLOWED_MATERIALIZED_VIEWS = frozenset({
 async def trigger_cron_job(
     job_name: CronJobName,
     db: asyncpg.Connection = Depends(get_database),
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: UserResponse = Depends(get_current_user),
     _=Depends(permission_required("admin.monitoring")),
 ):
     """Manually trigger a CRON job. Rate limited to 1 per minute per job."""
@@ -443,7 +445,7 @@ async def trigger_cron_job(
     # Set rate-limit BEFORE execution to prevent double-trigger during long jobs
     await cache.set(rate_key, {"triggered": True}, ttl=60)
 
-    user_email = current_user.get("email", "unknown")
+    user_email = getattr(current_user, "email", None) or "unknown"
     logger.info(f"CRON_MANUAL_TRIGGER: {job_name.value} by {user_email}")
 
     result: Dict[str, Any] = {}
@@ -482,7 +484,7 @@ async def trigger_cron_job(
                 rebalance_entity_workload,
             )
             entities = await db.fetch(
-                "SELECT DISTINCT e.code AS entity_code "
+                "SELECT DISTINCT e.id AS entity_id, e.code AS entity_code "
                 "FROM agent_profiles ap "
                 "JOIN entities e ON e.id = ap.entity_id "
                 "WHERE ap.is_active = true AND ap.entity_id IS NOT NULL"
@@ -490,9 +492,11 @@ async def trigger_cron_job(
             total_reassigned = 0
             for row in entities:
                 try:
-                    r = await rebalance_entity_workload(db, row["entity_code"])
+                    r = await rebalance_entity_workload(
+                        row["entity_id"], db, performed_by=UUID(str(current_user.id)),
+                    )
                     if r and isinstance(r, dict):
-                        total_reassigned += r.get("reassigned", 0)
+                        total_reassigned += r.get("reassignments_made", 0)
                 except Exception as e:
                     logger.warning(f"Rebalance {row['entity_code']} failed: {e}")
             result = {"total_reassigned": total_reassigned, "entities_processed": len(entities)}

@@ -40,6 +40,8 @@ import {
   setUserProfile,
 } from '@core/auth/auth-storage';
 import { clearBiometricCredentials } from '@core/security/biometric-login';
+import { chatStore } from '@core/storage/mmkv';
+import { clearAll as clearNotificationInbox } from '@core/notifications/notifications-storage';
 import { setSentryUser } from '@core/observability/sentry';
 import { identifyLogRocket } from '@core/observability/logrocket';
 import { reportDeviceIntegrity } from '@core/security/device-integrity';
@@ -462,6 +464,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     } finally {
       await clearAllAuthData();
       await clearBiometricCredentials();
+      // User-scoped local data must not survive into the next session on a
+      // shared device (chat history, notification inbox).
+      chatStore.clearAll();
+      clearNotificationInbox();
       // Clear the React Query cache (in-memory + persisted MMKV bucket).
       // Without this, the next user's cold start would briefly read the
       // previous user's whitelisted entries from MMKV (dashboard,

@@ -10,18 +10,13 @@
 
 import { useState, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MMKV } from 'react-native-mmkv';
+import { chatStore } from '@core/storage/mmkv';
 
 import { sendChatMessage } from './chatbot-api';
 import type { ChatMessage, ChatResponse } from '../types/chatbot.types';
 
-// Persistence via MMKV (sync, fast).
-let storage: MMKV | null = null;
-try {
-  storage = new MMKV({ id: 'chatbot-persistence' });
-} catch {
-  // MMKV unavailable (e.g. JSI not ready in tests) — persistence disabled
-}
+// Persistence: encrypted per-device store, wiped on sign-out (auth-provider).
+const storage = chatStore;
 
 let messageCounter = 0;
 function nextId(): string {
@@ -30,7 +25,6 @@ function nextId(): string {
 }
 
 function loadPersistedMessages(): ChatMessage[] {
-  if (!storage) return [];
   try {
     const raw = storage.getString('messages');
     if (!raw) return [];
@@ -40,7 +34,6 @@ function loadPersistedMessages(): ChatMessage[] {
 }
 
 function persistMessages(messages: ChatMessage[], conversationId?: string) {
-  if (!storage) return;
   try {
     storage.set('messages', JSON.stringify(messages.slice(-50))); // Keep last 50
     if (conversationId) storage.set('conversationId', conversationId);
@@ -53,7 +46,7 @@ export function useChatbot() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const conversationIdRef = useRef<string | undefined>(
-    storage?.getString('conversationId') || undefined
+    storage.getString('conversationId') || undefined
   );
 
   const send = useCallback(
@@ -138,10 +131,8 @@ export function useChatbot() {
     setMessages([]);
     conversationIdRef.current = undefined;
     setError(null);
-    if (storage) {
-      storage.delete('messages');
-      storage.delete('conversationId');
-    }
+    storage.delete('messages');
+    storage.delete('conversationId');
   }, []);
 
   return { messages, isLoading, error, send, clearChat };

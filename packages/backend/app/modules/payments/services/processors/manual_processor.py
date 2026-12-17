@@ -27,7 +27,15 @@ from .base import (
     PaymentContext,
     PaymentInitResult,
     PaymentStatusResult,
+    ALREADY_PROCESSED,
 )
+
+
+def _receipt_language(user_data) -> str:
+    """Receipt language = payer's preferred language when supported."""
+    lang = (user_data.get("preferred_language") if user_data else None) or "es"
+    lang = str(lang).lower()[:2]
+    return lang if lang in ("es", "fr", "en") else "es"
 
 
 class ManualValidationProcessor(PaymentProcessorBase):
@@ -326,6 +334,12 @@ class ManualValidationProcessor(PaymentProcessorBase):
             # 6. Update payment status. validated_by_agent_id stores agent_profiles.id
             # (FK to agent_profiles — enforced by
             # service_payments_validated_by_agent_profile_id_fkey).
+            #
+            # The UPDATE is conditional on the current state and runs in ONE
+            # transaction with the service_request / batch updates: two agents
+            # (or a double click) racing on the same payment cannot both
+            # validate it, nor validate-then-reject it. The loser gets
+            # ALREADY_PROCESSED (HTTP 409) and nothing is written.
             paid_at = datetime.now(timezone.utc)
             update_query = """
                 UPDATE service_payments
@@ -337,75 +351,31 @@ class ManualValidationProcessor(PaymentProcessorBase):
                     validation_comment = $4,
                     updated_at = NOW()
                 WHERE id = $1::uuid
+                  AND workflow_status = 'pending_agent_review'
                 RETURNING *
             """
-            updated = await db.fetchrow(
-                update_query,
-                payment_id,
-                paid_at,
-                agent_profile_id,
-                validation_comment
-            )
+            async with db.transaction():
+                await db.execute("SET LOCAL lock_timeout = '5s'")
+                updated = await db.fetchrow(
+                    update_query,
+                    payment_id,
+                    paid_at,
+                    agent_profile_id,
+                    validation_comment
+                )
+                if not updated:
+                    return PaymentStatusResult(
+                        payment_id=payment_id,
+                        status=PaymentStatus.PENDING,
+                        error="Payment was already processed by another action",
+                        error_code=ALREADY_PROCESSED,
+                    )
+                await self._sync_request_after_validation(
+                    db, payment, paid_at, agent_profile_id
+                )
 
-            # 6b. Update service_requests to keep tables in sync.
-            # For bundles: only transition to PAID when ALL splits are completed.
-            # A single split validation should not mark the whole SR as PAID.
-            sr_id = payment["service_request_id"]
-            sr_wf = await db.fetchval(
-                "SELECT workflow_code FROM service_requests WHERE id = $1", sr_id
-            )
-            if sr_wf == "BUNDLE_PAYMENT":
-                # Check if all sibling splits are now completed
-                pending_splits = await db.fetchval("""
-                    SELECT COUNT(*) FROM service_payments
-                    WHERE service_request_id = $1
-                      AND workflow_status != 'completed'
-                """, sr_id)
-                if pending_splits == 0:
-                    await db.execute("""
-                        UPDATE service_requests
-                        SET payment_status = 'completed', status = 'PAID',
-                            paid_at = $2, updated_at = NOW()
-                        WHERE id = $1
-                    """, sr_id, paid_at)
-                    logger.info(f"Bundle SR {sr_id}: all splits completed → PAID")
-                else:
-                    logger.info(
-                        f"Bundle SR {sr_id}: split validated, {pending_splits} "
-                        f"splits remaining → stays PAYMENT_PROCESSING"
-                    )
-            else:
-                # Non-bundle: single payment → direct transition to PAID
-                await db.execute("""
-                    UPDATE service_requests
-                    SET payment_status = 'completed', status = 'PAID',
-                        paid_at = $2, updated_at = NOW()
-                    WHERE id = $1
-                """, sr_id, paid_at)
-                logger.info(f"SR {sr_id}: payment validated → PAID")
-
-            # 6c. Batch fan-out: if this payment belongs to a batch,
-            # update ALL sibling payments and service_requests to PAID
-            if payment.get("batch_id"):
-                try:
-                    from app.modules.batch_requests.services.batch_persist_service import (
-                        BatchPersistService,
-                    )
-                    fan_result = await BatchPersistService.fan_out_batch_completion(
-                        db=db,
-                        batch_id=payment["batch_id"],
-                        paid_at=paid_at,
-                        agent_profile_id=agent_profile_id,
-                    )
-                    logger.info(
-                        f"Batch fan-out for batch {payment['batch_id']}: "
-                        f"payments={fan_result['payments_updated']}, "
-                        f"requests={fan_result['requests_updated']}"
-                    )
-                except Exception as e:
-                    logger.error(f"Batch fan-out failed for {payment.get('batch_id')}: {e}")
-
-            # 7. Generate and store receipt PDF
+            # 7. Generate and store receipt PDF (after commit: slow I/O must
+            # not hold row locks; the payment is already durably validated).
             receipt_number = None
             receipt_url = None
             receipt_pdf_bytes = None
@@ -421,7 +391,7 @@ class ManualValidationProcessor(PaymentProcessorBase):
                     validated_by=agent_user_id,
                     validated_by_name=agent_name,
                     validated_at=paid_at,
-                    language="es",  # TODO: Get user's preferred language
+                    language=_receipt_language(user_data),
                     agent_location=agent_location,
                 )
                 receipt_number = receipt_result["receipt_number"]
@@ -429,11 +399,11 @@ class ManualValidationProcessor(PaymentProcessorBase):
                 receipt_pdf_bytes = receipt_result.get("pdf_bytes")
                 logger.info(f"Receipt generated: {receipt_number}")
             except Exception as e:
-                # Log but don't fail the validation
+                # The payment is validated; a missing PDF must not undo it.
+                # Still allocate a unique official number from the shared
+                # counter so the payment is never left without one.
                 logger.error(f"Failed to generate receipt for payment {payment_id}: {e}")
-                # Generate a simple receipt number as fallback
-                receipt_number = await self._generate_receipt_number(db)
-                # Update payment with fallback receipt number
+                receipt_number = await receipt_service.generate_receipt_number_from_db(db)
                 await db.execute(
                     "UPDATE service_payments SET receipt_number = $1 WHERE id = $2::uuid",
                     receipt_number, payment_id
@@ -446,32 +416,9 @@ class ManualValidationProcessor(PaymentProcessorBase):
                 f"Manual payment {payment_id} validated by user {agent_user_id} "
                 f"(profile {agent_profile_id}). Receipt: {receipt_number}"
             )
-
-            # 8. OMS hook: if this payment has fee_type, route linked obligations
-            try:
-                from app.modules.fiscal_services.services.license_service import (
-                    LicenseService,
-                )
-                await LicenseService.on_payment_completed(
-                    db, payment_id, user_id=UUID(agent_user_id) if agent_user_id else None,
-                )
-            except Exception as e:
-                logger.error(
-                    f"OMS hook failed for payment {payment_id}: {e}",
-                    exc_info=True,
-                )
-
-            return PaymentStatusResult(
-                payment_id=payment_id,
-                status=PaymentStatus.COMPLETED,
-                paid=True,
-                paid_at=updated["paid_at"],
-                amount=updated["total_amount"],
-                currency=updated["currency"],
-                receipt_number=receipt_number,
-                receipt_url=receipt_url,
-                receipt_pdf_bytes=receipt_pdf_bytes,
-                validated_by=agent_user_id,
+            return await self._after_validation(
+                db, payment_id, updated, agent_user_id,
+                receipt_number, receipt_url, receipt_pdf_bytes,
             )
 
         except Exception as e:
@@ -481,6 +428,117 @@ class ManualValidationProcessor(PaymentProcessorBase):
                 status=PaymentStatus.PENDING,
                 error=str(e)
             )
+
+    async def _sync_request_after_validation(
+        self,
+        db: asyncpg.Connection,
+        payment,
+        paid_at: datetime,
+        agent_profile_id: str,
+    ) -> None:
+        """Propagate a validated payment to its service request / batch.
+
+        Runs inside the caller's transaction so the payment and its request
+        never disagree.
+        """
+        # 6b. Update service_requests to keep tables in sync.
+        # For bundles: only transition to PAID when ALL splits are completed.
+        # A single split validation should not mark the whole SR as PAID.
+        sr_id = payment["service_request_id"]
+        sr_wf = await db.fetchval(
+            "SELECT workflow_code FROM service_requests WHERE id = $1", sr_id
+        )
+        if sr_wf == "BUNDLE_PAYMENT":
+            # Check if all sibling splits are now completed
+            pending_splits = await db.fetchval("""
+                SELECT COUNT(*) FROM service_payments
+                WHERE service_request_id = $1
+                  AND workflow_status != 'completed'
+            """, sr_id)
+            if pending_splits == 0:
+                await db.execute("""
+                    UPDATE service_requests
+                    SET payment_status = 'completed', status = 'PAID',
+                        paid_at = $2, updated_at = NOW()
+                    WHERE id = $1
+                """, sr_id, paid_at)
+                logger.info(f"Bundle SR {sr_id}: all splits completed → PAID")
+            else:
+                logger.info(
+                    f"Bundle SR {sr_id}: split validated, {pending_splits} "
+                    f"splits remaining → stays PAYMENT_PROCESSING"
+                )
+        else:
+            # Non-bundle: single payment → direct transition to PAID
+            await db.execute("""
+                UPDATE service_requests
+                SET payment_status = 'completed', status = 'PAID',
+                    paid_at = $2, updated_at = NOW()
+                WHERE id = $1
+            """, sr_id, paid_at)
+            logger.info(f"SR {sr_id}: payment validated → PAID")
+
+        # 6c. Batch fan-out: if this payment belongs to a batch,
+        # update ALL sibling payments and service_requests to PAID
+        if payment.get("batch_id"):
+            try:
+                from app.modules.batch_requests.services.batch_persist_service import (
+                    BatchPersistService,
+                )
+                # Savepoint: a fan-out failure is logged without aborting the
+                # enclosing validation transaction.
+                async with db.transaction():
+                    fan_result = await BatchPersistService.fan_out_batch_completion(
+                        db=db,
+                        batch_id=payment["batch_id"],
+                        paid_at=paid_at,
+                        agent_profile_id=agent_profile_id,
+                    )
+                logger.info(
+                    f"Batch fan-out for batch {payment['batch_id']}: "
+                    f"payments={fan_result['payments_updated']}, "
+                    f"requests={fan_result['requests_updated']}"
+                )
+            except Exception as e:
+                logger.error(f"Batch fan-out failed for {payment.get('batch_id')}: {e}")
+
+    async def _after_validation(
+        self,
+        db: asyncpg.Connection,
+        payment_id: str,
+        updated,
+        agent_user_id: Optional[str],
+        receipt_number: Optional[str],
+        receipt_url: Optional[str],
+        receipt_pdf_bytes: Optional[bytes],
+    ) -> PaymentStatusResult:
+        """Post-commit side effects of a validation, then the result."""
+        # 8. OMS hook: if this payment has fee_type, route linked obligations
+        try:
+            from app.modules.fiscal_services.services.license_service import (
+                LicenseService,
+            )
+            await LicenseService.on_payment_completed(
+                db, payment_id, user_id=UUID(agent_user_id) if agent_user_id else None,
+            )
+        except Exception as e:
+            logger.error(
+                f"OMS hook failed for payment {payment_id}: {e}",
+                exc_info=True,
+            )
+
+        return PaymentStatusResult(
+            payment_id=payment_id,
+            status=PaymentStatus.COMPLETED,
+            paid=True,
+            paid_at=updated["paid_at"],
+            amount=updated["total_amount"],
+            currency=updated["currency"],
+            receipt_number=receipt_number,
+            receipt_url=receipt_url,
+            receipt_pdf_bytes=receipt_pdf_bytes,
+            validated_by=agent_user_id,
+        )
 
     async def reject_payment(
         self,
@@ -529,6 +587,7 @@ class ManualValidationProcessor(PaymentProcessorBase):
                     validation_comment = $3,
                     updated_at = NOW()
                 WHERE id = $1::uuid
+                  AND workflow_status = 'pending_agent_review'
                 RETURNING *
             """
             updated = await db.fetchrow(
@@ -539,10 +598,19 @@ class ManualValidationProcessor(PaymentProcessorBase):
             )
 
             if not updated:
+                if not payment:
+                    return PaymentStatusResult(
+                        payment_id=payment_id,
+                        status=PaymentStatus.FAILED,
+                        error="Payment not found",
+                        error_code="NOT_FOUND",
+                    )
+                # Same guard as validate_payment: a concurrent action won.
                 return PaymentStatusResult(
                     payment_id=payment_id,
-                    status=PaymentStatus.FAILED,
-                    error="Payment not found"
+                    status=PaymentStatus.PENDING,
+                    error="Payment was already processed by another action",
+                    error_code=ALREADY_PROCESSED,
                 )
 
             # Note: notification event is published by admin_routes.reject_payment()
@@ -639,20 +707,6 @@ class ManualValidationProcessor(PaymentProcessorBase):
         """Get payment record from database."""
         query = """SELECT * FROM service_payments WHERE id = $1::uuid"""
         return await db.fetchrow(query, payment_id)
-
-    async def _generate_receipt_number(self, db: asyncpg.Connection) -> str:
-        """Generate unique receipt number."""
-        # Format: REC-YYYY-NNNNNN
-        year = datetime.now(timezone.utc).year
-        query = """
-            SELECT COUNT(*) + 1 as next_num
-            FROM service_payments
-            WHERE receipt_number IS NOT NULL
-            AND EXTRACT(YEAR FROM paid_at) = $1
-        """
-        result = await db.fetchrow(query, year)
-        next_num = result["next_num"] if result else 1
-        return f"REC-{year}-{next_num:06d}"
 
 
 # Singleton instance

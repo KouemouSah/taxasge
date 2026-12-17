@@ -92,6 +92,7 @@ const translations = {
     status: 'Estado',
     actions: 'Acciones',
     apiKeyConfigured: 'Clave API configurada',
+    apiKeySecretManager: 'Clave gestionada en Secret Manager (infobip-api-key). Rotarla allí; no se guarda en la plataforma.',
     noApiKey: 'Sin clave API',
     createDialog: {
       title: 'Agregar Proveedor SMS',
@@ -165,6 +166,7 @@ const translations = {
     status: 'Statut',
     actions: 'Actions',
     apiKeyConfigured: 'Cle API configuree',
+    apiKeySecretManager: 'Cle geree dans Secret Manager (infobip-api-key). La faire tourner la-bas ; elle n\'est pas stockee dans la plateforme.',
     noApiKey: 'Pas de cle API',
     createDialog: {
       title: 'Ajouter Fournisseur SMS',
@@ -238,6 +240,7 @@ const translations = {
     status: 'Status',
     actions: 'Actions',
     apiKeyConfigured: 'API key configured',
+    apiKeySecretManager: 'Key managed in Secret Manager (infobip-api-key). Rotate it there; it is not stored in the platform.',
     noApiKey: 'No API key',
     createDialog: {
       title: 'Add SMS Provider',
@@ -576,7 +579,9 @@ export function SmsProviderSettings({ locale }: SmsProviderSettingsProps) {
                         <div>
                           <div className="font-medium">{provider.providerName}</div>
                           <div className="text-sm text-muted-foreground">
-                            {provider.hasApiKey ? t.apiKeyConfigured : t.noApiKey}
+                            {provider.apiKeySource === 'secret_manager'
+                              ? t.apiKeySecretManager
+                              : provider.hasApiKey ? t.apiKeyConfigured : t.noApiKey}
                           </div>
                         </div>
                       </div>
@@ -812,16 +817,23 @@ export function SmsProviderSettings({ locale }: SmsProviderSettingsProps) {
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="edit-apiKey">{t.form.apiKeyEdit}</Label>
-                <Input
-                  id="edit-apiKey"
-                  type="password"
-                  value={formData.apiKey}
-                  onChange={(e) => setFormData({ ...formData, apiKey: e.target.value })}
-                  placeholder="Nueva clave API"
-                />
-              </div>
+              {selectedProvider?.apiKeySource === 'secret_manager' ? (
+                <div className="space-y-2">
+                  <Label>{t.form.apiKey}</Label>
+                  <p className="text-xs text-muted-foreground">{t.apiKeySecretManager}</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="edit-apiKey">{t.form.apiKeyEdit}</Label>
+                  <Input
+                    id="edit-apiKey"
+                    type="password"
+                    value={formData.apiKey}
+                    onChange={(e) => setFormData({ ...formData, apiKey: e.target.value })}
+                    placeholder="Nueva clave API"
+                  />
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="edit-senderId">{t.form.senderId}</Label>
                 <Input

@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from app.database.connection import get_database
 from app.modules.auth.middleware.auth_middleware import get_current_user
+from app.modules.users.models.user import UserResponse
 from app.modules.permissions.middleware.permission_middleware import permission_required
 
 router = APIRouter()
@@ -232,7 +233,7 @@ async def _resolve_admin_agent(
 async def analyst_ask(
     request: AnalystAskRequest,
     db: asyncpg.Connection = Depends(get_database),
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: UserResponse = Depends(get_current_user),
     _=Depends(permission_required("analyst.ask")),
 ):
     """
@@ -248,9 +249,9 @@ async def analyst_ask(
     from app.core.cache import check_rate_limit, get_cache
     from app.modules.shared.services.dynamic_analyst_service import create_analyst
 
-    user_id = current_user.get("sub") or (
-        current_user.id if hasattr(current_user, "id") else None
-    )
+    # get_current_user returns a UserResponse model (no .get()): calling
+    # .get("sub") raised AttributeError → HTTP 500 for every caller.
+    user_id = getattr(current_user, "id", None)
     if not user_id:
         raise HTTPException(status_code=401, detail="User ID not found")
 
@@ -374,7 +375,7 @@ async def analyst_ask(
 )
 async def analyst_briefing(
     db: asyncpg.Connection = Depends(get_database),
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: UserResponse = Depends(get_current_user),
     _=Depends(permission_required("analyst.ask")),
 ):
     """
@@ -383,9 +384,9 @@ async def analyst_briefing(
     """
     from app.core.cache import get_cache
 
-    user_id = current_user.get("sub") or (
-        current_user.id if hasattr(current_user, "id") else None
-    )
+    # get_current_user returns a UserResponse model (no .get()): calling
+    # .get("sub") raised AttributeError → HTTP 500 for every caller.
+    user_id = getattr(current_user, "id", None)
     if not user_id:
         raise HTTPException(status_code=401, detail="User ID not found")
 
@@ -448,7 +449,7 @@ async def analyst_briefing(
     description="Returns all agents registered in the ToolRegistry with their capabilities.",
 )
 async def list_registered_agents(
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: UserResponse = Depends(get_current_user),
     _=Depends(permission_required("admin.view_dashboard")),
 ):
     """List all registered agent types with capabilities (admin only)."""
@@ -477,7 +478,7 @@ async def list_registered_agents(
     description="Returns aggregated token usage and estimated cost from VertexAIManager.",
 )
 async def get_token_usage(
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: UserResponse = Depends(get_current_user),
     _=Depends(permission_required("admin.view_dashboard")),
 ):
     """Return aggregated token usage stats from VertexAIManager (admin only)."""

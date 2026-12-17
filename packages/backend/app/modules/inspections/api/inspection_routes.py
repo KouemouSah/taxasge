@@ -13,6 +13,7 @@ from datetime import date, timezone
 from fastapi import APIRouter, HTTPException, Depends, Query, Request, UploadFile, File, Form
 from fastapi.responses import JSONResponse
 
+from app.core.ids import same_id
 from app.core.idempotency import (
     check_idempotency_or_replay,
     store_idempotency_result,
@@ -312,7 +313,7 @@ async def validate_field_reconciliation(
             # If another transaction holds the lock, raises asyncpg.LockNotAvailableError
             # immediately instead of waiting (OWASP A04: race condition prevention).
             payment = await db.fetchrow("""
-                SELECT id, workflow_status, entity_code, collection_type
+                SELECT id, workflow_status, entity_code, collection_type, collected_by
                 FROM service_payments
                 WHERE id = $1
                 FOR UPDATE NOWAIT
@@ -327,6 +328,13 @@ async def validate_field_reconciliation(
                 )
             if payment["entity_code"] != ctx["entity_code"]:
                 raise HTTPException(status_code=403, detail="Payment belongs to another entity")
+            # Segregation of duties: the person who collected the cash can
+            # never be the one who certifies it was handed over.
+            if same_id(payment["collected_by"], current_user.id):
+                raise HTTPException(
+                    status_code=403,
+                    detail="A collector cannot validate their own collection",
+                )
 
             # 1. Update payment to completed
             await db.execute("""
@@ -338,7 +346,7 @@ async def validate_field_reconciliation(
                     paid_at = NOW(),
                     updated_at = NOW()
                 WHERE id = $2 AND workflow_status = 'field_collected'
-            """, UUID(current_user.id), payment_id)
+            """, ctx["agent_profile_id"], payment_id)
 
             # 2. Trigger obligation routing (SAME as treasury validation)
             from app.modules.fiscal_services.services.license_service import (
@@ -377,6 +385,7 @@ async def validate_field_reconciliation(
         "status": "completed",
         "routed_obligations": routed,
         "validated_by": current_user.id,
+        "validated_by_agent_profile_id": str(ctx["agent_profile_id"]),
     }
 
 

@@ -3089,6 +3089,19 @@ async def _get_treasury_context(db: asyncpg.Connection, user_id) -> TreasuryAgen
     )
 
 
+def _raise_if_concurrent(result) -> None:
+    """409 when another actor processed the payment first (atomic guard in
+    ManualValidationProcessor). Prevents double validation / validate+reject."""
+    from app.modules.payments.services.processors.base import ALREADY_PROCESSED
+
+    if getattr(result, "error_code", None) == ALREADY_PROCESSED:
+        raise TreasuryError(
+            error_code=TreasuryErrorCode.ALREADY_VALIDATED,
+            status_code=status.HTTP_409_CONFLICT,
+            detail_override="Este pago ya ha sido procesado por otra acción.",
+        )
+
+
 def _authorize_payment_action(tctx: TreasuryAgentContext, payment: Mapping) -> None:
     """Raise 403 if the current agent cannot act (validate/reject/escalate) on
     this payment.
@@ -4077,6 +4090,7 @@ async def validate_payment(
     )
 
     if not result.paid:
+        _raise_if_concurrent(result)
         return PaymentActionResponse(
             success=False,
             payment_id=payment_id,
@@ -4429,6 +4443,17 @@ async def reject_payment(
         agent_profile_id=agent_profile_id,
         reason=body.reason
     )
+
+    _raise_if_concurrent(result)
+    if result.status.value != "failed" or result.error_code:
+        # Processing error (not a rejection): nothing was written, so no audit,
+        # no stats, no notification.
+        return PaymentActionResponse(
+            success=False,
+            payment_id=payment_id,
+            status=result.status.value,
+            error=result.error,
+        )
 
     # Wrap post-rejection updates in a single transaction for atomicity
     async with db.transaction():

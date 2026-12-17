@@ -9,18 +9,16 @@
  * `StoredNotification`, oldest-last (push to head). Capped at MAX_ITEMS.
  */
 
-import { MMKV } from 'react-native-mmkv';
-import { Platform } from 'react-native';
+import { createSecureStore } from '@core/storage/mmkv';
 
 import type { StoredNotification } from './types';
 
 const MAX_ITEMS = 100;
 const STORAGE_KEY = 'inbox';
 
-const inbox = new MMKV({
-  id: 'facil-notifications',
-  ...(Platform.OS !== 'web' ? { encryptionKey: 'facil-notif-key' } : {}),
-});
+// Encrypted with the per-device key (see core/storage/mmkv.ts) — the inbox
+// can hold references and amounts.
+const inbox = createSecureStore('facil-notifications');
 
 function readAll(): StoredNotification[] {
   const raw = inbox.getString(STORAGE_KEY);

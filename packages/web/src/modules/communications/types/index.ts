@@ -431,6 +431,8 @@ export interface ProviderSettingsUpdate {
 export interface ProviderSettingsResponse extends ProviderSettingsBase {
   id: number
   hasApiKey: boolean
+  /** 'secret_manager': key held in GCP Secret Manager, not editable here. */
+  apiKeySource?: 'database' | 'secret_manager'
   hasApiSecret: boolean
   createdAt: string
   updatedAt?: string

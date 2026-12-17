@@ -186,7 +186,7 @@ def test_receipt_download_authorized_before_pdf():
 
 def test_license_events_zone_checked():
     src = ast.unparse(_fn("modules/fiscal_services/api/license_routes.py", "list_compliance_events"))
-    assert "scope.verify_license(license_row)" in src
+    assert "await scope.ensure_license(db, license_row)" in src
 
 
 # ─── inspection PDFs ────────────────────────────────────────────────

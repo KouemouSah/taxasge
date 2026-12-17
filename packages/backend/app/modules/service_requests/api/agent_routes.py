@@ -1742,9 +1742,15 @@ async def _bg_approve_pdf_and_notify(
                     LIMIT 1
                 """, request_id, list(photo_codes))
                 if photo_doc and photo_doc['file_path']:
-                    from app.modules.documents.services.firebase_storage_service import firebase_storage_service
+                    # The module path and keyword were wrong (ImportError
+                    # swallowed below): the photo never reached the PDF.
+                    # Short-lived URL: it is fetched immediately by the
+                    # PDF renderer.
+                    from app.modules.documents.services.storage_service import (
+                        firebase_storage_service,
+                    )
                     photo_url = await firebase_storage_service.get_signed_url(
-                        photo_doc['file_path'], expires_in=600
+                        photo_doc['file_path'], expiration_hours=10 / 60
                     )
             except Exception as e:
                 logger.warning(f"[bg_approve] Failed to fetch photo for {request_id}: {e}")

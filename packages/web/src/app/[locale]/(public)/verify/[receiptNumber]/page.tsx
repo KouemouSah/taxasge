@@ -21,6 +21,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
+import { appConfig } from '@/core/config/app';
 
 // ================================================================
 // Types
@@ -83,7 +84,24 @@ interface LicenseResult {
   currency?: string;
 }
 
-type VerificationResult = ReceiptResult | ServiceRequestResult | LicenseResult;
+interface CertificateResult {
+  verification_type: 'certificate';
+  valid: boolean;
+  certificate_number: string;
+  message: string;
+  company_name?: string;
+  representante_legal?: string;
+  registration_number?: string;
+  commerce_type?: string;
+  zone_code?: string;
+  city_name?: string;
+  fiscal_year?: number;
+  total_amount?: number;
+  amount_paid?: number;
+  completed_at?: string;
+}
+
+type VerificationResult = ReceiptResult | ServiceRequestResult | LicenseResult | CertificateResult;
 
 // ================================================================
 // Translations
@@ -152,6 +170,15 @@ const translations = {
     lic_paid: 'Pagado',
     lic_obligations: 'Obligaciones',
     lic_compliance: 'Cumplimiento',
+    // Certificate
+    cert_title: 'Verificacion de Certificado de Licencia',
+    cert_subtitle: 'Sistema de Verificacion de Licencias — Facil',
+    valid_certificate: 'Certificado Autentico',
+    invalid_certificate: 'Certificado No Valido',
+    cert_representative: 'Representante Legal',
+    cert_registration: 'Numero de Registro',
+    cert_location: 'Zona / Ciudad',
+    cert_completed: 'Fecha de Emision',
   },
   fr: {
     verifying: 'Verification en cours...',
@@ -211,6 +238,14 @@ const translations = {
     lic_paid: 'Paye',
     lic_obligations: 'Obligations',
     lic_compliance: 'Conformite',
+    cert_title: 'Verification du Certificat de Licence',
+    cert_subtitle: 'Systeme de Verification des Licences — Facil',
+    valid_certificate: 'Certificat Authentique',
+    invalid_certificate: 'Certificat Non Valide',
+    cert_representative: 'Representant Legal',
+    cert_registration: "Numero d'Enregistrement",
+    cert_location: 'Zone / Ville',
+    cert_completed: "Date d'Emission",
   },
   en: {
     verifying: 'Verifying...',
@@ -270,6 +305,14 @@ const translations = {
     lic_paid: 'Paid',
     lic_obligations: 'Obligations',
     lic_compliance: 'Compliance',
+    cert_title: 'License Certificate Verification',
+    cert_subtitle: 'License Verification System — Facil',
+    valid_certificate: 'Authentic Certificate',
+    invalid_certificate: 'Invalid Certificate',
+    cert_representative: 'Legal Representative',
+    cert_registration: 'Registration Number',
+    cert_location: 'Zone / City',
+    cert_completed: 'Issue Date',
   },
 };
 
@@ -316,6 +359,10 @@ function isLicenseResult(result: VerificationResult): result is LicenseResult {
   return result.verification_type === 'license';
 }
 
+function isCertificateResult(result: VerificationResult): result is CertificateResult {
+  return result.verification_type === 'certificate';
+}
+
 // ================================================================
 // Component
 // ================================================================
@@ -347,7 +394,7 @@ export default function VerifyPage() {
       }
 
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://taxasge-api.emacsah.com';
+        const apiUrl = appConfig.api.baseUrl;
         let url: string;
 
         if (isSR) {
@@ -410,8 +457,8 @@ export default function VerifyPage() {
   };
 
   // Title/subtitle based on type
-  const title = isLIC ? t.lic_title : isSR ? t.sr_title : t.receipt_title;
-  const subtitle = isLIC ? t.lic_subtitle : isSR ? t.sr_subtitle : t.receipt_subtitle;
+  const title = isCERT ? t.cert_title : isLIC ? t.lic_title : isSR ? t.sr_title : t.receipt_title;
+  const subtitle = isCERT ? t.cert_subtitle : isLIC ? t.lic_subtitle : isSR ? t.sr_subtitle : t.receipt_subtitle;
 
   // ================================================================
   // Loading
@@ -762,6 +809,114 @@ export default function VerifyPage() {
           )}
 
           <p className="mt-6 text-xs text-center text-gray-400 px-4">
+            {t.official_notice}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // ================================================================
+  // Certificate Result
+  // ================================================================
+  if (isCertificateResult(result)) {
+    const location = [result.zone_code, result.city_name].filter(Boolean).join(' / ');
+    return (
+      <div className={`min-h-screen py-8 px-4 ${result.valid ? 'bg-success-subtle' : 'bg-warning-subtle'}`}>
+        <div className="max-w-lg mx-auto">
+          <div className="text-center mb-6">
+            <div className="flex justify-center mb-4">
+              <Shield className="h-12 w-12 text-success" />
+            </div>
+            <h1 className="text-2xl font-bold text-foreground">{title}</h1>
+            <p className="text-sm text-muted-foreground mt-1">{subtitle}</p>
+          </div>
+
+          <Card className={`mb-6 ${result.valid ? 'border-success' : 'border-warning'}`}>
+            <CardContent className="pt-6">
+              <div className="flex flex-col items-center space-y-4">
+                {result.valid ? (
+                  <div className="h-20 w-20 rounded-full bg-success-subtle flex items-center justify-center">
+                    <CheckCircle className="h-12 w-12 text-success" />
+                  </div>
+                ) : (
+                  <div className="h-20 w-20 rounded-full bg-warning-subtle flex items-center justify-center">
+                    <XCircle className="h-12 w-12 text-warning-subtle-foreground" />
+                  </div>
+                )}
+                <Badge
+                  variant={result.valid ? 'default' : 'destructive'}
+                  className={`text-lg px-4 py-2 ${result.valid ? 'bg-success text-success-foreground' : 'bg-warning text-warning-foreground'}`}
+                >
+                  {result.valid ? t.valid_certificate : t.invalid_certificate}
+                </Badge>
+                <p className="font-mono text-sm text-muted-foreground">{result.certificate_number}</p>
+                {!result.valid && <p className="text-sm text-muted-foreground text-center">{result.message}</p>}
+              </div>
+            </CardContent>
+          </Card>
+
+          {result.valid && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Building2 className="h-5 w-5" />
+                  {result.company_name}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  {result.representante_legal && (
+                    <div>
+                      <p className="text-xs text-muted-foreground uppercase">{t.cert_representative}</p>
+                      <p className="font-medium">{result.representante_legal}</p>
+                    </div>
+                  )}
+                  {result.registration_number && (
+                    <div>
+                      <p className="text-xs text-muted-foreground uppercase">{t.cert_registration}</p>
+                      <p className="font-mono font-medium">{result.registration_number}</p>
+                    </div>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  {result.commerce_type && (
+                    <div>
+                      <p className="text-xs text-muted-foreground uppercase">{t.lic_commerce}</p>
+                      <p className="font-medium capitalize">{result.commerce_type}</p>
+                    </div>
+                  )}
+                  {location && (
+                    <div>
+                      <p className="text-xs text-muted-foreground uppercase">{t.cert_location}</p>
+                      <p className="font-medium">{location}</p>
+                    </div>
+                  )}
+                </div>
+                <Separator />
+                <div className="grid grid-cols-2 gap-4">
+                  {result.fiscal_year && (
+                    <div>
+                      <p className="text-xs text-muted-foreground uppercase">{t.lic_fiscal_year}</p>
+                      <p className="font-medium">{result.fiscal_year}</p>
+                    </div>
+                  )}
+                  {result.completed_at && (
+                    <div>
+                      <p className="text-xs text-muted-foreground uppercase">{t.cert_completed}</p>
+                      <p className="font-medium">{result.completed_at}</p>
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-xs text-muted-foreground uppercase">{t.lic_paid}</p>
+                    <p className="font-bold text-lg text-success">{formatAmount(result.amount_paid)}</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          <p className="mt-6 text-xs text-center text-muted-foreground px-4">
             {t.official_notice}
           </p>
         </div>

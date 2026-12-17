@@ -10,13 +10,14 @@
  * Splash screen stays visible until auth bootstrap completes (isLoading = false).
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { LogBox } from 'react-native';
 import { Stack } from 'expo-router';
 import { QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 
 import { createMmkvPersister } from '@core/api/query-persister';
+import { initSecureStorage, isSecureStorageReady } from '@core/storage/mmkv';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -301,6 +302,23 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  // Encrypted storage needs the per-device key from SecureStore before any
+  // read (onboarding flag, persisted query cache, app-lock state). The splash
+  // screen stays up meanwhile (preventAutoHideAsync above).
+  const [storageReady, setStorageReady] = useState(isSecureStorageReady());
+  useEffect(() => {
+    if (storageReady) return;
+    let alive = true;
+    initSecureStorage().finally(() => {
+      if (alive) setStorageReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [storageReady]);
+
+  if (!storageReady) return null;
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <PersistQueryClientProvider
