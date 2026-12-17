@@ -11,6 +11,7 @@ be in the caller's scope (app/core/agent_scope.py).
 """
 
 from typing import Iterable, Optional
+from uuid import UUID
 
 from fastapi import HTTPException, status
 
@@ -53,19 +54,45 @@ async def require_assignment_scope(db, current_user, assignment_ids: Iterable, n
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Target agent outside your scope")
 
 
+async def item_in_scope(db, scope, item_id) -> bool:
+    """Resolve the item by its id in every table assignments point to and
+    check it against the scope. The declared item_type is free text
+    (declaration type, workflow code, ...) so it is NOT trusted: an id that
+    resolves nowhere is refused (fail closed).
+
+    - service_requests  → entity or workflow in scope
+    - service_payments  → payment entity in scope
+    - license_obligations → obligation ministry is the ministry of an entity
+      in scope (holds for every existing obligation assignment, 2026-12-17)
+    """
+    key = str(item_id)
+    row = await db.fetchrow(
+        "SELECT entity_code, workflow_code FROM service_requests WHERE id = $1::uuid", key
+    )
+    if row:
+        return scope.allows_request(row["entity_code"], row["workflow_code"])
+    row = await db.fetchrow("SELECT entity_code FROM service_payments WHERE id = $1::uuid", key)
+    if row:
+        return scope.allows_entity(row["entity_code"])
+    ministry_id = await db.fetchval("SELECT ministry_id FROM license_obligations WHERE id = $1::uuid", key)
+    if ministry_id is not None:
+        return bool(await db.fetchval(
+            "SELECT EXISTS (SELECT 1 FROM entities WHERE ministry_id = $1 AND code = ANY($2::text[]))",
+            ministry_id, sorted(scope.entity_codes),
+        ))
+    return False
+
+
 async def require_new_assignment_scope(db, current_user, agent_profile_id, item_type, item_id) -> None:
-    """Manual assignment: target agent and (when resolvable) the item in scope."""
+    """Manual assignment: the target agent AND the item must be in scope."""
     scope = await resolve_agent_scope(db, current_user)
     if scope.is_admin:
         return
     if not scope.allows_entity(await agent_profile_entity(db, agent_profile_id)):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Target agent outside your scope")
-    item_type = getattr(item_type, "value", item_type)
-    if item_type == "service_request":
-        await scope.require_request(db, item_id)
-    elif item_type == "payment_validation":
-        row = await db.fetchrow(
-            "SELECT entity_code FROM service_payments WHERE id = $1::uuid", str(item_id)
-        )
-        if not row or not scope.allows_entity(row["entity_code"]):
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    try:
+        UUID(str(item_id))
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    if not await item_in_scope(db, scope, item_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")

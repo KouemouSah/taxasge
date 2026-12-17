@@ -267,3 +267,53 @@ def test_assignment_routes_check_scope_first(name):
 def test_supervisor_bulk_reassign_scoped_before_update():
     src = ast.unparse(_fn("modules/assignment/api/supervisor_routes.py", "bulk_reassign"))
     assert src.index("require_assignment_scope") < src.index("UPDATE assignments")
+
+
+# ─── manual assignment: item resolved by id, fail closed ────────────
+
+def _item_db(sr=None, sp=None, obligation_ministry=None, ministry_match=False):
+    def row(sql, key):
+        if "FROM service_requests" in sql:
+            return sr
+        if "FROM service_payments" in sql:
+            return sp
+        return None
+
+    def val(sql, *a):
+        if "FROM license_obligations" in sql:
+            return obligation_ministry
+        return ministry_match
+
+    return Rows(fetchrow=row, fetchval=val)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("db, expected", [
+    (_item_db(sr={"entity_code": "DGT", "workflow_code": "CONDUCIR_NUEVO"}), True),
+    (_item_db(sr={"entity_code": "CNEDOGE_PASAPORTE", "workflow_code": "PASAPORTE_NUEVO"}), False),
+    (_item_db(sp={"entity_code": "DGT"}), True),
+    (_item_db(sp={"entity_code": "TESORO"}), False),
+    (_item_db(obligation_ministry=91, ministry_match=True), True),
+    (_item_db(obligation_ministry=91, ministry_match=False), False),
+    (_item_db(), False),  # resolves nowhere (declaration, typo, forged type) → refused
+])
+async def test_item_in_scope_is_fail_closed(db, expected):
+    from app.modules.assignment.services.assignment_scope import item_in_scope
+    assert await item_in_scope(db, DGT, uuid4()) is expected
+
+
+@pytest.mark.asyncio
+async def test_manual_assignment_ignores_declared_item_type(monkeypatch):
+    """A forged item_type must not skip the item check."""
+    from app.modules.assignment.services import assignment_scope as sc
+
+    async def as_dgt(db, user):
+        return DGT
+
+    monkeypatch.setattr(sc, "resolve_agent_scope", as_dgt)
+    db = _item_db(sr={"entity_code": "CNEDOGE_PASAPORTE", "workflow_code": "PASAPORTE_NUEVO"})
+    db._val = lambda sql, *a: "DGT"  # target agent is in scope
+    with pytest.raises(HTTPException) as e:
+        await sc.require_new_assignment_scope(db, SimpleNamespace(id="x", role="agent"),
+                                              uuid4(), "iva_real", uuid4())
+    assert e.value.status_code == 404
