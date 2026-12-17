@@ -13,7 +13,7 @@ export interface RbacEvent {
 
 /**
  * WebSocket hook for real-time RBAC change notifications.
- * Connects to ws://host/ws/admin?token=<jwt>
+ * Connects to ws://host/ws/admin with the JWT in the Sec-WebSocket-Protocol header
  * Auto-invalidates React Query caches when RBAC events are received.
  */
 export function useRbacWebSocket(options?: { enabled?: boolean }) {
