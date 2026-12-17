@@ -496,6 +496,14 @@ async def get_document_url(
     if not is_owner and not has_view_permission:
         raise TranslatedException(ErrorCode.ACCESS_DENIED)
 
+    # BOLA 4b-2: the permission alone is global — an agent may only sign URLs
+    # for requests of their own entity scope (identity documents, 24h links).
+    if not is_owner:
+        from app.core.agent_scope import resolve_agent_scope
+        scope = await resolve_agent_scope(db, current_user)
+        if not scope.allows_request(request.get("entity_code"), request.get("workflow_code")):
+            raise TranslatedException(ErrorCode.ACCESS_DENIED)
+
     # Find the document
     doc = await document_repository.find_by_code(db, request_id, document_code)
     if not doc:

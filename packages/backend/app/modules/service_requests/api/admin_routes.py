@@ -4725,7 +4725,8 @@ async def download_receipt_pdf(
         SELECT sp.id, sp.payment_reference, sp.total_amount, sp.currency,
                sp.payment_method, sp.calculation_details, sp.receipt_number,
                sp.paid_at, sp.created_at, sp.validated_by_agent_id, sp.validated_at,
-               sp.service_request_id,
+               sp.service_request_id, sp.assigned_agent_id,
+               sp.entity_code AS payment_entity_code,
                sr.user_id, sr.reference, sr.workflow_code, sr.solicitud_type, sr.entity_code,
                el.location_name, el.city, el.location_address
         FROM service_payments sp
@@ -4737,6 +4738,15 @@ async def download_receipt_pdf(
     )
     if not payment:
         raise payment_not_found(payment_id)
+
+    # BOLA 4b-2: same per-payment scope as validate/reject/escalate. Without
+    # it any treasury.validate_payment holder could download any citizen's
+    # receipt (name, document number, amounts) by payment UUID.
+    tctx = await _get_treasury_context(db, current_user.id)
+    _authorize_payment_action(tctx, {
+        "entity_code": payment["payment_entity_code"],
+        "assigned_agent_id": payment["assigned_agent_id"],
+    })
 
     if not payment["receipt_number"]:
         raise HTTPException(

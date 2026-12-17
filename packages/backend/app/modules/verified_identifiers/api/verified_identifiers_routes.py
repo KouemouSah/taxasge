@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from loguru import logger
 
 from app.database.connection import get_db_pool
+from app.core.agent_scope import resolve_agent_scope, resolve_agent_scope_by_user_id
 from app.modules.auth.dependencies import get_current_user
 from app.modules.permissions.middleware.permission_middleware import permission_required
 from app.modules.users.models.user import UserResponse as User
@@ -114,20 +115,6 @@ async def check_user_has_view_all_permission(conn, user_id: UUID) -> bool:
     return result or False
 
 
-async def get_user_entity_code(conn, user_id: UUID) -> Optional[str]:
-    """
-    Get the entity code for a user via their agent_profile.
-    """
-    result = await conn.fetchval("""
-        SELECT e.code
-        FROM agent_profiles ap
-        JOIN entities e ON e.id = ap.entity_id
-        WHERE ap.user_id = $1 AND ap.is_active = true
-        LIMIT 1
-    """, user_id)
-    return result
-
-
 async def check_verification_access(
     conn,
     request_id: UUID,
@@ -137,56 +124,41 @@ async def check_verification_access(
     """
     Check if user has access to verify a specific service request.
 
-    - Agent normal: must be assigned to the request
-    - Supervisor (has_view_all): request must be in their entity
+    - Admin: always
+    - Supervisor (has_view_all): request must be in their entity scope
+      (app/core/agent_scope.py — entity + children / ministry, entity or workflow)
+    - Agent: must be assigned to the request
 
-    Returns True if access granted, False otherwise.
+    The former supervisor query applied ANY()/unnest() to the jsonb
+    workflow_codes column and raised for every supervisor (500).
     """
+    row = await conn.fetchrow(
+        "SELECT entity_code, workflow_code, assigned_to FROM service_requests WHERE id = $1",
+        request_id,
+    )
+    if not row:
+        return False
+    scope = await resolve_agent_scope_by_user_id(conn, user_id)
+    if scope.is_admin:
+        return True
     if has_view_all:
-        # Supervisor: check if request is in their entity
-        user_entity_code = await get_user_entity_code(conn, user_id)
-        if not user_entity_code:
-            return False
-
-        result = await conn.fetchval("""
-            SELECT EXISTS (
-                SELECT 1 FROM service_requests sr
-                JOIN entities e ON e.code = sr.entity_code OR sr.workflow_code = ANY(e.workflow_codes)
-                WHERE sr.id = $1 AND e.code = $2
-            )
-        """, request_id, user_entity_code)
-        return result or False
-    else:
-        # Agent: must be assigned to this request
-        result = await conn.fetchval("""
-            SELECT EXISTS (
-                SELECT 1 FROM service_requests
-                WHERE id = $1 AND assigned_to = $2
-            )
-        """, request_id, user_id)
-        return result or False
+        return scope.allows_request(row["entity_code"], row["workflow_code"])
+    return row["assigned_to"] is not None and str(row["assigned_to"]) == str(user_id)
 
 
-def build_access_filter_sql(has_view_all: bool, user_entity_code: Optional[str], user_id: UUID) -> tuple:
-    """
-    Build SQL WHERE clause for filtering verifications by access.
-
-    Returns (sql_fragment, params_dict)
-    """
-    if has_view_all and user_entity_code:
-        # Supervisor: see all verifications in their entity
-        return (
-            "AND (sr.entity_code = ${{entity_param}} OR sr.workflow_code = ANY("
-            "SELECT unnest(workflow_codes) FROM entities WHERE code = ${{entity_param}}"
-            "))",
-            {"entity_code": user_entity_code}
-        )
-    else:
-        # Agent: see only their assigned requests
-        return (
-            "AND sr.assigned_to = ${{user_param}}",
-            {"user_id": user_id}
-        )
+async def require_verification_access(request_id: str, current_user) -> UUID:
+    """404 unless the caller may work on this request's verification (BOLA 4b-2)."""
+    try:
+        rid = UUID(str(request_id))
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service request not found")
+    pool = await get_db_pool()
+    async with pool.acquire() as conn:
+        user_id = UUID(str(current_user.id))
+        has_view_all = await check_user_has_view_all_permission(conn, user_id)
+        if not await check_verification_access(conn, rid, user_id, has_view_all):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service request not found")
+    return rid
 
 
 # =============================================================================
@@ -514,6 +486,8 @@ async def list_pending_verifications(
         # Check user access level
         user_id = UUID(str(current_user.id))
         has_view_all = await check_user_has_view_all_permission(conn, user_id)
+        # BOLA 4b-2: the entity of the URL must be the caller's
+        (await resolve_agent_scope(conn, current_user)).require_entity(entity_code)
 
         logger.info(f"User {current_user.email} listing verifications (supervisor={has_view_all})")
 
@@ -797,6 +771,8 @@ async def verify_manually(
     - External verification is not available
     - Agent has confirmed authenticity through other means
     """
+    # BOLA 4b-2: caller must be in scope / assigned
+    await require_verification_access(request_id, current_user)
     try:
         await service.manual_verification(
             request_id=request_id,
@@ -833,6 +809,8 @@ async def re_verify(
     - Previous verification failed due to technical issues
     - Manual verification needs to be replaced with automatic
     """
+    # BOLA 4b-2: caller must be in scope / assigned
+    await require_verification_access(request_id, current_user)
     try:
         queue_id = await service.queue_for_verification(request_id)
         return {
@@ -857,11 +835,14 @@ async def re_verify(
 )
 async def get_verification_status(
     request_id: str,
+    current_user: User = Depends(get_current_user),
     service: VerificationService = Depends(get_verification_service)
 ):
     """
     Get the current verification status and details for a service request.
     """
+    # BOLA 4b-2: caller must be in scope / assigned
+    await require_verification_access(request_id, current_user)
     query = """
         SELECT verification_status, verification_details, updated_at
         FROM service_requests
@@ -905,6 +886,8 @@ async def trigger_verification(
     This runs the verification immediately (synchronous).
     For background processing, use /re-verify instead.
     """
+    # BOLA 4b-2: caller must be in scope / assigned
+    await require_verification_access(request_id, current_user)
     try:
         result = await service.verify_service_request(
             request_id=request_id,
@@ -960,14 +943,16 @@ async def get_verification_details(
         # Check user access
         user_id = UUID(str(current_user.id))
         has_view_all = await check_user_has_view_all_permission(conn, user_id)
+        # BOLA 4b-2: the entity of the URL must be the caller's
+        (await resolve_agent_scope(conn, current_user)).require_entity(entity_code)
 
         # Verify access to this specific request
         has_access = await check_verification_access(conn, UUID(request_id), user_id, has_view_all)
         if not has_access:
             logger.warning(f"User {current_user.email} denied access to verification {request_id}")
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You don't have access to this verification. Request must be assigned to you."
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Service request not found"
             )
 
         # Get entity's workflow codes for navigation

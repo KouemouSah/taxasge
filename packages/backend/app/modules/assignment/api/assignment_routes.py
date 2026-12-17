@@ -46,6 +46,10 @@ from app.modules.assignment.services.rules_engine import get_rules_engine
 from app.core.database import get_db_connection
 
 # Permission middleware
+from app.modules.assignment.services.assignment_scope import (
+    require_assignment_scope as _require_assignment_scope,
+    require_new_assignment_scope as _require_new_assignment_scope,
+)
 from app.modules.permissions.middleware import require_permission
 from app.modules.permissions.services.permission_service import (
     PermissionService,
@@ -608,6 +612,8 @@ async def create_manual_assignment(
     Returns:
     - Created assignment with status 'assigned'
     """
+    # BOLA 4b-2: entity scope of the assigned agent
+    await _require_new_assignment_scope(db, current_user, request.agent_profile_id, request.item_type, request.item_id)
 
     try:
         # Convert user_id to agent_profile_id (Migration 054)
@@ -727,6 +733,8 @@ async def get_assignment(
     - Supervisors can view all assignments under supervision
     - Admin can view all
     """
+    # BOLA 4b-2: entity scope of the assigned agent
+    await _require_assignment_scope(db, current_user, [assignment_id])
 
     repo = get_assignment_repository(db)
     assignment = await repo.get_by_id(db, assignment_id)
@@ -994,6 +1002,8 @@ async def reassign_assignment(
     - quality_concerns
     - other
     """
+    # BOLA 4b-2: entity scope of the assigned agent
+    await _require_assignment_scope(db, current_user, [assignment_id], request.new_agent_profile_id)
 
     # Additional permission check for in-progress assignments
     db = service.assignment_repo.db
@@ -1086,6 +1096,8 @@ async def cancel_assignment(
     - Decrements agent workload
     - Declaration becomes unassigned (can be reassigned)
     """
+    # BOLA 4b-2: entity scope of the assigned agent
+    await _require_assignment_scope(service.assignment_repo.db, current_user, [assignment_id])
 
     try:
         await service.cancel_assignment(assignment_id)
@@ -1130,6 +1142,8 @@ async def update_priority(
     - 7-8: High priority
     - 9-10: Urgent
     """
+    # BOLA 4b-2: entity scope of the assigned agent
+    await _require_assignment_scope(service.assignment_repo.db, current_user, [assignment_id])
 
     try:
         updated = await service.update_priority(
@@ -1176,6 +1190,8 @@ async def extend_deadline(
     Parameters:
     - additional_days: Number of days to add (1-90)
     """
+    # BOLA 4b-2: entity scope of the assigned agent
+    await _require_assignment_scope(service.assignment_repo.db, current_user, [assignment_id])
 
     try:
         updated = await service.extend_deadline(
@@ -1228,6 +1244,8 @@ async def update_notes(
     Notes can be updated by the assigned agent or a supervisor.
     Maximum length: 5000 characters.
     """
+    # BOLA 4b-2: entity scope of the assigned agent
+    await _require_assignment_scope(db, current_user, [assignment_id])
 
     try:
         updated = await service.update_notes(
@@ -1306,6 +1324,8 @@ async def bulk_reassign(
     - failed: List of failed assignments with error messages
     - total_processed, success_count, failure_count
     """
+    # BOLA 4b-2: entity scope of the assigned agent
+    await _require_assignment_scope(db, current_user, request.assignment_ids, request.new_agent_profile_id)
     # Get supervisor profile id
     supervisor_profile_id = await _get_agent_profile_id_for_user(current_user.id, db)
     if not supervisor_profile_id:

@@ -17,6 +17,7 @@ from app.core.events.event_types import EventType
 from app.database.connection import get_database
 from app.modules.auth.dependencies import get_current_user
 from app.modules.permissions.middleware.permission_middleware import permission_required
+from app.core.agent_scope import AgentScope, get_agent_scope
 from app.modules.service_requests.models.enums import WorkflowCode
 
 from ..models.batch_request import (
@@ -74,7 +75,8 @@ async def _get_batch_or_404(
     batch = await batch_repository.find_batch_by_id(db, batch_id)
     if not batch:
         raise HTTPException(status_code=404, detail="Lote no encontrado")
-    if batch["submitted_by"] != user_id:
+    # asyncpg returns uuid.UUID; compare as text so the owner is never refused
+    if str(batch["submitted_by"]) != str(user_id):
         raise HTTPException(status_code=403, detail="Acceso denegado")
     return batch
 
@@ -1219,9 +1221,12 @@ async def agent_list_entity_batches(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user), _=Depends(permission_required("service_request.view")),
 ):
     """List submitted batches whose workflow_code matches the entity."""
+    # BOLA 4b-2: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
     entity_workflows = await _get_entity_workflows(db, entity_code)
     if not entity_workflows:
         return {"batches": [], "total": 0, "page": 1, "page_size": page_size, "total_pages": 0}
@@ -1245,9 +1250,12 @@ async def agent_get_batch_detail(
     entity_code: str = Path(...),
     batch_id: UUID = Path(...),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user), _=Depends(permission_required("service_request.view")),
 ):
     """Get batch detail with items joined to service_requests for live status."""
+    # BOLA 4b-2: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
     entity_workflows = await _get_entity_workflows(db, entity_code)
 
     batch = await batch_repository.get_batch_detail_for_agent(db, batch_id)
@@ -1271,12 +1279,15 @@ async def agent_bulk_decision(
     batch_id: UUID = Path(...),
     body: BulkDecisionRequest = Body(...),
     db: asyncpg.Connection = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
     current_user=Depends(get_current_user), _=Depends(permission_required("service_request.process")),
 ):
     """
     Bulk approve or reject service requests in a batch.
     If item_ids is None, applies to all pending items.
     """
+    # BOLA 4b-2: entity scope (app/core/agent_scope.py)
+    scope.require_entity(entity_code)
     entity_workflows = await _get_entity_workflows(db, entity_code)
 
     batch = await batch_repository.find_batch_by_id(db, batch_id)
