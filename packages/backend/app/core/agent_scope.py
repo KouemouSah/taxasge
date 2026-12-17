@@ -24,6 +24,7 @@ Codes are matched exactly (see _exact).
 """
 
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import FrozenSet, Optional
 from uuid import UUID
 
@@ -165,6 +166,12 @@ async def resolve_agent_scope(db: asyncpg.Connection, user: UserResponse) -> Age
         entity_codes=frozenset(_exact(c) for c in (row["entity_codes"] or []) if c),
         workflow_codes=frozenset(_exact(w) for w in (row["workflow_codes"] or []) if w),
     )
+
+
+async def resolve_agent_scope_by_user_id(db: asyncpg.Connection, user_id) -> AgentScope:
+    """Same as resolve_agent_scope when only the user id is at hand."""
+    role = await db.fetchval("SELECT role::text FROM users WHERE id = $1::uuid", str(user_id))
+    return await resolve_agent_scope(db, SimpleNamespace(id=user_id, role=role or ""))
 
 
 async def get_agent_scope(

@@ -660,7 +660,7 @@ async def confirm_appointment_hold(
 
     # Get service request
     request = await db.fetchrow("""
-        SELECT id, user_id, workflow_code, status
+        SELECT id, user_id, workflow_code, entity_code, status
         FROM service_requests
         WHERE id = $1
     """, request_id)
@@ -674,6 +674,13 @@ async def confirm_appointment_hold(
 
     if not is_owner and not is_staff:
         raise HTTPException(status_code=403, detail="Access denied")
+
+    # BOLA 4b-2: staff other than admin only within their entity scope
+    if not is_owner:
+        from app.core.agent_scope import resolve_agent_scope
+        scope = await resolve_agent_scope(db, current_user)
+        if not scope.allows_request(request["entity_code"], request["workflow_code"]):
+            raise HTTPException(status_code=404, detail="Service request not found")
 
     # Validate status allows appointment confirmation (payment must be at least pending)
     validate_appointment_access(request['status'], "confirm appointment hold")

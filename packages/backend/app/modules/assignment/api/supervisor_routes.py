@@ -47,6 +47,7 @@ from app.core.database import get_db_connection
 from app.core.cache import get_cache
 
 # Permission middleware - use permission_required dependency instead of decorator
+from app.modules.assignment.services.assignment_scope import require_assignment_scope
 from app.modules.permissions.middleware import permission_required
 from app.core.errors import TranslatedException, ErrorCode
 
@@ -2468,6 +2469,9 @@ async def bulk_reassign(
 
     if not agent_ctx.get("is_supervisor") and current_user.role != "admin":
         raise TranslatedException(ErrorCode.SUPERVISOR_REQUIRED)
+
+    # BOLA 4b-2: every assignment and the target agent in the caller's entity scope
+    await require_assignment_scope(db, current_user, body.assignment_ids, body.target_agent_id)
 
     # Verify target agent exists
     target = await db.fetchrow("""

@@ -501,14 +501,13 @@ async def cron_auto_approve_seals(
 # ============================================================
 
 
-@router.get("/{inspection_id}", response_model=InspectionResponse)
-async def get_inspection(
-    inspection_id: UUID,
-    db=Depends(get_database),
-    current_user: UserResponse = Depends(get_current_user),
-    _: None = Depends(permission_required("inspection.view_own")),
-):
-    """Get inspection detail — IDOR-protected (agent sees own, supervisor sees entity)."""
+async def _authorize_inspection_read(db, inspection_id: UUID, current_user) -> dict:
+    """Load an inspection the caller may read — IDOR guard shared by the detail
+    and the three PDF downloads (agent: own inspections; supervisor: own entity).
+
+    The downloads (report, mise en demeure, seal) previously had no check: any
+    holder of the permission could fetch any business's PDF by inspection id.
+    """
     inspection = await InspectionRepository.get_by_id(db, inspection_id)
     if not inspection:
         raise HTTPException(status_code=404, detail="Inspection not found")
@@ -521,11 +520,22 @@ async def get_inspection(
         raise HTTPException(status_code=403, detail=str(e))
 
     # IDOR: agent sees own, supervisor sees entity
-    if not ctx["is_supervisor"] and inspection["agent_id"] != UUID(current_user.id):
+    if not ctx["is_supervisor"] and str(inspection["agent_id"]) != str(current_user.id):
         raise HTTPException(status_code=403, detail="Cannot view another agent's inspection")
-    if ctx["is_supervisor"] and inspection["entity_id"] != ctx["entity_id"]:
+    if ctx["is_supervisor"] and str(inspection["entity_id"]) != str(ctx["entity_id"]):
         raise HTTPException(status_code=403, detail="Inspection belongs to another entity")
+    return inspection
 
+
+@router.get("/{inspection_id}", response_model=InspectionResponse)
+async def get_inspection(
+    inspection_id: UUID,
+    db=Depends(get_database),
+    current_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("inspection.view_own")),
+):
+    """Get inspection detail — IDOR-protected (agent sees own, supervisor sees entity)."""
+    inspection = await _authorize_inspection_read(db, inspection_id, current_user)
     return InspectionResponse(**inspection)
 
 
@@ -859,6 +869,7 @@ async def download_inspection_report(
     _: None = Depends(permission_required("inspection.view_own")),
 ):
     """Download inspection report as PDF."""
+    await _authorize_inspection_read(db, inspection_id, current_user)  # BOLA 4b-2
     from fastapi.responses import Response
     from app.modules.inspections.services.inspection_pdf_service import (
         inspection_pdf_service,
@@ -892,6 +903,7 @@ async def download_med_pdf(
     _: None = Depends(permission_required("inspection.mise_en_demeure")),
 ):
     """Download mise en demeure as PDF."""
+    await _authorize_inspection_read(db, inspection_id, current_user)  # BOLA 4b-2
     from fastapi.responses import Response
     from app.modules.inspections.services.inspection_pdf_service import (
         inspection_pdf_service,
@@ -925,6 +937,7 @@ async def download_seal_pdf(
     _: None = Depends(permission_required("inspection.seal_approve")),
 ):
     """Download seal report (PV de scellé) as PDF."""
+    await _authorize_inspection_read(db, inspection_id, current_user)  # BOLA 4b-2
     from fastapi.responses import Response
     from app.modules.inspections.services.inspection_pdf_service import (
         inspection_pdf_service,

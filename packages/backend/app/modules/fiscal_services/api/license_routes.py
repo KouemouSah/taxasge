@@ -628,12 +628,14 @@ async def list_compliance_events(
     page_size: int = Query(50, ge=1, le=200),
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
+    scope: AgentScope = Depends(get_agent_scope),
     _: None = Depends(permission_required("fiscal_service.view_bundles")),
 ):
     """List compliance events for a license (audit timeline)."""
     license_row = await LicenseService.get_license(db, license_id)
     if not license_row:
         raise HTTPException(status_code=404, detail="License not found")
+    scope.verify_license(license_row)  # BOLA 4b-2: same zone check as detail/renew
 
     events, total = await LicenseService.list_events(
         db, license_id, event_type=event_type,
