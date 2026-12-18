@@ -18,7 +18,7 @@ import hashlib
 import hmac
 from datetime import datetime, timezone
 from io import BytesIO
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from loguru import logger
 
@@ -55,6 +55,7 @@ SLIP_TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "batch_reference": "Referencia del lote",
         "batch_items": "Solicitudes pendientes",
         "batch_item_beneficiary": "Beneficiario",
+        "split_title": "Reparto por beneficiario",
         "batch_more": "y {n} solicitudes más",
         "batch_instructions": (
             "Presente este comprobante y el importe total al agente. "
@@ -86,6 +87,7 @@ SLIP_TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "batch_reference": "Référence du lot",
         "batch_items": "Demandes en attente",
         "batch_item_beneficiary": "Bénéficiaire",
+        "split_title": "Répartition par bénéficiaire",
         "batch_more": "et {n} demandes de plus",
         "batch_instructions": (
             "Présentez ce justificatif et le montant total à l'agent. "
@@ -117,6 +119,7 @@ SLIP_TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "batch_reference": "Batch reference",
         "batch_items": "Pending requests",
         "batch_item_beneficiary": "Beneficiary",
+        "split_title": "Split by beneficiary",
         "batch_more": "and {n} more requests",
         "batch_instructions": (
             "Present this slip and the total amount to the agent. "
@@ -173,8 +176,13 @@ def _language(value: Any) -> str:
 
 
 async def load_slip_data(db, payment_id: str) -> Optional[Dict[str, Any]]:
-    """Payment + payer + request + payment place, or None if unknown id."""
-    return await db.fetchrow(
+    """Payment + payer + request + payment place (+ split by beneficiary), or None.
+
+    Payment place: the counter the payment waits at (treasury_location_id,
+    phase D), else the request's location. A licence payment (guichet unique,
+    phase L2) also lists its allocations grouped by beneficiary entity.
+    """
+    row = await db.fetchrow(
         """
         SELECT sp.id, sp.user_id, sp.payment_reference, sp.total_amount, sp.currency,
                sp.payment_method::text AS payment_method,
@@ -187,11 +195,45 @@ async def load_slip_data(db, payment_id: str) -> Optional[Dict[str, Any]]:
         JOIN users u ON u.id = sp.user_id
         LEFT JOIN service_requests sr ON sr.id = sp.service_request_id
         LEFT JOIN workflows w ON w.code = sr.workflow_code
-        LEFT JOIN entity_locations el ON el.id = sr.entity_location_id
+        LEFT JOIN entity_locations el
+               ON el.id = COALESCE(sp.treasury_location_id, sr.entity_location_id)
         WHERE sp.id = $1::uuid
         """,
         payment_id,
     )
+    if not row:
+        return None
+    data = dict(row)
+    data["allocations"] = await load_slip_allocations(db, payment_id)
+    return data
+
+
+async def load_slip_allocations(db, payment_id: str) -> List[Dict[str, Any]]:
+    """[{entity_code, entity_name, subtotal, items: [{name, amount}]}] by beneficiary."""
+    rows = await db.fetch(
+        """
+        SELECT pa.beneficiary_entity_code AS entity_code,
+               COALESCE(e.name, pa.beneficiary_entity_code) AS entity_name,
+               COALESCE(fs.name_es, lo.fee_type) AS name,
+               pa.amount + pa.penalty_amount AS amount
+        FROM payment_allocations pa
+        JOIN license_obligations lo ON lo.id = pa.obligation_id
+        LEFT JOIN fiscal_services fs ON fs.id = pa.fiscal_service_id
+        LEFT JOIN entities e ON e.code = pa.beneficiary_entity_code
+        WHERE pa.payment_id = $1::uuid
+        ORDER BY pa.beneficiary_entity_code, name
+        """,
+        payment_id,
+    )
+    groups: Dict[str, Dict[str, Any]] = {}
+    for r in rows:
+        g = groups.setdefault(r["entity_code"], {
+            "entity_code": r["entity_code"], "entity_name": r["entity_name"],
+            "subtotal": 0.0, "items": [],
+        })
+        g["subtotal"] += float(r["amount"])
+        g["items"].append({"name": r["name"], "amount": float(r["amount"])})
+    return list(groups.values())
 
 
 def generate_slip_pdf(data: Dict[str, Any]) -> bytes:
@@ -207,6 +249,7 @@ def generate_slip_pdf(data: Dict[str, Any]) -> bytes:
     where_parts = [p for p in (data.get("location_name"), data.get("location_address"), data.get("city")) if p]
     payer = f"{data.get('first_name') or ''} {data.get('last_name') or ''}".strip()
     reference = data["payment_reference"]
+    currency = data.get("currency") or "XAF"
 
     template = receipt_service.env.get_template("payment_slip.html")
     html = template.render(
@@ -222,6 +265,17 @@ def generate_slip_pdf(data: Dict[str, Any]) -> bytes:
         issued_at=datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC"),
         where=", ".join(where_parts) if where_parts else texts["where_default"],
         qr_code_base64=receipt_service._generate_qr_code(slip_qr_payload(reference)),
+        allocations=[
+            {
+                "entity_name": g["entity_name"],
+                "subtotal": receipt_service._format_amount(g["subtotal"], currency),
+                "items": [
+                    {"name": i["name"], "amount": receipt_service._format_amount(i["amount"], currency)}
+                    for i in g["items"]
+                ],
+            }
+            for g in data.get("allocations") or []
+        ],
     )
     buf = BytesIO()
     status = pisa.CreatePDF(src=html, dest=buf, encoding="utf-8", link_callback=safe_link_callback)

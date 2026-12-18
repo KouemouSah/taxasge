@@ -371,6 +371,7 @@ def test_registry_exposes_group_only_when_enabled():
     assert "collection" in ts.tool_groups
     assert set(ts.tool_groups["collection"][1]) == {
         "get_pending_manual_payments", "get_collections_by_agent", "get_field_collections_pending",
+        "get_beneficiary_allocations",
     }
     assert "collection" in ts.enabled_groups({"collects_payments": True, "workflow_codes": []})
     assert "collection" not in ts.enabled_groups({"collects_payments": False, "workflow_codes": []})

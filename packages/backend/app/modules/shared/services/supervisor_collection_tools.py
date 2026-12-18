@@ -10,6 +10,9 @@ treasury analyst never covers it. Enabled when the supervisor holds
 Read-only. Every query is restricted by the server-injected `_scope`
 (`scope_of(kwargs)`, fail closed):
   - service_payments.entity_code (the COLLECTING entity) ∈ scope entities
+  - licence payments collected by ANOTHER entity (guichet unique, phase L2):
+    payment_allocations.beneficiary_entity_code ∈ scope entities — the
+    beneficiary sees its share, never the collector's other lines
   - site: pending payments by their cash desk (`treasury_location_id`),
     decisions by the deciding agent's site, field cash by the collector's site.
 """
@@ -133,10 +136,47 @@ async def get_field_collections_pending(db, **kwargs) -> dict:
     }
 
 
+async def get_beneficiary_allocations(db, **kwargs) -> dict:
+    """Licence money due to the entity (as beneficiary), whoever collected it."""
+    scope = scope_of(kwargs)
+    days = _int_arg(kwargs.get("days", 30), 30, 1, 366)
+    e_sql, e_params = scope.entity_clause("pa.beneficiary_entity_code", 1)
+    rows = await db.fetch(f"""
+        SELECT pa.beneficiary_entity_code AS beneficiary,
+               sp.entity_code AS collector,
+               COUNT(DISTINCT pa.payment_id) FILTER (WHERE pa.applied_at IS NOT NULL) AS payments_received,
+               COALESCE(SUM(pa.amount + pa.penalty_amount)
+                        FILTER (WHERE pa.applied_at IS NOT NULL), 0) AS received,
+               COUNT(DISTINCT pa.payment_id) FILTER (
+                   WHERE pa.applied_at IS NULL AND sp.status::text IN ('pending', 'processing')
+               ) AS payments_in_flight,
+               COALESCE(SUM(pa.amount + pa.penalty_amount) FILTER (
+                   WHERE pa.applied_at IS NULL AND sp.status::text IN ('pending', 'processing')
+               ), 0) AS in_flight
+        FROM payment_allocations pa
+        JOIN service_payments sp ON sp.id = pa.payment_id
+        WHERE COALESCE(pa.applied_at, pa.created_at) >= NOW() - make_interval(days => $1)
+          {e_sql}
+        GROUP BY 1, 2
+        ORDER BY received DESC
+    """, days, *e_params)
+    lines = _rows(rows)
+    return {
+        "days": days,
+        "by_collector": lines,
+        "total_received": sum(r["received"] for r in lines),
+        "total_in_flight": sum(r["in_flight"] for r in lines),
+        "to_be_transferred": sum(
+            r["received"] for r in lines if r["collector"] != r["beneficiary"]
+        ),
+    }
+
+
 COLLECTION_FUNCTION_MAP: Dict[str, Any] = {
     "get_pending_manual_payments": get_pending_manual_payments,
     "get_collections_by_agent": get_collections_by_agent,
     "get_field_collections_pending": get_field_collections_pending,
+    "get_beneficiary_allocations": get_beneficiary_allocations,
 }
 
 COLLECTION_FUNC_DECLS: list = []
@@ -145,6 +185,7 @@ if _VERTEX:
         FunctionDeclaration(name="get_pending_manual_payments", description="Pagos en efectivo/cheque pendientes de validacion por ventanilla (antiguedad, SLA, escalados)", parameters={"type": "object", "properties": {}}),
         FunctionDeclaration(name="get_collections_by_agent", description="Pagos validados y rechazados por agente en los ultimos N dias", parameters={"type": "object", "properties": {"days": {"type": "integer", "description": "Periodo en dias (default 7)"}}}),
         FunctionDeclaration(name="get_field_collections_pending", description="Cobros de campo pendientes de conciliacion por el supervisor, por cobrador", parameters={"type": "object", "properties": {}}),
+        FunctionDeclaration(name="get_beneficiary_allocations", description="Importes de licencias que corresponden a tu entidad como beneficiaria (cobrados por la ventanilla unica u otra entidad): recibido, en curso y por transferir", parameters={"type": "object", "properties": {"days": {"type": "integer", "description": "Periodo en dias (default 30)"}}}),
     ]
 
 COLLECTION_PROMPT_FRAGMENT = """
@@ -154,4 +195,5 @@ HERRAMIENTAS DE CAJA (tu entidad cobra directamente):
 | get_pending_manual_payments | Pagos efectivo/cheque pendientes por ventanilla |
 | get_collections_by_agent | Validaciones y rechazos por agente |
 | get_field_collections_pending | Cobros de campo por conciliar |
+| get_beneficiary_allocations | Cuota de licencias cobradas para tu entidad (ventanilla unica) |
 """

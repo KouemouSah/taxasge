@@ -168,6 +168,13 @@ class InternalScheduler:
                 settings.SCHEDULER_DAILY_INTERVAL,
             ),
             (
+                # Phase L3 — instalment plans: overdue tranches, default
+                # after the grace period, reminders (one instance at a time).
+                "licence-installments",
+                self._licence_installments,
+                settings.SCHEDULER_DAILY_INTERVAL,
+            ),
+            (
                 "license-apply-penalties",
                 self._license_apply_penalties,
                 settings.SCHEDULER_WEEKLY_INTERVAL,
@@ -1882,6 +1889,35 @@ class InternalScheduler:
             if "does not exist" in str(e):
                 return None
             logger.error(f"License flag-overdue failed: {e}")
+        return None
+
+    async def _licence_installments(self):
+        """Instalment plans daily job (session advisory lock: one instance)."""
+        from app.database.connection import db_manager
+        from app.modules.fiscal_services.services.licence_payment_service import (
+            LicencePaymentService,
+        )
+
+        async with db_manager.get_connection() as db:
+            got = await db.fetchval(
+                "SELECT pg_try_advisory_lock(hashtext('licence-installments'))"
+            )
+            if not got:
+                return None
+            try:
+                stats = await LicencePaymentService.run_installment_job(db)
+            except Exception as e:
+                if "does not exist" in str(e):
+                    return None
+                logger.error(f"Licence instalments job failed: {e}")
+                return None
+            finally:
+                await db.execute(
+                    "SELECT pg_advisory_unlock(hashtext('licence-installments'))"
+                )
+            if any(stats.values()):
+                logger.info(f"Licence instalments: {stats}")
+                return stats
         return None
 
     async def _license_apply_penalties(self):

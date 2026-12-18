@@ -14,10 +14,8 @@ Table: payment_receipts
 from typing import Dict, Any, Optional, List
 from io import BytesIO
 from pathlib import Path
-from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from datetime import datetime, timezone
 from app.core.pdf_safety import safe_link_callback
-import uuid
 import base64
 import json
 import hmac
@@ -39,7 +37,6 @@ def receipt_language(user_data) -> str:
 # QR Code generation
 try:
     import qrcode
-    from qrcode.image.pure import PyPNGImage
     QRCODE_AVAILABLE = True
 except ImportError:
     QRCODE_AVAILABLE = False
@@ -57,6 +54,13 @@ except ImportError:
 # ============================================================================
 # TRANSLATIONS
 # ============================================================================
+
+# Beneficiary entities of a licence payment (guichet unique, phase L2).
+BENEFICIARY_LABELS = {
+    "TESORO": "Tesoro Publico",
+    "AYUNTAMIENTO": "Ayuntamiento",
+    "CAMARA_COMERCIO": "Camara de Comercio",
+}
 
 RECEIPT_TRANSLATIONS = {
     "es": {
@@ -470,6 +474,22 @@ class ReceiptService:
         }
         return method_map.get(method, method.replace("_", " ").title())
 
+    @staticmethod
+    def _bundle_description(details: Dict[str, Any], target_entity: str, count: int) -> str:
+        collector = details.get("collector_entity")
+        inst = details.get("installment") or {}
+        if collector:
+            text = (
+                f"Licencia - cobro unico {BENEFICIARY_LABELS.get(collector, collector)}"
+                f" ({count} items)"
+            )
+            if inst.get("seq") and inst.get("count"):
+                text += f" - cuota {inst['seq']}/{inst['count']}"
+            return text
+        if target_entity:
+            return f"Paquete fiscal - {target_entity} ({count} items)"
+        return f"Paquete de obligaciones fiscales ({count} items)"
+
     def _parse_calculation_details(
         self,
         calculation_details: Optional[Dict[str, Any]],
@@ -524,7 +544,35 @@ class ReceiptService:
             }
 
             supplements_list: List[Dict[str, Any]] = []
+
+            # Guichet unique (phase L2): ONE payment split by beneficiary.
+            # Items are grouped under a heading row per beneficiary entity
+            # carrying its subtotal (principal + penalties).
+            beneficiaries = calculation_details.get("beneficiaries") or []
+            if beneficiaries:
+                order = {b.get("entity_code"): i for i, b in enumerate(beneficiaries)}
+                obligations = sorted(
+                    obligations,
+                    key=lambda o: order.get(o.get("beneficiary"), len(order)),
+                )
+            current_beneficiary = object()
+            subtotals = {b.get("entity_code"): float(b.get("subtotal") or 0) for b in beneficiaries}
+
             for ob in obligations:
+                if beneficiaries and ob.get("beneficiary") != current_beneficiary:
+                    current_beneficiary = ob.get("beneficiary")
+                    sub = subtotals.get(current_beneficiary, 0.0)
+                    label = BENEFICIARY_LABELS.get(current_beneficiary, current_beneficiary or "-")
+                    supplements_list.append({
+                        "code": current_beneficiary or "",
+                        "name_es": f"{label} - Subtotal",
+                        "unit_price": sub,
+                        "unit_price_formatted": self._format_amount(sub, currency),
+                        "quantity": 1,
+                        "subtotal": sub,
+                        "subtotal_formatted": self._format_amount(sub, currency),
+                        "is_group": True,
+                    })
                 amt = float(ob.get("amount", 0) or 0)
                 fee_type = (ob.get("fee_type") or "").lower()
                 ob_id = str(ob.get("id") or "")
@@ -558,10 +606,8 @@ class ReceiptService:
                 # Section header row: show a label but empty amount cell so it
                 # acts visually as a section heading above the itemized list.
                 "base_amount": 0,
-                "base_description": (
-                    f"Paquete fiscal - {target_entity} ({len(obligations)} items)"
-                    if target_entity
-                    else f"Paquete de obligaciones fiscales ({len(obligations)} items)"
+                "base_description": self._bundle_description(
+                    calculation_details, target_entity, len(obligations),
                 ),
                 "base_amount_formatted": "",
                 "supplements": supplements_list,
@@ -1179,8 +1225,6 @@ class ReceiptService:
         user_id: str,
     ) -> Optional[str]:
         """Get download URL for existing receipt."""
-        from app.modules.documents.services.storage_service import firebase_storage_service
-
         # Get receipt info from database
         query = """
             SELECT receipt_number, receipt_url

@@ -1597,6 +1597,18 @@ except Exception as e:
     logger.error(f"❌ Commercial licenses router failed: {e}")
     logger.error(traceback.format_exc())
 
+# Licence payment options + instalment plans (phase L3, citizen-facing)
+try:
+    from app.modules.fiscal_services.api.license_payment_plan_routes import (
+        router as license_payment_plan_router,
+    )
+    app.include_router(license_payment_plan_router, prefix="/api/v1", tags=["licence-payment-plans"])
+    routers_loaded.append("licence_payment_plans")
+    logger.info("✅ Licence payment plans router loaded (phase L3)")
+except Exception as e:
+    logger.error(f"❌ Licence payment plans router failed: {e}")
+    logger.error(traceback.format_exc())
+
 # Try to load OMS agent processing router (Module - OMS Post-Payment)
 try:
     from app.modules.fiscal_services.api.oms_agent_routes import router as oms_agent_router

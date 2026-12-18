@@ -754,6 +754,81 @@ _error_messages = {
         "fr": "La demande du forfait ne respecte pas les règles d'intégrité. Contactez le support",
         "en": "Bundle request does not meet integrity rules. Contact support",
     },
+    "PLAN_ALREADY_ACTIVE": {
+        "es": "Ya existe un plan de cuotas activo para esta licencia",
+        "fr": "Un plan d'échéances est déjà actif pour cette licence",
+        "en": "An instalment plan is already active for this licence",
+    },
+    "PLAN_NOT_FOUND": {
+        "es": "Plan de cuotas no encontrado",
+        "fr": "Plan d'échéances introuvable",
+        "en": "Instalment plan not found",
+    },
+    "PLAN_NOT_ACTIVE": {
+        "es": "El plan de cuotas ya no está activo",
+        "fr": "Le plan d'échéances n'est plus actif",
+        "en": "The instalment plan is no longer active",
+    },
+    "PLAN_ALREADY_STARTED": {
+        "es": "El plan ya tiene cuotas pagadas: solo un supervisor puede anularlo",
+        "fr": "Le plan a déjà des échéances payées : seul un superviseur peut l'annuler",
+        "en": "The plan already has paid instalments: only a supervisor can cancel it",
+    },
+    "PLAN_PAYMENT_IN_PROGRESS": {
+        "es": "Hay un pago de cuota en curso: espere su resultado",
+        "fr": "Un paiement d'échéance est en cours : attendez son résultat",
+        "en": "An instalment payment is in progress: wait for its outcome",
+    },
+    "INSTALLMENTS_NOT_ELIGIBLE": {
+        "es": "Este paquete no admite el pago fraccionado",
+        "fr": "Ce forfait n'autorise pas le paiement échelonné",
+        "en": "This bundle does not allow instalments",
+    },
+    "INSTALLMENT_FREQUENCY_UNSUPPORTED": {
+        "es": "Frecuencia de cuotas no soportada",
+        "fr": "Fréquence d'échéances non prise en charge",
+        "en": "Unsupported instalment frequency",
+    },
+    "INSTALLMENT_WINDOW_EXCEEDED": {
+        "es": "La última cuota superaría la fecha límite de la licencia",
+        "fr": "La dernière échéance dépasserait la date limite de la licence",
+        "en": "The last instalment would fall after the licence deadline",
+    },
+    "INVALID_INSTALLMENTS_COUNT": {
+        "es": "Número de cuotas no válido",
+        "fr": "Nombre d'échéances invalide",
+        "en": "Invalid number of instalments",
+    },
+    "AMOUNT_TOO_SMALL": {
+        "es": "Importe demasiado bajo para fraccionarlo",
+        "fr": "Montant trop faible pour être échelonné",
+        "en": "Amount too small to split",
+    },
+    "INSTALLMENT_NOT_FOUND": {
+        "es": "Cuota no encontrada",
+        "fr": "Échéance introuvable",
+        "en": "Instalment not found",
+    },
+    "INSTALLMENT_NOT_PAYABLE": {
+        "es": "Esta cuota no se puede pagar",
+        "fr": "Cette échéance ne peut pas être payée",
+        "en": "This instalment cannot be paid",
+    },
+    "INSTALLMENT_OUT_OF_ORDER": {
+        "es": "Pague primero las cuotas anteriores",
+        "fr": "Payez d'abord les échéances précédentes",
+        "en": "Pay the previous instalments first",
+    },
+    "INSTALLMENT_EXCEEDS_REMAINING": {
+        "es": "La cuota supera el importe pendiente",
+        "fr": "L'échéance dépasse le montant restant dû",
+        "en": "The instalment exceeds the remaining amount",
+    },
+    "NOTHING_TO_PAY": {
+        "es": "No queda importe pendiente",
+        "fr": "Aucun montant restant dû",
+        "en": "Nothing left to pay",
+    },
     "DATABASE_CONSTRAINT_VIOLATION": {
         "es": "La operación viola una regla de la base de datos",
         "fr": "L'opération viole une règle de la base de données",
@@ -783,7 +858,13 @@ def _error_status(code: str) -> int:
         return 404
     if code in ("LICENSE_SUSPENDED",):
         return 403
+    if code in ("PLAN_NOT_FOUND", "INSTALLMENT_NOT_FOUND"):
+        return 404
     if code.endswith("RACE_CONDITION") or code == "PAYMENT_ALREADY_IN_PROGRESS":
+        return 409
+    if code in ("PLAN_ALREADY_ACTIVE", "PLAN_NOT_ACTIVE", "PLAN_ALREADY_STARTED",
+                "PLAN_PAYMENT_IN_PROGRESS", "INSTALLMENT_NOT_PAYABLE",
+                "INSTALLMENT_OUT_OF_ORDER"):
         return 409
     if code in ("LICENSE_ALREADY_COMPLETE", "PROCESSING_MODE_LOCKED"):
         return 409

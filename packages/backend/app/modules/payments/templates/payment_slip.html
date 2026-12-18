@@ -21,6 +21,10 @@
         .qr { text-align: center; margin-top: 4px; }
         .qr img { width: 32mm; height: 32mm; }
         .footer { text-align: center; font-size: 6.5pt; color: #666; margin-top: 3px; }
+        .split-title { font-weight: bold; margin-top: 4px; }
+        .split td.group { font-weight: bold; border-top: 1px dotted #999; padding-top: 2px; }
+        .split td.item { padding-left: 6px; font-size: 7pt; color: #444; }
+        .split td.num { text-align: right; font-family: 'Courier New', monospace; }
     </style>
 </head>
 <body>
@@ -39,6 +43,18 @@
         <tr><td class="label">{{ texts.where }}</td><td class="value">{{ where }}</td></tr>
         <tr><td class="label">{{ texts.issued }}</td><td class="value">{{ issued_at }}</td></tr>
     </table>
+    {% if allocations %}
+    <div class="sep"></div>
+    <div class="split-title">{{ texts.split_title }}</div>
+    <table class="split">
+        {% for group in allocations %}
+        <tr><td class="group">{{ group.entity_name }}</td><td class="group num">{{ group.subtotal }}</td></tr>
+        {% for item in group['items'] %}
+        <tr><td class="item">{{ item.name }}</td><td class="item num">{{ item.amount }}</td></tr>
+        {% endfor %}
+        {% endfor %}
+    </table>
+    {% endif %}
     <div class="notice">{{ texts.notice }}</div>
     <div class="instructions">{{ texts.instructions }}</div>
     {% if qr_code_base64 %}

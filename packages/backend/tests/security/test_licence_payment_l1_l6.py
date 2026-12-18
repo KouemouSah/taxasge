@@ -102,7 +102,7 @@ class FakeConn:
 
 def _counts(**kw):
     base = dict(paid=0, settled=0, delivered=0, active=4, overdue=0,
-                amount_paid=0, penalty_total=0)
+                amount_paid=0, penalty_total=0, overdue_installments=0)
     base.update(kw)
     return base
 

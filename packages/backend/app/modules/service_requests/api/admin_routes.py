@@ -3768,12 +3768,28 @@ async def get_pending_payments(
         # Batch-fetch obligations for bundle payments (single query, no N+1)
         bundle_payment_ids = [p.payment_id for p in payments if p.workflow_code == "BUNDLE_PAYMENT"]
         if bundle_payment_ids:
+            # Allocation-driven (phase L2): the amount actually covered by
+            # THIS payment (a tranche covers part of each obligation) and
+            # its beneficiary. Legacy payments without allocation fall back
+            # to the obligations linked by payment_id.
             obl_rows = await db.fetch("""
-                SELECT lo.payment_id::text, fs.name_es, lo.amount, lo.fee_type
+                SELECT pa.payment_id::text AS payment_id, fs.name_es,
+                       pa.amount + pa.penalty_amount AS amount, lo.fee_type,
+                       pa.beneficiary_entity_code
+                FROM payment_allocations pa
+                JOIN license_obligations lo ON lo.id = pa.obligation_id
+                LEFT JOIN fiscal_services fs ON fs.id = lo.fiscal_service_id
+                WHERE pa.payment_id = ANY($1::uuid[])
+                UNION ALL
+                SELECT lo.payment_id::text, fs.name_es, lo.amount, lo.fee_type, NULL
                 FROM license_obligations lo
                 LEFT JOIN fiscal_services fs ON fs.id = lo.fiscal_service_id
                 WHERE lo.payment_id = ANY($1::uuid[])
-                ORDER BY lo.payment_id, fs.name_es
+                  AND NOT EXISTS (
+                      SELECT 1 FROM payment_allocations pa2
+                      WHERE pa2.payment_id = lo.payment_id
+                  )
+                ORDER BY 1, 2
             """, bundle_payment_ids)
             # Group by payment_id
             obl_map: Dict[str, list] = {}
@@ -3783,6 +3799,7 @@ async def get_pending_payments(
                     "name": orow["name_es"] or "—",
                     "amount": float(orow["amount"]) if orow["amount"] else 0,
                     "fee_type": orow["fee_type"],
+                    "beneficiary_entity_code": orow["beneficiary_entity_code"],
                 })
             for p in payments:
                 if p.payment_id in obl_map:
@@ -9997,3 +10014,99 @@ async def sync_predefined_workflows(
         delete_existing=delete_existing,
     )
     return result.to_dict()
+
+
+# ═══════════════════════════════════════════════════════════════
+# LICENCE GUICHET UNIQUE — beneficiary visibility + reversement basis (L2)
+# ═══════════════════════════════════════════════════════════════
+
+async def _beneficiary_scope(db, current_user, beneficiary: Optional[str]) -> Optional[str]:
+    from app.modules.payments.services.payment_allocation_service import resolve_access
+
+    access = await resolve_access(db, current_user.id)
+    try:
+        return access.beneficiary_filter(beneficiary)
+    except PermissionError:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires treasury.view_all or supervising the beneficiary entity",
+        )
+
+
+def _allocation_window(date_from: Optional[date], date_to: Optional[date]):
+    from app.modules.payments.services.payment_allocation_service import date_window
+
+    try:
+        return date_window(date_from, date_to)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+
+
+@router.get(
+    "/treasury/stats/beneficiaries",
+    summary="Licence collections split by beneficiary entity",
+    description="""
+    Single licence payments are collected by ONE entity (TESORO by default)
+    and split by beneficiary (payment_allocations). Received = allocations
+    of completed payments; in flight = allocations of payments still pending.
+
+    **Access:** treasury.view_all (every beneficiary, optional filter) or
+    supervisor of the beneficiary entity (own entity only, read-only).
+    """,
+)
+async def get_beneficiary_collection_stats(
+    date_from: Optional[date] = Query(None, description="Default: first day of the current month"),
+    date_to: Optional[date] = Query(None, description="Default: today (max range 366 days)"),
+    beneficiary: Optional[str] = Query(None, max_length=50),
+    db: asyncpg.Connection = Depends(get_database),
+    current_user=Depends(get_current_user),
+):
+    from app.modules.payments.services.payment_allocation_service import beneficiary_totals
+
+    scope = await _beneficiary_scope(db, current_user, beneficiary)
+    d_from, d_to, start, end = _allocation_window(date_from, date_to)
+    items = await beneficiary_totals(db, start=start, end=end, beneficiary=scope)
+    return {
+        "date_from": d_from.isoformat(),
+        "date_to": d_to.isoformat(),
+        "beneficiary": scope,
+        "items": items,
+        "total_received": sum(i["received"] for i in items),
+        "total_in_flight": sum(i["in_flight"] for i in items),
+    }
+
+
+@router.get(
+    "/treasury/reversements",
+    summary="Reversement basis per beneficiary and period",
+    description="""
+    Amounts per beneficiary per period from the allocations of COMPLETED
+    payments. `to_transfer` = part collected by another entity (e.g. TESORO
+    collected for AYUNTAMIENTO); `collected_directly` = collected by the
+    beneficiary itself (nothing to transfer).
+
+    **Access:** treasury.view_all or supervisor of the beneficiary entity.
+    """,
+)
+async def get_reversement_basis(
+    period: str = Query("month", pattern="^(day|week|month|quarter|year)$"),
+    date_from: Optional[date] = Query(None),
+    date_to: Optional[date] = Query(None),
+    beneficiary: Optional[str] = Query(None, max_length=50),
+    db: asyncpg.Connection = Depends(get_database),
+    current_user=Depends(get_current_user),
+):
+    from app.modules.payments.services.payment_allocation_service import reversement_basis
+
+    scope = await _beneficiary_scope(db, current_user, beneficiary)
+    d_from, d_to, start, end = _allocation_window(date_from, date_to)
+    rows = await reversement_basis(db, start=start, end=end, beneficiary=scope, period=period)
+    return {
+        "period": period,
+        "date_from": d_from.isoformat(),
+        "date_to": d_to.isoformat(),
+        "beneficiary": scope,
+        "items": rows,
+        "total": sum(r["total"] for r in rows),
+        "total_to_transfer": sum(r["to_transfer"] for r in rows),
+    }

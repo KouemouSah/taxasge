@@ -303,6 +303,15 @@ async def get_license_stats(
         ministry_id=scope.ministry_id,
         processing_mode=scope.processing_mode,
     )
+    if not scope.is_scoped:
+        # Phase L3 — instalment plans (global view only: a plan spans every
+        # fee type / ministry of the licence).
+        from app.modules.fiscal_services.services.licence_payment_service import (
+            LicencePaymentService,
+        )
+        stats["installment_plans"] = await LicencePaymentService.plan_stats(
+            db, fiscal_year=fiscal_year,
+        )
     return stats
 
 

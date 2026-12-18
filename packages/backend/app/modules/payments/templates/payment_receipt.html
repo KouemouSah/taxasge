@@ -119,6 +119,13 @@
             font-size: 7pt;
             color: #666;
         }
+        /* Beneficiary heading + subtotal (single licence payment, phase L2) */
+        .breakdown .group-row td {
+            font-weight: bold;
+            font-size: 7.5pt;
+            border-top: 1px dotted #999;
+            padding-top: 3px;
+        }
 
         /* Total — black bold, no background */
         .total-row td {
@@ -278,7 +285,7 @@
             <td class="item-amount">{{ breakdown.base_amount_formatted }}</td>
         </tr>
         {% for supplement in breakdown.supplements %}
-        <tr class="supplement">
+        <tr class="{{ 'group-row' if supplement.is_group else 'supplement' }}">
             <td class="item-name">{{ supplement.name_es }}</td>
             <td class="item-amount">{{ supplement.subtotal_formatted }}</td>
         </tr>

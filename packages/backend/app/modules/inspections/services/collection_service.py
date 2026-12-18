@@ -38,12 +38,16 @@ import json
 import logging
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Dict, List, Optional
+from typing import List, Optional
 from uuid import UUID, uuid4
 
 import asyncpg
 
 from app.core.events import EventBus, EventType
+from app.modules.fiscal_services.services.licence_payment_service import (
+    LicencePaymentService,
+    remaining_due,
+)
 from app.modules.fiscal_services.services.oms_agent_service import OmsAgentService
 from app.modules.inspections.repositories.inspection_repository import (
     InspectionRepository,
@@ -253,7 +257,8 @@ class CollectionService:
             obls = await conn.fetch(
                 """
                 SELECT lo.id, lo.status, lo.amount, lo.penalty_amount, lo.fee_type,
-                       lo.license_id, lo.ministry_id
+                       lo.license_id, lo.ministry_id, lo.fiscal_service_id,
+                       lo.amount_paid
                 FROM license_obligations lo
                 WHERE lo.id = ANY($1::uuid[])
                   AND lo.license_id = $2
@@ -303,13 +308,19 @@ class CollectionService:
                     f"obligations out of fee_type/ministry scope: {forbidden_ids}"
                 )
 
-            # OWASP A03: Amount must exactly match obligations
+            # OWASP A03: Amount must exactly match what is still owed
+            # (an obligation partly paid by a cancelled instalment plan
+            # only owes the rest). One allocation per obligation (phase L2).
+            obls = [dict(o) for o in obls]
+            lines = await LicencePaymentService.build_lines(
+                conn, obls, {o["id"]: remaining_due(o) for o in obls},
+            )
             base_amount = sum(
-                (_normalize_amount(o["amount"]) for o in obls),
+                (_normalize_amount(ln["alloc_amount"]) for ln in lines),
                 start=Decimal("0.00"),
             )
             penalties = sum(
-                (_normalize_amount(o["penalty_amount"]) for o in obls),
+                (_normalize_amount(ln["alloc_penalty"]) for ln in lines),
                 start=Decimal("0.00"),
             )
             expected = base_amount + penalties
@@ -320,8 +331,11 @@ class CollectionService:
                     f"Amount mismatch: expected {expected} XAF, received {received} XAF"
                 )
 
-            ministry_id = obls[0]["ministry_id"]
-            fee_type = obls[0]["fee_type"]
+            # The payment spans several beneficiaries: the ministry is only
+            # set when every obligation shares it (it used to be taken from
+            # the FIRST obligation). The split lives in payment_allocations.
+            ministries = {o["ministry_id"] for o in obls}
+            ministry_id = ministries.pop() if len(ministries) == 1 else None
 
             # ── Step 3: LOCK commercial_licenses (D5 root lock) ────────
             license_row = await conn.fetchrow(
@@ -368,6 +382,16 @@ class CollectionService:
                 entity_code = await CollectionService._resolve_agent_entity_code(
                     conn, user_id,
                 )
+            # fee_type marks an OMS payment (service_payments_fee_type_check):
+            # the collecting entity's own fee type when it is a payment
+            # validator, else the common fee type of the obligations.
+            entity_fee = {
+                e: f for f, e in (await LicencePaymentService.fee_entity_map(conn)).items()
+            }
+            fee_types = {o["fee_type"] for o in obls}
+            fee_type = entity_fee.get(entity_code) or (
+                fee_types.pop() if len(fee_types) == 1 else "tesoro"
+            )
 
             await conn.execute(
                 """
@@ -413,6 +437,8 @@ class CollectionService:
                     "fee_types": list({o["fee_type"] for o in obls}),
                 }),
             )
+
+            await LicencePaymentService.insert_allocations(conn, payment_id, lines)
 
             # ── Step 7: Obligations → payment_pending (D2) ────────────
             # Agent creates in payment_pending; supervisor validates to 'paid'
