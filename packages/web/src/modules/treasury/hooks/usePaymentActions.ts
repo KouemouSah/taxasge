@@ -17,6 +17,7 @@ import type {
 } from '../types';
 import { getTreasuryErrorCode } from '../types';
 import { PENDING_PAYMENTS_QUERY_KEY } from './usePendingPayments';
+import { COUNTER_QUEUE_QUERY_KEY } from './useCounterQueue';
 
 interface BatchResult {
   success: string[];
@@ -31,6 +32,8 @@ export function usePaymentActions() {
 
   const invalidatePayments = () => {
     queryClient.invalidateQueries({ queryKey: [PENDING_PAYMENTS_QUERY_KEY] });
+    // Validating/rejecting frees the claim: the counter queue changes too.
+    queryClient.invalidateQueries({ queryKey: [COUNTER_QUEUE_QUERY_KEY] });
   };
 
   /**

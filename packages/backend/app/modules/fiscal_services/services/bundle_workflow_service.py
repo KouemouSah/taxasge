@@ -1362,95 +1362,28 @@ class BundleWorkflowService:
                 license_row["company_id"],
             )
 
-            # Inline auto-assignment INSIDE the transaction.
-            # Rationale (P8.2-B1.2): the previous flow relied on an async event
-            # handler (PaymentAssignmentHandler → PAYMENT_MANUAL_PENDING) to do
-            # the assignment. That handler runs on a different connection (its
-            # own pool slot) while this transaction is still open, which means
-            # it cannot see the just-INSERTed service_payments row in its MVCC
-            # snapshot. The handler's `UPDATE service_payments ... WHERE id=X`
-            # silently returned `UPDATE 0` and the row stayed
-            # assigned_agent_id=NULL. Observed on 2026-04-15 as the
-            # CAMARA_COMERCIO split of LIC-2026-00001 staying unassigned while
-            # AYUNT/TESORO got assigned by pure timing luck.
-            # Doing the assignment inline eliminates the cross-transaction race
-            # entirely: both the INSERT assignments row and the UPDATE
-            # service_payments run in T1 with full row visibility.
-            #
-            # Location routing (P8.2-B1.3): the SR created here has no
-            # entity_location_id of its own (bundle does not pick a site), so
-            # we derive the target entity_location from the commercial_license
-            # city. Without this, auto_assign_item has no city preference and
-            # picks agents "at random" across all the entity's sites — a bundle
-            # for a Malabo license was being routed to Bata agents and vice
-            # versa. Fall back to no-location filter if the entity has no
-            # active location in that city.
-            try:
-                from app.modules.assignment.services.auto_assignment_service import (
-                    AutoAssignmentService,
-                )
-
-                target_location_id = None
-                if license_row.get("city_id"):
-                    target_location_id = await conn.fetchval("""
-                        SELECT el.id
-                        FROM entity_locations el
-                        JOIN entities e ON e.id = el.entity_id
-                        WHERE e.code = $1
-                          AND el.city_id = $2
-                          AND el.is_active = true
-                        ORDER BY el.is_main_office DESC NULLS LAST
-                        LIMIT 1
-                    """, entity_code, license_row["city_id"])
-
-                assignment_service = AutoAssignmentService()
-                assignment = await assignment_service.auto_assign_item(
-                    db=conn,
-                    item_id=UUID(str(payment_result.payment_id)),
-                    item_type="payment_validation",
-                    item_data={
-                        "amount": float(entity_amount),
-                        "payment_method": payment_method,
-                    },
-                    entity_code=entity_code,
-                    entity_location_id=target_location_id,
-                    priority_level=5,
-                )
-                if assignment:
-                    await conn.execute(
-                        """
-                        UPDATE service_payments
-                        SET assigned_agent_id = $1::uuid,
-                            assigned_at = NOW(),
-                            updated_at = NOW()
-                        WHERE id = $2::uuid
-                        """,
-                        str(assignment.agent_profile_id),
-                        payment_result.payment_id,
-                    )
-                    logger.info(
-                        "OMS: Payment %s inline-assigned to agent_profile %s "
-                        "(entity=%s)",
-                        payment_result.payment_id,
-                        assignment.agent_profile_id,
-                        entity_code,
-                    )
-                else:
-                    logger.warning(
-                        "OMS: No %s agent available for payment %s; remains "
-                        "unassigned (PaymentAssignmentHandler fallback may "
-                        "still pick it up post-commit)",
-                        entity_code,
-                        payment_result.payment_id,
-                    )
-            except Exception as assign_err:
-                # Non-fatal: log and continue. PaymentAssignmentHandler will
-                # receive its event and retry the assignment after commit.
-                logger.error(
-                    "OMS: Inline auto-assignment failed for payment %s "
-                    "(%s): %s. Falling back to event-based handler.",
-                    payment_result.payment_id, entity_code, assign_err,
-                )
+            # Counter of the split (phase D, migration 345): set INSIDE the
+            # transaction (an event handler on another connection cannot see
+            # the uncommitted row — P8.2-B1.2). The payment is NOT pushed to a
+            # named agent any more: it waits in the collecting entity's shared
+            # queue, filtered by this counter (licence city, main office
+            # first, deterministic order).
+            if license_row.get("city_id"):
+                await conn.execute("""
+                    UPDATE service_payments
+                    SET treasury_location_id = (
+                            SELECT el.id
+                            FROM entity_locations el
+                            JOIN entities e ON e.id = el.entity_id
+                            WHERE e.code = $2
+                              AND el.city_id = $3
+                              AND el.is_active = true
+                            ORDER BY el.is_main_office DESC NULLS LAST, el.id
+                            LIMIT 1
+                        ),
+                        updated_at = NOW()
+                    WHERE id = $1::uuid
+                """, payment_result.payment_id, entity_code, license_row["city_id"])
 
             # Link this entity's obligations to their payment
             updated_rows = await conn.fetch("""

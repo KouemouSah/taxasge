@@ -10,7 +10,7 @@ Instead, they create a record in 'pending_agent_review' status
 and wait for a Treasury agent to validate.
 """
 
-from typing import Optional
+from typing import Any, Awaitable, Callable, Optional, Tuple
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -29,6 +29,10 @@ from .base import (
     PaymentStatusResult,
     ALREADY_PROCESSED,
 )
+
+
+# Callback run inside the validation / rejection transaction (phase D).
+InTxHook = Callable[[Any, Any], Awaitable[None]]
 
 
 class ManualValidationProcessor(PaymentProcessorBase):
@@ -224,10 +228,17 @@ class ManualValidationProcessor(PaymentProcessorBase):
         db: asyncpg.Connection,
         payment_id: str,
         agent_profile_id: str,
-        validation_comment: Optional[str] = None
+        validation_comment: Optional[str] = None,
+        in_tx: Optional[InTxHook] = None,
+        allowed_statuses: Tuple[str, ...] = ("pending_agent_review",),
     ) -> PaymentStatusResult:
         """
         Validate a manual payment (called by Treasury agent).
+
+        ``in_tx(conn, updated_row)`` runs INSIDE the validation transaction,
+        right after the conditional UPDATE: the caller's audit / outbox /
+        statistics commit together with the payment, or not at all.
+        ``allowed_statuses`` lets a supervisor process an escalated payment.
 
         Updates status to completed, generates receipt PDF, and notifies user.
 
@@ -272,7 +283,7 @@ class ManualValidationProcessor(PaymentProcessorBase):
                 )
 
             # 2. Verify it's pending validation
-            if payment["workflow_status"] != "pending_agent_review":
+            if payment["workflow_status"] not in allowed_statuses:
                 return PaymentStatusResult(
                     payment_id=payment_id,
                     status=PaymentStatus(payment["status"]),
@@ -297,9 +308,11 @@ class ManualValidationProcessor(PaymentProcessorBase):
                     validated_by_agent_id = $3::uuid,
                     validated_at = NOW(),
                     validation_comment = $4,
+                    claimed_by_agent_id = NULL,
+                    claim_expires_at = NULL,
                     updated_at = NOW()
                 WHERE id = $1::uuid
-                  AND workflow_status = 'pending_agent_review'
+                  AND workflow_status::text = ANY($5::text[])
                 RETURNING *
             """
             async with db.transaction():
@@ -309,7 +322,8 @@ class ManualValidationProcessor(PaymentProcessorBase):
                     payment_id,
                     paid_at,
                     agent_profile_id,
-                    validation_comment
+                    validation_comment,
+                    list(allowed_statuses),
                 )
                 if not updated:
                     return PaymentStatusResult(
@@ -321,6 +335,9 @@ class ManualValidationProcessor(PaymentProcessorBase):
                 await self._sync_request_after_validation(
                     db, payment, paid_at, agent_profile_id
                 )
+                if in_tx is not None:
+                    # Any exception here rolls the whole validation back.
+                    await in_tx(db, updated)
 
             # 4. Official REC receipt (after commit: slow I/O must not hold row
             # locks; the payment is already durably validated). Shared with the
@@ -472,10 +489,15 @@ class ManualValidationProcessor(PaymentProcessorBase):
         db: asyncpg.Connection,
         payment_id: str,
         agent_profile_id: str,
-        rejection_reason: str
+        rejection_reason: str,
+        in_tx: Optional[InTxHook] = None,
+        allowed_statuses: Tuple[str, ...] = ("pending_agent_review",),
     ) -> PaymentStatusResult:
         """
         Reject a manual payment (called by Treasury agent).
+
+        The conditional UPDATE and ``in_tx(conn, updated_row)`` (audit,
+        assignment closing) commit in ONE transaction.
 
         Args:
             db: Database connection
@@ -512,17 +534,24 @@ class ManualValidationProcessor(PaymentProcessorBase):
                     validated_by_agent_id = $2::uuid,
                     validated_at = NOW(),
                     validation_comment = $3,
+                    claimed_by_agent_id = NULL,
+                    claim_expires_at = NULL,
                     updated_at = NOW()
                 WHERE id = $1::uuid
-                  AND workflow_status = 'pending_agent_review'
+                  AND workflow_status::text = ANY($4::text[])
                 RETURNING *
             """
-            updated = await db.fetchrow(
-                query,
-                payment_id,
-                agent_profile_id,
-                rejection_reason
-            )
+            async with db.transaction():
+                await db.execute("SET LOCAL lock_timeout = '5s'")
+                updated = await db.fetchrow(
+                    query,
+                    payment_id,
+                    agent_profile_id,
+                    rejection_reason,
+                    list(allowed_statuses),
+                )
+                if updated and in_tx is not None:
+                    await in_tx(db, updated)
 
             if not updated:
                 if not payment:
@@ -596,20 +625,37 @@ class ManualValidationProcessor(PaymentProcessorBase):
         # fiscal_service_code column removed in migration 041
         # All payments now link via service_request_id
 
+        # Shared counter queue (phase D): collecting entity and expected
+        # counter are written WITH the row. The post-commit event handler
+        # runs on another connection and must not be the only writer
+        # (MVCC race observed with bundles, P8.2-B1.2).
+        from app.modules.payments.handlers.payment_assignment_handler import (
+            PaymentAssignmentHandler,
+            resolve_treasury_location,
+        )
+        metadata = context.metadata or {}
+        collecting_entity = (
+            metadata.get("target_entity_code")
+            or PaymentAssignmentHandler.DEFAULT_VALIDATOR_ENTITY_CODE
+        )
+        counter = metadata.get("treasury_location_id") or await resolve_treasury_location(
+            db, context.service_request_id, collecting_entity,
+        )
+
         query = """
             INSERT INTO service_payments (
                 id, payment_reference, user_id, service_request_id,
                 payment_type, payment_method, base_amount, total_amount, currency,
                 calculation_details,
                 status, workflow_status, requires_agent_validation,
-                sla_target_date,
+                sla_target_date, entity_code, treasury_location_id,
                 created_at, updated_at
             ) VALUES (
                 $1::uuid, $2, $3::uuid, $4::uuid,
                 'full', $5, $6, $7, $8,
                 $9::jsonb,
                 'pending', 'pending_agent_review', true,
-                NOW() + INTERVAL '48 hours',
+                NOW() + INTERVAL '48 hours', $10, $11::uuid,
                 NOW(), NOW()
             )
         """
@@ -624,6 +670,8 @@ class ManualValidationProcessor(PaymentProcessorBase):
             total_amount,
             context.currency,
             calculation_details,
+            collecting_entity,
+            counter,
         )
 
     async def _get_payment(

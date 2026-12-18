@@ -598,6 +598,28 @@ class BatchPersistService:
                         payment_method_enum, len(created_requests),
                     )
                     new_batch_status = "PAYMENT_PENDING"
+                    # Shared counter queue (phase D): the batch's payments
+                    # belong to the collecting entity's queue from the start
+                    # (the post-commit event carries no payment_id, so the
+                    # handler never set entity_code: they were invisible to
+                    # every non-global agent).
+                    from app.modules.payments.handlers.payment_assignment_handler import (
+                        PaymentAssignmentHandler,
+                        resolve_treasury_location,
+                    )
+                    collecting = PaymentAssignmentHandler.DEFAULT_VALIDATOR_ENTITY_CODE
+                    counter = await resolve_treasury_location(
+                        db, created_requests[0]["service_request_id"] if created_requests else None, collecting,
+                    )
+                    await db.execute(
+                        """
+                        UPDATE service_payments
+                        SET entity_code = COALESCE(entity_code, $2),
+                            treasury_location_id = COALESCE(treasury_location_id, $3::uuid)
+                        WHERE batch_id = $1 AND workflow_status = 'pending_agent_review'
+                        """,
+                        batch_id, collecting, counter,
+                    )
                     # NOTE: manual event published AFTER commit (see post-commit below)
                 else:
                     # BANGE: call API for total amount, link all payments
@@ -610,7 +632,10 @@ class BatchPersistService:
                         user_email=user_email,
                         user_phone=phone_number or user_phone,
                         workflow_code=workflow_code,
-                        workflow=workflow,
+                        # Was an undefined name: the card/BANGE batch branch
+                        # raised NameError. None falls back to workflow_code
+                        # for the label when the workflow is not registered.
+                        workflow=workflow_engine.get_workflow_by_string(workflow_code),
                         items_count=len(created_requests),
                     )
                     if not payment_result.get("success"):
@@ -862,16 +887,18 @@ class BatchPersistService:
             message = (
                 f"Pago en efectivo registrado para lote {batch_reference} "
                 f"({items_count} solicitudes). "
-                f"Presente la referencia de lote {batch_reference} en la oficina del Tesoro "
-                f"junto con el importe de {total_amount:,.0f} {currency}."
+                f"Descargue el comprobante de pago del lote (con código QR) desde su lote "
+                f"y preséntelo en la oficina del Tesoro junto con el importe de "
+                f"{total_amount:,.0f} {currency}. Referencia: {batch_reference}"
             )
             action_type = "agent_validation_cash"
         else:
             message = (
                 f"Pago con cheque registrado para lote {batch_reference} "
                 f"({items_count} solicitudes). "
-                f"Presente la referencia de lote {batch_reference} y el cheque por "
-                f"{total_amount:,.0f} {currency} en la oficina del Tesoro."
+                f"Descargue el comprobante de pago del lote (con código QR) desde su lote "
+                f"y preséntelo en la oficina del Tesoro junto con el cheque por "
+                f"{total_amount:,.0f} {currency}. Referencia: {batch_reference}"
             )
             action_type = "agent_validation_check"
 

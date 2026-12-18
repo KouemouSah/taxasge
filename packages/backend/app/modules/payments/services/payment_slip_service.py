@@ -51,6 +51,15 @@ SLIP_TRANSLATIONS: Dict[str, Dict[str, str]] = {
         ),
         "method_cash": "Efectivo",
         "method_check": "Cheque",
+        "batch_title": "COMPROBANTE DE PAGO DE LOTE",
+        "batch_reference": "Referencia del lote",
+        "batch_items": "Solicitudes pendientes",
+        "batch_item_beneficiary": "Beneficiario",
+        "batch_more": "y {n} solicitudes más",
+        "batch_instructions": (
+            "Presente este comprobante y el importe total al agente. "
+            "El agente escaneará el código QR para validar todo el lote."
+        ),
     },
     "fr": {
         "title": "JUSTIFICATIF DE PAIEMENT À PRÉSENTER",
@@ -73,6 +82,15 @@ SLIP_TRANSLATIONS: Dict[str, Dict[str, str]] = {
         ),
         "method_cash": "Espèces",
         "method_check": "Chèque",
+        "batch_title": "JUSTIFICATIF DE PAIEMENT DE LOT",
+        "batch_reference": "Référence du lot",
+        "batch_items": "Demandes en attente",
+        "batch_item_beneficiary": "Bénéficiaire",
+        "batch_more": "et {n} demandes de plus",
+        "batch_instructions": (
+            "Présentez ce justificatif et le montant total à l'agent. "
+            "L'agent scannera le code QR pour valider tout le lot."
+        ),
     },
     "en": {
         "title": "PAYMENT SLIP TO PRESENT",
@@ -95,6 +113,15 @@ SLIP_TRANSLATIONS: Dict[str, Dict[str, str]] = {
         ),
         "method_cash": "Cash",
         "method_check": "Check",
+        "batch_title": "BATCH PAYMENT SLIP",
+        "batch_reference": "Batch reference",
+        "batch_items": "Pending requests",
+        "batch_item_beneficiary": "Beneficiary",
+        "batch_more": "and {n} more requests",
+        "batch_instructions": (
+            "Present this slip and the total amount to the agent. "
+            "The agent will scan the QR code to validate the whole batch."
+        ),
     },
 }
 
@@ -201,4 +228,106 @@ def generate_slip_pdf(data: Dict[str, Any]) -> bytes:
     if status.err:
         logger.error(f"Payment slip PDF generation error: {status.err}")
         raise RuntimeError("Failed to generate payment slip PDF")
+    return buf.getvalue()
+
+
+# ----------------------------------------------------------------------------
+# Batch slip (phase D): ONE document for a batch paid in cash/check, so the
+# citizen does not carry one slip per request. Same QR format with the batch
+# reference: the agent lookup resolves a batch reference to its payments.
+# ----------------------------------------------------------------------------
+
+BATCH_SLIP_MAX_LINES = 100
+
+
+async def load_batch_slip_data(db, batch_id: str) -> Optional[Dict[str, Any]]:
+    """Batch + submitter + its PENDING manual payments, or None if unknown."""
+    batch = await db.fetchrow(
+        """
+        SELECT br.id, br.reference, br.submitted_by, br.workflow_code,
+               w.name_es AS workflow_name,
+               u.first_name, u.last_name, u.preferred_language
+        FROM batch_requests br
+        LEFT JOIN users u ON u.id = br.submitted_by
+        LEFT JOIN workflows w ON w.code = br.workflow_code
+        WHERE br.id = $1::uuid
+        """,
+        batch_id,
+    )
+    if not batch:
+        return None
+    items = await db.fetch(
+        """
+        SELECT sp.payment_reference, sp.total_amount, sp.currency,
+               sp.payment_method::text AS payment_method, sp.user_id,
+               sr.reference AS request_reference, bri.beneficiary_name
+        FROM service_payments sp
+        LEFT JOIN service_requests sr ON sr.id = sp.service_request_id
+        LEFT JOIN batch_request_items bri
+               ON bri.batch_id = sp.batch_id AND bri.service_request_id = sp.service_request_id
+        WHERE sp.batch_id = $1::uuid
+          AND sp.workflow_status = 'pending_agent_review'
+        ORDER BY bri.item_order NULLS LAST, sp.created_at
+        """,
+        batch_id,
+    )
+    data = dict(batch)
+    data["items"] = [dict(i) for i in items]
+    return data
+
+
+def batch_slip_owner_id(data: Dict[str, Any]) -> Optional[str]:
+    """The batch submitter; payments' payer when the batch has no submitter."""
+    if data.get("submitted_by"):
+        return str(data["submitted_by"])
+    payers = {str(i["user_id"]) for i in data.get("items", []) if i.get("user_id")}
+    return payers.pop() if len(payers) == 1 else None
+
+
+def generate_batch_slip_pdf(data: Dict[str, Any]) -> bytes:
+    """Render the batch slip PDF from `load_batch_slip_data` output."""
+    from xhtml2pdf import pisa
+
+    from app.modules.payments.services.receipt_service import receipt_service
+
+    items = data.get("items") or []
+    if not items:
+        raise ValueError("batch has no pending payment")
+    language = _language(data.get("preferred_language"))
+    texts = SLIP_TRANSLATIONS[language]
+    currency = items[0].get("currency") or "XAF"
+    method = items[0].get("payment_method") or ""
+    total = sum(float(i.get("total_amount") or 0) for i in items)
+    shown = items[:BATCH_SLIP_MAX_LINES]
+    hidden = len(items) - len(shown)
+    reference = data["reference"]
+
+    template = receipt_service.env.get_template("payment_slip_batch.html")
+    html = template.render(
+        language=language,
+        texts=texts,
+        logo_base64=receipt_service._get_logo_base64(),
+        batch_reference=reference,
+        workflow_name=data.get("workflow_name") or data.get("workflow_code"),
+        payer=f"{data.get('first_name') or ''} {data.get('last_name') or ''}".strip(),
+        method=texts.get(f"method_{method}", method.replace("_", " ").title()),
+        items=[
+            {
+                "request_reference": i.get("request_reference") or i.get("payment_reference"),
+                "beneficiary": i.get("beneficiary_name") or "",
+                "amount": receipt_service._format_amount(i.get("total_amount"), currency),
+            }
+            for i in shown
+        ],
+        more_label=texts["batch_more"].format(n=hidden) if hidden > 0 else "",
+        items_count=len(items),
+        total=receipt_service._format_amount(total, currency),
+        issued_at=datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC"),
+        qr_code_base64=receipt_service._generate_qr_code(slip_qr_payload(reference)),
+    )
+    buf = BytesIO()
+    status = pisa.CreatePDF(src=html, dest=buf, encoding="utf-8", link_callback=safe_link_callback)
+    if status.err:
+        logger.error(f"Batch slip PDF generation error: {status.err}")
+        raise RuntimeError("Failed to generate batch slip PDF")
     return buf.getvalue()

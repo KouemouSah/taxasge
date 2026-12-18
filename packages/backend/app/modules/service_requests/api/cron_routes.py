@@ -687,7 +687,7 @@ async def lock_health_check(
           AND query NOT LIKE '%cron%'
     """)
 
-    # 3. Stale payment locks (agent_reviewing > 4h)
+    # 3. Stale payment locks (counter lease held > 4h — phase D, migration 345)
     stale_payment_locks = await db.fetch("""
         SELECT sp.id AS payment_id,
                sp.payment_reference,
@@ -700,7 +700,7 @@ async def lock_health_check(
         LEFT JOIN users u ON u.id = ap.user_id
         WHERE sp.assigned_agent_id IS NOT NULL
           AND sp.assigned_at < NOW() - INTERVAL '4 hours'
-          AND sp.workflow_status = 'agent_reviewing'
+          AND sp.claimed_by_agent_id IS NOT NULL AND sp.claim_expires_at > NOW()
     """)
 
     # Log warnings for alerting via Cloud Logging

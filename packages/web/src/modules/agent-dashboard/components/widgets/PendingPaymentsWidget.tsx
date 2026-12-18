@@ -1,7 +1,11 @@
 /**
  * PendingPaymentsWidget
- * Displays pending payment validations for treasury agents
- * Uses v_pending_payment_validations database view
+ * Displays pending payment validations for treasury agents.
+ *
+ * Pending / in-progress variants read the shared counter queue (phase D):
+ * pending = the agent's counter, in progress = payments the agent holds.
+ * The "completed" variant keeps the v_pending_payment_validations widget
+ * endpoint (history, not a queue).
  *
  * @module agent-dashboard/components/widgets
  * @date 2026-01-26
@@ -24,7 +28,10 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { usePendingPayments } from '../../hooks/useWidgetData';
-import type { PendingPaymentItem } from '../../hooks/useWidgetData';
+import type { PendingPaymentItem, PendingPaymentsWidgetData } from '../../hooks/useWidgetData';
+import { useCounterQueue } from '@/modules/treasury/hooks/useCounterQueue';
+import type { QueuePage } from '@/modules/treasury/types/queue';
+import { hoursSince } from '@/modules/treasury/utils/queue';
 
 // =============================================================================
 // PROPS
@@ -79,11 +86,23 @@ export function PendingPaymentsWidget({
 }: PendingPaymentsWidgetProps) {
   const locale = useLocale();
   const t = useTranslations('agent');
-  const { data, isLoading, isError } = usePendingPayments({
+  const tq = useTranslations('treasuryQueue');
+  // Shared queue for pending / held payments; legacy endpoint for history.
+  const queueMode = !statusFilter || statusFilter === 'agent_reviewing';
+  const heldOnly = statusFilter === 'agent_reviewing';
+  const legacy = usePendingPayments({
     workflowCode,
     statusFilter,
     limit,
+    enabled: !queueMode,
   });
+  const queue = useCounterQueue({ site: heldOnly ? 'all' : 'mine', enabled: queueMode });
+  const data: PendingPaymentsWidgetData | undefined = queueMode
+    ? queueToWidgetData(queue.data?.pages[0], heldOnly, limit)
+    : legacy.data;
+  const isLoading = queueMode ? queue.isLoading : legacy.isLoading;
+  const isError = queueMode ? queue.isError : legacy.isError;
+  const counterHref = `/${locale}/dashboard/agent/treasury/validation`;
 
   const widgetTitle = titleKey ? t(titleKey) : title || t('widgets.pendingPayments', { defaultValue: 'Pagos Pendientes' });
 
@@ -147,7 +166,7 @@ export function PendingPaymentsWidget({
               </Badge>
             )}
           </CardTitle>
-          {total_amount && (
+          {total_amount != null && total_amount > 0 && (
             <Badge className="bg-emerald-100 text-emerald-800">
               {formatAmount(total_amount, locale)} XAF
             </Badge>
@@ -170,9 +189,9 @@ export function PendingPaymentsWidget({
             {items.map((item) => (
               <PaymentRow key={item.payment_id} item={item} locale={locale} />
             ))}
-            <Link href={`/${locale}/dashboard/agent/treasury/validation`}>
-              <Button variant="ghost" size="sm" className="w-full mt-2">
-                {t('widgets.viewAllPayments', { defaultValue: 'Ver todos los pagos' })}
+            <Link href={counterHref}>
+              <Button variant="ghost" size="sm" className="w-full mt-2 min-h-[44px]">
+                {queueMode ? tq('openCounter') : t('widgets.viewAllPayments', { defaultValue: 'Ver todos los pagos' })}
                 <ArrowRight className="h-4 w-4 ml-2" />
               </Button>
             </Link>
@@ -181,6 +200,38 @@ export function PendingPaymentsWidget({
       </CardContent>
     </Card>
   );
+}
+
+/** Map one page of the counter queue to the widget's data shape. */
+function queueToWidgetData(
+  page: QueuePage | undefined,
+  heldOnly: boolean,
+  limit: number,
+): PendingPaymentsWidgetData | undefined {
+  if (!page) return undefined;
+  const source = heldOnly ? page.items.filter((i) => i.claimedByMe) : page.items;
+  const items: PendingPaymentItem[] = source.slice(0, limit).map((i) => ({
+    payment_id: i.paymentId,
+    payment_reference: i.paymentReference,
+    request_reference: i.serviceReference,
+    workflow_code: i.workflowCode,
+    user_name: i.payerName,
+    payment_method: i.paymentMethod,
+    total_amount: i.amount,
+    currency: i.currency,
+    hours_waiting: hoursSince(i.createdAt),
+    assigned_to_name: null,
+    created_at: i.createdAt,
+  }));
+  const waits = source.map((i) => hoursSince(i.createdAt)).filter((h): h is number => h !== null);
+  return {
+    items,
+    total_pending: heldOnly ? page.counts.mine : page.counts.site,
+    // Held-only view sums the caller's claims listed on this page (max 3 live);
+    // the site view uses the server total over the whole queue.
+    total_amount: (heldOnly ? source.reduce((sum, i) => sum + i.amount, 0) : page.siteAmount) || null,
+    avg_waiting_hours: waits.length ? waits.reduce((a, b) => a + b, 0) / waits.length : null,
+  };
 }
 
 // =============================================================================

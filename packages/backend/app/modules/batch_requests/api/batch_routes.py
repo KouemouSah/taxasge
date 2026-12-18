@@ -256,6 +256,15 @@ async def get_batch(
     batch = await _get_batch_or_404(db, batch_id, current_user.id)
     items = await batch_repository.list_items(db, batch_id)
     batch["items"] = items
+    batch["has_pending_manual_payment"] = bool(await db.fetchval(
+        """
+        SELECT EXISTS (
+            SELECT 1 FROM service_payments
+            WHERE batch_id = $1 AND workflow_status = 'pending_agent_review'
+        )
+        """,
+        batch_id,
+    ))
     return batch
 
 

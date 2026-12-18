@@ -448,7 +448,9 @@ class PaymentProcessorRegistry:
         db: asyncpg.Connection,
         payment_id: str,
         agent_profile_id: str,
-        comment: Optional[str] = None
+        comment: Optional[str] = None,
+        in_tx=None,
+        allowed_statuses: tuple = ("pending_agent_review",),
     ) -> PaymentStatusResult:
         """
         Validate a manual payment (cash/check).
@@ -471,7 +473,8 @@ class PaymentProcessorRegistry:
             )
 
         return await manual_processor.validate_payment(
-            db, payment_id, agent_profile_id, comment
+            db, payment_id, agent_profile_id, comment,
+            in_tx=in_tx, allowed_statuses=allowed_statuses,
         )
 
     async def reject_manual_payment(
@@ -479,14 +482,17 @@ class PaymentProcessorRegistry:
         db: asyncpg.Connection,
         payment_id: str,
         agent_profile_id: str,
-        reason: str
+        reason: str,
+        in_tx=None,
+        allowed_statuses: tuple = ("pending_agent_review",),
     ) -> PaymentStatusResult:
         """
         Reject a manual payment (cash/check).
         Called by Treasury agent when they reject a payment.
         """
         return await manual_processor.reject_payment(
-            db, payment_id, agent_profile_id, reason
+            db, payment_id, agent_profile_id, reason,
+            in_tx=in_tx, allowed_statuses=allowed_statuses,
         )
 
     # === Private Helper Methods ===

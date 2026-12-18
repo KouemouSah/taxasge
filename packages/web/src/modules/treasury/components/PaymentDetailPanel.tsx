@@ -78,6 +78,11 @@ interface PaymentDetailPanelProps {
   isValidating?: boolean;
   isRejecting?: boolean;
   isEscalating?: boolean;
+  /**
+   * Hide validate/reject/escalate: the caller does not hold a live claim
+   * (counter queue, phase D) — the backend would refuse them anyway.
+   */
+  actionsLocked?: boolean;
 }
 
 // =============================================================================
@@ -113,6 +118,7 @@ export function PaymentDetailPanel({
   isValidating = false,
   isRejecting = false,
   isEscalating = false,
+  actionsLocked = false,
 }: PaymentDetailPanelProps) {
   const t = useTranslations('treasury');
   const locale = useLocale();
@@ -125,7 +131,7 @@ export function PaymentDetailPanel({
   const [escalateReason, setEscalateReason] = useState('');
   const [escalateLevel, setEscalateLevel] = useState('medium');
 
-  const isActionable = payment.workflowStatus === 'pending_agent_review';
+  const isActionable = payment.workflowStatus === 'pending_agent_review' && !actionsLocked;
   const isAnyLoading = isValidating || isRejecting || isEscalating;
 
   // Workflow name helper
@@ -432,8 +438,8 @@ export function PaymentDetailPanel({
           </>
         )}
 
-        {/* Already processed banner */}
-        {!isActionable && (
+        {/* Already processed banner (a locked pending payment is explained by the lease bar) */}
+        {payment.workflowStatus !== 'pending_agent_review' && (
           <div className="text-center py-3">
             {payment.workflowStatus === 'completed' || payment.workflowStatus === 'approved_by_agent' ? (
               <div className="flex items-center justify-center gap-2">

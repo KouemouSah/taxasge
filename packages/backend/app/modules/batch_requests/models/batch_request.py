@@ -184,6 +184,9 @@ class BatchRequestResponse(BaseModel):
 class BatchRequestDetailResponse(BatchRequestResponse):
     """Batch response with items included."""
     items: List[BatchRequestItemResponse] = Field(default_factory=list)
+    # True while ≥1 cash/check payment of the batch awaits agent validation:
+    # the citizen can then download the batch payment slip (phase D).
+    has_pending_manual_payment: bool = False
 
 
 class BatchRequestListResponse(BaseModel):

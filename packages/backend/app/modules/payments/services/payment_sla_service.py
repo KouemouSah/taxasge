@@ -171,7 +171,9 @@ class PaymentSLAService:
         escalated_payments = await db.fetch("""
             UPDATE service_payments sp
             SET sla_escalated = true,
-                workflow_status = 'escalated_supervisor'
+                workflow_status = 'escalated_supervisor',
+                claimed_by_agent_id = NULL,
+                claim_expires_at = NULL
             FROM service_requests sr
             JOIN users u ON u.id = sr.user_id
             LEFT JOIN entity_locations el ON el.id = sr.entity_location_id
@@ -183,6 +185,8 @@ class PaymentSLAService:
               AND sp.sla_warning_sent = true
               AND sp.sla_escalated = false
               AND sp.created_at < $1
+              -- never pull a payment from an agent serving it at the counter
+              AND (sp.claimed_by_agent_id IS NULL OR sp.claim_expires_at < NOW())
             RETURNING
                 sp.id, sp.payment_reference, sp.total_amount, sp.currency,
                 sp.payment_method, sp.created_at,
@@ -239,7 +243,9 @@ class PaymentSLAService:
         expired_payments = await db.fetch("""
             UPDATE service_payments sp
             SET status = 'cancelled',
-                workflow_status = 'expired'
+                workflow_status = 'expired',
+                claimed_by_agent_id = NULL,
+                claim_expires_at = NULL
             FROM service_requests sr, users u
             WHERE sp.service_request_id = sr.id
               AND sp.user_id = u.id
@@ -248,6 +254,7 @@ class PaymentSLAService:
               AND sp.workflow_status IN ('pending_agent_review', 'escalated_supervisor')
               AND sp.validated_at IS NULL
               AND sp.created_at < $1
+              AND (sp.claimed_by_agent_id IS NULL OR sp.claim_expires_at < NOW())
             RETURNING
                 sp.id as payment_id, sp.payment_reference, sp.total_amount,
                 sp.currency, sp.created_at as payment_created,
@@ -264,6 +271,16 @@ class PaymentSLAService:
         logger.info(f"SLA expiration: {len(expired_payments)} payments expired")
 
         request_ids = [r["request_id"] for r in expired_payments]
+
+        # Legacy push-assignments of expired payments must not stay open
+        # (they inflated agents' live load; migration 345 cleaned the past).
+        await db.execute("""
+            UPDATE assignments
+            SET status = 'cancelled', updated_at = NOW()
+            WHERE item_type = 'payment_validation'
+              AND item_id = ANY($1::uuid[])
+              AND status IN ('assigned', 'in_progress')
+        """, [r["payment_id"] for r in expired_payments])
 
         # Batch update service_requests status
         if request_ids:

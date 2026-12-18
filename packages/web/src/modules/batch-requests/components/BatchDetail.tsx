@@ -13,7 +13,9 @@ import {
   CheckCircle,
   AlertCircle,
   ExternalLink,
+  Download,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -47,8 +49,10 @@ export function BatchDetail({ batchId }: BatchDetailProps) {
   const router = useRouter()
   const locale = useLocale()
   const t = useTranslations('batch')
+  const tSlip = useTranslations('batchSlip')
 
   const [isLoading, setIsLoading] = useState(true)
+  const [downloadingSlip, setDownloadingSlip] = useState(false)
   const [batch, setBatch] = useState<BatchDetailType | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -102,6 +106,18 @@ export function BatchDetail({ batchId }: BatchDetailProps) {
 
   const items = batch.items || []
 
+  // Phase D: ONE slip (PDF + QR) for a batch paid in cash/check
+  const handleDownloadSlip = async () => {
+    setDownloadingSlip(true)
+    try {
+      await batchApi.downloadBatchSlip(batchId, batch.reference)
+    } catch {
+      toast.error(tSlip('error'))
+    } finally {
+      setDownloadingSlip(false)
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* F-024: Breadcrumb navigation */}
@@ -149,6 +165,19 @@ export function BatchDetail({ batchId }: BatchDetailProps) {
             {new Date(batch.createdAt).toLocaleDateString(locale)}
           </p>
         </div>
+        {batch.hasPendingManualPayment && (
+          <div className="flex flex-col items-end gap-1">
+            <Button onClick={handleDownloadSlip} disabled={downloadingSlip}>
+              {downloadingSlip ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="h-4 w-4 mr-2" aria-hidden="true" />
+              )}
+              {tSlip('download')}
+            </Button>
+            <span className="text-xs text-muted-foreground">{tSlip('hint')}</span>
+          </div>
+        )}
       </div>
 
       {/* Summary cards */}

@@ -1,15 +1,18 @@
 /**
- * Treasury Validation Page — Split View
- * Left panel: compact payment list with filters + batch actions
- * Right panel: payment detail + inline actions
- * Mobile: list only, click navigates to [paymentId] detail page
+ * Treasury Validation Page
  *
- * @version 5.0.0 - Split view layout
+ * Default view = counter queue (phase D): shared queue of the collecting
+ * entity, scan/lookup, claim with lease, "next" (CounterQueue component).
+ * `?view=list` = the split list used for supervision (filters by status,
+ * agent and site, batch actions, reassign, history). Validating or rejecting
+ * requires a live claim: in the list view a non-supervisor claims first.
+ *
+ * @version 6.0.0 - Counter queue + supervision list
  */
 
 'use client';
 
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Card, CardContent } from '@/components/ui/card';
@@ -53,7 +56,7 @@ import {
   User,
   UserCog,
 } from 'lucide-react';
-import { usePendingPayments, usePaymentActions, useTreasuryLocations } from '@/modules/treasury/hooks';
+import { usePendingPayments, usePaymentActions, useTreasuryLocations, useQueueActions } from '@/modules/treasury/hooks';
 import { useMenuConfig } from '@/modules/agent-dashboard/hooks/useMenuConfig';
 import {
   PaymentMethodBadge,
@@ -61,6 +64,7 @@ import {
   SLABadge,
   PaymentDetailPanel,
   ReceiptSuccessDialog,
+  CounterQueue,
 } from '@/modules/treasury/components';
 import type { PendingPayment, TreasuryAgentOption } from '@/modules/treasury/types';
 import { calculateSLAStatus } from '@/modules/treasury/types';
@@ -203,7 +207,48 @@ function PaymentListItem({
 // MAIN PAGE COMPONENT
 // =============================================================================
 
+type ValidationView = 'counter' | 'list';
+
+function ViewSwitch({ view, onChange }: { view: ValidationView; onChange: (v: ValidationView) => void }) {
+  const tq = useTranslations('treasuryQueue');
+  return (
+    <div role="group" aria-label={tq('viewLabel')} className="inline-flex rounded-md border p-0.5">
+      {(['counter', 'list'] as const).map((v) => (
+        <Button
+          key={v}
+          type="button"
+          size="sm"
+          variant={view === v ? 'default' : 'ghost'}
+          aria-pressed={view === v}
+          className="min-h-[36px]"
+          onClick={() => onChange(v)}
+        >
+          {v === 'counter' ? tq('viewCounter') : tq('viewList')}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 export default function TreasuryValidationPage() {
+  const router = useRouter();
+  const locale = useLocale();
+  const searchParams = useSearchParams();
+  const view: ValidationView = searchParams.get('view') === 'list' ? 'list' : 'counter';
+  const setView = (v: ValidationView) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (v === 'list') params.set('view', 'list');
+    else params.delete('view');
+    const qs = params.toString();
+    router.replace(`/${locale}/dashboard/agent/treasury/validation${qs ? `?${qs}` : ''}`);
+  };
+  const viewSwitch = <ViewSwitch view={view} onChange={setView} />;
+  return view === 'counter'
+    ? <CounterQueue headerActions={viewSwitch} />
+    : <ValidationListView headerActions={viewSwitch} />;
+}
+
+function ValidationListView({ headerActions }: { headerActions?: ReactNode }) {
   const t = useTranslations('treasury');
   const locale = useLocale();
   const router = useRouter();
@@ -311,6 +356,27 @@ export default function TreasuryValidationPage() {
     isBatchProcessing,
   } = usePaymentActions();
 
+  // Validate/reject require a live claim (phase D). Supervisors of the entity
+  // act without one; an agent takes the claim first (409 = held by another,
+  // reported by useQueueActions and the action is not sent).
+  const { claim } = useQueueActions();
+  const ensureClaim = async (paymentId: string): Promise<boolean> => {
+    if (isSupervisor) return true;
+    try {
+      await claim.mutateAsync(paymentId);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const claimAll = async (ids: string[]): Promise<string[]> => {
+    const held: string[] = [];
+    for (const id of ids) {
+      if (await ensureClaim(id)) held.push(id);
+    }
+    return held;
+  };
+
   // Client-side filters (search + SLA)
   const filteredPayments = useMemo(() => {
     const payments = paymentsData?.payments || [];
@@ -396,6 +462,7 @@ export default function TreasuryValidationPage() {
   // Navigate to full detail page (mobile + external link)
   const openPaymentDetail = (paymentId: string) => {
     const params = new URLSearchParams();
+    params.set('view', 'list');
     params.set('status', statusFilter);
     if (methodFilter !== 'all') params.set('method', methodFilter);
     router.push(`/${locale}/dashboard/agent/treasury/validation/${paymentId}?${params.toString()}`);
@@ -412,7 +479,7 @@ export default function TreasuryValidationPage() {
 
   // --- Batch action handlers ---
   const handleBatchValidate = async () => {
-    const ids = Array.from(selectedIds);
+    const ids = await claimAll(Array.from(selectedIds));
     await validateBatch.mutateAsync({ paymentIds: ids, comment: batchComment || undefined });
     setShowBatchValidateDialog(false);
     setBatchComment('');
@@ -421,7 +488,7 @@ export default function TreasuryValidationPage() {
 
   const handleBatchReject = async () => {
     if (!batchRejectReason.trim()) return;
-    const ids = Array.from(selectedIds);
+    const ids = await claimAll(Array.from(selectedIds));
     await rejectBatch.mutateAsync({ paymentIds: ids, reason: batchRejectReason });
     setShowBatchRejectDialog(false);
     setBatchRejectReason('');
@@ -472,6 +539,7 @@ export default function TreasuryValidationPage() {
 
   // --- Detail panel action handlers ---
   const handleDetailValidate = async (paymentId: string, comment?: string) => {
+    if (!(await ensureClaim(paymentId))) return;
     const result = await validatePayment.mutateAsync({ paymentId, request: comment ? { comment } : undefined });
     const nextId = getAdjacentPaymentId(paymentId);
     // Show receipt dialog if receipt was generated
@@ -485,6 +553,7 @@ export default function TreasuryValidationPage() {
   };
 
   const handleDetailReject = async (paymentId: string, reason: string) => {
+    if (!(await ensureClaim(paymentId))) return;
     await rejectPayment.mutateAsync({ paymentId, request: { reason } });
     const idx = filteredPayments.findIndex((p) => p.id === paymentId);
     if (idx < filteredPayments.length - 1) {
@@ -546,6 +615,7 @@ export default function TreasuryValidationPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {headerActions}
           {/* Batch action bar */}
           {selectedIds.size > 0 && (
             <div className="flex items-center gap-2 bg-primary/5 border border-primary/20 rounded-lg px-3 py-1.5">

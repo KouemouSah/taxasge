@@ -75,6 +75,13 @@ class InternalScheduler:
                 settings.SCHEDULER_DAILY_INTERVAL,
             ),
             (
+                # Phase D — re-render receipt PDFs whose generation failed at
+                # validation time (number issued, no stored file).
+                "receipt-pdf-regeneration",
+                self._receipt_pdf_regeneration,
+                900,  # Every 15 min
+            ),
+            (
                 "workload-rebalance",
                 self._workload_rebalance,
                 settings.SCHEDULER_DAILY_INTERVAL,
@@ -439,6 +446,32 @@ class InternalScheduler:
                     f"{results['expirations_processed']} expirations"
                 )
                 return results
+        return None
+
+    async def _receipt_pdf_regeneration(self):
+        """One instance at a time (session advisory lock): the job does slow
+        storage I/O and 100+ instances must not render the same PDF."""
+        from app.database.connection import db_manager
+        from app.modules.payments.services.receipt_service import receipt_service
+
+        async with db_manager.get_connection() as db:
+            got = await db.fetchval(
+                "SELECT pg_try_advisory_lock(hashtext('receipt-pdf-regeneration'))"
+            )
+            if not got:
+                return None
+            try:
+                stats = await receipt_service.regenerate_missing_receipt_pdfs(db)
+            finally:
+                await db.execute(
+                    "SELECT pg_advisory_unlock(hashtext('receipt-pdf-regeneration'))"
+                )
+            if stats["regenerated"] or stats["failed"]:
+                logger.info(
+                    f"Receipt PDF regeneration: {stats['regenerated']} regenerated, "
+                    f"{stats['failed']} failed, {stats['skipped']} skipped (max attempts)"
+                )
+                return stats
         return None
 
     async def _workload_rebalance(self):

@@ -475,7 +475,8 @@ async def get_queue_stats(
                     WHERE sp.workflow_status = 'pending_agent_review'
                 ) AS pending,
                 COUNT(*) FILTER (
-                    WHERE sp.workflow_status = 'agent_reviewing'
+                    WHERE sp.claimed_by_agent_id IS NOT NULL
+                      AND sp.claim_expires_at > NOW()
                 ) AS assigned,
                 COUNT(*) FILTER (
                     WHERE sp.workflow_status = 'completed'

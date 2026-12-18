@@ -255,6 +255,10 @@ def supervisor_tool_groups(ctx: dict) -> Set[str]:
         groups.add("license")
     if any("PASAPORTE" in w or "RESIDENCIA" in w or "CONDUCIR" in w or "CARNET" in w for w in wc_upper):
         groups.add("appointment")
+    # L1: the entity runs its own cash desk (supervisor holds
+    # treasury.validate_payment — resolved from the DB by analyst_routes).
+    if (ctx or {}).get("collects_payments"):
+        groups.add("collection")
     return groups
 
 
@@ -281,6 +285,9 @@ def _register_supervisor(registry: ToolRegistry) -> None:
             LICENSE_FUNCTION_MAP, LICENSE_FUNC_DECLS, LICENSE_PROMPT_FRAGMENT,
             APPOINTMENT_FUNCTION_MAP, APPOINTMENT_FUNC_DECLS, APPOINTMENT_PROMPT_FRAGMENT,
         )
+        from app.modules.shared.services.supervisor_collection_tools import (
+            COLLECTION_FUNCTION_MAP, COLLECTION_FUNC_DECLS, COLLECTION_PROMPT_FRAGMENT,
+        )
 
         # Base tools for every supervisor; domain groups only for the
         # entities whose workflows need them (see supervisor_tool_groups).
@@ -290,6 +297,7 @@ def _register_supervisor(registry: ToolRegistry) -> None:
             "inspection": (list(INSPECTION_FUNC_DECLS), dict(INSPECTION_FUNCTION_MAP)),
             "license": (list(LICENSE_FUNC_DECLS), dict(LICENSE_FUNCTION_MAP)),
             "appointment": (list(APPOINTMENT_FUNC_DECLS), dict(APPOINTMENT_FUNCTION_MAP)),
+            "collection": (list(COLLECTION_FUNC_DECLS), dict(COLLECTION_FUNCTION_MAP)),
         }
 
         def composable_prompt_fn(ctx: dict) -> str:
@@ -314,6 +322,8 @@ def _register_supervisor(registry: ToolRegistry) -> None:
                 prompt += LICENSE_PROMPT_FRAGMENT
             if "appointment" in groups:
                 prompt += APPOINTMENT_PROMPT_FRAGMENT
+            if "collection" in groups:
+                prompt += COLLECTION_PROMPT_FRAGMENT
 
             return prompt
 
@@ -344,7 +354,8 @@ def _register_supervisor(registry: ToolRegistry) -> None:
         logger.info(
             f"ToolRegistry: supervisor registered with {len(all_func_decls)} base tools "
             f"(+ groups: {len(INSPECTION_FUNC_DECLS)} inspection, "
-            f"{len(LICENSE_FUNC_DECLS)} license, {len(APPOINTMENT_FUNC_DECLS)} appointment)"
+            f"{len(LICENSE_FUNC_DECLS)} license, {len(APPOINTMENT_FUNC_DECLS)} appointment, "
+            f"{len(COLLECTION_FUNC_DECLS)} collection)"
         )
     except ImportError as e:
         logger.warning(f"ToolRegistry: supervisor registration failed: {e}")
