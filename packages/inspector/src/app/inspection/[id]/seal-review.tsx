@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { useAppTheme } from '@core/theme';
-import { extractApiError } from '@core/api/errors';
+import { apiErrorMessage } from '@core/api/errors';
 import { formatDate, formatCurrency } from '@core/utils/format';
 import { LoadingScreen } from '@components/ui/loading-screen';
 import { useInspectionDetail, useApproveSeal } from '@modules/inspections/services/inspections-hooks';
@@ -43,7 +43,7 @@ export default function SealReviewScreen() {
               await approveMutation.mutateAsync({ approved: true });
               router.back();
             } catch (err) {
-              setError(extractApiError(err).message);
+              setError(apiErrorMessage(err, t));
             }
           },
         },
@@ -61,7 +61,7 @@ export default function SealReviewScreen() {
       await approveMutation.mutateAsync({ approved: false, notes: rejectNotes.trim() });
       router.back();
     } catch (err) {
-      setError(extractApiError(err).message);
+      setError(apiErrorMessage(err, t));
     }
   }, [rejectNotes, approveMutation, t]);
 

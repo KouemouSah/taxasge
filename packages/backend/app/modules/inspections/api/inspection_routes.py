@@ -10,11 +10,13 @@ from typing import Optional
 from uuid import UUID
 from datetime import date, timezone
 
-from fastapi import APIRouter, HTTPException, Depends, Query, Request, UploadFile, File, Form
+from fastapi import APIRouter, HTTPException, Depends, Query, Request, UploadFile, File
 from fastapi.responses import JSONResponse
 
 from app.core.ids import same_id
 from app.core.idempotency import (
+    IDEMPOTENCY_HEADER,
+    _validate_idempotency_key,
     check_idempotency_or_replay,
     store_idempotency_result,
 )
@@ -39,10 +41,16 @@ from app.modules.inspections.models.inspection import (
     SupervisorDashboardResponse,
     ReconciliationResponse,
     ReconciliationItem,
-    LicenseVerificationResponse,
 )
 from app.modules.inspections.services.inspection_service import (
     InspectionService,
+)
+from app.modules.inspections.services.field_scope import (
+    FieldError,
+    ensure_in_scope,
+    location_filter,
+    to_http,
+    user_lang,
 )
 from app.modules.inspections.repositories.inspection_repository import (
     InspectionRepository,
@@ -98,7 +106,7 @@ async def create_inspection(
                 zone_id=data.zone_id,
             )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     except Exception as e:
         err_str = str(e).lower()
         if "unique" in err_str or "duplicate" in err_str:
@@ -159,6 +167,7 @@ async def list_inspections(
         items, total = await InspectionRepository.list_by_entity(
             db, ctx["entity_id"],
             page=page, page_size=page_size,
+            entity_location_id=location_filter(ctx),
             **{k: v for k, v in filters.items() if v is not None},
         )
     else:
@@ -199,6 +208,7 @@ async def get_inspection_stats(
         stats = await InspectionRepository.get_stats(
             db, entity_id=ctx["entity_id"],
             date_from=date_from, date_to=date_to,
+            entity_location_id=location_filter(ctx),
         )
     else:
         stats = await InspectionRepository.get_stats(
@@ -259,10 +269,11 @@ async def get_supervisor_reconciliation(
                    fi.company_id, fi.inspection_date
             FROM service_payments sp
             JOIN users u ON u.id = sp.collected_by
-            LEFT JOIN field_inspections fi ON fi.id = sp.field_inspection_id
+            JOIN field_inspections fi ON fi.id = sp.field_inspection_id
             WHERE sp.collection_type = 'field'
               AND sp.workflow_status = 'field_collected'
-              AND sp.entity_code = $1
+              AND fi.entity_id = $1
+              AND ($2::uuid IS NULL OR fi.entity_location_id = $2)
         )
         SELECT pf.*,
                c.legal_name AS company_name,
@@ -270,7 +281,7 @@ async def get_supervisor_reconciliation(
         FROM pending_field pf
         LEFT JOIN companies c ON c.id = pf.company_id
         ORDER BY pf.created_at ASC
-    """, ctx["entity_code"])
+    """, ctx["entity_id"], location_filter(ctx))
 
     items = [dict(r) for r in rows]
     total = sum(r.get("total_amount") or 0 for r in items)
@@ -313,10 +324,13 @@ async def validate_field_reconciliation(
             # If another transaction holds the lock, raises asyncpg.LockNotAvailableError
             # immediately instead of waiting (OWASP A04: race condition prevention).
             payment = await db.fetchrow("""
-                SELECT id, workflow_status, entity_code, collection_type, collected_by
-                FROM service_payments
-                WHERE id = $1
-                FOR UPDATE NOWAIT
+                SELECT sp.id, sp.workflow_status, sp.entity_code, sp.collection_type,
+                       sp.collected_by, fi.entity_id AS fi_entity_id,
+                       fi.entity_location_id AS fi_location_id
+                FROM service_payments sp
+                LEFT JOIN field_inspections fi ON fi.id = sp.field_inspection_id
+                WHERE sp.id = $1
+                FOR UPDATE OF sp NOWAIT
             """, payment_id)
 
             if not payment:
@@ -328,6 +342,13 @@ async def validate_field_reconciliation(
                 )
             if payment["entity_code"] != ctx["entity_code"]:
                 raise HTTPException(status_code=403, detail="Payment belongs to another entity")
+            # Site scope: a supervisor of Bata never certifies cash handed
+            # over in Malabo (city-scoped entities, non-main-office sites).
+            if payment["fi_entity_id"] is not None:
+                try:
+                    ensure_in_scope(ctx, payment["fi_entity_id"], payment["fi_location_id"])
+                except FieldError as e:
+                    raise to_http(e, user_lang(current_user))
             # Segregation of duties: the person who collected the cash can
             # never be the one who certifies it was handed over.
             if same_id(payment["collected_by"], current_user.id):
@@ -498,12 +519,8 @@ async def get_live_agent_status(
     if not ctx["is_supervisor"]:
         raise HTTPException(status_code=403, detail="Supervisor only")
 
-    # Location scoping — city-scoped entities always forced to own location
-    CITY_SCOPED = {"AYUNTAMIENTO", "CAMARA_COMERCIO"}
-    is_city_scoped = ctx.get("entity_code", "") in CITY_SCOPED
-    location_id = None
-    if is_city_scoped or not ctx.get("is_main_office", False):
-        location_id = ctx.get("entity_location_id")
+    # Location scoping — same rule as every field route (field_scope)
+    location_id = location_filter(ctx)
 
     result = await InspectionService.get_live_agent_status(
         db, ctx["entity_id"], entity_location_id=location_id
@@ -511,15 +528,16 @@ async def get_live_agent_status(
     return result
 
 
-@router.post("/cron/auto-approve-seals")
-async def cron_auto_approve_seals(
+@router.post("/cron/escalate-seals")
+async def cron_escalate_seals(
     db=Depends(get_database),
     _=Depends(verify_cron_auth),
 ):
-    """Cron: auto-approve seals pending >24h. Run every 6h."""
+    """Cron: escalate seal proposals left unanswered past
+    FIELD_SEAL_ESCALATION_HOURS. Never approves (decision 2026-12-18)."""
     async with db.transaction():
-        count = await InspectionService.auto_approve_expired_seals(db)
-    return {"auto_approved": count}
+        count = await InspectionService.escalate_pending_seals(db)
+    return {"escalated": count}
 
 
 # ============================================================
@@ -550,8 +568,11 @@ async def _authorize_inspection_read(db, inspection_id: UUID, current_user) -> d
     # IDOR: agent sees own, supervisor sees entity
     if not ctx["is_supervisor"] and str(inspection["agent_id"]) != str(current_user.id):
         raise HTTPException(status_code=403, detail="Cannot view another agent's inspection")
-    if ctx["is_supervisor"] and str(inspection["entity_id"]) != str(ctx["entity_id"]):
-        raise HTTPException(status_code=403, detail="Inspection belongs to another entity")
+    if ctx["is_supervisor"] and str(inspection["agent_id"]) != str(current_user.id):
+        try:
+            ensure_in_scope(ctx, inspection["entity_id"], inspection["entity_location_id"])
+        except FieldError as e:
+            raise to_http(e, user_lang(current_user))
     return inspection
 
 
@@ -583,7 +604,7 @@ async def update_inspection(
                 data.model_dump(exclude_unset=True),
             )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     return InspectionResponse(**result)
 
 
@@ -603,7 +624,7 @@ async def complete_inspection(
                 notes=data.notes,
             )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     return InspectionResponse(**result)
 
 
@@ -625,7 +646,7 @@ async def issue_mise_en_demeure(
                 notes=data.notes,
             )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     return InspectionResponse(**result)
 
 
@@ -647,7 +668,7 @@ async def propose_seal(
                 photo=data.photo,
             )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     return InspectionResponse(**result)
 
 
@@ -668,7 +689,7 @@ async def approve_seal(
                 notes=data.notes,
             )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     return InspectionResponse(**result)
 
 
@@ -681,18 +702,25 @@ async def collect_payment(
     current_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("inspection.collect_payment")),
 ):
-    """Collect field payment (cash or mobile money).
+    """Collect a field payment (cash only — decision 2026-12-18).
 
-    Plan P3 — INSPECTION_BUNDLE_P3_DETAIL.md:
-      - Idempotency-Key header supported (24h replay window) — OWASP A04
-      - Rate-limited 20/min/user (defense in depth, field network retries)
-      - Fee_type/ministry scope enforced in CollectionService (OWASP A04)
+    Phase M1:
+      - Idempotency-Key is stored in the DB with the payment (unique per
+        collector): a network retry returns the payment already created
+        (header Idempotency-Replay: true), even across instances — the old
+        cache guard was a non-atomic GET/SET that failed open.
+      - At most one live field payment per inspection (unique index) and
+        the inspection row is locked during the collection.
+      - Mobile money is refused (FIELD_METHOD_NOT_ALLOWED): the citizen pays
+        online, where the gateway confirms the transaction.
+      - Rate-limited 20/min/user; fee_type/ministry scope enforced.
     """
     from app.modules.inspections.services.collection_service import (
         CollectionService,
     )
 
     user_uuid = UUID(current_user.id)
+    lang = user_lang(current_user)
 
     # Rate limit (Plan P3 Q4 revised): 20 collect calls / min / user
     try:
@@ -709,15 +737,7 @@ async def collect_payment(
     except ImportError:
         pass  # Cache not available in dev mode
 
-    # Idempotency: replay guard (Plan P3 — D1)
-    cached = await check_idempotency_or_replay(
-        request, user_uuid, endpoint_key="collect_payment",
-    )
-    if cached is not None:
-        return JSONResponse(
-            content=cached,
-            headers={"Idempotency-Replay": "true"},
-        )
+    client_key = _validate_idempotency_key(request.headers.get(IDEMPOTENCY_HEADER))
 
     try:
         async with db.transaction():
@@ -728,16 +748,17 @@ async def collect_payment(
                 amount=data.amount,
                 phone_number=data.phone_number,
                 notes=data.notes,
+                client_key=client_key,
             )
+    except FieldError as e:
+        raise to_http(e, lang)
     except PermissionError as e:
         raise HTTPException(status_code=403, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
 
-    # Store result for future replay (24h)
-    await store_idempotency_result(
-        request, user_uuid, endpoint_key="collect_payment", result=result,
-    )
+    if result.get("replayed"):
+        return JSONResponse(content=result, headers={"Idempotency-Replay": "true"})
     return result
 
 

@@ -104,7 +104,6 @@ export const API_ENDPOINTS = {
     reconcileList: '/inspections/reconcile/supervisor',
     reconcileValidate: (paymentId: string) =>
       `/inspections/reconcile/supervisor/${paymentId}/validate` as const,
-    autoApproveSeals: '/inspections/cron/auto-approve-seals',
   },
 
   translations: {

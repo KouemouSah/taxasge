@@ -146,7 +146,9 @@
     "confirm": "Confirmar emision del requerimiento formal?",
     "deadlineRange": "Plazo debe estar entre {{min}} y {{max}} horas",
     "selected": "seleccionadas",
-    "loadFromVerification": "Cargar desde verificacion"
+    "loadFromVerification": "Cargar desde verificacion",
+    "deadlineLabel": "Fecha límite",
+    "settled": "Requerimiento saldado"
   },
   "seal": {
     "title": "Proponer Precinto",
@@ -181,13 +183,11 @@
     "collect": "Cobrar Pago",
     "method": "Metodo de pago",
     "cash": "Efectivo",
-    "mobileMoney": "Dinero movil",
     "amount": "Monto",
-    "phone": "Numero de telefono",
     "confirm": "Confirmar cobro",
     "invalidAmount": "Monto invalido",
     "maxAmount": "Monto maximo: {{amount}}",
-    "invalidPhone": "Formato: +240 seguido de 9 digitos"
+    "cashOnly": "Efectivo únicamente — para mobile money, el comerciante paga en línea."
   },
   "supervisor": {
     "dashboard": "Panel Supervisor",
@@ -326,5 +326,24 @@
     "scanLicense": "Escanear QR Licencia",
     "scanning": "Escaneando...",
     "openSettings": "Abrir Ajustes"
+  },
+  "fieldErrors": {
+    "OTHER_ENTITY": "Este recurso pertenece a otra entidad.",
+    "OTHER_SITE": "Este recurso pertenece a otra sede de su entidad.",
+    "OUT_OF_JURISDICTION": "Esta licencia está fuera de la jurisdicción de su ciudad.",
+    "MISSION_NOT_FOUND": "Misión no encontrada.",
+    "MISSION_NOT_ASSIGNED": "No está asignado a esta misión.",
+    "MISSION_NOT_ACTIVE": "La misión no está activa hoy.",
+    "MISSION_COMPLETE_VIA_ENDPOINT": "Use «Terminar misión» para cerrarla.",
+    "AGENT_PROFILE_MISMATCH": "El perfil no corresponde a este agente.",
+    "FIELD_METHOD_NOT_ALLOWED": "En el terreno solo se cobra en efectivo. Para mobile money, indique el pago en línea.",
+    "PAYMENT_ALREADY_COLLECTED": "Ya se registró un cobro para esta inspección.",
+    "OBLIGATIONS_CHANGED": "Las obligaciones cambiaron mientras tanto. Recargue y vuelva a intentarlo.",
+    "OBLIGATIONS_OUT_OF_SCOPE": "Algunas obligaciones no pertenecen a su entidad.",
+    "INSTALMENT_PLAN_ACTIVE": "Estas obligaciones están en un plan de pago a plazos: se pagan por las cuotas del plan.",
+    "SEAL_NOT_PENDING": "La propuesta de precinto ya no está pendiente.",
+    "SEAL_SELF_APPROVAL": "No puede decidir sobre su propia propuesta de precinto.",
+    "SEAL_MED_REQUIRED": "Se necesita un requerimiento vencido de esta inspección.",
+    "MED_SETTLED": "El requerimiento ya está saldado: no se puede precintar por impago."
   }
 }

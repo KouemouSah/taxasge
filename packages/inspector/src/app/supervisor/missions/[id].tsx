@@ -6,7 +6,7 @@
  */
 
 import React, { useCallback, useState } from 'react';
-import { Alert, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Checkbox, Chip, Divider, Text } from 'react-native-paper';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -15,7 +15,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { useAppTheme } from '@core/theme';
 import { formatDate } from '@core/utils/format';
-import { extractApiError } from '@core/api/errors';
+import { apiErrorMessage } from '@core/api/errors';
 import { LoadingScreen } from '@components/ui/loading-screen';
 import {
   useMissionDetail,
@@ -77,7 +77,7 @@ export default function MissionDetailScreen() {
               await completeMutation.mutateAsync({ id });
               router.back();
             } catch (err) {
-              Alert.alert(t('common.error'), extractApiError(err).message);
+              Alert.alert(t('common.error'), apiErrorMessage(err, t));
             }
           },
         },
@@ -99,7 +99,7 @@ export default function MissionDetailScreen() {
       setSelectedAgents(new Set());
       setShowAddAgents(false);
     } catch (err) {
-      Alert.alert(t('common.error'), extractApiError(err).message);
+      Alert.alert(t('common.error'), apiErrorMessage(err, t));
     }
   }, [id, availableAgents, selectedAgents, assignMutation, t]);
 
@@ -118,7 +118,7 @@ export default function MissionDetailScreen() {
               try {
                 await removeMutation.mutateAsync({ missionId: id, agentId: agent.agent_id });
               } catch (err) {
-                Alert.alert(t('common.error'), extractApiError(err).message);
+                Alert.alert(t('common.error'), apiErrorMessage(err, t));
               }
             },
           },
@@ -146,7 +146,7 @@ export default function MissionDetailScreen() {
                   status: 'absent',
                 });
               } catch (err) {
-                Alert.alert(t('common.error'), extractApiError(err).message);
+                Alert.alert(t('common.error'), apiErrorMessage(err, t));
               }
             },
           },
@@ -182,7 +182,7 @@ export default function MissionDetailScreen() {
                 try {
                   await assignMutation.mutateAsync({ missionId: id, agents });
                 } catch (err) {
-                  Alert.alert(t('common.error'), extractApiError(err).message);
+                  Alert.alert(t('common.error'), apiErrorMessage(err, t));
                 }
               },
             },
@@ -190,7 +190,7 @@ export default function MissionDetailScreen() {
         );
       }
     } catch (err) {
-      Alert.alert(t('common.error'), extractApiError(err).message);
+      Alert.alert(t('common.error'), apiErrorMessage(err, t));
     }
   }, [id, autoAssignMutation, assignMutation, t]);
 

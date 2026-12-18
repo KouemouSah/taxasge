@@ -376,6 +376,13 @@ EVENT_NOTIFICATION_MAP: Dict[EventType, NotificationConfig] = {
         subject_key="notifications.inspection.seal_approved.subject",
         sms_template_code="SEAL_APPROVED_SMS",
     ),
+    EventType.SEAL_REJECTED: NotificationConfig(
+        template_code="seal_rejected",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.PUSH],
+        priority="high",
+        subject_key="notifications.inspection.seal_rejected.subject",
+        requires_user_prefs=False,  # The proposing agent must know
+    ),
 
     # Field Mission Events
     EventType.MISSION_AGENT_ASSIGNED: NotificationConfig(
@@ -452,6 +459,7 @@ _TEMPLATE_TO_PUSH_TYPE: Dict[str, str] = {
     "mise_en_demeure_issued": "MISE_EN_DEMEURE_ISSUED",
     "seal_proposed": "SEAL_PROPOSED",
     "seal_approved": "SEAL_APPROVED",
+    "seal_rejected": "SEAL_REJECTED",
     "payment_completed": "PAYMENT_COMPLETED",
     "request_submitted": "REQUEST_SUBMITTED",
     "request_approved": "REQUEST_APPROVED",

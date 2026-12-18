@@ -14,7 +14,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useAppTheme } from '@core/theme';
 import { useAuth } from '@core/hooks/use-auth';
 import { formatCurrency, formatDate } from '@core/utils/format';
-import { extractApiError } from '@core/api/errors';
+import { apiErrorMessage } from '@core/api/errors';
 import { EmptyState } from '@components/ui/empty-state';
 import { LoadingScreen } from '@components/ui/loading-screen';
 import {
@@ -58,7 +58,7 @@ export default function ReconciliationScreen() {
                   `${receipt} · ${t('supervisor.routedObligations', { count: result.routed_obligations })}`,
                 );
               } catch (err) {
-                setError(extractApiError(err).message);
+                setError(apiErrorMessage(err, t));
               }
             },
           },

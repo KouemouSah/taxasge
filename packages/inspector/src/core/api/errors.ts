@@ -4,14 +4,14 @@ export interface ApiError {
   message: string;
   status: number;
   detail?: string;
-  validationErrors?: Array<{ field: string; message: string }>;
+  validationErrors?: { field: string; message: string }[];
   code?: string;
   isNetworkError: boolean;
   isAuthError: boolean;
 }
 
 interface FastAPIValidationItem {
-  loc: Array<string | number>;
+  loc: (string | number)[];
   msg: string;
   type: string;
 }
@@ -201,4 +201,46 @@ function getDefaultMessageForStatus(status: number): string {
   if (status === 429) return DEFAULT_MESSAGES.rateLimit;
   if (status >= 500) return DEFAULT_MESSAGES.server;
   return DEFAULT_MESSAGES.unknown;
+}
+
+/**
+ * Field-control business codes (backend app/modules/inspections/services/
+ * field_scope.py). The server already answers in the user's profile
+ * language; the app translates the code with its own UI language so the
+ * message always matches the screen. Unknown codes keep the server text.
+ */
+export const FIELD_ERROR_CODES = [
+  'OTHER_ENTITY',
+  'OTHER_SITE',
+  'OUT_OF_JURISDICTION',
+  'MISSION_NOT_FOUND',
+  'MISSION_NOT_ASSIGNED',
+  'MISSION_NOT_ACTIVE',
+  'MISSION_COMPLETE_VIA_ENDPOINT',
+  'AGENT_PROFILE_MISMATCH',
+  'FIELD_METHOD_NOT_ALLOWED',
+  'PAYMENT_ALREADY_COLLECTED',
+  'OBLIGATIONS_CHANGED',
+  'OBLIGATIONS_OUT_OF_SCOPE',
+  'INSTALMENT_PLAN_ACTIVE',
+  'SEAL_NOT_PENDING',
+  'SEAL_SELF_APPROVAL',
+  'SEAL_MED_REQUIRED',
+  'MED_SETTLED',
+] as const;
+
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+/** True when the response carries one of the field-control business codes. */
+export function isFieldErrorCode(code: string | undefined): boolean {
+  return !!code && (FIELD_ERROR_CODES as readonly string[]).includes(code);
+}
+
+export function apiErrorMessage(error: unknown, t: Translate): string {
+  const apiError = extractApiError(error);
+  const code = apiError.code;
+  if (isFieldErrorCode(code)) {
+    return t(`fieldErrors.${code}`, { defaultValue: apiError.message });
+  }
+  return apiError.message;
 }

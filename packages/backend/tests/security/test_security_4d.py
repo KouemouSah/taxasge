@@ -205,9 +205,12 @@ async def test_field_reconciliation_segregation_and_profile_fk(monkeypatch):
 
     monkeypatch.setattr(InspectionService, "resolve_inspector_context", staticmethod(ctx))
 
-    own = FakeConn(rows={"FOR UPDATE NOWAIT": {
+    # Phase M1: the row is locked with FOR UPDATE OF sp NOWAIT (joined to its
+    # inspection for the site scope check); fi_* = NULL means no inspection.
+    own = FakeConn(rows={"NOWAIT": {
         "id": uuid4(), "workflow_status": "field_collected", "entity_code": "TESORO",
         "collection_type": "field", "collected_by": supervisor.id,
+        "fi_entity_id": None, "fi_location_id": None,
     }})
     with pytest.raises(HTTPException) as exc:
         await inspection_routes.validate_field_reconciliation(uuid4(), db=own, current_user=supervisor, _=None)
@@ -224,9 +227,10 @@ async def test_field_reconciliation_segregation_and_profile_fk(monkeypatch):
 
     monkeypatch.setattr(ls.LicenseService, "on_payment_completed", staticmethod(routed))
     monkeypatch.setattr(isvc, "_log_audit", audit)
-    other = FakeConn(rows={"FOR UPDATE NOWAIT": {
+    other = FakeConn(rows={"NOWAIT": {
         "id": uuid4(), "workflow_status": "field_collected", "entity_code": "TESORO",
         "collection_type": "field", "collected_by": uuid4(),
+        "fi_entity_id": None, "fi_location_id": None,
     }})
     await inspection_routes.validate_field_reconciliation(uuid4(), db=other, current_user=supervisor, _=None)
     update = next(args for sql, args in other.executed if "validated_by_agent_id" in sql)

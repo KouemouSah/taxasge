@@ -64,7 +64,11 @@ export function useInspectionObligations(licenseId: string | undefined) {
     queryFn: async (): Promise<LicenseObligation[]> => {
       if (!licenseId) return [];
       const data = await verificationApi.verifyByLicenseId(licenseId);
-      return data.obligations.filter((o) => o.status !== 'paid');
+      // Only obligations this agent may act on: open (pending/overdue — an
+      // instalment-plan obligation is paid through its plan) and in scope.
+      return data.obligations.filter(
+        (o) => (o.status === 'pending' || o.status === 'overdue') && !o.agent_restricted,
+      );
     },
     enabled: !!licenseId,
     staleTime: 60_000,

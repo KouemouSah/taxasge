@@ -217,12 +217,15 @@ async def get_mission_analytics(
     _date_to = date_to or date.today()
     _date_from = date_from or (_date_to - timedelta(weeks=8))
 
-    # Location scoping — city-scoped entities always forced to own location
-    CITY_SCOPED = {"AYUNTAMIENTO", "CAMARA_COMERCIO"}
-    is_city_scoped = ctx.get("entity_code", "") in CITY_SCOPED
-    loc = entity_location_id
-    if not loc and (is_city_scoped or not ctx.get("is_main_office", False)):
-        loc = ctx.get("entity_location_id")
+    # Site scope — same rule as every field route; a site-bound caller
+    # asking for another site is refused (it used to be honoured).
+    from app.modules.inspections.services.field_scope import (
+        FieldError, location_filter, to_http, user_lang,
+    )
+    try:
+        loc = location_filter(ctx, entity_location_id)
+    except FieldError as e:
+        raise to_http(e, user_lang(current_user))
 
     result = await MissionRepository.get_mission_analytics(
         db, ctx["entity_id"], _date_from, _date_to,

@@ -10,14 +10,13 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppTheme } from '@core/theme';
-import { extractApiError } from '@core/api/errors';
+import { apiErrorMessage } from '@core/api/errors';
 import { hapticHeavy, hapticError } from '@core/utils/haptics';
 import { appConfig } from '@core/config/app';
 import { LoadingScreen } from '@components/ui/loading-screen';
 import { useInspectionDetail, useInspectionObligations, useMiseEnDemeure } from '@modules/inspections/services/inspections-hooks';
 import { ObligationList } from '@modules/inspections/components/obligation-list';
 import { formatDate } from '@core/utils/format';
-import { LoadingScreen as ObligationsLoading } from '@components/ui/loading-screen';
 
 export default function MiseEnDemeureScreen() {
   const { t } = useTranslation();
@@ -77,7 +76,8 @@ export default function MiseEnDemeureScreen() {
               hapticHeavy();
               router.back();
             } catch (err) {
-              setError(extractApiError(err).message);
+              hapticError();
+              setError(apiErrorMessage(err, t));
             }
           },
         },

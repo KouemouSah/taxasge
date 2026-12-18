@@ -1,7 +1,7 @@
 """Inspection Repository — Data access layer for field inspections."""
 
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date
 from decimal import Decimal
 from typing import Dict, List, Optional, Tuple
 from uuid import UUID
@@ -24,9 +24,9 @@ class InspectionRepository:
                 agent_id, agent_profile_id, entity_id, entity_location_id,
                 license_id, company_id, inspection_date, status, result,
                 notes, unpaid_obligations_count, unpaid_obligations_amount,
-                total_obligations_count
+                total_obligations_count, mission_id, zone_id
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
             RETURNING *
         """,
             data["agent_id"], data["agent_profile_id"],
@@ -38,6 +38,10 @@ class InspectionRepository:
             data.get("unpaid_obligations_count", 0),
             data.get("unpaid_obligations_amount", Decimal("0")),
             data.get("total_obligations_count", 0),
+            # mission_id / zone_id used to be dropped here: the mission link
+            # never reached the DB (mission counters and reports stayed empty).
+            data.get("mission_id"),
+            data.get("zone_id"),
         )
         return dict(row) if row else None
 
@@ -170,12 +174,19 @@ class InspectionRepository:
         sort_by: Optional[str] = None,
         sort_dir: Optional[str] = "desc",
         page: int = 1, page_size: int = 20,
+        entity_location_id: Optional[UUID] = None,
     ) -> Tuple[List[Dict], int]:
-        """List inspections for an entity with advanced filters (supervisor view)."""
+        """List inspections for an entity with advanced filters (supervisor
+        view). entity_location_id restricts to one site (field_scope)."""
         conditions = ["fi.entity_id = $1"]
         params: list = [entity_id]
         idx = 2
         needs_zone_join = False
+
+        if entity_location_id:
+            conditions.append(f"fi.entity_location_id = ${idx}")
+            params.append(entity_location_id)
+            idx += 1
 
         if inspection_date:
             conditions.append(f"fi.inspection_date = ${idx}")
@@ -347,11 +358,17 @@ class InspectionRepository:
         entity_id: Optional[UUID] = None,
         date_from: Optional[date] = None,
         date_to: Optional[date] = None,
+        entity_location_id: Optional[UUID] = None,
     ) -> Dict:
-        """Get inspection stats for agent or entity."""
+        """Get inspection stats for agent or entity (optionally one site)."""
         conditions = []
         params = []
         idx = 1
+
+        if entity_location_id:
+            conditions.append(f"entity_location_id = ${idx}")
+            params.append(entity_location_id)
+            idx += 1
 
         if agent_id:
             conditions.append(f"agent_id = ${idx}")
@@ -396,8 +413,10 @@ class InspectionRepository:
     # ============================================================
 
     @staticmethod
-    async def get_pending_seals(conn, entity_id: UUID) -> List[Dict]:
-        """Get seal proposals pending supervisor approval."""
+    async def get_pending_seals(
+        conn, entity_id: UUID, entity_location_id: Optional[UUID] = None,
+    ) -> List[Dict]:
+        """Get seal proposals pending supervisor approval (optionally one site)."""
         rows = await conn.fetch("""
             SELECT fi.id, fi.inspection_date,
                    c.legal_name AS company_name, COALESCE(c.nif, c.registration_number) AS company_nif,
@@ -413,70 +432,10 @@ class InspectionRepository:
             JOIN users u ON u.id = fi.agent_id
             WHERE fi.entity_id = $1
               AND fi.status = 'seal_proposed'
+              AND ($2::uuid IS NULL OR fi.entity_location_id = $2)
             ORDER BY fi.seal_proposed_at ASC
-        """, entity_id)
+        """, entity_id, entity_location_id)
         return [dict(r) for r in rows]
-
-    @staticmethod
-    async def get_overdue_med_count(conn, entity_id: UUID) -> int:
-        """Count MED with expired deadlines and no seal yet."""
-        row = await conn.fetchrow("""
-            SELECT COUNT(*) AS cnt
-            FROM field_inspections
-            WHERE entity_id = $1
-              AND mise_en_demeure_issued = true
-              AND mise_en_demeure_deadline < NOW()
-              AND status = 'mise_en_demeure'
-        """, entity_id)
-        return row["cnt"] if row else 0
-
-    @staticmethod
-    async def get_auto_approve_seals(conn, hours: int = 24) -> List[Dict]:
-        """Get seal proposals that exceeded auto-approve deadline."""
-        rows = await conn.fetch("""
-            SELECT fi.id, fi.company_id, fi.license_id, fi.entity_id,
-                   fi.seal_reason, fi.agent_id
-            FROM field_inspections fi
-            WHERE fi.status = 'seal_proposed'
-              AND fi.seal_proposed_at < NOW() - $1::interval
-        """, timedelta(hours=hours))
-        return [dict(r) for r in rows]
-
-    @staticmethod
-    async def batch_auto_approve_seals(conn, hours: int = 24) -> int:
-        """Fix m8: Batch auto-approve all expired seals in O(1) queries."""
-        # 1. Batch update inspections
-        result = await conn.fetch("""
-            UPDATE field_inspections
-            SET status = 'seal_approved',
-                seal_approved_at = NOW(),
-                seal_notes = COALESCE(seal_notes, '') ||
-                    E'\n[AUTO] Aprobado automáticamente tras 24h sin respuesta',
-                updated_at = NOW()
-            WHERE status = 'seal_proposed'
-              AND seal_proposed_at < NOW() - $1::interval
-            RETURNING id, company_id, license_id
-        """, timedelta(hours=hours))
-
-        if not result:
-            return 0
-
-        # 2. Batch deactivate companies
-        company_ids = list({r["company_id"] for r in result})
-        await conn.execute("""
-            UPDATE companies SET is_active = false, updated_at = NOW()
-            WHERE id = ANY($1::uuid[])
-        """, company_ids)
-
-        # 3. Batch suspend licenses
-        license_ids = list({r["license_id"] for r in result})
-        await conn.execute("""
-            UPDATE commercial_licenses
-            SET status = 'suspended', updated_at = NOW()
-            WHERE id = ANY($1::uuid[]) AND status != 'closed'
-        """, license_ids)
-
-        return len(result)
 
     # ============================================================
     # RECONCILIATION
@@ -487,42 +446,28 @@ class InspectionRepository:
         conn, agent_id: UUID,
         target_date: Optional[date] = None,
     ) -> Tuple[List[Dict], Decimal]:
-        """Get agent's cash collections for reconciliation."""
-        d = target_date or date.today()
-
+        """Cash the agent collected and still has to hand over: field
+        payments not yet validated by a supervisor (field_collected), any
+        day — it used to list one day only, validated or not."""
         rows = await conn.fetch("""
             SELECT fi.id, fi.inspection_date,
                    c.legal_name AS company_name, COALESCE(c.nif, c.registration_number) AS company_nif,
-                   fi.payment_amount, fi.payment_receipt_number,
-                   fi.created_at
-            FROM field_inspections fi
+                   sp.total_amount AS payment_amount,
+                   sp.payment_reference AS payment_receipt_number,
+                   sp.created_at
+            FROM service_payments sp
+            JOIN field_inspections fi ON fi.id = sp.field_inspection_id
             JOIN companies c ON c.id = fi.company_id
-            WHERE fi.agent_id = $1
-              AND fi.payment_collected = true
-              AND fi.inspection_date = $2
-            ORDER BY fi.created_at ASC
-        """, agent_id, d)
+            WHERE sp.collected_by = $1
+              AND sp.collection_type = 'field'
+              AND sp.workflow_status = 'field_collected'
+              AND ($2::date IS NULL OR fi.inspection_date = $2)
+            ORDER BY sp.created_at ASC
+        """, agent_id, target_date)
 
         items = [dict(r) for r in rows]
-        total = sum(r.get("payment_amount") or Decimal("0") for r in items)
+        total = sum((r.get("payment_amount") or Decimal("0") for r in items), Decimal("0"))
         return items, total
-
-    @staticmethod
-    async def get_unreconciled_cash_by_entity(conn, entity_id: UUID) -> Dict:
-        """Get total unreconciled cash for entity (supervisor view)."""
-        row = await conn.fetchrow("""
-            SELECT
-                COUNT(*) AS cnt,
-                COALESCE(SUM(payment_amount), 0) AS total
-            FROM field_inspections
-            WHERE entity_id = $1
-              AND payment_collected = true
-              AND inspection_date >= CURRENT_DATE - INTERVAL '7 days'
-        """, entity_id)
-        return {
-            "count": row["cnt"] if row else 0,
-            "amount": row["total"] if row else Decimal("0"),
-        }
 
     @staticmethod
     async def get_supervisor_dashboard_cte(
@@ -537,9 +482,11 @@ class InspectionRepository:
         If entity_location_id is provided, scopes all stats to that location.
         """
         loc_filter = ""
+        loc_filter_fi = ""
         params: list = [entity_id]
         if entity_location_id:
             loc_filter = "AND entity_location_id = $2"
+            loc_filter_fi = "AND fi.entity_location_id = $2"
             params.append(entity_location_id)
 
         row = await conn.fetchrow(f"""
@@ -576,13 +523,18 @@ class InspectionRepository:
             overdue AS (
                 SELECT COUNT(*) AS cnt FROM field_inspections
                 WHERE entity_id = $1 {loc_filter} AND mise_en_demeure_issued
+                  AND med_settled_at IS NULL
                   AND mise_en_demeure_deadline < NOW() AND status = 'mise_en_demeure'
             ),
             cash AS (
-                SELECT COUNT(*) AS cnt, COALESCE(SUM(payment_amount), 0) AS total
-                FROM field_inspections
-                WHERE entity_id = $1 {loc_filter} AND payment_collected
-                  AND inspection_date >= CURRENT_DATE - 7
+                -- Cash still to hand over (not yet validated), any date —
+                -- it used to sum 7 days of collections, validated or not.
+                SELECT COUNT(*) AS cnt, COALESCE(SUM(sp.total_amount), 0) AS total
+                FROM service_payments sp
+                JOIN field_inspections fi ON fi.id = sp.field_inspection_id
+                WHERE fi.entity_id = $1 {loc_filter_fi}
+                  AND sp.collection_type = 'field'
+                  AND sp.workflow_status = 'field_collected'
             )
             SELECT
                 (SELECT row_to_json(today_stats) FROM today_stats) AS today,
@@ -646,6 +598,11 @@ class InspectionRepository:
                 params.append(fee_type)
             rows = await conn.fetch(f"""
                 SELECT lo.id, lo.fee_type, lo.amount, lo.penalty_amount,
+                       -- what is still owed (an obligation partly paid by a
+                       -- cancelled instalment plan owes only the rest): the
+                       -- exact amount the field collection must receive
+                       lo.amount + lo.penalty_amount - COALESCE(lo.amount_paid, 0)
+                           AS amount_due,
                        lo.due_date, lo.status,
                        lo.ministry_id,
                        fs.name_es AS service_name,

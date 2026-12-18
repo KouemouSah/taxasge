@@ -11051,12 +11051,10 @@
       "total": "Total",
       "method": "Method",
       "cash": "Cash",
-      "mobileMoney": "Mobile Money",
-      "phone": "Phone",
       "submit": "Confirm collection",
       "cashCollected": "Collection recorded",
-      "mobileInitiated": "Mobile payment initiated",
-      "receipt": "Receipt"
+      "receipt": "Receipt",
+      "cashOnly": "Cash only — for mobile money, the merchant pays online."
     },
     "reconcile": {
       "title": "Reconciliation",

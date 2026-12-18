@@ -107,8 +107,11 @@ export function parseNotificationDeepLink(
   switch (type) {
     case 'SEAL_PROPOSED':
     case 'SEAL_APPROVED':
-    case 'SEAL_REJECTED':
       return inspectionId ? `/inspection/${inspectionId}/seal-review` : null;
+
+    // Sent to the proposing agent: the inspection detail shows the reason.
+    case 'SEAL_REJECTED':
+      return inspectionId ? `/inspection/${inspectionId}` : null;
 
     case 'INSPECTION_COMPLETED':
     case 'MISE_EN_DEMEURE_ISSUED':

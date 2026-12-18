@@ -10,7 +10,7 @@ Pattern: Same as PaymentSLAService.
 
 import asyncio
 import logging
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from html import escape as html_escape
 from typing import Dict, List, Optional
@@ -325,6 +325,7 @@ class FieldSLAService:
             JOIN users u ON u.id = fi.agent_id
             WHERE fi.mise_en_demeure_issued = true
               AND fi.status = 'mise_en_demeure'
+              AND fi.med_settled_at IS NULL
               AND fi.mise_en_demeure_deadline < $1
         """, threshold)
 

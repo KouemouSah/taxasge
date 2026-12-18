@@ -88,6 +88,13 @@ export default function InspectionDetailScreen() {
 
   if (isLoading || !inspection) return <SkeletonInspectionDetail />;
 
+  const sealColor =
+    inspection.status === 'seal_rejected'
+      ? custom.status.sealRejected
+      : inspection.status === 'seal_proposed'
+        ? custom.status.sealProposed
+        : custom.status.sealApproved;
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
@@ -259,7 +266,12 @@ export default function InspectionDetailScreen() {
                   </Text>
                   {inspection.mise_en_demeure_deadline && (
                     <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>
-                      Limite: {formatDate(inspection.mise_en_demeure_deadline, 'dd/MM/yyyy HH:mm')}
+                      {t('med.deadlineLabel')}: {formatDate(inspection.mise_en_demeure_deadline, 'dd/MM/yyyy HH:mm')}
+                    </Text>
+                  )}
+                  {inspection.med_settled_at && (
+                    <Text variant="bodySmall" style={{ color: custom.status.conforme, fontWeight: '600' }}>
+                      {t('med.settled')} — {formatDate(inspection.med_settled_at, 'dd/MM/yyyy HH:mm')}
                     </Text>
                   )}
                 </View>
@@ -269,19 +281,32 @@ export default function InspectionDetailScreen() {
           </>
         )}
 
-        {/* Seal info if applicable */}
-        {inspection.seal_applied && (
+        {/* Seal info: proposed, approved (seal applied) or rejected */}
+        {inspection.seal_reason && (
           <>
-            <View style={[styles.section, { backgroundColor: `${custom.status.sealApproved}08` }]}>
+            <View style={[styles.section, { backgroundColor: `${sealColor}08` }]}>
               <View style={styles.medRow}>
-                <MaterialCommunityIcons name="lock" size={18} color={custom.status.sealApproved} />
+                <MaterialCommunityIcons
+                  name={inspection.status === 'seal_rejected' ? 'lock-open-variant' : 'lock'}
+                  size={18}
+                  color={sealColor}
+                />
                 <View style={{ flex: 1, marginLeft: 8 }}>
-                  <Text variant="labelMedium" style={{ color: custom.status.sealApproved }}>
+                  <Text variant="labelMedium" style={{ color: sealColor }}>
                     {t('inspection.sealLabel')}: {t(`seal.reasons.${inspection.seal_reason}`)}
+                    {' — '}
+                    {t(`status.${inspection.status}`)}
                   </Text>
-                  <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>
-                    {inspection.seal_notes}
-                  </Text>
+                  {inspection.seal_notes ? (
+                    <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>
+                      {inspection.seal_notes}
+                    </Text>
+                  ) : null}
+                  {inspection.status === 'seal_rejected' && inspection.seal_rejection_reason ? (
+                    <Text variant="bodySmall" style={{ color: colors.onSurface, marginTop: 2 }}>
+                      {t('seal.rejectionReason')}: {inspection.seal_rejection_reason}
+                    </Text>
+                  ) : null}
                 </View>
               </View>
             </View>

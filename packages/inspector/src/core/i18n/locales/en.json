@@ -146,7 +146,9 @@
     "confirm": "Confirm issuance of formal notice?",
     "deadlineRange": "Deadline must be between {{min}} and {{max}} hours",
     "selected": "selected",
-    "loadFromVerification": "Load from verification"
+    "loadFromVerification": "Load from verification",
+    "deadlineLabel": "Deadline",
+    "settled": "Formal notice settled"
   },
   "seal": {
     "title": "Propose Seal",
@@ -181,13 +183,11 @@
     "collect": "Collect Payment",
     "method": "Payment method",
     "cash": "Cash",
-    "mobileMoney": "Mobile money",
     "amount": "Amount",
-    "phone": "Phone number",
     "confirm": "Confirm collection",
     "invalidAmount": "Invalid amount",
     "maxAmount": "Maximum amount: {{amount}}",
-    "invalidPhone": "Format: +240 followed by 9 digits"
+    "cashOnly": "Cash only — for mobile money, the merchant pays online."
   },
   "supervisor": {
     "dashboard": "Supervisor Dashboard",
@@ -326,5 +326,24 @@
     "scanLicense": "Scan License QR",
     "scanning": "Scanning...",
     "openSettings": "Open Settings"
+  },
+  "fieldErrors": {
+    "OTHER_ENTITY": "This resource belongs to another entity.",
+    "OTHER_SITE": "This resource belongs to another site of your entity.",
+    "OUT_OF_JURISDICTION": "This licence is outside your city's jurisdiction.",
+    "MISSION_NOT_FOUND": "Mission not found.",
+    "MISSION_NOT_ASSIGNED": "You are not assigned to this mission.",
+    "MISSION_NOT_ACTIVE": "The mission is not active today.",
+    "MISSION_COMPLETE_VIA_ENDPOINT": "Use \"Complete mission\" to close it.",
+    "AGENT_PROFILE_MISMATCH": "The profile does not belong to this agent.",
+    "FIELD_METHOD_NOT_ALLOWED": "Field collection is cash only. For mobile money, direct the merchant to online payment.",
+    "PAYMENT_ALREADY_COLLECTED": "A payment is already recorded for this inspection.",
+    "OBLIGATIONS_CHANGED": "The obligations changed meanwhile. Reload and try again.",
+    "OBLIGATIONS_OUT_OF_SCOPE": "Some obligations do not belong to your entity.",
+    "INSTALMENT_PLAN_ACTIVE": "These obligations are in an instalment plan: they are paid through the plan's tranches.",
+    "SEAL_NOT_PENDING": "The seal proposal is no longer pending.",
+    "SEAL_SELF_APPROVAL": "You cannot decide on your own seal proposal.",
+    "SEAL_MED_REQUIRED": "An expired formal notice of this inspection is required.",
+    "MED_SETTLED": "The formal notice is settled: no seal for non-payment."
   }
 }

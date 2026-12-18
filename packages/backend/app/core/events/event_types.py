@@ -309,7 +309,11 @@ class EventType(str, Enum):
     """Agent proposed sealing a business (pending supervisor approval)"""
 
     SEAL_APPROVED = "inspection.seal.approved"
-    """Supervisor approved sealing — company deactivated, license suspended"""
+    """Supervisor approved sealing — the concerned licence is suspended
+    (the company itself stays active, decision 2026-12-18)"""
+
+    SEAL_REJECTED = "inspection.seal.rejected"
+    """Supervisor rejected a seal proposal — the proposing agent is notified"""
 
     # ==========================================================================
     # FIELD MISSION EVENTS

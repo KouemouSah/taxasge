@@ -52,6 +52,11 @@ from app.modules.fiscal_services.services.oms_agent_service import OmsAgentServi
 from app.modules.inspections.repositories.inspection_repository import (
     InspectionRepository,
 )
+from app.modules.inspections.services.field_scope import (
+    FieldConflictError,
+    FieldError,
+    FieldScopeError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -200,6 +205,37 @@ class CollectionService:
     # ═══════════════════════════════════════════════════════════════
 
     @staticmethod
+    async def _replay(conn: asyncpg.Connection, user_id: UUID, client_key: Optional[str]):
+        """The payment an earlier attempt with the same Idempotency-Key
+        created, as the original response (None if none)."""
+        if not client_key:
+            return None
+        row = await conn.fetchrow(
+            """
+            SELECT sp.id, sp.payment_reference, sp.service_request_id,
+                   sp.total_amount, sp.payment_method,
+                   sp.workflow_status::text AS workflow_status,
+                   (SELECT count(*) FROM payment_allocations pa
+                    WHERE pa.payment_id = sp.id) AS obligation_count
+            FROM service_payments sp
+            WHERE sp.collected_by = $1 AND sp.client_request_key = $2
+            """,
+            user_id, client_key,
+        )
+        if not row:
+            return None
+        return {
+            "method": row["payment_method"],
+            "payment_id": str(row["id"]),
+            "payment_reference": row["payment_reference"],
+            "service_request_id": str(row["service_request_id"]),
+            "amount": float(row["total_amount"]),
+            "obligation_count": row["obligation_count"],
+            "status": row["workflow_status"],
+            "replayed": True,
+        }
+
+    @staticmethod
     async def collect_field_payment(
         conn: asyncpg.Connection,
         inspection_id: UUID,
@@ -209,14 +245,30 @@ class CollectionService:
         amount: Decimal,
         phone_number: Optional[str] = None,
         notes: Optional[str] = None,
+        client_key: Optional[str] = None,
     ) -> dict:
         """
         Collect field payment and attach to unified 1:1 dossier.
 
-        Full flow per plan §2.2 / §2.3 (INSPECTION_BUNDLE_P1_DETAIL.md).
-        Transaction-scoped timeouts prevent indefinite blocking (D5).
+        Lock order (CLAUDE.md, phase M1): commercial_licenses FOR UPDATE →
+        field_inspections FOR UPDATE → obligations re-read under the lock →
+        conditional UPDATE whose row count must match. Every check that a
+        concurrent request could invalidate is made under the locks, and two
+        unique indexes back it (one live field payment per inspection, one
+        payment per collector Idempotency-Key).
         """
-        # ── Step 1: Validate (outside transaction, read-only) ─────────
+        # Field collection is cash only: mobile money is paid online, where
+        # the gateway proves the transaction (decision 2026-12-18).
+        if method != "cash":
+            raise FieldError("FIELD_METHOD_NOT_ALLOWED")
+
+        if not obligation_ids:
+            raise ValueError("At least one obligation ID is required")
+
+        # A retry of a request that already succeeded: same answer, no charge.
+        replay = await CollectionService._replay(conn, user_id, client_key)
+        if replay:
+            return replay
 
         inspection = await InspectionRepository.get_by_id(conn, inspection_id)
         if not inspection:
@@ -225,18 +277,6 @@ class CollectionService:
         # OWASP A01: Access control
         if inspection["agent_id"] != user_id:
             raise ValueError("Cannot collect payment on another agent's inspection")
-
-        if not obligation_ids:
-            raise ValueError("At least one obligation ID is required")
-
-        # OWASP A04: Prevent double payment
-        if inspection.get("payment_collected"):
-            raise ValueError("Payment already collected for this inspection")
-
-        if method == "mobile_money" and not phone_number:
-            raise ValueError("Phone number required for mobile money")
-
-        # ── Transactional section ─────────────────────────────────────
 
         payment_id = uuid4()
         payment_ref: str = ""
@@ -253,7 +293,36 @@ class CollectionService:
             await conn.execute("SET LOCAL lock_timeout = '3s'")
             await conn.execute("SET LOCAL statement_timeout = '5s'")
 
-            # ── Step 2: Validate obligations are payable ──────────────
+            # ── Lock 1: commercial_licenses (root) ─────────────────────
+            license_row = await conn.fetchrow(
+                """
+                SELECT id, company_id, bundle_id, fiscal_year
+                FROM commercial_licenses
+                WHERE id = $1
+                FOR UPDATE
+                """,
+                inspection["license_id"],
+            )
+            if not license_row:
+                raise ValueError("License not found")
+            company_id = license_row["company_id"]
+
+            # ── Lock 2: the inspection ─────────────────────────────────
+            locked = await conn.fetchrow(
+                """
+                SELECT payment_collected FROM field_inspections
+                WHERE id = $1 FOR UPDATE
+                """,
+                inspection_id,
+            )
+            # A concurrent attempt with the same key finished while we waited.
+            replay = await CollectionService._replay(conn, user_id, client_key)
+            if replay:
+                return replay
+            if locked["payment_collected"]:
+                raise FieldConflictError("PAYMENT_ALREADY_COLLECTED")
+
+            # ── Obligations re-read under the locks ────────────────────
             obls = await conn.fetch(
                 """
                 SELECT lo.id, lo.status, lo.amount, lo.penalty_amount, lo.fee_type,
@@ -267,22 +336,19 @@ class CollectionService:
                 obligation_ids, inspection["license_id"],
             )
 
-            if len(obls) != len(obligation_ids):
+            if len(obls) != len(set(obligation_ids)):
                 found_ids = {o["id"] for o in obls}
                 missing = [str(oid) for oid in obligation_ids if oid not in found_ids]
                 raise ValueError(f"Obligations not found: {missing}")
 
-            uncollectable = [o for o in obls if o["status"] not in ("pending", "overdue")]
-            if uncollectable:
-                raise ValueError(
-                    f"Obligations must be pending/overdue. "
-                    f"Invalid: {[str(o['id']) for o in uncollectable]}"
-                )
+            if any(o["status"] == "selected" for o in obls):
+                raise FieldError("INSTALMENT_PLAN_ACTIVE")
+            if any(o["status"] not in ("pending", "overdue") for o in obls):
+                raise FieldConflictError("OBLIGATIONS_CHANGED")
 
             # Plan P3 — D2: agent fee_type/ministry scope check (OWASP A04)
-            # Prevents an agent from collecting obligations outside their
-            # entity's responsibility (ex: MIN_AGRICULTURA cannot collect
-            # municipal obligations, only AYUNTAMIENTO can).
+            # National entities act anywhere but only on their own entity's
+            # obligations (MIN_AGRICULTURA never collects municipal ones).
             try:
                 oms_ctx = await OmsAgentService.resolve_agent_context(conn, user_id)
             except ValueError as exc:
@@ -297,16 +363,13 @@ class CollectionService:
                 obls, allowed_fee_types, required_ministry_id,
             )
             if forbidden_obligations:
-                forbidden_ids = [f["id"] for f in forbidden_obligations]
                 logger.warning(
                     "Field collection blocked — agent %s (role=%s) out of scope for "
                     "obligations %s",
-                    user_id, oms_ctx.get("role_code"), forbidden_ids,
+                    user_id, oms_ctx.get("role_code"),
+                    [f["id"] for f in forbidden_obligations],
                 )
-                raise PermissionError(
-                    f"Agent (role={oms_ctx.get('role_code')}) cannot collect these "
-                    f"obligations out of fee_type/ministry scope: {forbidden_ids}"
-                )
+                raise FieldScopeError("OBLIGATIONS_OUT_OF_SCOPE")
 
             # OWASP A03: Amount must exactly match what is still owed
             # (an obligation partly paid by a cancelled instalment plan
@@ -332,26 +395,12 @@ class CollectionService:
                 )
 
             # The payment spans several beneficiaries: the ministry is only
-            # set when every obligation shares it (it used to be taken from
-            # the FIRST obligation). The split lives in payment_allocations.
+            # set when every obligation shares it. The split lives in
+            # payment_allocations.
             ministries = {o["ministry_id"] for o in obls}
             ministry_id = ministries.pop() if len(ministries) == 1 else None
 
-            # ── Step 3: LOCK commercial_licenses (D5 root lock) ────────
-            license_row = await conn.fetchrow(
-                """
-                SELECT id, company_id, bundle_id, fiscal_year
-                FROM commercial_licenses
-                WHERE id = $1
-                FOR UPDATE
-                """,
-                inspection["license_id"],
-            )
-            if not license_row:
-                raise ValueError("License not found")
-            company_id = license_row["company_id"]
-
-            # ── Step 4: Find company owner ────────────────────────────
+            # ── Find company owner ─────────────────────────────────────
             owner = await conn.fetchrow(
                 """
                 SELECT u.id AS user_id, u.email, u.full_name, u.phone_number
@@ -366,14 +415,14 @@ class CollectionService:
             )
             payment_user_id = owner["user_id"] if owner else user_id
 
-            # ── Step 5: Lazy-create or reuse 1:1 dossier ──────────────
+            # ── Lazy-create or reuse 1:1 dossier ───────────────────────
             service_request_id = await CollectionService._find_or_create_bundle_dossier(
                 conn,
                 license_id=license_row["id"],
                 company_owner_user_id=payment_user_id,
             )
 
-            # ── Step 6: INSERT service_payment ────────────────────────
+            # ── INSERT service_payment ─────────────────────────────────
             seq = await conn.fetchval("SELECT nextval('field_receipt_seq')")
             payment_ref = f"FLD-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{seq:05d}"
 
@@ -393,58 +442,62 @@ class CollectionService:
                 fee_types.pop() if len(fee_types) == 1 else "tesoro"
             )
 
-            await conn.execute(
-                """
-                INSERT INTO service_payments (
-                    id, payment_reference, user_id, company_id,
-                    service_request_id,
-                    payment_type, base_amount, penalties, discounts, total_amount,
-                    payment_method, currency, status, workflow_status,
-                    entity_code, ministry_id, fee_type,
-                    collection_type, collected_by, field_inspection_id,
-                    supporting_documents,
-                    created_at, updated_at
-                ) VALUES (
-                    $1, $2, $3, $4,
-                    $5,
-                    'full', $6, $7, 0, $8,
-                    $9, 'XAF', 'pending', 'field_collected',
-                    $10, $11, $12,
-                    'field', $13, $14,
-                    $15,
-                    NOW(), NOW()
+            try:
+                await conn.execute(
+                    """
+                    INSERT INTO service_payments (
+                        id, payment_reference, user_id, company_id,
+                        service_request_id,
+                        payment_type, base_amount, penalties, discounts, total_amount,
+                        payment_method, currency, status, workflow_status,
+                        entity_code, ministry_id, fee_type,
+                        collection_type, collected_by, field_inspection_id,
+                        supporting_documents, client_request_key,
+                        created_at, updated_at
+                    ) VALUES (
+                        $1, $2, $3, $4,
+                        $5,
+                        'full', $6, $7, 0, $8,
+                        $9, 'XAF', 'pending', 'field_collected',
+                        $10, $11, $12,
+                        'field', $13, $14,
+                        $15, $16,
+                        NOW(), NOW()
+                    )
+                    """,
+                    payment_id,           # $1
+                    payment_ref,          # $2
+                    payment_user_id,      # $3
+                    company_id,           # $4
+                    service_request_id,   # $5 ← unified 1:1 dossier
+                    base_amount,          # $6
+                    penalties,            # $7
+                    received,             # $8
+                    method,               # $9
+                    entity_code,          # $10
+                    ministry_id,          # $11
+                    fee_type,             # $12
+                    user_id,              # $13 collected_by
+                    inspection_id,        # $14 field_inspection_id
+                    json.dumps({          # $15 supporting_documents
+                        "inspection_id": str(inspection_id),
+                        "obligation_ids": [str(oid) for oid in obligation_ids],
+                        "notes": notes,
+                        "fee_types": list({o["fee_type"] for o in obls}),
+                    }),
+                    client_key,           # $16 Idempotency-Key (unique)
                 )
-                """,
-                payment_id,           # $1
-                payment_ref,          # $2
-                payment_user_id,      # $3
-                company_id,           # $4
-                service_request_id,   # $5 ← unified 1:1 dossier
-                base_amount,          # $6
-                penalties,            # $7
-                received,             # $8
-                method,               # $9
-                entity_code,          # $10
-                ministry_id,          # $11
-                fee_type,             # $12
-                user_id,              # $13 collected_by
-                inspection_id,        # $14 field_inspection_id
-                json.dumps({          # $15 supporting_documents
-                    "inspection_id": str(inspection_id),
-                    "obligation_ids": [str(oid) for oid in obligation_ids],
-                    "phone_number": phone_number,
-                    "notes": notes,
-                    "fee_types": list({o["fee_type"] for o in obls}),
-                }),
-            )
+            except asyncpg.UniqueViolationError as exc:
+                # Safety net behind the locks: one live field payment per
+                # inspection / one payment per collector key.
+                raise FieldConflictError("PAYMENT_ALREADY_COLLECTED") from exc
 
             await LicencePaymentService.insert_allocations(conn, payment_id, lines)
 
-            # ── Step 7: Obligations → payment_pending (D2) ────────────
-            # Agent creates in payment_pending; supervisor validates to 'paid'
-            # via POST /inspections/reconcile/supervisor/{payment_id}/validate
-            # which calls LicenseService.on_payment_completed() → paid → routing.
-            await conn.execute(
+            # ── Obligations → payment_pending (D2) ─────────────────────
+            # Every obligation must move: a smaller row count means another
+            # payment took one meanwhile — abort (whole transaction).
+            moved = await conn.fetch(
                 """
                 UPDATE license_obligations
                 SET status = 'payment_pending',
@@ -452,11 +505,14 @@ class CollectionService:
                     updated_at = NOW()
                 WHERE id = ANY($2::uuid[])
                   AND status IN ('pending', 'overdue')
+                RETURNING id
                 """,
                 payment_id, obligation_ids,
             )
+            if len(moved) != len(set(obligation_ids)):
+                raise FieldConflictError("OBLIGATIONS_CHANGED")
 
-            # ── Step 8: Update inspection ─────────────────────────────
+            # ── Update inspection ──────────────────────────────────────
             await InspectionRepository.update(conn, inspection_id, {
                 "payment_collected": True,
                 "payment_amount": amount,
@@ -464,7 +520,7 @@ class CollectionService:
                 "payment_receipt_number": payment_ref,
             })
 
-            # ── Step 9: Compliance event (audit trail bundle) ─────────
+            # ── Compliance event (audit trail bundle) ──────────────────
             await conn.execute(
                 """
                 INSERT INTO license_compliance_events (

@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { useAppTheme } from '@core/theme';
-import { extractApiError } from '@core/api/errors';
+import { apiErrorMessage } from '@core/api/errors';
 import { hapticHeavy, hapticError } from '@core/utils/haptics';
 import { LoadingScreen } from '@components/ui/loading-screen';
 import { useInspectionDetail, useProposeSeal } from '@modules/inspections/services/inspections-hooks';
@@ -67,7 +67,7 @@ export default function SealProposeScreen() {
               router.back();
             } catch (err) {
               hapticError();
-              setError(extractApiError(err).message);
+              setError(apiErrorMessage(err, t));
             }
           },
         },

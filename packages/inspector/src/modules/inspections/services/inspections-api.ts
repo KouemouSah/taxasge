@@ -57,11 +57,11 @@ export interface SealApproveRequest {
   notes?: string;
 }
 
+/** Field collection is cash only (mobile money is paid online). */
 export interface FieldCollectRequest {
   obligation_ids: string[];
-  method: 'cash' | 'mobile_money';
+  method: 'cash';
   amount: number;
-  phone_number?: string;
   notes?: string;
 }
 

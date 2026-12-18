@@ -98,14 +98,26 @@ export const inspectionApi = {
   approveSeal: (id: string, data: { approved: boolean; notes?: string }) =>
     apiClient.post<Inspection>(`/inspections/${id}/seal/approve`, data).then(r => r.data),
 
+  /**
+   * Field collection — cash only (mobile money is paid online).
+   * idempotencyKey: one per collect attempt (dialog opening); a retry with
+   * the same key returns the payment already created instead of a 409.
+   */
   collectPayment: (id: string, data: {
     obligation_ids: string[]
-    method: 'cash' | 'mobile_money'
+    method: 'cash'
     amount: number
-    phone_number?: string
     notes?: string
-  }) =>
-    apiClient.post(`/inspections/${id}/collect`, data).then(r => r.data),
+  }, idempotencyKey: string) =>
+    apiClient.post<{
+      payment_id: string
+      payment_reference: string
+      amount: number
+      status: string
+      replayed?: boolean
+    }>(`/inspections/${id}/collect`, data, {
+      headers: { 'Idempotency-Key': idempotencyKey },
+    }).then(r => r.data),
 
   // ============================================================
   // STATS & DASHBOARD

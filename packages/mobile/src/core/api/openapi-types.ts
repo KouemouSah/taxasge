@@ -660,6 +660,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/password/forced-change/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forced Password Change Request
+         * @description Send the e-mail code for a mandatory password change.
+         */
+        post: operations["forced_password_change_request_api_v1_auth_password_forced_change_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password/forced-change/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forced Password Change Confirm
+         * @description Verify the code, set the new password and sign the user in.
+         */
+        post: operations["forced_password_change_confirm_api_v1_auth_password_forced_change_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/email/verify": {
         parameters: {
             query?: never;
@@ -2345,6 +2385,7 @@ export interface paths {
          *
          *     Atomic: creates the license + generates all obligations from bundle items
          *     for the specified zone. Snapshots penalty/deadline configs at creation time.
+         *     A city-scoped supervisor may only open dossiers in their own city.
          */
         post: operations["open_license_api_v1_licenses__post"];
         delete?: never;
@@ -2578,15 +2619,114 @@ export interface paths {
         put?: never;
         /**
          * Renew Batch
-         * @description Batch-renew all complete licenses for a new fiscal year.
+         * @description Batch-renew all settled licenses for a new fiscal year.
          *
-         *     Finds all licenses with status='complete' for current year and creates
+         *     Finds all licenses fully paid ('paid' or 'complete') for the previous year and creates
          *     new dossiers for the target fiscal year. Skips if target year already exists.
+         *     Platform-wide operation: platform admins only (scoped supervisors would
+         *     otherwise renew licences of every city and entity).
          *
          *     Returns a report with success/skipped/failed counts.
          */
         post: operations["renew_batch_api_v1_licenses_admin_renew_batch_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses/{license_id}/payment-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Payment Options
+         * @description Payable obligations (remaining due, beneficiary), collector and instalment options.
+         */
+        get: operations["get_payment_options_api_v1_licenses__license_id__payment_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses/{license_id}/payment-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Payment Plan */
+        post: operations["create_payment_plan_api_v1_licenses__license_id__payment_plans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses/{license_id}/payment-plans/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Active Payment Plan
+         * @description Active plan with its tranches, or {"plan": null}.
+         */
+        get: operations["get_active_payment_plan_api_v1_licenses__license_id__payment_plans_active_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses/{license_id}/payment-plans/{plan_id}/installments/{seq}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay Installment
+         * @description Pay ONE tranche — same response shape as POST /bundle-workflow/initiate-payment.
+         */
+        post: operations["pay_installment_api_v1_licenses__license_id__payment_plans__plan_id__installments__seq__pay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses/{license_id}/payment-plans/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel Payment Plan
+         * @description Citizen: before the first paid tranche. Supervisor/admin: any time.
+         */
+        delete: operations["cancel_payment_plan_api_v1_licenses__license_id__payment_plans__plan_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2858,6 +2998,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bundle-workflow/my-companies/{company_id}/payment-attestation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download My Payment Attestation
+         * @description Payment attestation of the company's latest fully paid licence.
+         *
+         *     Proves the payment only (the licence certificate is issued once the
+         *     ministries have processed every obligation). Same ownership rule as
+         *     license-pdf. 409 while the licence is not fully paid.
+         */
+        get: operations["download_my_payment_attestation_api_v1_bundle_workflow_my_companies__company_id__payment_attestation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bundle-workflow/search-company": {
         parameters: {
             query?: never;
@@ -3020,7 +3184,29 @@ export interface paths {
          */
         put: operations["update_user_profile_api_v1_users_profile_put"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete Account
+         * @description Delete (soft-delete) the authenticated user's account — RGPD art. 17.
+         *
+         *     The account is not erased synchronously. Instead:
+         *
+         *     1. The supplied password is verified via bcrypt — wrong password ⇒ 400.
+         *     2. The Pydantic validator on `confirmation` enforces the exact literal
+         *        string `"DELETE"` so a misclick or replay cannot trigger this route.
+         *     3. `users.deleted_at` is set to NOW() (migration 313 introduced the column).
+         *        The email is suffixed with `.deleted-<uuid>` so the address can be reused
+         *        for a fresh registration without colliding on the unique index.
+         *     4. All refresh_tokens for the user are revoked, and active sessions are
+         *        marked `revoked` — the next API call from any device will fail.
+         *     5. An audit-log entry records the deletion (entity_type=`user`,
+         *        action=`soft_delete`).
+         *
+         *     A separate cron purges `deleted_at < NOW() - 30 days` rows, giving the user
+         *     a 30-day grace period in case of mistake (regulatory best practice).
+         *
+         *     Returns: 204 No Content on success.
+         */
+        delete: operations["delete_account_api_v1_users_profile_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3068,6 +3254,15 @@ export interface paths {
          * Register Device Token
          * @description Register a device push token (Expo/FCM) for the authenticated user.
          *     Called on login from mobile apps. One token per user (last device wins).
+         *
+         *     PRIOR BUG (fixed): the previous implementation called
+         *     `db = await get_database()`, but `get_database` is an async generator
+         *     (yields the connection from `db_manager.get_connection()`). Awaiting it
+         *     returned the generator object itself, so `db.execute(...)` raised
+         *     AttributeError on every call and the route 500'd silently. The mobile
+         *     boot path hits this once per cold start (cf. the Sentry POST 500 trace
+         *     captured at 2026-04-28T10:00:32 with body_size=198, response_size=87).
+         *     Using `Depends(get_database)` for proper dependency injection fixes it.
          */
         post: operations["register_device_token_api_v1_users_profile_device_token_post"];
         delete?: never;
@@ -3101,6 +3296,34 @@ export interface paths {
          *     Removes the user's profile picture
          */
         delete: operations["delete_avatar_api_v1_users_profile_avatar_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/profile/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export User Data
+         * @description Export the authenticated user's data as a JSON document — RGPD art. 20
+         *     (right to data portability).
+         *
+         *     V1: synchronous aggregation, capped to a 90-day window for the high-cardinality
+         *     tables (payments, service_requests, audit_logs) so the response stays small
+         *     enough to ship without an async job pipeline.
+         *
+         *     Returns: a JSON body with `Content-Disposition: attachment` so mobile clients
+         *     can write it straight to a file and let the user share it.
+         */
+        get: operations["export_user_data_api_v1_users_profile_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3163,7 +3386,8 @@ export interface paths {
          * Get Users Info
          * @description Get admin users API information
          *
-         *     ADMIN ONLY - User management endpoints
+         *     ADMIN ONLY - User management endpoints. Was anonymous until 2026-12-14 and
+         *     disclosed the full role list (incl. `admin`) used to forge the sign-up.
          *     For self-service user endpoints, see /api/v1/users
          */
         get: operations["get_users_info_api_v1_admin_users__get"];
@@ -3252,6 +3476,50 @@ export interface paths {
          * @description Delete user by ID - Requires users.delete permission
          */
         delete: operations["delete_user_api_v1_admin_users__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/force-password-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Force Password Change Bulk
+         * @description Require every matching account to change its password; signs them out now.
+         *
+         *     Flag, then revoke sessions (+ live access tokens via Redis) and refresh
+         *     tokens of every flagged matching account, all set-based. Accounts flagged
+         *     earlier (e.g. by migration 338) are signed out too.
+         */
+        post: operations["force_password_change_bulk_api_v1_admin_users_force_password_change_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{user_id}/force-password-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Force Password Change
+         * @description Require one account to change its password; signs it out everywhere now.
+         */
+        post: operations["force_password_change_api_v1_admin_users__user_id__force_password_change_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4032,6 +4300,220 @@ export interface paths {
          *     - Cached requests: ~2-5ms
          */
         get: operations["get_calculator_config_api_v1_homepage_calculator_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboards/reports-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List of embeddable dashboards the caller is authorised to see
+         * @description Power the Next.js /admin/dashboards landing page.
+         *
+         *     The route gates on the `dashboards.view_business` permission seeded
+         *     by migration 316. Anyone without it gets 403 from the dependency
+         *     BEFORE we touch the BD.
+         *
+         *     Mig 323 — fully BD-driven. Each row's metadata (i18n title/description,
+         *     category, embed mode, panel id, default time range) comes from
+         *     dashboard_registrations. Non-admin callers don't see admin_only rows.
+         *
+         *     Hot path: cached server-side 5 min via DashboardConfigService.
+         */
+        get: operations["get_reports_config_api_v1_dashboards_reports_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboards/admin/configs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin-only list of dashboard configs (BD row + computed embed)
+         * @description Power the admin /admin/dashboards/config page.
+         *
+         *     Returns one entry per dashboard_registrations row, including
+         *     inactive rows. `source` is always "db" since mig 323.
+         */
+        get: operations["list_admin_dashboard_configs_api_v1_dashboards_admin_configs_get"];
+        put?: never;
+        /**
+         * Admin-only create a new dashboard (mig 323)
+         * @description Create a new dashboard row from scratch — replaces the old in-code
+         *     registry. Validates regex on dashboard_id, provider fields, and
+         *     metadata at the Pydantic layer (422) before any BD round-trip.
+         *
+         *     409 returned if dashboard_id already exists.
+         */
+        post: operations["create_admin_dashboard_config_api_v1_dashboards_admin_configs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboards/admin/configs/{dashboard_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Admin-only update of one dashboard's provider/UID/active state
+         * @description Update provider/Looker IDs/Grafana UID/is_active. Mig 323: requires
+         *     the row to exist already (use POST to create new). Metadata fields
+         *     (title/description/category/etc.) are patched separately via PATCH.
+         *
+         *     OWASP / 1M+ guards:
+         *     - permission_required('dashboards.manage')      → admin/super_admin only
+         *     - rate limit 10 PUT/min/user                     → vs 60 read/min
+         *     - Pydantic regex on provider/UID fields          → 422 on invalid input
+         *     - 404 when dashboard_id not in BD
+         *     - audit_logs row emitted in the same transaction as the UPSERT
+         */
+        put: operations["upsert_admin_dashboard_config_api_v1_dashboards_admin_configs__dashboard_id__put"];
+        post?: never;
+        /**
+         * Admin-only soft-delete of a dashboard (sets is_active=false)
+         * @description Soft-delete: keeps the row + audit trail; just hides it from
+         *     /reports-config. Re-enable via PUT with is_active=true.
+         */
+        delete: operations["soft_delete_admin_dashboard_config_api_v1_dashboards_admin_configs__dashboard_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboards/admin/configs/{dashboard_id}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Admin-only patch of i18n + presentation metadata (mig 323)
+         * @description Partial update of title_*, description_*, rls_mode, embed_mode, panel_id,
+         *     display_order, default_time_range, icon_name, category. NULL fields
+         *     are left unchanged.
+         */
+        patch: operations["patch_admin_dashboard_metadata_api_v1_dashboards_admin_configs__dashboard_id__metadata_patch"];
+        trace?: never;
+    };
+    "/api/v1/dashboards/admin/grafana/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List dashboards available in the Grafana workspace (mig 323)
+         * @description Read-only call to Grafana /api/search. Tags each dashboard with
+         *     `already_imported=true` when its UID is already in dashboard_registrations.
+         *
+         *     Returns a structured payload with `error` populated when GRAFANA_BASE_URL /
+         *     GRAFANA_SA_TOKEN are missing or the token is rejected — UI surfaces a
+         *     friendly hint instead of a 500.
+         */
+        get: operations["discover_grafana_dashboards_api_v1_dashboards_admin_grafana_discover_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboards/admin/grafana/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk import multiple Grafana dashboards into the registry (mig 323)
+         * @description Per-item transaction: one bad item does NOT roll back the others.
+         *     Response splits results into imported / skipped (already_exists) / errors.
+         */
+        post: operations["import_grafana_dashboards_api_v1_dashboards_admin_grafana_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboards/_ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Connector health-check — returns the authenticated user identity */
+        get: operations["ping_api_v1_dashboards__ping_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboards/{dashboard_id}/schema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Looker Studio schema for the requested dashboard */
+        get: operations["get_schema_api_v1_dashboards__dashboard_id__schema_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboards/{dashboard_id}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Looker Studio data rows for the requested dashboard */
+        get: operations["get_data_api_v1_dashboards__dashboard_id__data_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7170,7 +7652,7 @@ export interface paths {
         };
         /**
          * List Available By Ministry
-         * @description List available agents for a ministry
+         * @description List available agents for a ministry (rows outside the reader's scope are dropped)
          */
         get: operations["list_available_by_ministry_api_v1_agents_profiles_ministry__ministry_id__available_get"];
         put?: never;
@@ -7190,7 +7672,7 @@ export interface paths {
         };
         /**
          * List Available By Entity
-         * @description List available agents for an entity
+         * @description List available agents for an entity (rows outside the reader's scope are dropped)
          */
         get: operations["list_available_by_entity_api_v1_agents_profiles_entity__entity_id__available_get"];
         put?: never;
@@ -7317,7 +7799,7 @@ export interface paths {
         put?: never;
         /**
          * Ask the AI analyst (unified endpoint)
-         * @description Single endpoint for all AI analyst agents. Agent type is resolved automatically from user profile. Supports treasury, supervisor, admin, and orchestrator agents.
+         * @description Single endpoint for all AI analyst agents. Agent type is resolved automatically from user profile. Supports treasury, supervisor, entity and admin agents (admin = users.role admin).
          */
         post: operations["analyst_ask_api_v1_agents_analyst_ask_post"];
         delete?: never;
@@ -9954,6 +10436,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/service-requests/treasury/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shared counter queue of manual payments */
+        get: operations["get_counter_queue_api_v1_admin_service_requests_treasury_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/service-requests/treasury/queue/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find a payment by reference or slip QR */
+        post: operations["lookup_counter_queue_api_v1_admin_service_requests_treasury_queue_lookup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/service-requests/treasury/queue/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim the oldest waiting payment */
+        post: operations["claim_next_counter_payment_api_v1_admin_service_requests_treasury_queue_next_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/service-requests/treasury/queue/{payment_id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a payment at the counter */
+        post: operations["claim_counter_payment_api_v1_admin_service_requests_treasury_queue__payment_id__claim_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/service-requests/treasury/queue/{payment_id}/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Extend the counter lease */
+        post: operations["renew_counter_claim_api_v1_admin_service_requests_treasury_queue__payment_id__renew_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/service-requests/treasury/queue/{payment_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Return a payment to the queue */
+        post: operations["release_counter_claim_api_v1_admin_service_requests_treasury_queue__payment_id__release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/service-requests/treasury/payments/{payment_id}/validate": {
         parameters: {
             query?: never;
@@ -11016,46 +11600,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/service-requests/treasury/analyst/ask": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask treasury financial analyst AI
-         * @description Process a financial question using Gemini function calling with 17 predefined safe SQL functions.
-         */
-        post: operations["treasury_analyst_ask_api_v1_admin_service_requests_treasury_analyst_ask_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/service-requests/treasury/analyst/briefing": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get automated treasury briefing
-         * @description Auto-generated briefing of current financial situation with priority and recommendations.
-         */
-        get: operations["treasury_analyst_briefing_api_v1_admin_service_requests_treasury_analyst_briefing_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/service-requests/treasury/analyst/export": {
         parameters: {
             query?: never;
@@ -11137,6 +11681,56 @@ export interface paths {
          *         Use delete_existing=true to wipe all data before sync (dangerous).
          */
         post: operations["sync_predefined_workflows_api_v1_admin_service_requests_sync_workflows_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/service-requests/treasury/stats/beneficiaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Licence collections split by beneficiary entity
+         * @description Single licence payments are collected by ONE entity (TESORO by default)
+         *         and split by beneficiary (payment_allocations). Received = allocations
+         *         of completed payments; in flight = allocations of payments still pending.
+         *
+         *         **Access:** treasury.view_all (every beneficiary, optional filter) or
+         *         supervisor of the beneficiary entity (own entity only, read-only).
+         */
+        get: operations["get_beneficiary_collection_stats_api_v1_admin_service_requests_treasury_stats_beneficiaries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/service-requests/treasury/reversements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reversement basis per beneficiary and period
+         * @description Amounts per beneficiary per period from the allocations of COMPLETED
+         *         payments. `to_transfer` = part collected by another entity (e.g. TESORO
+         *         collected for AYUNTAMIENTO); `collected_directly` = collected by the
+         *         beneficiary itself (nothing to transfer).
+         *
+         *         **Access:** treasury.view_all or supervisor of the beneficiary entity.
+         */
+        get: operations["get_reversement_basis_api_v1_admin_service_requests_treasury_reversements_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -14057,6 +14651,10 @@ export interface paths {
         /**
          * Admin List All Companies
          * @description List all companies with filters — admin view.
+         *
+         *     Includes the archive scope toggle (Phase 4 of SOFT_DELETE_COMPANIES_PLAN).
+         *     Default 'active' preserves the legacy list behaviour; the archived view
+         *     on /admin/companies/archived passes archived='archived'.
          */
         get: operations["admin_list_all_companies_api_v1_companies_admin_all_get"];
         put?: never;
@@ -14233,7 +14831,7 @@ export interface paths {
         };
         /**
          * List Companies
-         * @description List user's companies
+         * @description List user's companies (citizen surface — archived hidden by default).
          */
         get: operations["list_companies_api_v1_companies_get"];
         put?: never;
@@ -14260,7 +14858,10 @@ export interface paths {
         };
         /**
          * Get Company
-         * @description Get company by ID
+         * @description Get company by ID.
+         *
+         *     Citizens can read their own companies as long as ``archived_at IS NULL``.
+         *     Admins with ``company.view_all`` see archived rows too.
          */
         get: operations["get_company_api_v1_companies__company_id__get"];
         /**
@@ -14271,13 +14872,83 @@ export interface paths {
         post?: never;
         /**
          * Delete Company
-         * @description Delete company
+         * @description Hard-delete a company — admin only, post-archive only.
          *
-         *     Requires either:
-         *     - company_owner role in the company, OR
-         *     - company.delete permission (admin override)
+         *     Replaces the previous citizen-facing flow. The endpoint now requires:
+         *       1. The ``company.hard_delete`` permission (admin/super_admin per
+         *          migration 314 — citizens never receive it).
+         *       2. The company to have been archived first
+         *          (``archived_at IS NOT NULL``). This protects against accidental
+         *          hard-deletes and ensures every removal goes through the soft-delete
+         *          grace period.
+         *       3. Zero active dependencies — same blocker check as
+         *          ``POST /{id}/archive``. An archived company can grow new
+         *          dependencies (e.g. retroactive license adjustments) and we do not
+         *          want to lose them.
          */
         delete: operations["delete_company_api_v1_companies__company_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{company_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive Company
+         * @description Soft-delete (archive) a company — citizen-initiated.
+         *
+         *     Reserved to ``company_owner`` (the role check is done here, NOT via the
+         *     permission system, because every owner must be able to archive their own
+         *     company without being granted a global permission).
+         *
+         *     Returns:
+         *       - 200  ``{"message": "...", "archived_at": "..."}``
+         *       - 403  caller is not the company_owner
+         *       - 404  company not found
+         *       - 409  active dependencies prevent the archive — payload includes a
+         *              ``blockers`` dict with non-zero counts (active_licenses,
+         *              pending_payments, open_requests, active_inspections)
+         *
+         *     Idempotent: re-archiving an already-archived company refreshes the
+         *     timestamp without error.
+         *
+         *     See migration ``314_companies_soft_delete_archive.sql`` and
+         *     ``.claude/plans/SOFT_DELETE_COMPANIES_PLAN.md``.
+         */
+        post: operations["archive_company_api_v1_companies__company_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{company_id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unarchive Company
+         * @description Restore an archived company — admin only.
+         *
+         *     Requires the ``company.unarchive`` permission (granted to admins +
+         *     supervisor_onrc per migration 314). Companies that are already active are
+         *     a 400 — no silent no-op.
+         */
+        post: operations["unarchive_company_api_v1_companies__company_id__unarchive_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -15019,12 +15690,61 @@ export interface paths {
         get: operations["get_payment_api_v1_payments__payment_id__get"];
         /**
          * Update Payment
-         * @description Update payment status
+         * @description Update payment status (back-office only).
          *
-         *     Users can update their own payments (limited fields)
-         *     Admins with payments.update permission can update any payment (all fields)
+         *     Every PaymentUpdate field (status, bank_reference, paid_at) is payment
+         *     state: letting the payer set it would let a citizen mark their own payment
+         *     as completed. Requires ``payment.update`` — owners included.
          */
         put: operations["update_payment_api_v1_payments__payment_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/{payment_id}/slip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the manual payment slip (payer only)
+         * @description PDF slip the payer presents at the office for a cash/check payment.
+         *
+         *     Owner only: an unknown id and someone else's payment answer the same 404
+         *     (ids cannot be probed). Only while the payment awaits agent validation —
+         *     afterwards the official receipt replaces it (409).
+         */
+        get: operations["download_payment_slip_api_v1_payments__payment_id__slip_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/batch/{batch_id}/slip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the batch payment slip (submitter only)
+         * @description ONE slip for a batch paid in cash/check (phase D).
+         *
+         *     Submitter only, same 404 for an unknown and a foreign batch; only while at
+         *     least one payment of the batch awaits validation (409 afterwards). The QR
+         *     carries the batch reference so the agent lookup opens the whole batch.
+         */
+        get: operations["download_batch_payment_slip_api_v1_payments_batch__batch_id__slip_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -15160,6 +15880,28 @@ export interface paths {
          *     Certificate HMAC includes: certificate_number + license_id + amount + fiscal_year.
          */
         get: operations["verify_certificate_api_v1_verify_certificate__certificate_number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/verify/document/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verify a registered document (public)
+         * @description Verify an inspection report, formal notice, seal notice, mission report,
+         *     inspection export or licence payment attestation. Unknown code and wrong
+         *     token get the same answer.
+         */
+        get: operations["verify_document_api_v1_verify_document__code__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -16459,110 +17201,15 @@ export interface paths {
         put?: never;
         /**
          * Send Email With Template
-         * @description Send email using a template with automatic routing.
+         * @description Send an e-mail built from a database template (email_templates table).
          *
-         *     **Routing Logic:**
-         *     - Legacy templates (verification_email, password_reset, etc.) → Jinja2 file system
-         *     - Other templates → Database (email_templates table)
-         *
-         *     **Legacy Templates:**
-         *     - verification_email
-         *     - password_reset
-         *     - password_reset_confirmation
-         *     - 2fa_code
-         *     - account_lockout
-         *
-         *     **Database Templates:**
-         *     - payment_failed, payment_success, declaration_submitted, etc.
-         *     - Any template created via Admin UI
-         *
-         *     Requires authentication.
+         *     Requires `communication.manage`. The security templates rendered from the
+         *     file system (LEGACY_TEMPLATE_CODES: verification code, password reset,
+         *     2FA code, lockout, invitations) are refused: they carry one-time codes or
+         *     links that only the auth flows may issue — sending them with caller-chosen
+         *     variables to any address would turn the endpoint into a phishing relay.
          */
         post: operations["send_email_with_template_api_v1_communications_email_send_with_template_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/communications/email/verification": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Send Verification Email
-         * @description Send email verification code
-         *
-         *     Public endpoint (no auth required) - Used during registration
-         *
-         *     Args:
-         *         request: Verification email request
-         *
-         *     Returns:
-         *         Success message
-         */
-        post: operations["send_verification_email_api_v1_communications_email_verification_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/communications/email/password-reset": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Send Password Reset Email
-         * @description Send password reset email
-         *
-         *     Public endpoint (no auth required) - Used for password recovery
-         *
-         *     Args:
-         *         request: Password reset email request
-         *
-         *     Returns:
-         *         Success message
-         */
-        post: operations["send_password_reset_email_api_v1_communications_email_password_reset_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/communications/email/2fa": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Send 2Fa Code Email
-         * @description Send 2FA verification code
-         *
-         *     Public endpoint (no auth required) - Used during login
-         *
-         *     Args:
-         *         request: 2FA code email request
-         *
-         *     Returns:
-         *         Success message
-         */
-        post: operations["send_2fa_code_email_api_v1_communications_email_2fa_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -20812,7 +21459,7 @@ export interface paths {
          *
          *     Pre-verified requests can be approved faster as the matricula is already confirmed.
          *
-         *     Requires permission: funcionario.verificacion.read_all
+         *     Requires permission: funcionario_verificacion.read_all
          */
         get: operations["list_pending_verifications_api_v1_verificacion_funcionario_pending_get"];
         put?: never;
@@ -20835,7 +21482,7 @@ export interface paths {
          * @description Get detailed verification info for agent review.
          *
          *     Includes full verification_data with extractions.
-         *     Requires permission: funcionario.verificacion.read_all
+         *     Requires permission: funcionario_verificacion.read_all
          */
         get: operations["get_verification_detail_api_v1_verificacion_funcionario__verificacion_id__get"];
         put?: never;
@@ -20859,7 +21506,7 @@ export interface paths {
          * Process Verification
          * @description Process a verification (approve or reject).
          *
-         *     Requires permission: funcionario.verificacion.process
+         *     Requires permission: funcionario_verificacion.process
          */
         post: operations["process_verification_api_v1_verificacion_funcionario__verificacion_id__process_post"];
         delete?: never;
@@ -20882,7 +21529,7 @@ export interface paths {
          * @description Batch approve multiple verifications.
          *
          *     Only approves auto-validable verifications (cross-validation passed).
-         *     Requires permission: funcionario.verificacion.process
+         *     Requires permission: funcionario_verificacion.process
          */
         post: operations["batch_approve_verifications_api_v1_verificacion_funcionario_batch_approve_post"];
         delete?: never;
@@ -21018,6 +21665,10 @@ export interface paths {
         /**
          * Run Template
          * @description Manually run a template to create a mission for a specific date.
+         *
+         *     Several missions may exist per site and day (one per team/zone); a
+         *     template creates at most ONE per date (unique template_id+date, shared
+         *     with the scheduler's automatic run).
          */
         post: operations["run_template_api_v1_inspections_missions_templates__template_id__run_post"];
         delete?: never;
@@ -21602,7 +22253,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/inspections/cron/auto-approve-seals": {
+    "/api/v1/inspections/cron/escalate-seals": {
         parameters: {
             query?: never;
             header?: never;
@@ -21612,10 +22263,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cron Auto Approve Seals
-         * @description Cron: auto-approve seals pending >24h. Run every 6h.
+         * Cron Escalate Seals
+         * @description Cron: escalate seal proposals left unanswered past
+         *     FIELD_SEAL_ESCALATION_HOURS. Never approves (decision 2026-12-18).
          */
-        post: operations["cron_auto_approve_seals_api_v1_inspections_cron_auto_approve_seals_post"];
+        post: operations["cron_escalate_seals_api_v1_inspections_cron_escalate_seals_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -21737,12 +22389,18 @@ export interface paths {
         put?: never;
         /**
          * Collect Payment
-         * @description Collect field payment (cash or mobile money).
+         * @description Collect a field payment (cash only — decision 2026-12-18).
          *
-         *     Plan P3 — INSPECTION_BUNDLE_P3_DETAIL.md:
-         *       - Idempotency-Key header supported (24h replay window) — OWASP A04
-         *       - Rate-limited 20/min/user (defense in depth, field network retries)
-         *       - Fee_type/ministry scope enforced in CollectionService (OWASP A04)
+         *     Phase M1:
+         *       - Idempotency-Key is stored in the DB with the payment (unique per
+         *         collector): a network retry returns the payment already created
+         *         (header Idempotency-Replay: true), even across instances — the old
+         *         cache guard was a non-atomic GET/SET that failed open.
+         *       - At most one live field payment per inspection (unique index) and
+         *         the inspection row is locked during the collection.
+         *       - Mobile money is refused (FIELD_METHOD_NOT_ALLOWED): the citizen pays
+         *         online, where the gateway confirms the transaction.
+         *       - Rate-limited 20/min/user; fee_type/ministry scope enforced.
          */
         post: operations["collect_payment_api_v1_inspections__inspection_id__collect_post"];
         delete?: never;
@@ -22102,6 +22760,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/legal/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current legal document versions
+         * @description Public endpoint (no auth). Mobile and web read this to know which versions to ask the user to accept. Bumping any version triggers a re-acceptance prompt for users whose persisted version is older.
+         */
+        get: operations["get_legal_versions_api_v1_legal_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/legal/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record legal acceptance for current user
+         * @description Authenticated. Persists `terms_accepted_at`, `terms_version`, `privacy_accepted_at`, `privacy_version` on `users` row for the current user. Strict version match — if the client posts a stale version, returns 400 with `expected` to force a refresh. Role-gated : only citizen/business/accountant. Other roles receive 403.
+         */
+        post: operations["accept_legal_versions_api_v1_legal_accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -22154,6 +22852,27 @@ export interface components {
              * @default 0
              */
             response_time: number;
+        };
+        /**
+         * AccountDeleteRequest
+         * @description Request body for `DELETE /users/profile`.
+         *
+         *     The double-confirmation (current password + literal "DELETE" string) defends
+         *     against accidental account deletion via stolen-session deep links or UI
+         *     misclicks. The backend then soft-deletes (sets `users.deleted_at`) and
+         *     revokes all sessions / refresh tokens for the user.
+         */
+        AccountDeleteRequest: {
+            /**
+             * Password
+             * @description Current account password — verified via bcrypt before any state change.
+             */
+            password: string;
+            /**
+             * Confirmation
+             * @description Must be the exact literal string 'DELETE' to confirm intent.
+             */
+            confirmation: string;
         };
         /**
          * AddEnumValueRequest
@@ -26923,6 +27642,11 @@ export interface components {
             notes?: string | null;
             /** Items */
             items?: components["schemas"]["BatchRequestItemResponse"][];
+            /**
+             * Has Pending Manual Payment
+             * @default false
+             */
+            has_pending_manual_payment: boolean;
         };
         /**
          * BatchRequestItemCreate
@@ -28597,6 +29321,12 @@ export interface components {
             certificate_number: string;
             /** Message */
             message: string;
+            /**
+             * Verification Type
+             * @default certificate
+             * @constant
+             */
+            verification_type: "certificate";
             /** Company Name */
             company_name?: string | null;
             /** Representante Legal */
@@ -29257,7 +29987,7 @@ export interface components {
         };
         /**
          * CompanyAdminResponse
-         * @description Extended response for admin views — includes license count.
+         * @description Extended response for admin views — includes license count + archive metadata.
          */
         CompanyAdminResponse: {
             /** Legal Name */
@@ -29344,6 +30074,16 @@ export interface components {
             license_count: number;
             /** Total Obligations Amount */
             total_obligations_amount?: string | null;
+            /** Archived At */
+            archived_at?: string | null;
+            /** Archive Reason */
+            archive_reason?: string | null;
+            /** Archived By */
+            archived_by?: string | null;
+            /** Archived By Email */
+            archived_by_email?: string | null;
+            /** Archived By Name */
+            archived_by_name?: string | null;
         };
         /**
          * CompanyClassifyResponse
@@ -29876,7 +30616,7 @@ export interface components {
          * @description Type of configuration rule.
          * @enum {string}
          */
-        ConfigType: "penalty" | "deadline" | "installment" | "processing_mode";
+        ConfigType: "penalty" | "deadline" | "installment" | "processing_mode" | "payment_collection";
         /**
          * ConfirmHoldResponse
          * @description Response after confirming appointment hold (called by payment webhook).
@@ -30094,6 +30834,173 @@ export interface components {
             completedToday: number;
         };
         /**
+         * DashboardConfigCreateRequest
+         * @description POST body — create a new dashboard from scratch (mig 323).
+         *
+         *     All required metadata fields must be supplied. `dashboard_id` becomes the
+         *     permanent slug (immutable) used in URLs and audit logs.
+         */
+        DashboardConfigCreateRequest: {
+            /**
+             * Dashboard Id
+             * @description URL-safe slug (lowercase, starts with letter, allows -_). Immutable after creation.
+             */
+            dashboard_id: string;
+            /**
+             * Provider
+             * @default looker_studio
+             * @enum {string}
+             */
+            provider: "looker_studio" | "grafana";
+            /** Looker Report Id */
+            looker_report_id?: string | null;
+            /** Looker Page Id */
+            looker_page_id?: string | null;
+            /** Grafana Dashboard Uid */
+            grafana_dashboard_uid?: string | null;
+            /**
+             * Grafana Org Id
+             * @default 1
+             */
+            grafana_org_id: number;
+            /** Title Es */
+            title_es: string;
+            /** Title Fr */
+            title_fr: string;
+            /** Title En */
+            title_en: string;
+            /** Description Es */
+            description_es?: string | null;
+            /** Description Fr */
+            description_fr?: string | null;
+            /** Description En */
+            description_en?: string | null;
+            /**
+             * Rls Mode
+             * @default authenticated
+             * @enum {string}
+             */
+            rls_mode: "public" | "authenticated" | "entity" | "agent_via_join" | "admin_only";
+            /**
+             * Embed Mode
+             * @default kiosk
+             * @enum {string}
+             */
+            embed_mode: "kiosk" | "solo" | "panel";
+            /** Panel Id */
+            panel_id?: number | null;
+            /**
+             * Display Order
+             * @default 50
+             */
+            display_order: number;
+            /**
+             * Default Time Range
+             * @default now-90d
+             */
+            default_time_range: string;
+            /** Icon Name */
+            icon_name?: string | null;
+            /** Category */
+            category?: ("executive" | "finance" | "operations" | "security" | "business" | "product") | null;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+        };
+        /**
+         * DashboardConfigDTO
+         * @description One dashboard config row — full BD record + computed embed URL.
+         *
+         *     Mig 323: i18n metadata (title_*, description_*) lives in the BD now,
+         *     not in an in-code registry. `label` and `description` are computed
+         *     server-side from title_es / description_es for backwards compat with
+         *     the existing frontend (which reads `label` / `description` directly).
+         */
+        DashboardConfigDTO: {
+            /** Dashboard Id */
+            dashboard_id: string;
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            /** Title Es */
+            title_es: string;
+            /** Title Fr */
+            title_fr: string;
+            /** Title En */
+            title_en: string;
+            /** Description Es */
+            description_es?: string | null;
+            /** Description Fr */
+            description_fr?: string | null;
+            /** Description En */
+            description_en?: string | null;
+            /**
+             * Rls Mode
+             * @enum {string}
+             */
+            rls_mode: "public" | "authenticated" | "entity" | "agent_via_join" | "admin_only";
+            /**
+             * Embed Mode
+             * @default kiosk
+             * @enum {string}
+             */
+            embed_mode: "kiosk" | "solo" | "panel";
+            /** Panel Id */
+            panel_id?: number | null;
+            /**
+             * Display Order
+             * @default 0
+             */
+            display_order: number;
+            /**
+             * Default Time Range
+             * @default now-90d
+             */
+            default_time_range: string;
+            /** Icon Name */
+            icon_name?: string | null;
+            /** Category */
+            category?: ("executive" | "finance" | "operations" | "security" | "business" | "product") | null;
+            /**
+             * Provider
+             * @default looker_studio
+             * @enum {string}
+             */
+            provider: "looker_studio" | "grafana";
+            /** Looker Report Id */
+            looker_report_id?: string | null;
+            /** Looker Page Id */
+            looker_page_id?: string | null;
+            /** Grafana Dashboard Uid */
+            grafana_dashboard_uid?: string | null;
+            /**
+             * Grafana Org Id
+             * @default 1
+             */
+            grafana_org_id: number;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "db" | "env_fallback" | "unset";
+            /** Embed Url */
+            embed_url?: string | null;
+            /** Updated By */
+            updated_by?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Created At */
+            created_at?: string | null;
+        };
+        /**
          * DashboardConfigResponse
          * @description Schema for dashboard config response
          */
@@ -30138,6 +31045,80 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * DashboardConfigUpdateRequest
+         * @description PUT body — only the fields an admin can edit on the existing form.
+         *
+         *     DOES NOT include metadata fields (title/description/category/etc.) —
+         *     those are patched separately via PATCH /admin/configs/{id}/metadata.
+         */
+        DashboardConfigUpdateRequest: {
+            /**
+             * Provider
+             * @default looker_studio
+             * @enum {string}
+             */
+            provider: "looker_studio" | "grafana";
+            /** Looker Report Id */
+            looker_report_id?: string | null;
+            /** Looker Page Id */
+            looker_page_id?: string | null;
+            /** Grafana Dashboard Uid */
+            grafana_dashboard_uid?: string | null;
+            /**
+             * Grafana Org Id
+             * @default 1
+             */
+            grafana_org_id: number;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+        };
+        /**
+         * DashboardConfigsListResponse
+         * @description Response of GET /api/v1/dashboards/admin/configs.
+         */
+        DashboardConfigsListResponse: {
+            /** Configs */
+            configs: components["schemas"]["DashboardConfigDTO"][];
+        };
+        /**
+         * DashboardDataResponse
+         * @description Response of GET /api/v1/dashboards/{id}/data
+         */
+        DashboardDataResponse: {
+            /** Dashboard Id */
+            dashboard_id: string;
+            /** Schema */
+            schema: components["schemas"]["LookerSchemaField"][];
+            /** Rows */
+            rows: components["schemas"]["DashboardDataRow"][];
+            /** Row Count */
+            row_count: number;
+            /**
+             * Filters Applied
+             * @description Human-readable list of filters Looker passed; useful for B.2 RLS audit.
+             */
+            filters_applied?: string[];
+            /**
+             * Refreshed At
+             * Format: date-time
+             */
+            refreshed_at: string;
+        };
+        /**
+         * DashboardDataRow
+         * @description One row of the dataset returned to Looker.
+         */
+        DashboardDataRow: {
+            /**
+             * Values
+             * @description Cell values in the same order as the schema fields. None for NULL.
+             */
+            values: unknown[];
+        };
         /** DashboardEscalationStats */
         DashboardEscalationStats: {
             /**
@@ -30156,6 +31137,40 @@ export interface components {
              */
             avgResolutionTime: number;
         };
+        /**
+         * DashboardMetadataPatchRequest
+         * @description PATCH body — partial update of i18n + presentation fields (mig 323).
+         *
+         *     All fields optional; None means "do not change".
+         */
+        DashboardMetadataPatchRequest: {
+            /** Title Es */
+            title_es?: string | null;
+            /** Title Fr */
+            title_fr?: string | null;
+            /** Title En */
+            title_en?: string | null;
+            /** Description Es */
+            description_es?: string | null;
+            /** Description Fr */
+            description_fr?: string | null;
+            /** Description En */
+            description_en?: string | null;
+            /** Rls Mode */
+            rls_mode?: ("public" | "authenticated" | "entity" | "agent_via_join" | "admin_only") | null;
+            /** Embed Mode */
+            embed_mode?: ("kiosk" | "solo" | "panel") | null;
+            /** Panel Id */
+            panel_id?: number | null;
+            /** Display Order */
+            display_order?: number | null;
+            /** Default Time Range */
+            default_time_range?: string | null;
+            /** Icon Name */
+            icon_name?: string | null;
+            /** Category */
+            category?: ("executive" | "finance" | "operations" | "security" | "business" | "product") | null;
+        };
         /** DashboardPerformanceStats */
         DashboardPerformanceStats: {
             /**
@@ -30173,6 +31188,30 @@ export interface components {
              * @default 0
              */
             qualityScore: number;
+        };
+        /**
+         * DashboardPingResponse
+         * @description Response of GET /api/v1/dashboards/_ping — confirms connector auth works.
+         *
+         *     NOTE on `ministry_id`: this field is **legacy / audit-only**. The RLS engine
+         *     (services/rls.py) does NOT use ministry_id; it filters via `entity_codes`
+         *     resolved from `agent_profiles.entity_id → entities.code`. The field is
+         *     kept here for backwards compatibility with an early connector skeleton
+         *     and for human-readable hint in the audit log; do NOT introduce new
+         *     ministry-based logic. See `LOOKER_STUDIO_STATE_REPORT_2026_05_02.md` §2.2.
+         */
+        DashboardPingResponse: {
+            /** User Email */
+            user_email: string;
+            /** User Id */
+            user_id: string;
+            /** Role */
+            role?: string | null;
+            /**
+             * Ministry Id
+             * @description Legacy hint — may be the first ministry id of a multi-entity user or None. NOT used for RLS filtering (which is entity-based). Kept for backwards compat with the early connector design.
+             */
+            ministry_id?: number | null;
         };
         /**
          * DashboardRecentPayment
@@ -30240,6 +31279,124 @@ export interface components {
             total_amount?: number | null;
         };
         /**
+         * DashboardReportEntry
+         * @description Embed metadata for one report exposed at /admin/dashboards.
+         *
+         *     Looker Studio fields (legacy): `looker_report_id` and `looker_page_id`
+         *     come from the Looker Studio UI URL.
+         *
+         *     Grafana E1 (2026-05-04): adds `provider`, `grafana_dashboard_uid`,
+         *     `grafana_org_id`, and `embed_url`. The frontend reads `embed_url` directly
+         *     when available — it's pre-built by the backend service from the active
+         *     provider's config so the iframe just needs to be set to it.
+         *
+         *     Mig 323 (2026-05-05): metadata now BD-driven. `label` and `description` are
+         *     backwards-compat aliases (= title_es / description_es) so the existing
+         *     frontend code keeps working while the new code uses the i18n triplets
+         *     + category + display_order + icon_name + embed_mode fields.
+         */
+        DashboardReportEntry: {
+            /**
+             * Dashboard Id
+             * @description Stable id matching the BD row
+             */
+            dashboard_id: string;
+            /**
+             * Label
+             * @description Human-readable name (= title_es for back-compat)
+             */
+            label: string;
+            /**
+             * Description
+             * @description One-line subtitle (= description_es or '')
+             */
+            description: string;
+            /**
+             * Rls Mode
+             * @description public / authenticated / entity / agent_via_join / admin_only
+             */
+            rls_mode: string;
+            /**
+             * Title Es
+             * @default
+             */
+            title_es: string;
+            /**
+             * Title Fr
+             * @default
+             */
+            title_fr: string;
+            /**
+             * Title En
+             * @default
+             */
+            title_en: string;
+            /** Description Es */
+            description_es?: string | null;
+            /** Description Fr */
+            description_fr?: string | null;
+            /** Description En */
+            description_en?: string | null;
+            /** Category */
+            category?: string | null;
+            /**
+             * Display Order
+             * @default 0
+             */
+            display_order: number;
+            /** Icon Name */
+            icon_name?: string | null;
+            /**
+             * Embed Mode
+             * @default kiosk
+             */
+            embed_mode: string;
+            /** Panel Id */
+            panel_id?: number | null;
+            /**
+             * Default Time Range
+             * @default now-90d
+             */
+            default_time_range: string;
+            /**
+             * Provider
+             * @description Active provider for the iframe embed: looker_studio | grafana.
+             * @default looker_studio
+             */
+            provider: string;
+            /**
+             * Looker Report Id
+             * @description Looker Studio report ID. Null when provider != looker_studio or unset.
+             */
+            looker_report_id?: string | null;
+            /** Looker Page Id */
+            looker_page_id?: string | null;
+            /**
+             * Grafana Dashboard Uid
+             * @description Grafana dashboard UID. Null when provider != grafana or unset.
+             */
+            grafana_dashboard_uid?: string | null;
+            /**
+             * Grafana Org Id
+             * @default 1
+             */
+            grafana_org_id: number;
+            /**
+             * Embed Url
+             * @description Pre-built iframe URL. Null when the active provider has no config yet.
+             */
+            embed_url?: string | null;
+        };
+        /**
+         * DashboardReportsConfigResponse
+         * @description Response of GET /api/v1/dashboards/reports-config — lists the embeddable
+         *     Looker reports the caller is authorised to see.
+         */
+        DashboardReportsConfigResponse: {
+            /** Reports */
+            reports: components["schemas"]["DashboardReportEntry"][];
+        };
+        /**
          * DashboardResponse
          * @description Supervisor dashboard data — aligned with frontend SupervisorDashboardStats
          */
@@ -30248,6 +31405,28 @@ export interface components {
             escalations: components["schemas"]["DashboardEscalationStats"];
             assignments: components["schemas"]["DashboardAssignmentStats"];
             performance: components["schemas"]["DashboardPerformanceStats"];
+        };
+        /**
+         * DashboardSchemaResponse
+         * @description Response of GET /api/v1/dashboards/{id}/schema
+         */
+        DashboardSchemaResponse: {
+            /** Dashboard Id */
+            dashboard_id: string;
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version: number;
+            /** Schema */
+            schema: components["schemas"]["LookerSchemaField"][];
+            /**
+             * Refreshed At
+             * Format: date-time
+             */
+            refreshed_at: string;
+            /** Notes */
+            notes?: string | null;
         };
         /**
          * DashboardSummaryResponse
@@ -31037,6 +32216,8 @@ export interface components {
             payment_reference?: string | null;
             /** Receipt Number */
             receipt_number?: string | null;
+            /** Payment Slip Id */
+            payment_slip_id?: string | null;
             /** Appointment */
             appointment?: {
                 [key: string]: unknown;
@@ -31915,6 +33096,44 @@ export interface components {
          * @enum {string}
          */
         DocumentValidationStatus: "pending" | "validated" | "rejected";
+        /**
+         * DocumentVerificationResponse
+         * @description Public verification of a registered document. Whitelisted fields only.
+         */
+        DocumentVerificationResponse: {
+            /** Valid */
+            valid: boolean;
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /**
+             * Verification Type
+             * @default document
+             * @constant
+             */
+            verification_type: "document";
+            /** Doc Type */
+            doc_type?: string | null;
+            /** Issued At */
+            issued_at?: string | null;
+            /** Entity Name */
+            entity_name?: string | null;
+            /** Company Name */
+            company_name?: string | null;
+            /** Document Date */
+            document_date?: string | null;
+            /** State */
+            state?: string | null;
+            /** Deadline */
+            deadline?: string | null;
+            /** Decided At */
+            decided_at?: string | null;
+            /** Summary */
+            summary?: {
+                [key: string]: unknown;
+            } | null;
+        };
         /**
          * DocumentoTipoPrueba
          * @description Types of proof documents accepted for verification.
@@ -33457,12 +34676,21 @@ export interface components {
         FeeTypeScope: "tesoro" | "municipal" | "chamber";
         /**
          * FieldCollectRequest
-         * @description Collect payment in the field.
+         * @description Collect payment in the field — cash only (decision 2026-12-18).
+         *
+         *     `method` stays a free short token so that an old app sending
+         *     "mobile_money" gets the coded, translated FIELD_METHOD_NOT_ALLOWED from
+         *     the service (the citizen is sent to online payment) rather than a raw
+         *     schema error. `phone_number` is accepted and ignored for the same
+         *     backward compatibility.
          */
         FieldCollectRequest: {
             /** Obligation Ids */
             obligation_ids: string[];
-            /** Method */
+            /**
+             * Method
+             * @default cash
+             */
             method: string;
             /** Amount */
             amount: number | string;
@@ -34233,6 +35461,46 @@ export interface components {
             /** Description Visible */
             description_visible?: boolean | null;
         };
+        /** ForcePasswordChangeBulkRequest */
+        ForcePasswordChangeBulkRequest: {
+            /**
+             * Roles
+             * @description Limit to these roles; omit for every account
+             */
+            roles?: string[] | null;
+            /**
+             * Include Self
+             * @description Also flag the calling admin
+             * @default false
+             */
+            include_self: boolean;
+        };
+        /** ForcedPasswordChangeConfirm */
+        ForcedPasswordChangeConfirm: {
+            /** Change Token */
+            change_token: string;
+            /** Verification Code */
+            verification_code: string;
+            /** New Password */
+            new_password: string;
+        };
+        /** ForcedPasswordChangeRequest */
+        ForcedPasswordChangeRequest: {
+            /** Change Token */
+            change_token: string;
+        };
+        /** ForcedPasswordChangeRequestResponse */
+        ForcedPasswordChangeRequestResponse: {
+            /** Message */
+            message: string;
+            /**
+             * Email
+             * @description Masked destination e-mail
+             */
+            email: string;
+            /** Expires In Minutes */
+            expires_in_minutes: number;
+        };
         /**
          * FormConfigResponse
          * @description Complete form configuration for a workflow step.
@@ -34604,6 +35872,113 @@ export interface components {
              * @description QR / verification code for document authenticity check.
              */
             verification_code?: string | null;
+        };
+        /**
+         * GrafanaDiscoverEntry
+         * @description One dashboard discovered via Grafana /api/search.
+         *
+         *     `already_imported` is True when the UID already exists in dashboard_registrations
+         *     (so the UI can grey it out / show a checkmark).
+         */
+        GrafanaDiscoverEntry: {
+            /** Uid */
+            uid: string;
+            /** Title */
+            title: string;
+            /** Slug */
+            slug?: string | null;
+            /** Folder Title */
+            folder_title?: string | null;
+            /** Tags */
+            tags?: string[];
+            /**
+             * Already Imported
+             * @default false
+             */
+            already_imported: boolean;
+        };
+        /**
+         * GrafanaDiscoverResponse
+         * @description Response of GET /api/v1/dashboards/admin/grafana/discover.
+         */
+        GrafanaDiscoverResponse: {
+            /** Grafana Base Url */
+            grafana_base_url?: string | null;
+            /**
+             * Sa Token Configured
+             * @default false
+             */
+            sa_token_configured: boolean;
+            /** Dashboards */
+            dashboards?: components["schemas"]["GrafanaDiscoverEntry"][];
+            /** Error */
+            error?: string | null;
+        };
+        /**
+         * GrafanaImportItem
+         * @description One dashboard the admin chose to import in the bulk modal.
+         */
+        GrafanaImportItem: {
+            /** Uid */
+            uid: string;
+            /** Dashboard Id */
+            dashboard_id: string;
+            /** Title Es */
+            title_es: string;
+            /** Title Fr */
+            title_fr: string;
+            /** Title En */
+            title_en: string;
+            /** Description Es */
+            description_es?: string | null;
+            /** Description Fr */
+            description_fr?: string | null;
+            /** Description En */
+            description_en?: string | null;
+            /** Category */
+            category?: ("executive" | "finance" | "operations" | "security" | "business" | "product") | null;
+            /**
+             * Rls Mode
+             * @default authenticated
+             * @enum {string}
+             */
+            rls_mode: "public" | "authenticated" | "entity" | "agent_via_join" | "admin_only";
+            /**
+             * Grafana Org Id
+             * @default 1
+             */
+            grafana_org_id: number;
+            /**
+             * Display Order
+             * @default 50
+             */
+            display_order: number;
+            /** Icon Name */
+            icon_name?: string | null;
+        };
+        /**
+         * GrafanaImportRequest
+         * @description POST body for bulk import.
+         */
+        GrafanaImportRequest: {
+            /** Items */
+            items: components["schemas"]["GrafanaImportItem"][];
+        };
+        /**
+         * GrafanaImportResponse
+         * @description Response of POST /admin/grafana/import — per-item outcome.
+         */
+        GrafanaImportResponse: {
+            /** Imported */
+            imported?: string[];
+            /** Skipped */
+            skipped?: {
+                [key: string]: unknown;
+            }[];
+            /** Errors */
+            errors?: {
+                [key: string]: unknown;
+            }[];
         };
         /**
          * GrantPermissionToUserRequest
@@ -35370,6 +36745,10 @@ export interface components {
             seal_approved_at?: string | null;
             /** Seal Rejection Reason */
             seal_rejection_reason?: string | null;
+            /** Seal Escalated At */
+            seal_escalated_at?: string | null;
+            /** Med Settled At */
+            med_settled_at?: string | null;
             /**
              * Payment Collected
              * @default false
@@ -35484,6 +36863,13 @@ export interface components {
             /** Agent Signature */
             agent_signature?: string | null;
         };
+        /** InstallmentPayRequest */
+        InstallmentPayRequest: {
+            /** Payment Method */
+            payment_method: string;
+            /** Phone Number */
+            phone_number?: string | null;
+        };
         /**
          * InstallmentResponse
          * @description Payment installment
@@ -35559,6 +36945,70 @@ export interface components {
          * @enum {string}
          */
         "LanguageCode-Output": "es" | "fr" | "en";
+        /**
+         * LegalAcceptPayload
+         * @description Body for POST /legal/accept — explicit acceptance with strict version match.
+         */
+        LegalAcceptPayload: {
+            /** Terms Version */
+            terms_version: string;
+            /** Privacy Version */
+            privacy_version: string;
+        };
+        /** LegalAcceptResponse */
+        LegalAcceptResponse: {
+            /**
+             * Status
+             * @example accepted
+             */
+            status: string;
+            /**
+             * Terms Accepted At
+             * Format: date-time
+             */
+            terms_accepted_at: string;
+            /**
+             * Privacy Accepted At
+             * Format: date-time
+             */
+            privacy_accepted_at: string;
+        };
+        /**
+         * LegalVersionsResponse
+         * @description Current legal-doc versions (public). All ISO date strings (YYYY-MM-DD).
+         */
+        LegalVersionsResponse: {
+            /**
+             * Privacy Version
+             * @example 1.0.0
+             */
+            privacy_version: string;
+            /**
+             * Privacy Last Updated
+             * @example 2026-05-02
+             */
+            privacy_last_updated: string;
+            /**
+             * Terms Version
+             * @example 1.0.0
+             */
+            terms_version: string;
+            /**
+             * Terms Last Updated
+             * @example 2026-05-02
+             */
+            terms_last_updated: string;
+            /**
+             * Cookies Version
+             * @example 1.0.0
+             */
+            cookies_version: string;
+            /**
+             * Cookies Last Updated
+             * @example 2026-05-02
+             */
+            cookies_last_updated: string;
+        };
         /**
          * LicenseCreate
          * @description Create a commercial license dossier.
@@ -35699,7 +37149,7 @@ export interface components {
          * @description License dossier lifecycle status.
          * @enum {string}
          */
-        LicenseStatus: "open" | "partial" | "complete" | "overdue" | "suspended" | "closed";
+        LicenseStatus: "open" | "partial" | "paid" | "complete" | "overdue" | "suspended" | "closed";
         /**
          * LicenseSummary
          * @description Lightweight license for list views.
@@ -35847,6 +37297,43 @@ export interface components {
              * @default false
              */
             all_sessions: boolean;
+        };
+        /**
+         * LookerSchemaField
+         * @description One column the connector exposes to Looker Studio.
+         */
+        LookerSchemaField: {
+            /**
+             * Name
+             * @description Stable identifier — used as the SQL alias
+             */
+            name: string;
+            /**
+             * Label
+             * @description Human-readable label rendered in chart legends
+             */
+            label: string;
+            /**
+             * Datatype
+             * @enum {string}
+             */
+            dataType: "STRING" | "NUMBER" | "BOOLEAN";
+            semantics: components["schemas"]["LookerSchemaSemantics"];
+            /** Description */
+            description?: string | null;
+        };
+        /**
+         * LookerSchemaSemantics
+         * @description Looker semantic descriptor for a field.
+         */
+        LookerSchemaSemantics: {
+            /**
+             * Concepttype
+             * @enum {string}
+             */
+            conceptType: "DIMENSION" | "METRIC";
+            /** Semantictype */
+            semanticType?: ("TEXT" | "URL" | "BOOLEAN" | "NUMBER" | "PERCENT" | "CURRENCY_XAF" | "CURRENCY_USD" | "CURRENCY_EUR" | "DURATION" | "YEAR" | "YEAR_MONTH" | "YEAR_MONTH_DAY" | "YEAR_MONTH_DAY_HOUR" | "YEAR_MONTH_DAY_SECOND" | "COUNTRY" | "LATITUDE_LONGITUDE") | null;
         };
         /**
          * ManualAssignmentRequest
@@ -37388,6 +38875,38 @@ export interface components {
              */
             current_password: string;
         };
+        /**
+         * PasswordChangeRequiredResponse
+         * @description Correct credentials but the password must be changed first (migration 338).
+         *     No session exists yet: change_token only unlocks /auth/password/forced-change/*.
+         */
+        PasswordChangeRequiredResponse: {
+            /**
+             * Password Change Required
+             * @default true
+             */
+            password_change_required: boolean;
+            /**
+             * Change Token
+             * @description Restricted token (type pwd_change, 15 min)
+             */
+            change_token: string;
+            /**
+             * Email
+             * @description Masked e-mail the code is sent to
+             */
+            email: string;
+            /**
+             * Expires In
+             * @description change_token lifetime in seconds
+             */
+            expires_in: number;
+            /**
+             * Message
+             * @default Password change required before signing in.
+             */
+            message: string;
+        };
         /** PasswordChangeResponse */
         PasswordChangeResponse: {
             /** Message */
@@ -37981,6 +39500,18 @@ export interface components {
              * @description Date 1er acompte
              */
             first_installment_date: string;
+        };
+        /** PaymentPlanCreateRequest */
+        PaymentPlanCreateRequest: {
+            /** Installments Count */
+            installments_count: number;
+            /** Processing Mode */
+            processing_mode: string;
+            /**
+             * Obligation Ids
+             * @description Subset of payable obligations (default: all; Mode B requires all)
+             */
+            obligation_ids?: string[] | null;
         };
         /**
          * PaymentPlanResponse
@@ -39380,7 +40911,7 @@ export interface components {
          * ProviderSettingsCreate
          * @description Model for creating a provider configuration
          * @example {
-         *       "api_base_url": "https://y45e8g.api.infobip.com",
+         *       "api_base_url": "https://<account-id>.api.infobip.com",
          *       "api_key": "your-api-key",
          *       "config": {
          *         "sender_id": "Facil",
@@ -39491,6 +41022,12 @@ export interface components {
              * @description Whether API key is configured
              */
             has_api_key: boolean;
+            /**
+             * Api Key Source
+             * @description 'secret_manager' when the key is managed outside the platform (not editable here)
+             * @default database
+             */
+            api_key_source: string;
             /**
              * Has Api Secret
              * @description Whether API secret is configured
@@ -39922,6 +41459,25 @@ export interface components {
             assigned_to: string | null;
             /** Created At */
             created_at: string;
+        };
+        /** QueueLookupRequest */
+        QueueLookupRequest: {
+            /**
+             * Q
+             * @description Payment reference, batch reference or slip QR payload
+             */
+            q: string;
+        };
+        /** QueueNextRequest */
+        QueueNextRequest: {
+            /**
+             * Site
+             * @description mine | all | entity_location uuid
+             * @default mine
+             */
+            site: string;
+            /** Method */
+            method?: string | null;
         };
         /**
          * QueueStatsResponse
@@ -40369,10 +41925,12 @@ export interface components {
              */
             phone: string;
             /**
-             * @description User role (citizen or business)
+             * Role
+             * @description Account type: citizen or business (other roles are admin-provisioned)
              * @default citizen
+             * @enum {string}
              */
-            role: components["schemas"]["UserRole"];
+            role: "citizen" | "business";
             /**
              * Address
              * @description User address
@@ -40388,6 +41946,16 @@ export interface components {
              * @description Preferred language (es/fr/en). If not provided, uses Accept-Language header
              */
             preferred_language?: string | null;
+            /**
+             * Terms Version Accepted
+             * @description Version of Terms of Service the user is accepting (mobile-only field)
+             */
+            terms_version_accepted?: string | null;
+            /**
+             * Privacy Version Accepted
+             * @description Version of Privacy Policy the user is accepting (mobile-only field)
+             */
+            privacy_version_accepted?: string | null;
         };
         /**
          * RejectIdentifierRequest
@@ -41981,32 +43549,6 @@ export interface components {
             cached: boolean;
         };
         /**
-         * Send2FACodeRequest
-         * @description Request model for 2FA code email
-         * @example {
-         *       "code": "123456",
-         *       "language": "es",
-         *       "to_email": "user@example.com",
-         *       "user_name": "John Doe"
-         *     }
-         */
-        Send2FACodeRequest: {
-            /**
-             * To Email
-             * Format: email
-             */
-            to_email: string;
-            /** Code */
-            code: string;
-            /** User Name */
-            user_name?: string | null;
-            /**
-             * Language
-             * @default es
-             */
-            language: string;
-        };
-        /**
          * SendEmailRequest
          * @description Request model for sending custom email
          * @example {
@@ -42028,32 +43570,6 @@ export interface components {
             html_content: string;
             /** Plain Text Content */
             plain_text_content?: string | null;
-        };
-        /**
-         * SendPasswordResetRequest
-         * @description Request model for password reset email
-         * @example {
-         *       "language": "es",
-         *       "reset_token": "abc123def456",
-         *       "to_email": "user@example.com",
-         *       "user_name": "John Doe"
-         *     }
-         */
-        SendPasswordResetRequest: {
-            /**
-             * To Email
-             * Format: email
-             */
-            to_email: string;
-            /** Reset Token */
-            reset_token: string;
-            /** User Name */
-            user_name?: string | null;
-            /**
-             * Language
-             * @default es
-             */
-            language: string;
         };
         /**
          * SendSmsWithTemplateRequest
@@ -42133,32 +43649,6 @@ export interface components {
             to_email: string;
             /** Template Code */
             template_code: string;
-        };
-        /**
-         * SendVerificationEmailRequest
-         * @description Request model for verification email
-         * @example {
-         *       "language": "es",
-         *       "to_email": "user@example.com",
-         *       "user_name": "John Doe",
-         *       "verification_code": "123456"
-         *     }
-         */
-        SendVerificationEmailRequest: {
-            /**
-             * To Email
-             * Format: email
-             */
-            to_email: string;
-            /** Verification Code */
-            verification_code: string;
-            /** User Name */
-            user_name?: string | null;
-            /**
-             * Language
-             * @default es
-             */
-            language: string;
         };
         /**
          * SendWithTemplateRequest
@@ -44477,6 +45967,14 @@ export interface components {
             avg_capacity?: number | null;
         };
         /**
+         * TemplateRunRequest
+         * @description Body of POST /templates/{id}/run (was an unvalidated dict).
+         */
+        TemplateRunRequest: {
+            /** Mission Date */
+            mission_date?: string | null;
+        };
+        /**
          * TemplateVariable
          * @description Variable placeholder in email template
          */
@@ -44776,26 +46274,6 @@ export interface components {
              * @description Source
              */
             translation_source?: string | null;
-        };
-        /** TreasuryAnalystRequest */
-        TreasuryAnalystRequest: {
-            /**
-             * Question
-             * @description Financial question in any language
-             */
-            question: string;
-            /**
-             * Previous Context
-             * @description Previous Q&A context for drill-down (question + tools_used)
-             */
-            previous_context?: {
-                [key: string]: unknown;
-            } | null;
-            /**
-             * Session Id
-             * @description Client-generated session UUID for conversation memory (slot inheritance)
-             */
-            session_id?: string | null;
         };
         /**
          * TreasuryDashboardStatsResponse
@@ -46104,15 +47582,11 @@ export interface components {
              */
             two_factor_enabled: boolean | null;
             /**
-             * Two Factor Secret
-             * @description TOTP secret (base32 encoded)
+             * Password Must Change
+             * @description Password must be changed before any other action
+             * @default false
              */
-            two_factor_secret?: string | null;
-            /**
-             * Two Factor Backup Codes
-             * @description Hashed backup codes
-             */
-            two_factor_backup_codes?: string[] | null;
+            password_must_change: boolean;
             citizen_profile?: components["schemas"]["CitizenProfile"] | null;
             business_profile?: components["schemas"]["BusinessProfile"] | null;
             /**
@@ -46508,6 +47982,10 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
         };
         /**
          * ValidationRequest
@@ -47534,7 +49012,8 @@ export interface components {
          * @description Request to atomically persist session + initiate payment.
          * @example {
          *       "payment_method": "mobile_money",
-         *       "phone_number": "+240222123456"
+         *       "phone_number": "+240222123456",
+         *       "return_url": "facil://wizard/payment-result?session_id=abc&service_request_id=def"
          *     }
          */
         WizardInitiatePaymentRequest: {
@@ -47553,6 +49032,11 @@ export interface components {
              * @description Treasury office location ID for cash/check payments
              */
             treasury_location_id?: string | null;
+            /**
+             * Return Url
+             * @description Optional return URL for the payment gateway redirect (used by mobile clients to deep-link back into the app after BANGE checkout). Must use one of the allowed mobile schemes (e.g. 'facil://...') or share the same origin as the configured FRONTEND_URL. If omitted, the backend uses the default web FRONTEND_URL.
+             */
+            return_url?: string | null;
         };
         /**
          * WizardInitiatePaymentResponse
@@ -49625,7 +51109,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TokenResponse"] | components["schemas"]["TwoFactorLoginResponse"];
+                    "application/json": components["schemas"]["TokenResponse"] | components["schemas"]["TwoFactorLoginResponse"] | components["schemas"]["PasswordChangeRequiredResponse"];
                 };
             };
             /** @description Validation Error */
@@ -49658,7 +51142,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TokenResponse"];
+                    "application/json": components["schemas"]["TokenResponse"] | components["schemas"]["PasswordChangeRequiredResponse"];
                 };
             };
             /** @description Validation Error */
@@ -49877,6 +51361,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PasswordChangeVerifyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forced_password_change_request_api_v1_auth_password_forced_change_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForcedPasswordChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForcedPasswordChangeRequestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forced_password_change_confirm_api_v1_auth_password_forced_change_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForcedPasswordChangeConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
                 };
             };
             /** @description Validation Error */
@@ -52943,6 +54493,174 @@ export interface operations {
             };
         };
     };
+    get_payment_options_api_v1_licenses__license_id__payment_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                license_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_payment_plan_api_v1_licenses__license_id__payment_plans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                license_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentPlanCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_active_payment_plan_api_v1_licenses__license_id__payment_plans_active_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                license_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pay_installment_api_v1_licenses__license_id__payment_plans__plan_id__installments__seq__pay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                license_id: string;
+                plan_id: string;
+                seq: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallmentPayRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_payment_plan_api_v1_licenses__license_id__payment_plans__plan_id__delete: {
+        parameters: {
+            query?: {
+                reason?: string | null;
+            };
+            header?: never;
+            path: {
+                license_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_agent_queue_api_v1_oms_queue_get: {
         parameters: {
             query?: {
@@ -53332,6 +55050,39 @@ export interface operations {
             };
         };
     };
+    download_my_payment_attestation_api_v1_bundle_workflow_my_companies__company_id__payment_attestation_get: {
+        parameters: {
+            query?: {
+                language?: string;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_eligible_company_api_v1_bundle_workflow_search_company_get: {
         parameters: {
             query: {
@@ -53582,6 +55333,37 @@ export interface operations {
             };
         };
     };
+    delete_account_api_v1_users_profile_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     change_password_api_v1_users_profile_change_password_post: {
         parameters: {
             query?: never;
@@ -53697,6 +55479,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+        };
+    };
+    export_user_data_api_v1_users_profile_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };
@@ -53929,6 +55731,71 @@ export interface operations {
         };
     };
     delete_user_api_v1_admin_users__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    force_password_change_bulk_api_v1_admin_users_force_password_change_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForcePasswordChangeBulkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    force_password_change_api_v1_admin_users__user_id__force_password_change_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -54703,6 +56570,322 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_reports_config_api_v1_dashboards_reports_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardReportsConfigResponse"];
+                };
+            };
+        };
+    };
+    list_admin_dashboard_configs_api_v1_dashboards_admin_configs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardConfigsListResponse"];
+                };
+            };
+        };
+    };
+    create_admin_dashboard_config_api_v1_dashboards_admin_configs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardConfigCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardConfigDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_admin_dashboard_config_api_v1_dashboards_admin_configs__dashboard_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardConfigUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardConfigDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    soft_delete_admin_dashboard_config_api_v1_dashboards_admin_configs__dashboard_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardConfigDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_admin_dashboard_metadata_api_v1_dashboards_admin_configs__dashboard_id__metadata_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardMetadataPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardConfigDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discover_grafana_dashboards_api_v1_dashboards_admin_grafana_discover_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrafanaDiscoverResponse"];
+                };
+            };
+        };
+    };
+    import_grafana_dashboards_api_v1_dashboards_admin_grafana_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrafanaImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrafanaImportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ping_api_v1_dashboards__ping_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardPingResponse"];
+                };
+            };
+        };
+    };
+    get_schema_api_v1_dashboards__dashboard_id__schema_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSchemaResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_data_api_v1_dashboards__dashboard_id__data_get: {
+        parameters: {
+            query?: {
+                /** @description CSV list of field names to return. Defaults to all schema fields. */
+                fields?: string | null;
+                /** @description Inclusive lower bound on the date column. */
+                start_date?: string | null;
+                /** @description Inclusive upper bound on the date column. */
+                end_date?: string | null;
+            };
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardDataResponse"];
                 };
             };
             /** @description Validation Error */
@@ -63100,6 +65283,200 @@ export interface operations {
             };
         };
     };
+    get_counter_queue_api_v1_admin_service_requests_treasury_queue_get: {
+        parameters: {
+            query?: {
+                /** @description mine | all | entity_location uuid */
+                site?: string;
+                method?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lookup_counter_queue_api_v1_admin_service_requests_treasury_queue_lookup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueueLookupRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    claim_next_counter_payment_api_v1_admin_service_requests_treasury_queue_next_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["QueueNextRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    claim_counter_payment_api_v1_admin_service_requests_treasury_queue__payment_id__claim_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    renew_counter_claim_api_v1_admin_service_requests_treasury_queue__payment_id__renew_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_counter_claim_api_v1_admin_service_requests_treasury_queue__payment_id__release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     validate_payment_api_v1_admin_service_requests_treasury_payments__payment_id__validate_post: {
         parameters: {
             query?: never;
@@ -64471,59 +66848,6 @@ export interface operations {
             };
         };
     };
-    treasury_analyst_ask_api_v1_admin_service_requests_treasury_analyst_ask_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TreasuryAnalystRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    treasury_analyst_briefing_api_v1_admin_service_requests_treasury_analyst_briefing_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-        };
-    };
     export_analyst_response_api_v1_admin_service_requests_treasury_analyst_export_post: {
         parameters: {
             query?: never;
@@ -64626,6 +66950,75 @@ export interface operations {
                 dry_run?: boolean;
                 /** @description Delete all existing workflows before sync */
                 delete_existing?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_beneficiary_collection_stats_api_v1_admin_service_requests_treasury_stats_beneficiaries_get: {
+        parameters: {
+            query?: {
+                /** @description Default: first day of the current month */
+                date_from?: string | null;
+                /** @description Default: today (max range 366 days) */
+                date_to?: string | null;
+                beneficiary?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_reversement_basis_api_v1_admin_service_requests_treasury_reversements_get: {
+        parameters: {
+            query?: {
+                period?: string;
+                date_from?: string | null;
+                date_to?: string | null;
+                beneficiary?: string | null;
             };
             header?: never;
             path?: never;
@@ -68477,6 +70870,8 @@ export interface operations {
                 regimen_fiscal?: string | null;
                 zone_id?: string | null;
                 city_id?: string | null;
+                /** @description Archive scope. 'active' (default) excludes soft-deleted; 'archived' returns only soft-deleted; 'all' returns both. */
+                archived?: string;
                 sort_by?: string;
                 sort_order?: string;
             };
@@ -68720,6 +71115,8 @@ export interface operations {
             query?: {
                 page?: number;
                 page_size?: number;
+                /** @description Include archived (soft-deleted) companies. Reserved for admin/audit views — citizen UI defaults to false. */
+                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -68847,6 +71244,68 @@ export interface operations {
         };
     };
     delete_company_api_v1_companies__company_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_company_api_v1_companies__company_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unarchive_company_api_v1_companies__company_id__unarchive_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -69980,6 +72439,68 @@ export interface operations {
             };
         };
     };
+    download_payment_slip_api_v1_payments__payment_id__slip_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_batch_payment_slip_api_v1_payments_batch__batch_id__slip_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_payment_plan_api_v1_payments__payment_id__plan_post: {
         parameters: {
             query?: never;
@@ -70175,6 +72696,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CertificateVerificationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_document_api_v1_verify_document__code__get: {
+        parameters: {
+            query: {
+                /** @description Verification token (from QR code) */
+                t: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentVerificationResponse"];
                 };
             };
             /** @description Validation Error */
@@ -72011,105 +74566,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SendWithTemplateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    send_verification_email_api_v1_communications_email_verification_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SendVerificationEmailRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    send_password_reset_email_api_v1_communications_email_password_reset_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SendPasswordResetRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    send_2fa_code_email_api_v1_communications_email_2fa_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Send2FACodeRequest"];
             };
         };
         responses: {
@@ -78900,9 +81356,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["TemplateRunRequest"] | null;
             };
         };
         responses: {
@@ -79939,7 +82393,7 @@ export interface operations {
             };
         };
     };
-    cron_auto_approve_seals_api_v1_inspections_cron_auto_approve_seals_post: {
+    cron_escalate_seals_api_v1_inspections_cron_escalate_seals_post: {
         parameters: {
             query?: never;
             header?: {
@@ -80849,6 +83303,73 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SampleRequestResponse"] | null;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_legal_versions_api_v1_legal_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalVersionsResponse"];
+                };
+            };
+        };
+    };
+    accept_legal_versions_api_v1_legal_accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LegalAcceptPayload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegalAcceptResponse"];
+                };
+            };
+            /** @description Stale version submitted (mobile must refresh) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Role exempt from in-app CGU (admin/agent/funcionario) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

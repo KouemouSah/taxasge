@@ -153,43 +153,28 @@ export const sealApproveSchema = z
 /**
  * POST /inspections/{id}/collect — FieldCollectRequest
  *
- * Backend: obligation_ids: List[UUID] min_length=1,
- *          method: str pattern=^(cash|mobile_money)$,
- *          amount: Decimal gt=0,
- *          phone_number: Optional[str] max_length=20 (required if mobile_money),
+ * Backend: obligation_ids: List[UUID] 1..50,
+ *          method: cash only (anything else → 422 FIELD_METHOD_NOT_ALLOWED:
+ *                  mobile money is paid online, decision 2026-12-18),
+ *          amount: Decimal gt=0 (must equal what is still owed),
  *          notes: Optional[str] max_length=500
  *
- * Frontend additional constraint: amount <= 50_000_000 (appConfig.business.maxFieldCollectionAmount)
- * Frontend phone regex: /^\+240[0-9]{9}$/ (appConfig.business.phoneRegex)
+ * Frontend additional constraint: amount <= appConfig.business.maxFieldCollectionAmount
+ * Messages are i18n keys.
  */
-export const fieldCollectSchema = z
-  .object({
-    obligation_ids: z
-      .array(uuidSchema)
-      .min(1, 'payment.selectObligations'),
-    method: z.enum(['cash', 'mobile_money'], {
-      required_error: 'payment.selectMethod',
-      invalid_type_error: 'payment.selectMethod',
-    }),
-    amount: z
-      .number()
-      .positive('payment.invalidAmount')
-      .max(50_000_000, 'payment.maxAmountExceeded'),
-    phone_number: z
-      .string()
-      .regex(/^\+240[0-9]{9}$/, 'payment.invalidPhone')
-      .optional(),
-    notes: notesSchema(500),
-  })
-  .refine(
-    (data) =>
-      data.method !== 'mobile_money' ||
-      (data.phone_number !== undefined && data.phone_number !== ''),
-    {
-      message: 'payment.phoneRequired',
-      path: ['phone_number'],
-    },
-  );
+export const fieldCollectSchema = z.object({
+  obligation_ids: z
+    .array(uuidSchema)
+    .min(1, 'med.selectObligations')
+    .max(50, 'med.selectObligations'),
+  method: z.literal('cash'),
+  amount: z
+    .number()
+    .int('payment.invalidAmount')
+    .positive('payment.invalidAmount')
+    .max(50_000_000, 'payment.maxAmount'),
+  notes: notesSchema(500),
+});
 
 // ---------------------------------------------------------------------------
 // Inferred Types

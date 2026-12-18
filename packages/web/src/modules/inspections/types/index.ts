@@ -158,10 +158,14 @@ export interface LicenseObligation {
   fee_type: string
   amount: number
   penalty_amount: number
+  /** Still owed (amount + penalty − already paid): what a collection must receive. */
+  amount_due?: number
   due_date?: string
   status: string
   service_name?: string
   ministry_name?: string
+  /** Server flag: outside this agent's entity scope (cannot collect / notify) */
+  agent_restricted?: boolean
 }
 
 export interface LicenseVerification {

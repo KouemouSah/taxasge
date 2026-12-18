@@ -146,7 +146,9 @@
     "confirm": "Confirmer l'emission de la mise en demeure?",
     "deadlineRange": "Delai entre {{min}} et {{max}} heures",
     "selected": "selectionnees",
-    "loadFromVerification": "Charger depuis la verification"
+    "loadFromVerification": "Charger depuis la verification",
+    "deadlineLabel": "Échéance",
+    "settled": "Mise en demeure soldée"
   },
   "seal": {
     "title": "Proposer un Scelle",
@@ -181,13 +183,11 @@
     "collect": "Encaisser",
     "method": "Mode de paiement",
     "cash": "Especes",
-    "mobileMoney": "Mobile money",
     "amount": "Montant",
-    "phone": "Numero de telephone",
     "confirm": "Confirmer l'encaissement",
     "invalidAmount": "Montant invalide",
     "maxAmount": "Montant maximum: {{amount}}",
-    "invalidPhone": "Format: +240 suivi de 9 chiffres"
+    "cashOnly": "Espèces uniquement — pour le mobile money, le commerçant paie en ligne."
   },
   "supervisor": {
     "dashboard": "Tableau Superviseur",
@@ -326,5 +326,24 @@
     "scanLicense": "Scanner QR Licence",
     "scanning": "Scan en cours...",
     "openSettings": "Ouvrir les Parametres"
+  },
+  "fieldErrors": {
+    "OTHER_ENTITY": "Cette ressource appartient à une autre entité.",
+    "OTHER_SITE": "Cette ressource appartient à un autre site de votre entité.",
+    "OUT_OF_JURISDICTION": "Cette licence est hors de la juridiction de votre ville.",
+    "MISSION_NOT_FOUND": "Mission introuvable.",
+    "MISSION_NOT_ASSIGNED": "Vous n'êtes pas affecté à cette mission.",
+    "MISSION_NOT_ACTIVE": "La mission n'est pas active aujourd'hui.",
+    "MISSION_COMPLETE_VIA_ENDPOINT": "Utilisez « Terminer la mission » pour la clôturer.",
+    "AGENT_PROFILE_MISMATCH": "Le profil ne correspond pas à cet agent.",
+    "FIELD_METHOD_NOT_ALLOWED": "Sur le terrain, l'encaissement se fait en espèces uniquement. Pour le mobile money, indiquez le paiement en ligne.",
+    "PAYMENT_ALREADY_COLLECTED": "Un encaissement est déjà enregistré pour cette inspection.",
+    "OBLIGATIONS_CHANGED": "Les obligations ont changé entre-temps. Rechargez et réessayez.",
+    "OBLIGATIONS_OUT_OF_SCOPE": "Certaines obligations n'appartiennent pas à votre entité.",
+    "INSTALMENT_PLAN_ACTIVE": "Ces obligations sont dans un plan de paiement échelonné : elles se paient par les échéances du plan.",
+    "SEAL_NOT_PENDING": "La proposition de scellé n'est plus en attente.",
+    "SEAL_SELF_APPROVAL": "Vous ne pouvez pas décider de votre propre proposition de scellé.",
+    "SEAL_MED_REQUIRED": "Une mise en demeure échue de cette inspection est requise.",
+    "MED_SETTLED": "La mise en demeure est soldée : pas de scellé pour non-paiement."
   }
 }

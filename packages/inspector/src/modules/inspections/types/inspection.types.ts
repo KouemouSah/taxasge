@@ -86,6 +86,10 @@ export interface InspectionDetail {
   seal_approved_by: string | null;
   seal_approved_at: string | null;
   seal_rejection_reason: string | null;
+  /** Set when an unanswered seal proposal was escalated (never auto-approved). */
+  seal_escalated_at?: string | null;
+  /** Set when every obligation of the formal notice got paid. */
+  med_settled_at?: string | null;
   payment_collected: boolean;
   payment_id: string | null;
   payment_receipt_number: string | null;
@@ -255,6 +259,8 @@ export interface LicenseObligation {
   fee_type: string;
   amount: number;
   penalty_amount: number;
+  /** Still owed (amount + penalty − already paid): what a collection must receive. */
+  amount_due?: number;
   due_date: string;
   status: string;
   service_name: string | null;

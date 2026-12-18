@@ -17,16 +17,42 @@ from app.modules.inspections.repositories.mission_repository import (
 from app.modules.inspections.services.inspection_service import (
     InspectionService, _log_audit,
 )
+from app.modules.inspections.services.field_scope import (
+    FieldError,
+    ensure_in_scope,
+    location_filter as scope_location_filter,
+)
 
 logger = logging.getLogger(__name__)
 
-# Valid status transitions: from -> set of allowed to
+# Valid status transitions via PUT. "completed" is NOT reachable here: a
+# mission is closed through POST /complete, which syncs the agents' actual
+# inspection counts and notifies (M1 — PUT used to bypass all of it).
 VALID_TRANSITIONS = {
     "planned": {"in_progress", "cancelled"},
-    "in_progress": {"completed", "cancelled"},
+    "in_progress": {"cancelled"},
     "completed": set(),
     "cancelled": set(),
 }
+
+
+async def _scoped_mission(conn, ctx: Dict, mission_id: UUID, lock: bool = False) -> Dict:
+    """The mission, if it is in the caller's entity AND site scope.
+
+    lock=True takes the row lock first (FOR UPDATE) so capacity and
+    status checks hold until the transaction ends.
+    """
+    if lock:
+        exists = await conn.fetchval(
+            "SELECT id FROM field_missions WHERE id = $1 FOR UPDATE", mission_id,
+        )
+        if not exists:
+            raise FieldError("MISSION_NOT_FOUND")
+    mission = await MissionRepository.get_by_id(conn, mission_id)
+    if not mission:
+        raise FieldError("MISSION_NOT_FOUND")
+    ensure_in_scope(ctx, mission["entity_id"], mission["entity_location_id"])
+    return mission
 
 
 class MissionService:
@@ -111,6 +137,8 @@ class MissionService:
             raise ValueError(
                 "Entity location does not belong to your entity"
             )
+        # Site-bound supervisors only plan missions for their own site.
+        ensure_in_scope(ctx, location["entity_id"], location["id"])
 
         # Validate zone_ids exist in commerce_zones if provided
         zone_ids = data.get("zone_ids")
@@ -167,13 +195,7 @@ class MissionService:
         """Get a single mission with agents."""
         ctx = await InspectionService.resolve_inspector_context(conn, user_id)
 
-        mission = await MissionRepository.get_by_id(conn, mission_id)
-        if not mission:
-            raise ValueError(f"Mission {mission_id} not found")
-
-        # IDOR check
-        if mission["entity_id"] != ctx["entity_id"]:
-            raise ValueError("Cannot access missions from another entity")
+        mission = await _scoped_mission(conn, ctx, mission_id)
 
         agents = await MissionRepository.get_mission_agents(conn, mission_id)
         mission["agents"] = agents
@@ -191,21 +213,14 @@ class MissionService:
         """
         ctx = await InspectionService.resolve_inspector_context(conn, user_id)
 
-        # City-scoped entities (AYUNTAMIENTO, CAMARA_COMERCIO): ALWAYS forced
-        # to own location, even if is_main_office=True. These entities have
-        # municipal jurisdiction — no cross-site visibility.
-        CITY_SCOPED = {"AYUNTAMIENTO", "CAMARA_COMERCIO"}
-        entity_code = ctx.get("entity_code", "")
-        is_city_scoped = entity_code in CITY_SCOPED
-
-        location_filter = filters.get("entity_location_id")
-        if not location_filter:
-            if is_city_scoped or not ctx.get("is_main_office", False):
-                location_filter = ctx.get("entity_location_id")
+        # One scope rule (field_scope): city-scoped entities and
+        # non-main-office users are bound to their site — asking for another
+        # site is refused (it used to be honoured as given).
+        site = scope_location_filter(ctx, filters.get("entity_location_id"))
 
         return await MissionRepository.list_by_entity(
             conn, ctx["entity_id"],
-            entity_location_id=location_filter,
+            entity_location_id=site,
             date_from=filters.get("date_from"),
             date_to=filters.get("date_to"),
             status=filters.get("status"),
@@ -227,16 +242,12 @@ class MissionService:
         if not ctx["is_supervisor"]:
             raise ValueError("Only supervisors can update missions")
 
-        mission = await MissionRepository.get_by_id(conn, mission_id)
-        if not mission:
-            raise ValueError(f"Mission {mission_id} not found")
-
-        # IDOR check
-        if mission["entity_id"] != ctx["entity_id"]:
-            raise ValueError("Cannot update missions from another entity")
+        mission = await _scoped_mission(conn, ctx, mission_id, lock=True)
 
         # Validate status transitions
         new_status = data.get("status")
+        if new_status == "completed":
+            raise FieldError("MISSION_COMPLETE_VIA_ENDPOINT")
         if new_status:
             current_status = mission["status"]
             allowed = VALID_TRANSITIONS.get(current_status, set())
@@ -307,13 +318,9 @@ class MissionService:
         if not ctx["is_supervisor"]:
             raise ValueError("Only supervisors can assign agents")
 
-        mission = await MissionRepository.get_by_id(conn, mission_id)
-        if not mission:
-            raise ValueError(f"Mission {mission_id} not found")
-
-        # IDOR check
-        if mission["entity_id"] != ctx["entity_id"]:
-            raise ValueError("Cannot assign agents to another entity's mission")
+        # Row lock: two supervisors assigning at once see each other's
+        # agents in the capacity count below.
+        mission = await _scoped_mission(conn, ctx, mission_id, lock=True)
 
         # Validate mission is planned or in_progress
         if mission["status"] not in ("planned", "in_progress"):
@@ -327,11 +334,18 @@ class MissionService:
         mission_location_id = mission["entity_location_id"]
 
         agent_locations = await conn.fetch("""
-            SELECT user_id, entity_location_id, is_active
+            SELECT id, user_id, entity_location_id, is_active
             FROM agent_profiles
             WHERE user_id = ANY($1::uuid[])
               AND entity_id = $2
         """, agent_ids, ctx["entity_id"])
+
+        # agent_profile_id is client input: it must be THE profile of that
+        # agent in this entity (it used to be stored as given).
+        profiles = {r["user_id"]: r["id"] for r in agent_locations}
+        for a in agents:
+            if a["agent_id"] in profiles and str(profiles[a["agent_id"]]) != str(a["agent_profile_id"]):
+                raise FieldError("AGENT_PROFILE_MISMATCH")
 
         found_ids = {r["user_id"] for r in agent_locations}
         missing = [str(a) for a in agent_ids if a not in found_ids]
@@ -357,8 +371,16 @@ class MissionService:
                 f"Agents: {', '.join(wrong_location)}"
             )
 
-        # Check for scheduling conflicts (agent already on another mission same day)
+        # Check for scheduling conflicts (agent already on another mission
+        # same day). Several missions per site and day are allowed (one per
+        # team/zone), but one agent is in one team: a per-agent/day advisory
+        # lock serialises concurrent assignments of the same agent.
         mission_date = mission["mission_date"]
+        for aid in sorted(str(a) for a in agent_ids):
+            await conn.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                f"field_mission_agent:{aid}:{mission_date}",
+            )
         conflicts = await conn.fetch("""
             SELECT fma.agent_id, fm.title, fm.id AS conflict_mission_id
             FROM field_mission_agents fma
@@ -387,7 +409,11 @@ class MissionService:
         """)
         max_agents = int(max_agents_rule) if max_agents_rule else 20
 
-        current_count = mission["agents_count"]
+        # Fresh count under the mission row lock (not the stale read).
+        current_count = await conn.fetchval(
+            "SELECT count(*) FROM field_mission_agents WHERE mission_id = $1",
+            mission_id,
+        )
         if current_count + len(agents) > max_agents:
             raise ValueError(
                 f"Cannot assign {len(agents)} agents: would exceed max "
@@ -442,13 +468,7 @@ class MissionService:
         if not ctx["is_supervisor"]:
             raise ValueError("Only supervisors can remove agents")
 
-        mission = await MissionRepository.get_by_id(conn, mission_id)
-        if not mission:
-            raise ValueError(f"Mission {mission_id} not found")
-
-        # IDOR check
-        if mission["entity_id"] != ctx["entity_id"]:
-            raise ValueError("Cannot modify another entity's mission")
+        mission = await _scoped_mission(conn, ctx, mission_id, lock=True)
 
         # Can only remove from planned missions
         if mission["status"] != "planned":
@@ -491,12 +511,7 @@ class MissionService:
         if not ctx["is_supervisor"]:
             raise ValueError("Only supervisors can update agent status")
 
-        mission = await MissionRepository.get_by_id(conn, mission_id)
-        if not mission:
-            raise ValueError(f"Mission {mission_id} not found")
-
-        if mission["entity_id"] != ctx["entity_id"]:
-            raise ValueError("Cannot modify another entity's mission")
+        mission = await _scoped_mission(conn, ctx, mission_id, lock=True)
 
         if mission["status"] not in ("planned", "in_progress"):
             raise ValueError(
@@ -582,7 +597,7 @@ class MissionService:
         ctx = await InspectionService.resolve_inspector_context(conn, user_id)
         return await MissionRepository.get_agents_availability(
             conn, ctx["entity_id"], mission_date,
-            entity_location_id=entity_location_id,
+            entity_location_id=scope_location_filter(ctx, entity_location_id),
         )
 
     # ============================================================
@@ -600,13 +615,7 @@ class MissionService:
         if not ctx["is_supervisor"]:
             raise ValueError("Only supervisors can complete missions")
 
-        mission = await MissionRepository.get_by_id(conn, mission_id)
-        if not mission:
-            raise ValueError(f"Mission {mission_id} not found")
-
-        # IDOR check
-        if mission["entity_id"] != ctx["entity_id"]:
-            raise ValueError("Cannot complete another entity's mission")
+        mission = await _scoped_mission(conn, ctx, mission_id, lock=True)
 
         if mission["status"] != "in_progress":
             raise ValueError(

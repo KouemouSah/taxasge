@@ -1,10 +1,12 @@
 /**
- * Collect Payment Screen — Cash or mobile money in field
+ * Collect Payment Screen — cash only in the field.
+ * Mobile money is paid online (citizen portal/app) where the gateway
+ * confirms the transaction (decision 2026-12-18).
  */
 
 import React, { useCallback, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Divider, RadioButton, Text, TextInput } from 'react-native-paper';
+import { Button, Divider, Text, TextInput } from 'react-native-paper';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,7 +14,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '@core/theme';
 import { useAuth } from '@core/hooks/use-auth';
 import {
+  apiErrorMessage,
   extractApiError,
+  isFieldErrorCode,
   isPermissionError,
   isRateLimitError,
   getRetryAfterSeconds,
@@ -25,6 +29,7 @@ import { appConfig } from '@core/config/app';
 import { LoadingScreen } from '@components/ui/loading-screen';
 import { useInspectionDetail, useInspectionObligations, useCollectPayment } from '@modules/inspections/services/inspections-hooks';
 import { ObligationList } from '@modules/inspections/components/obligation-list';
+import { fieldCollectSchema } from '@modules/inspections/validations/inspection-schemas';
 
 export default function CollectPaymentScreen() {
   const { t } = useTranslation();
@@ -49,19 +54,21 @@ export default function CollectPaymentScreen() {
   const { isConnected } = useNetwork();
 
   const [selectedObligations, setSelectedObligations] = useState<Set<string>>(new Set());
-  const [method, setMethod] = useState<'cash' | 'mobile_money'>('cash');
   const [amount, setAmount] = useState('');
-  const [phone, setPhone] = useState<string>(appConfig.business.phonePrefix);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
 
+  // The amount must equal exactly what is still owed: it follows the
+  // selection (the agent checks it against the cash received).
   const toggleObligation = (obId: string) => {
-    setSelectedObligations((prev) => {
-      const next = new Set(prev);
-      if (next.has(obId)) next.delete(obId);
-      else next.add(obId);
-      return next;
-    });
+    const next = new Set(selectedObligations);
+    if (next.has(obId)) next.delete(obId);
+    else next.add(obId);
+    setSelectedObligations(next);
+    const due = (obligations ?? [])
+      .filter((o) => next.has(o.id))
+      .reduce((sum, o) => sum + (o.amount_due ?? o.amount + o.penalty_amount), 0);
+    setAmount(due > 0 ? String(Math.round(due)) : '');
   };
 
   const parsedAmount = Math.round(parseFloat(amount.replace(/[^0-9]/g, '')));
@@ -82,14 +89,22 @@ export default function CollectPaymentScreen() {
       setError(t('payment.maxAmount', { amount: formatCurrency(appConfig.business.maxFieldCollectionAmount) }));
       return;
     }
-    if (method === 'mobile_money' && !appConfig.business.phoneRegex.test(phone)) {
-      setError(t('payment.invalidPhone'));
+    const payload = {
+      obligation_ids: Array.from(selectedObligations),
+      method: 'cash' as const,
+      amount: parsedAmount,
+      notes: notes.trim() || undefined,
+    };
+    const parsed = fieldCollectSchema.safeParse(payload);
+    if (!parsed.success) {
+      const key = parsed.error.issues[0]?.message ?? 'payment.invalidAmount';
+      setError(t(key, { amount: formatCurrency(appConfig.business.maxFieldCollectionAmount) }));
       return;
     }
 
     Alert.alert(
       t('payment.collect'),
-      `${t('payment.method')}: ${t(`payment.${method}`)}\n${t('payment.amount')}: ${formatCurrency(parsedAmount)}`,
+      `${t('payment.method')}: ${t('payment.cash')}\n${t('payment.amount')}: ${formatCurrency(parsedAmount)}`,
       [
         { text: t('common.cancel'), style: 'cancel' },
         {
@@ -98,19 +113,16 @@ export default function CollectPaymentScreen() {
             try {
               setError('');
               hapticSuccess();
-              await collectMutation.mutateAsync({
-                obligation_ids: Array.from(selectedObligations),
-                method,
-                amount: parsedAmount,
-                phone_number: method === 'mobile_money' ? phone : undefined,
-                notes: notes.trim() || undefined,
-              });
+              await collectMutation.mutateAsync(parsed.data);
               router.back();
             } catch (err) {
               hapticError();
               // P4: specialised error handling (403 out-of-scope, 429 rate limit)
-              if (isPermissionError(err)) {
-                const apiError = extractApiError(err);
+              const apiError = extractApiError(err);
+              if (isFieldErrorCode(apiError.code)) {
+                // Coded field rule (cash only, already collected, plan…)
+                setError(apiErrorMessage(err, t));
+              } else if (isPermissionError(err)) {
                 setError(t('collect.errorOutOfScope', {
                   defaultValue: apiError.message || 'Action not allowed by agent scope',
                 }));
@@ -121,14 +133,14 @@ export default function CollectPaymentScreen() {
                   seconds: retrySeconds,
                 }));
               } else {
-                setError(extractApiError(err).message);
+                setError(apiError.message);
               }
             }
           },
         },
       ],
     );
-  }, [selectedObligations, parsedAmount, method, phone, notes, collectMutation, t]);
+  }, [selectedObligations, parsedAmount, notes, collectMutation, t]);
 
   // P4 lint fix: early return AFTER all hooks
   if (isLoading || !inspection) return <LoadingScreen />;
@@ -188,10 +200,12 @@ export default function CollectPaymentScreen() {
           <Text variant="labelLarge" style={[styles.sectionTitle, { color: colors.onSurfaceVariant }]}>
             {t('payment.method')}
           </Text>
-          <RadioButton.Group onValueChange={(v) => setMethod(v as 'cash' | 'mobile_money')} value={method}>
-            <RadioButton.Item label={t('payment.cash')} value="cash" mode="android" />
-            <RadioButton.Item label={t('payment.mobileMoney')} value="mobile_money" mode="android" />
-          </RadioButton.Group>
+          <Text variant="bodyMedium" style={{ color: colors.onSurface, fontWeight: '600' }}>
+            {t('payment.cash')}
+          </Text>
+          <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant, marginTop: 2 }}>
+            {t('payment.cashOnly')}
+          </Text>
         </View>
         <Divider />
 
@@ -207,24 +221,6 @@ export default function CollectPaymentScreen() {
           />
         </View>
         <Divider />
-
-        {/* Phone (mobile_money only) */}
-        {method === 'mobile_money' && (
-          <>
-            <View style={styles.section}>
-              <TextInput
-                mode="flat"
-                label={t('payment.phone')}
-                value={phone}
-                onChangeText={setPhone}
-                keyboardType="phone-pad"
-                maxLength={20}
-                style={{ backgroundColor: 'transparent' }}
-              />
-            </View>
-            <Divider />
-          </>
-        )}
 
         {/* Notes */}
         <View style={styles.section}>

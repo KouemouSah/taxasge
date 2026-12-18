@@ -200,9 +200,11 @@ class InternalScheduler:
                 settings.SCHEDULER_DAILY_INTERVAL,
             ),
             (
-                "inspection-auto-approve-seals",
-                self._inspection_auto_approve_seals,
-                settings.SCHEDULER_DAILY_INTERVAL,
+                # Seals are never auto-approved (decision 2026-12-18): an
+                # unanswered proposal is escalated to the next level.
+                "inspection-seal-escalation",
+                self._inspection_escalate_seals,
+                settings.SCHEDULER_ESCALATION_SLA_INTERVAL,
             ),
             (
                 "document-intelligence-scan",
@@ -989,11 +991,12 @@ class InternalScheduler:
                                     f"{int(last_rate*100)}% completion — creating anyway"
                                 )
 
-                    # Check UNIQUE constraint (entity_id, entity_location_id, mission_date)
+                    # One mission per template and date (several missions
+                    # per site/day are allowed — one per team/zone).
                     existing = await db.fetchval("""
                         SELECT id FROM field_missions
-                        WHERE entity_id = $1 AND entity_location_id = $2 AND mission_date = $3
-                    """, tpl["entity_id"], tpl["entity_location_id"], today)
+                        WHERE template_id = $1 AND mission_date = $2
+                    """, tpl["id"], today)
 
                     if existing:
                         continue
@@ -1004,9 +1007,11 @@ class InternalScheduler:
                             mission = await db.fetchrow("""
                                 INSERT INTO field_missions (
                                     entity_id, entity_location_id, supervisor_id,
-                                    mission_date, title, notes, zone_ids, status
-                                ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'planned')
-                                ON CONFLICT (entity_id, entity_location_id, mission_date) DO NOTHING
+                                    mission_date, title, notes, zone_ids, status,
+                                    template_id
+                                ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'planned', $8)
+                                ON CONFLICT (template_id, mission_date)
+                                    WHERE template_id IS NOT NULL DO NOTHING
                                 RETURNING id
                             """,
                                 tpl["entity_id"],
@@ -1016,6 +1021,7 @@ class InternalScheduler:
                                 f"{tpl['name']} ({today.isoformat()})",
                                 tpl["notes"],
                                 tpl["zone_ids"],
+                                tpl["id"],
                             )
 
                             if not mission:
@@ -1026,13 +1032,19 @@ class InternalScheduler:
 
                             # Auto-assign default agents
                             agent_ids = tpl["default_agent_ids"] or []
-                            for agent_id in agent_ids:
-                                # Verify agent is active and available
+                            for agent_id in sorted(agent_ids, key=str):
+                                # Same per-agent/day lock as manual assignment
+                                await db.execute(
+                                    "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                                    f"field_mission_agent:{agent_id}:{today}",
+                                )
+                                # Verify agent is active, of the template's site
                                 profile = await db.fetchrow("""
                                     SELECT id FROM agent_profiles
                                     WHERE user_id = $1 AND entity_id = $2
+                                      AND entity_location_id = $3
                                       AND is_active = true AND is_supervisor = false
-                                """, agent_id, tpl["entity_id"])
+                                """, agent_id, tpl["entity_id"], tpl["entity_location_id"])
 
                                 if profile:
                                     # Check no conflict
@@ -2005,21 +2017,20 @@ class InternalScheduler:
             logger.error(f"Abandoned requests cleanup failed: {e}")
         return None
 
-    async def _inspection_auto_approve_seals(self):
-        """Auto-approve seal proposals after timeout (daily)."""
+    async def _inspection_escalate_seals(self):
+        """Escalate seal proposals unanswered past FIELD_SEAL_ESCALATION_HOURS
+        (main office + administrators). Never changes the status."""
         from app.database.connection import db_manager
         try:
             async with db_manager.get_connection() as db:
                 from app.modules.inspections.services.inspection_service import InspectionService
-                svc = InspectionService()
-                count = await svc.auto_approve_expired_seals(db)
+                async with db.transaction():
+                    count = await InspectionService.escalate_pending_seals(db)
                 if count:
-                    logger.info(f"Auto-approved seals: {count}")
-                return {"auto_approved": count}
+                    logger.info(f"Escalated seal proposals: {count}")
+                return {"escalated": count}
         except Exception as e:
-            if "does not exist" in str(e):
-                return None
-            logger.error(f"Auto-approve seals failed: {e}")
+            logger.error(f"Seal escalation failed: {e}")
         return None
 
 

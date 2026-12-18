@@ -10,8 +10,10 @@ from typing import Optional
 from uuid import UUID
 from datetime import date
 
+import asyncpg
 from fastapi import APIRouter, HTTPException, Depends, Query
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 
 from app.database.connection import get_database
 from app.modules.auth.middleware.auth_middleware import get_current_user
@@ -34,6 +36,14 @@ from app.modules.inspections.models.mission import (
 from app.modules.inspections.services.mission_service import (
     MissionService,
 )
+from app.modules.inspections.services.field_scope import (
+    FieldError,
+    ensure_in_scope,
+    location_filter,
+    to_http,
+    user_lang,
+)
+from app.modules.inspections.services.inspection_service import InspectionService
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +69,7 @@ async def create_mission(
                 db, UUID(current_user.id), data.model_dump(),
             )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     return result
 
 
@@ -84,7 +94,7 @@ async def list_missions(
             entity_location_id=entity_location_id,
         )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     return MissionListResponse(
         items=[MissionListItem(**i) for i in items],
         total=total,
@@ -103,7 +113,7 @@ async def suggest_zones(
             db, UUID(current_user.id),
         )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     return [ZoneSuggestion(**z) for z in zones]
 
 
@@ -126,13 +136,32 @@ async def get_agents_availability(
             entity_location_id=entity_location_id,
         )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     return [AgentAvailability(**a) for a in agents]
 
 
 # ============================================================
 # Templates (recurring missions)
 # ============================================================
+
+
+class TemplateRunRequest(BaseModel):
+    """Body of POST /templates/{id}/run (was an unvalidated dict)."""
+    mission_date: Optional[date] = None
+
+
+async def _scoped_template(db, ctx, template_id: UUID, current_user, columns: str = "*"):
+    """Template in the caller's entity AND site scope, else 404/403."""
+    tpl = await db.fetchrow(
+        f"SELECT {columns} FROM mission_templates WHERE id = $1", template_id,
+    )
+    if not tpl:
+        raise HTTPException(status_code=404, detail="Template not found")
+    try:
+        ensure_in_scope(ctx, tpl["entity_id"], tpl["entity_location_id"])
+    except FieldError as e:
+        raise to_http(e, user_lang(current_user))
+    return tpl
 
 
 @router.get("/templates")
@@ -142,15 +171,15 @@ async def list_templates(
     _: None = Depends(permission_required("inspection.manage_missions")),
 ):
     """List recurring mission templates for the supervisor's entity."""
-    from app.modules.inspections.services.inspection_service import InspectionService
     ctx = await InspectionService.resolve_inspector_context(db, UUID(current_user.id))
     rows = await db.fetch("""
         SELECT mt.*, u.first_name || ' ' || u.last_name AS created_by_name
         FROM mission_templates mt
         JOIN users u ON u.id = mt.created_by
         WHERE mt.entity_id = $1
+          AND ($2::uuid IS NULL OR mt.entity_location_id = $2)
         ORDER BY mt.is_active DESC, mt.name
-    """, ctx["entity_id"])
+    """, ctx["entity_id"], location_filter(ctx))
     return [dict(r) for r in rows]
 
 
@@ -162,7 +191,6 @@ async def create_template(
     _: None = Depends(permission_required("inspection.manage_missions")),
 ):
     """Create a recurring mission template."""
-    from app.modules.inspections.services.inspection_service import InspectionService
     ctx = await InspectionService.resolve_inspector_context(db, UUID(current_user.id))
 
     recurrence = data.get("recurrence")
@@ -216,16 +244,11 @@ async def update_template(
     _: None = Depends(permission_required("inspection.manage_missions")),
 ):
     """Update a mission template (toggle active, change config)."""
-    from app.modules.inspections.services.inspection_service import InspectionService
     ctx = await InspectionService.resolve_inspector_context(db, UUID(current_user.id))
 
-    template = await db.fetchrow(
-        "SELECT entity_id FROM mission_templates WHERE id = $1", template_id,
+    await _scoped_template(
+        db, ctx, template_id, current_user, "entity_id, entity_location_id",
     )
-    if not template:
-        raise HTTPException(status_code=404, detail="Template not found")
-    if template["entity_id"] != ctx["entity_id"]:
-        raise HTTPException(status_code=403, detail="Cannot modify another entity's template")
 
     # Whitelist of updatable columns — prevents SQL injection via column names
     ALLOWED_COLUMNS = frozenset({
@@ -255,16 +278,11 @@ async def delete_template(
     _: None = Depends(permission_required("inspection.manage_missions")),
 ):
     """Delete a mission template."""
-    from app.modules.inspections.services.inspection_service import InspectionService
     ctx = await InspectionService.resolve_inspector_context(db, UUID(current_user.id))
 
-    template = await db.fetchrow(
-        "SELECT entity_id FROM mission_templates WHERE id = $1", template_id,
+    await _scoped_template(
+        db, ctx, template_id, current_user, "entity_id, entity_location_id",
     )
-    if not template:
-        raise HTTPException(status_code=404, detail="Template not found")
-    if template["entity_id"] != ctx["entity_id"]:
-        raise HTTPException(status_code=403, detail="Cannot delete another entity's template")
 
     await db.execute("DELETE FROM mission_templates WHERE id = $1", template_id)
 
@@ -272,72 +290,64 @@ async def delete_template(
 @router.post("/templates/{template_id}/run")
 async def run_template(
     template_id: UUID,
-    data: dict = {},
+    data: Optional[TemplateRunRequest] = None,
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("inspection.manage_missions")),
 ):
-    """Manually run a template to create a mission for a specific date."""
-    from datetime import datetime as dt
-    from app.modules.inspections.services.inspection_service import InspectionService
+    """Manually run a template to create a mission for a specific date.
+
+    Several missions may exist per site and day (one per team/zone); a
+    template creates at most ONE per date (unique template_id+date, shared
+    with the scheduler's automatic run).
+    """
+    from datetime import timedelta as td
 
     ctx = await InspectionService.resolve_inspector_context(db, UUID(current_user.id))
-
-    tpl = await db.fetchrow("SELECT * FROM mission_templates WHERE id = $1", template_id)
-    if not tpl:
-        raise HTTPException(status_code=404, detail="Template not found")
-    if tpl["entity_id"] != ctx["entity_id"]:
-        raise HTTPException(status_code=403, detail="Cannot run another entity's template")
+    tpl = await _scoped_template(db, ctx, template_id, current_user)
     if not tpl["is_active"]:
         raise HTTPException(status_code=422, detail="Template is inactive")
 
-    # Target date: provided or tomorrow
-    mission_date_str = data.get("mission_date")
-    if mission_date_str:
-        try:
-            mission_date = date.fromisoformat(mission_date_str) if isinstance(mission_date_str, str) else mission_date_str
-        except ValueError:
-            raise HTTPException(status_code=422, detail="Invalid date format (YYYY-MM-DD)")
-    else:
-        from datetime import timedelta as td
-        mission_date = date.today() + td(days=1)
-
+    mission_date = (data.mission_date if data else None) or (date.today() + td(days=1))
     if mission_date < date.today():
         raise HTTPException(status_code=422, detail="Cannot create mission in the past")
-
-    # Check UNIQUE
-    existing = await db.fetchval("""
-        SELECT id FROM field_missions
-        WHERE entity_id = $1 AND entity_location_id = $2 AND mission_date = $3
-    """, tpl["entity_id"], tpl["entity_location_id"], mission_date)
-    if existing:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Mission already exists for this location on {mission_date}"
-        )
 
     try:
         async with db.transaction():
             mission = await db.fetchrow("""
                 INSERT INTO field_missions (
                     entity_id, entity_location_id, supervisor_id,
-                    mission_date, title, notes, zone_ids, status
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'planned')
+                    mission_date, title, notes, zone_ids, status, template_id
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'planned', $8)
+                ON CONFLICT (template_id, mission_date)
+                    WHERE template_id IS NOT NULL DO NOTHING
                 RETURNING *
             """,
                 tpl["entity_id"], tpl["entity_location_id"],
                 UUID(current_user.id), mission_date,
                 f"{tpl['name']} ({mission_date.isoformat()})",
-                tpl["notes"], tpl["zone_ids"],
+                tpl["notes"], tpl["zone_ids"], template_id,
             )
+            if not mission:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"This template already created a mission on {mission_date}",
+                )
 
-            # Auto-assign default agents
+            # Auto-assign default agents — same site as the template, active
+            # field agents, not already on a mission that day.
             assigned = 0
-            for agent_id in (tpl["default_agent_ids"] or []):
+            for agent_id in sorted(tpl["default_agent_ids"] or [], key=str):
+                await db.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                    f"field_mission_agent:{agent_id}:{mission_date}",
+                )
                 profile = await db.fetchrow("""
                     SELECT id FROM agent_profiles
-                    WHERE user_id = $1 AND entity_id = $2 AND is_active = true AND is_supervisor = false
-                """, agent_id, tpl["entity_id"])
+                    WHERE user_id = $1 AND entity_id = $2
+                      AND entity_location_id = $3
+                      AND is_active = true AND is_supervisor = false
+                """, agent_id, tpl["entity_id"], tpl["entity_location_id"])
                 if not profile:
                     continue
 
@@ -365,9 +375,12 @@ async def run_template(
                 SET last_created_at = NOW(), last_created_mission_id = $1
                 WHERE id = $2
             """, mission["id"], template_id)
-
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to create mission: {e}")
+    except HTTPException:
+        raise
+    except asyncpg.PostgresError:
+        # Internal detail stays in the logs, never in the response.
+        logger.exception("run_template %s failed", template_id)
+        raise HTTPException(status_code=500, detail="Failed to create mission")
 
     return {
         "mission_id": str(mission["id"]),
@@ -397,7 +410,7 @@ async def auto_assign_agents(
             db, UUID(current_user.id), mission_id,
         )
     except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        raise to_http(e, user_lang(current_user))
 
     if mission["status"] not in ("planned", "in_progress"):
         raise HTTPException(
@@ -440,7 +453,7 @@ async def get_mission(
             db, UUID(current_user.id), mission_id,
         )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     return MissionResponse(**result)
 
 
@@ -460,7 +473,7 @@ async def update_mission(
                 data.model_dump(exclude_unset=True),
             )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     return result
 
 
@@ -480,7 +493,7 @@ async def assign_agents(
                 [a.model_dump() for a in data.agents],
             )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     return agents
 
 
@@ -501,7 +514,7 @@ async def remove_agent(
         if not success:
             raise HTTPException(status_code=404, detail="Agent not found in mission")
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
 
 
 @router.post("/{mission_id}/complete")
@@ -520,7 +533,7 @@ async def complete_mission(
                 notes=data.notes,
             )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     return result
 
 
@@ -542,7 +555,7 @@ async def update_agent_mission_status(
                 reason=data.reason,
             )
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise to_http(e, user_lang(current_user))
     return result
 
 
@@ -563,7 +576,7 @@ async def download_mission_report(
             db, UUID(current_user.id), mission_id,
         )
     except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        raise to_http(e, user_lang(current_user))
 
     if mission["status"] != "completed":
         raise HTTPException(
