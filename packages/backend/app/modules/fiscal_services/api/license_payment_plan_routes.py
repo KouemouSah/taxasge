@@ -77,6 +77,13 @@ async def _assert_member(db, license_id: UUID, user_id: UUID) -> None:
 
 
 async def _can_manage(current_user, permission_service) -> bool:
+    """Privileged cancellation (after a paid tranche) is reserved to GLOBAL
+    admins: `fiscal_service.manage_bundles` alone is held by scoped roles,
+    which must not cancel licences of other entities (only users.role
+    'admin' has global scope — same rule as the analyst scope, phase B)."""
+    role = getattr(current_user, "role", None)
+    if str(getattr(role, "value", role) or "").lower() != "admin":
+        return False
     try:
         return await permission_service.has_permission(
             str(current_user.id), "fiscal_service.manage_bundles", user=current_user,

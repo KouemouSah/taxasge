@@ -790,3 +790,27 @@ def test_migration_347_shape_and_idempotency():
     # every event type of 346 is kept when the CHECK is redefined
     for ev in ("'license_paid'", "'payment_released'", "'waived'", "'config_changed'"):
         assert ev in sql
+
+
+# ------------------------------------------------------------ security review fixes
+
+def test_privileged_cancel_reserved_to_global_admin():
+    import asyncio
+    from types import SimpleNamespace
+    from app.modules.fiscal_services.api import license_payment_plan_routes as r
+
+    class Perm:
+        async def has_permission(self, *a, **k):
+            return True  # scoped supervisor holding manage_bundles
+
+    for role, expected in (("admin", True), ("supervisor", False), ("agent", False), (None, False)):
+        user = SimpleNamespace(id="u", role=role)
+        assert asyncio.run(r._can_manage(user, Perm())) is expected, role
+
+
+def test_plan_never_defaulted_with_tranche_in_flight():
+    from pathlib import Path
+    from app.modules.fiscal_services.services import licence_payment_service as s
+    src = Path(s.__file__).read_text(encoding="utf-8")
+    block = src[src.index("SET status = 'defaulted'"):src.index("RETURNING p.id, p.license_id, p.obligation_ids")]
+    assert "f.status = 'payment_pending'" in block and "NOT EXISTS" in block

@@ -1159,6 +1159,14 @@ class LicencePaymentService:
                       WHERE i.plan_id = p.id AND i.status = 'overdue'
                         AND i.due_date + $1::int < CURRENT_DATE
                   )
+                  -- Never default while a tranche is being paid: its
+                  -- obligations would become payable again while that
+                  -- payment can still complete (double charge). The next
+                  -- run defaults the plan once the tranche settles or fails.
+                  AND NOT EXISTS (
+                      SELECT 1 FROM license_payment_installments f
+                      WHERE f.plan_id = p.id AND f.status = 'payment_pending'
+                  )
                 RETURNING p.id, p.license_id, p.obligation_ids, p.amount_paid
             """, grace)
             stats["defaulted"] = len(defaulted)
