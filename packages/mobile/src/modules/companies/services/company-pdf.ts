@@ -43,14 +43,35 @@ async function downloadCompanyPdf(
   language: 'es' | 'fr' | 'en',
   dialogTitle: string,
 ): Promise<void> {
+  return downloadAuthedPdf(
+    `/bundle-workflow/my-companies/${encodeURIComponent(companyId)}/${endpoint}?language=${encodeURIComponent(language)}`,
+    `${prefix}-${companyId}-${language}.pdf`,
+    dialogTitle,
+  );
+}
+
+/**
+ * Manual payment slip (cash/check awaiting the counter agent) —
+ * `GET /payments/{id}/slip`, payer only, 409 once the payment is validated
+ * (the receipt replaces it).
+ */
+export async function downloadPaymentSlip(paymentId: string, reference?: string | null): Promise<void> {
+  const safeName = (reference || paymentId).replace(/[^A-Za-z0-9_-]/g, '_');
+  return downloadAuthedPdf(
+    `/payments/${encodeURIComponent(paymentId)}/slip`,
+    `slip-${safeName}.pdf`,
+    'Payment slip',
+  );
+}
+
+/** Stream an authenticated PDF (path relative to /api/v1) to the cache, then share it. */
+async function downloadAuthedPdf(path: string, fileName: string, dialogTitle: string): Promise<void> {
   const token = await getAccessToken();
   if (!token) {
     throw new Error('Not authenticated');
   }
-  const url = `${appConfig.api.baseUrl}/api/v1/bundle-workflow/my-companies/${encodeURIComponent(
-    companyId,
-  )}/${endpoint}?language=${encodeURIComponent(language)}`;
-  const target = `${FileSystem.cacheDirectory ?? ''}${prefix}-${companyId}-${language}.pdf`;
+  const url = `${appConfig.api.baseUrl}/api/v1${path}`;
+  const target = `${FileSystem.cacheDirectory ?? ''}${fileName}`;
 
   const result = await FileSystem.downloadAsync(url, target, {
     headers: { Authorization: `Bearer ${token}` },

@@ -202,6 +202,15 @@ export interface BundlePaymentResult {
   totalAmount: number
   obligationsCount: number
   processingMode: ProcessingMode
+  /** Single collector (guichet unique) — TESORO by default */
+  collectorEntityCode?: string
+  /** Allocation of the single payment per beneficiary entity */
+  beneficiaries?: BeneficiarySubtotal[]
+  /** Cash/check only: payable slip (QR) to present at the counter */
+  slipUrl?: string | null
+  /** Set when the payment settles one tranche of an instalment plan */
+  installmentPlanId?: string
+  installmentSeq?: number
   messageEs: string
   messageFr: string
   messageEn: string
@@ -214,4 +223,99 @@ export interface MyCompaniesResponse {
 export interface SearchCompanyResponse {
   companies: CompanySearchResult[]
   total: number
+}
+
+// ── Licence payment options & instalment plans (phase L3/L4) ───
+// Backend: GET /licenses/{id}/payment-options, /payment-plans/*
+
+export type InstallmentFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly'
+export type InstallmentPlanStatus = 'active' | 'completed' | 'defaulted' | 'cancelled'
+export type InstallmentStatus = 'pending' | 'payment_pending' | 'paid' | 'overdue' | 'cancelled'
+
+export interface PayableObligation {
+  id: string
+  feeType: FeeType
+  /** Entity receiving the money after allocation (TESORO, AYUNTAMIENTO, CAMARA...) */
+  beneficiaryEntityCode: string
+  serviceName: string | null
+  serviceCode: string | null
+  amount: number
+  penaltyAmount: number
+  amountPaid: number
+  /** amount + penalty - amountPaid: what is actually charged */
+  remaining: number
+  status: ObligationStatus
+  dueDate: string | null
+}
+
+export interface InstallmentPreview {
+  installmentsCount: number
+  installments: Array<{ seq: number; dueDate: string; amount: number }>
+}
+
+export interface InstallmentOptions {
+  eligible: boolean
+  /** Backend refusal code when not eligible (INSTALLMENT_WINDOW_EXCEEDED...) */
+  reason: string | null
+  frequency: InstallmentFrequency
+  deadline: string | null
+  bundleMaxInstallments: number
+  maxInstallments: number
+  allowedCounts: number[]
+  previews: InstallmentPreview[]
+  /** Anonymous catalogue preview only — never gates the citizen journey. */
+  publicVisible: boolean
+}
+
+export interface InstallmentItem {
+  seq: number
+  dueDate: string
+  amount: number
+  status: InstallmentStatus
+  paymentId: string | null
+  paymentReference: string | null
+  paidAt: string | null
+  /** Only the next unpaid tranche is payable (tranches are paid in order). */
+  payable: boolean
+}
+
+export interface InstallmentPlan {
+  id: string
+  licenseId: string
+  status: InstallmentPlanStatus
+  installmentsCount: number
+  frequency: InstallmentFrequency
+  processingMode: ProcessingMode
+  totalAmount: number
+  amountPaid: number
+  remaining: number
+  obligationIds: string[]
+  firstDueDate: string
+  lastDueDate: string
+  createdAt: string | null
+  cancelledAt: string | null
+  defaultedAt: string | null
+  completedAt: string | null
+  nextInstallmentSeq: number | null
+  installments: InstallmentItem[]
+}
+
+export interface LicencePaymentOptions {
+  licenseId: string
+  fiscalYear: number
+  licenseStatus: LicenseStatus
+  collectorEntityCode: string
+  processingMode: ProcessingMode | null
+  processingModeLocked: ProcessingMode | null
+  payableObligations: PayableObligation[]
+  totalRemaining: number
+  obligationsInPayment: number
+  installments: InstallmentOptions
+  activePlan: InstallmentPlan | null
+}
+
+export interface BeneficiarySubtotal {
+  entityCode: string
+  subtotal: number
+  count: number
 }

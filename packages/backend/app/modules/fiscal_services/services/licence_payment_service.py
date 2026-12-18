@@ -34,6 +34,7 @@ from uuid import UUID
 
 import asyncpg
 
+from app.config import settings as app_settings
 from app.modules.fiscal_services.models.licenses import SETTLED_LICENSE_STATUSES
 from app.modules.fiscal_services.repositories.license_repository import (
     LicenseRepository,
@@ -1130,7 +1131,8 @@ class LicencePaymentService:
         cfg = await LicencePaymentService.settings(conn)
         grace = int(cfg.get("installment_grace_days") or 0)
         remind = int(cfg.get("reminder_days_before") or 0)
-        stats = {"overdue": 0, "defaulted": 0, "reminders": 0, "overdue_notices": 0}
+        stats = {"overdue": 0, "defaulted": 0, "reminders": 0, "overdue_notices": 0,
+                 "default_notices": 0}
 
         async with conn.transaction():
             overdue = await conn.fetch("""
@@ -1193,6 +1195,9 @@ class LicencePaymentService:
                 await LicenseService.update_license_counters(conn, lic_id)
 
         # Notifications (best effort, after the state change is committed).
+        stats["default_notices"] = await LicencePaymentService._notify_defaulted(
+            conn, [p["id"] for p in defaulted],
+        )
         stats["overdue_notices"] = await LicencePaymentService._notify(
             conn, "overdue", remind,
         )
@@ -1200,58 +1205,88 @@ class LicencePaymentService:
         return stats
 
     @staticmethod
-    async def _notify(conn, kind: str, remind_days: int) -> int:
-        """Reuse OBLIGATION_REMINDER_SENT / OBLIGATION_OVERDUE (DB templates)."""
-        from app.core.events import EventBus, EventType
-
-        if kind == "reminder":
-            where = ("i.status = 'pending' AND i.reminder_sent_at IS NULL "
-                     "AND i.due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + $1::int")
-            column, event = "reminder_sent_at", EventType.OBLIGATION_REMINDER_SENT
-        else:
-            where = "i.status = 'overdue' AND i.overdue_notice_sent_at IS NULL AND $1::int >= 0"
-            column, event = "overdue_notice_sent_at", EventType.OBLIGATION_OVERDUE
-        rows = await conn.fetch(f"""
-            SELECT i.id, i.seq, i.amount, i.due_date, p.installments_count,
-                   p.license_id, cl.fiscal_year, c.legal_name,
-                   u.email, u.first_name, u.last_name
-            FROM license_payment_installments i
-            JOIN license_payment_plans p ON p.id = i.plan_id AND p.status = 'active'
-            JOIN commercial_licenses cl ON cl.id = p.license_id
-            JOIN companies c ON c.id = cl.company_id
+    def _owner_lateral() -> str:
+        """Licence company owner (one row) — shared by the notification queries."""
+        return """
             LEFT JOIN LATERAL (
-                SELECT u.email, u.first_name, u.last_name
+                SELECT u.id AS user_id, u.email, u.phone_number, u.first_name,
+                       u.last_name, u.preferred_language
                 FROM user_company_roles ucr JOIN users u ON u.id = ucr.user_id
                 WHERE ucr.company_id = cl.company_id AND ucr.role = 'company_owner'
                   AND ucr.is_active = true
                 LIMIT 1
             ) u ON true
+        """
+
+    @staticmethod
+    def _notification_payload(r: Dict[str, Any], **extra: Any) -> Dict[str, Any]:
+        """Event payload: recipient + variables of the installment_* templates (migration 348)."""
+        site = getattr(app_settings, "FRONTEND_URL", "") or ""
+        lang = r.get("preferred_language") or "es"
+        lang = lang if lang in ("es", "fr", "en") else "es"
+        return {
+            "license_id": str(r["license_id"]),
+            "user_id": str(r["user_id"]) if r.get("user_id") else None,
+            "user_email": r.get("email"),
+            "user_phone": r.get("phone_number"),
+            "preferred_language": lang,
+            "user_name": f"{r.get('first_name') or ''} {r.get('last_name') or ''}".strip(),
+            "company_name": r["legal_name"],
+            "fiscal_year": r["fiscal_year"],
+            "company_url": f"{site.rstrip('/')}/{lang}/dashboard/empresas/{r['company_id']}",
+            # Mobile push: open the company screen (allow-listed deep link).
+            "metadata": {"deep_link": f"facil://companies/{r['company_id']}"},
+            **extra,
+        }
+
+    @staticmethod
+    async def _notify(conn, kind: str, remind_days: int) -> int:
+        """Tranche reminder / overdue notice (installment_* templates, migration 348)."""
+        from app.core.events import EventBus, EventType
+
+        if kind == "reminder":
+            where = ("i.status = 'pending' AND i.reminder_sent_at IS NULL "
+                     "AND i.due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + $1::int")
+            column, event = "reminder_sent_at", EventType.INSTALLMENT_REMINDER
+        else:
+            where = "i.status = 'overdue' AND i.overdue_notice_sent_at IS NULL AND $1::int >= 0"
+            column, event = "overdue_notice_sent_at", EventType.INSTALLMENT_OVERDUE
+        rows = await conn.fetch(f"""
+            SELECT i.id, i.seq, i.amount, i.due_date, p.installments_count,
+                   p.amount_paid AS plan_amount_paid,
+                   p.total_amount - p.amount_paid AS plan_remaining,
+                   p.license_id, cl.fiscal_year, cl.company_id, c.legal_name,
+                   u.user_id, u.email, u.phone_number, u.first_name, u.last_name,
+                   u.preferred_language
+            FROM license_payment_installments i
+            JOIN license_payment_plans p ON p.id = i.plan_id AND p.status = 'active'
+            JOIN commercial_licenses cl ON cl.id = p.license_id
+            JOIN companies c ON c.id = cl.company_id
+            {LicencePaymentService._owner_lateral()}
             WHERE {where}
             LIMIT 500
         """, remind_days)
         sent_ids = []
         for r in rows:
-            if not r["email"]:
+            if not r["email"] and not r["phone_number"] and not r["user_id"]:
                 sent_ids.append(r["id"])  # nobody to notify: do not retry daily
                 continue
             try:
-                EventBus.publish_nowait(event, {
-                    "license_id": str(r["license_id"]),
-                    "user_email": r["email"],
-                    "user_name": f"{r['first_name'] or ''} {r['last_name'] or ''}".strip(),
-                    "company_name": r["legal_name"],
-                    "fiscal_year": r["fiscal_year"],
-                    "obligations_count": 1,
-                    "total_amount": float(r["amount"]),
-                    "installment_seq": r["seq"],
-                    "installments_count": r["installments_count"],
-                    "due_date": r["due_date"].isoformat(),
-                    "message": (
+                EventBus.publish_nowait(event, LicencePaymentService._notification_payload(
+                    dict(r),
+                    obligations_count=1,
+                    total_amount=float(r["amount"]),
+                    installment_seq=r["seq"],
+                    installments_count=r["installments_count"],
+                    due_date=r["due_date"].strftime("%d/%m/%Y"),
+                    plan_amount_paid=float(r["plan_amount_paid"]),
+                    plan_remaining=float(r["plan_remaining"]),
+                    message=(
                         f"Cuota {r['seq']}/{r['installments_count']} de su licencia "
                         f"{r['fiscal_year']}: {float(r['amount']):,.0f} XAF, "
                         f"vencimiento {r['due_date'].strftime('%d/%m/%Y')}."
                     ),
-                })
+                ))
                 sent_ids.append(r["id"])
             except Exception as e:  # pragma: no cover - event bus best effort
                 logger.warning("Instalment %s notification failed: %s", kind, e)
@@ -1262,6 +1297,50 @@ class LicencePaymentService:
                 sent_ids,
             )
         return len(sent_ids)
+
+    @staticmethod
+    async def _notify_defaulted(conn, plan_ids: List[UUID]) -> int:
+        """Plan defaulted: the remaining debt is due at once (best effort)."""
+        if not plan_ids:
+            return 0
+        from app.core.events import EventBus, EventType
+
+        rows = await conn.fetch(f"""
+            SELECT p.id, p.license_id, p.installments_count,
+                   p.amount_paid AS plan_amount_paid,
+                   p.total_amount - p.amount_paid AS plan_remaining,
+                   cl.fiscal_year, cl.company_id, c.legal_name,
+                   u.user_id, u.email, u.phone_number, u.first_name, u.last_name,
+                   u.preferred_language
+            FROM license_payment_plans p
+            JOIN commercial_licenses cl ON cl.id = p.license_id
+            JOIN companies c ON c.id = cl.company_id
+            {LicencePaymentService._owner_lateral()}
+            WHERE p.id = ANY($1::uuid[])
+        """, plan_ids)
+        sent = 0
+        for r in rows:
+            if not r["email"] and not r["phone_number"] and not r["user_id"]:
+                continue
+            try:
+                EventBus.publish_nowait(
+                    EventType.INSTALLMENT_PLAN_DEFAULTED,
+                    LicencePaymentService._notification_payload(
+                        dict(r),
+                        total_amount=float(r["plan_remaining"]),
+                        installments_count=r["installments_count"],
+                        plan_amount_paid=float(r["plan_amount_paid"]),
+                        plan_remaining=float(r["plan_remaining"]),
+                        message=(
+                            f"Plan de pago de su licencia {r['fiscal_year']} incumplido: "
+                            f"saldo de {float(r['plan_remaining']):,.0f} XAF exigible."
+                        ),
+                    ),
+                )
+                sent += 1
+            except Exception as e:  # pragma: no cover - event bus best effort
+                logger.warning("Plan default notification failed: %s", e)
+        return sent
 
     # ------------------------------------------------------------ stats
     @staticmethod

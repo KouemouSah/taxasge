@@ -9,6 +9,8 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { Linking } from 'react-native';
 import * as bundleApi from './bundle-api';
 import * as wizardApi from '@modules/wizard/services/wizard-api';
+import { getCurrentLanguage } from '@core/i18n';
+import { apiErrorMessage, canSubmitMethod } from '../utils/payment';
 import type {
   CompanySummary,
   MyCompanyWithStatus,
@@ -19,6 +21,9 @@ import type {
   DocumentPreview,
   ProcessingMode,
   PaymentMethod,
+  InstallmentPlan,
+  LicencePaymentOptions,
+  PaymentSchedule,
 } from '../types';
 
 /**
@@ -82,6 +87,11 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null);
   const [phoneNumber, setPhoneNumber] = useState('');
   const [isPaymentProcessing, setIsPaymentProcessing] = useState(false);
+  const [paymentOptions, setPaymentOptions] = useState<LicencePaymentOptions | null>(null);
+  const [paymentOptionsUnavailable, setPaymentOptionsUnavailable] = useState(false);
+  const [activePlan, setActivePlan] = useState<InstallmentPlan | null>(null);
+  const [paymentSchedule, setPaymentScheduleState] = useState<PaymentSchedule>('full');
+  const [installmentsCount, setInstallmentsCount] = useState<number | null>(null);
   const paymentLockRef = useRef(false);
 
   // Step 5: Confirmation
@@ -246,6 +256,28 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
     }
   }, [selectedZoneId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── Payment options (remaining due, instalments, active plan) ──
+
+  const loadPaymentOptions = useCallback(async (licenseId: string) => {
+    try {
+      const opts = await bundleApi.getPaymentOptions(licenseId);
+      setPaymentOptions(opts);
+      setActivePlan(opts.active_plan);
+      setPaymentOptionsUnavailable(false);
+    } catch {
+      // Not blocking: paying now still works; the step says instalments are unavailable.
+      setPaymentOptions(null);
+      setPaymentOptionsUnavailable(true);
+    }
+  }, []);
+
+  const setPaymentSchedule = useCallback((schedule: PaymentSchedule) => {
+    setPaymentScheduleState(schedule);
+    if (schedule === 'installments') {
+      setInstallmentsCount((prev) => prev ?? paymentOptions?.installments.allowed_counts[0] ?? null);
+    }
+  }, [paymentOptions]);
+
   // ── Step 3: Obligations ──
 
   const loadObligations = useCallback(async () => {
@@ -278,6 +310,8 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
         throw new Error('No company or document');
       }
       setLicenseData(data);
+      if (data.processing_mode_locked) setSelectedModeState(data.processing_mode_locked);
+      void loadPaymentOptions(data.license_id);
       if (data.company) setSelectedCompany(data.company);
       // Auto-select all payable (like web)
       const payableIds = new Set(
@@ -285,9 +319,9 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
       );
       setSelectedObligationIds(payableIds);
     } catch (e: any) {
-      setError(e?.response?.data?.detail || e?.response?.data?.message_es || 'Failed to load obligations');
+      setError(apiErrorMessage(e, getCurrentLanguage(), 'Failed to load obligations'));
     } finally { setIsInitiating(false); }
-  }, [companyExists, selectedCompany, documentPreview, selectedZoneId, selectedCommerceType]);
+  }, [companyExists, selectedCompany, documentPreview, selectedZoneId, selectedCommerceType, editedFields, loadPaymentOptions]);
 
   const toggleObligation = useCallback((id: string) => {
     setSelectedObligationIds((prev) => {
@@ -323,26 +357,49 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
     paymentLockRef.current = true;
     setIsPaymentProcessing(true);
     setError(null);
+    const phone = paymentMethod === 'mobile_money' && phoneNumber ? { phone_number: phoneNumber } : {};
     try {
-      const result = await bundleApi.initiatePayment({
-        license_id: licenseData.license_id,
-        processing_mode: selectedMode,
-        payment_method: paymentMethod,
-        selected_obligation_ids: Array.from(selectedObligationIds),
-        ...(paymentMethod === 'mobile_money' && phoneNumber ? { phone_number: phoneNumber } : {}),
-      });
+      let result: BundlePaymentResult;
+      let plan = activePlan;
+      if (!plan && paymentSchedule === 'installments' && installmentsCount) {
+        // Option 1: create the plan, then pay tranche 1. Kept in state so a
+        // failed first payment is retried as a tranche (no PLAN_ALREADY_ACTIVE).
+        plan = await bundleApi.createPaymentPlan(licenseData.license_id, {
+          installments_count: installmentsCount,
+          processing_mode: selectedMode,
+          obligation_ids: Array.from(selectedObligationIds),
+        });
+        setActivePlan(plan);
+      }
+      if (plan) {
+        if (!plan.next_installment_seq) throw new Error('INSTALLMENT_NOT_PAYABLE');
+        result = await bundleApi.payInstallment(licenseData.license_id, plan.id, plan.next_installment_seq, {
+          payment_method: paymentMethod,
+          ...phone,
+        });
+      } else {
+        // Option 2 (or pay all): one payment fully settles the selection.
+        result = await bundleApi.initiatePayment({
+          license_id: licenseData.license_id,
+          processing_mode: selectedMode,
+          payment_method: paymentMethod,
+          selected_obligation_ids: Array.from(selectedObligationIds),
+          ...phone,
+        });
+      }
       if (result.redirect_url) {
         await Linking.openURL(result.redirect_url);
       }
       setPaymentResult(result);
       setCurrentStep(5); // → Confirmation
     } catch (e: any) {
-      setError(e?.response?.data?.detail || e?.response?.data?.message_es || 'Payment failed');
+      setError(apiErrorMessage(e, getCurrentLanguage(), 'Payment failed'));
     } finally {
       setIsPaymentProcessing(false);
       paymentLockRef.current = false;
     }
-  }, [licenseData, paymentMethod, selectedMode, selectedObligationIds, phoneNumber]);
+  }, [licenseData, paymentMethod, selectedMode, selectedObligationIds, phoneNumber,
+    activePlan, paymentSchedule, installmentsCount]);
 
   // ── Navigation (aligned with web) ──
 
@@ -351,8 +408,13 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
       case 0: return !!selectedCompany || !companyExists;
       case 1: return !!documentPreview;
       case 2: return !!editedFields.registrationNumber && !!editedFields.legalName && !!editedFields.localidad && !!selectedZoneId && !!selectedCommerceType;
-      case 3: return !!licenseData && !licenseData.already_complete && selectedObligationIds.size > 0;
-      case 4: return !!paymentMethod && (paymentMethod !== 'mobile_money' || phoneNumber.length >= 9);
+      // An active plan's obligations are locked in the plan: step 4 pays its next tranche.
+      case 3: return !!licenseData && !licenseData.already_complete
+        && (selectedObligationIds.size > 0 || !!activePlan?.next_installment_seq);
+      case 4:
+        if (!canSubmitMethod(paymentMethod, phoneNumber)) return false;
+        if (activePlan) return !!activePlan.next_installment_seq;
+        return paymentSchedule === 'full' || installmentsCount !== null;
       default: return false;
     }
   })();
@@ -368,13 +430,15 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
         try {
           const data = await bundleApi.initiate(selectedCompany.id);
           setLicenseData(data);
+          if (data.processing_mode_locked) setSelectedModeState(data.processing_mode_locked);
+          void loadPaymentOptions(data.license_id);
           if (data.company) setSelectedCompany(data.company);
           setSelectedObligationIds(new Set(
             (data.obligations || []).filter((o) => o.is_payable).map((o) => o.id)
           ));
           setCurrentStep(3); // → Obligations (skip 1+2)
         } catch (e: any) {
-          setError(e?.response?.data?.detail || 'Failed to initiate');
+          setError(apiErrorMessage(e, getCurrentLanguage(), 'Failed to initiate'));
         } finally { setIsLoading(false); }
         return;
       }
@@ -401,7 +465,7 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
       await submitPayment(); // Handles step advance internally
       return;
     }
-  }, [currentStep, companyExists, selectedCompany, loadClassification, loadObligations, submitPayment]);
+  }, [currentStep, companyExists, selectedCompany, loadClassification, loadObligations, submitPayment, loadPaymentOptions]);
 
   // goBack aligned with web: obligations → company_id (existing) or classification (new)
   const goBack = useCallback(() => {
@@ -416,6 +480,17 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
 
   const clearError = useCallback(() => setError(null), []);
 
+  // Remaining due of the selection (payment options), falling back to obligation totals.
+  const selectedRemaining = (() => {
+    if (!licenseData) return 0;
+    const remainingById = new Map(
+      (paymentOptions?.payable_obligations ?? []).map((o) => [o.id, o.remaining] as const),
+    );
+    return licenseData.obligations
+      .filter((o) => selectedObligationIds.has(o.id))
+      .reduce((sum, o) => sum + (remainingById.get(o.id) ?? o.total), 0);
+  })();
+
   return {
     currentStep, totalSteps, canGoNext, canGoBack, goNext, goBack,
     myCompanies, searchResults, selectedCompany, companyExists,
@@ -426,6 +501,8 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
     setSelectedZoneId, setSelectedCommerceType, setEditedField, loadClassification,
     licenseData, selectedMode, selectedObligationIds, isInitiating,
     setSelectedMode, toggleObligation, selectAllObligations, deselectAllObligations, loadObligations,
+    paymentOptions, paymentOptionsUnavailable, activePlan,
+    paymentSchedule, installmentsCount, setPaymentSchedule, setInstallmentsCount, selectedRemaining,
     paymentMethod, phoneNumber, isPaymentProcessing,
     setPaymentMethod, setPhoneNumber, submitPayment,
     paymentResult,

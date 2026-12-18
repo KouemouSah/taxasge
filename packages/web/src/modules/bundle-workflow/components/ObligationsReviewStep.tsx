@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { Loader2, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { Loader2, CheckCircle2, AlertTriangle, CalendarClock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -28,6 +28,11 @@ const labels = {
     es: 'Verificando obligaciones fiscales...',
     fr: 'Verification des obligations fiscales...',
     en: 'Verifying fiscal obligations...',
+  },
+  activePlan: {
+    es: 'Plan de pago a plazos en curso: continúe para pagar la cuota {seq}/{count}.',
+    fr: 'Plan de paiement échelonné en cours : continuez pour payer l\'échéance {seq}/{count}.',
+    en: 'Instalment plan in progress: continue to pay tranche {seq}/{count}.',
   },
   alreadyComplete: {
     es: 'Todas las obligaciones ya estan pagadas para este ano fiscal.',
@@ -377,6 +382,18 @@ export function ObligationsReviewStep({ wizard, locale }: ObligationsReviewStepP
           {labels.title[lang]} — {licenseData.fiscalYear}
         </h2>
       </div>
+
+      {/* Active instalment plan: its obligations are locked in the plan */}
+      {wizard.activePlan?.nextInstallmentSeq && (
+        <Alert>
+          <CalendarClock className="h-4 w-4" />
+          <AlertDescription className="text-sm">
+            {labels.activePlan[lang]
+              .replace('{seq}', String(wizard.activePlan.nextInstallmentSeq))
+              .replace('{count}', String(wizard.activePlan.installmentsCount))}
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* Payment mode switcher */}
       <div>

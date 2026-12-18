@@ -35,6 +35,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import { bundleWorkflowApi } from '@/modules/bundle-workflow/services/bundle-workflow-api'
+import { LicencePlanPanel } from '@/modules/bundle-workflow/components/LicencePlanPanel'
 import { useCompanyMembership } from '@/modules/companies/hooks/useCompanyArchive'
 import { ArchiveCompanyDialog } from '@/modules/companies/components/ArchiveCompanyDialog'
 import { getAuthData } from '@/core/auth/storage'
@@ -312,6 +313,11 @@ export default function CompanyDetailPage() {
             </p>
           </Card>
         </div>
+      )}
+
+      {/* Instalment plan (pay next tranche / cancel) — hidden once fully paid */}
+      {lic && !['paid', 'complete', 'closed'].includes(lic.status) && (
+        <LicencePlanPanel licenseId={lic.id} companyId={companyId} locale={locale} />
       )}
 
       {/* Tabs: Obligations / Payments / Inspections */}

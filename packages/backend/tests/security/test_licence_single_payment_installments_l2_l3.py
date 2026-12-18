@@ -627,9 +627,11 @@ def test_installment_job_marks_overdue_defaults_and_notifies():
     assert "pg_advisory_unlock(hashtext('licence-installments'))" in sched
 
 
-def test_notifications_reuse_existing_events():
+def test_notifications_use_dedicated_instalment_events():
+    # L4 (migration 348): instalments have their own events and templates.
     src = _src("modules/fiscal_services/services/licence_payment_service.py")
-    assert "EventType.OBLIGATION_REMINDER_SENT" in src and "EventType.OBLIGATION_OVERDUE" in src
+    assert "EventType.INSTALLMENT_REMINDER" in src and "EventType.INSTALLMENT_OVERDUE" in src
+    assert "EventType.INSTALLMENT_PLAN_DEFAULTED" in src
 
 
 # ======================================================== visibility / reversements

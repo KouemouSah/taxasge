@@ -25,4 +25,4 @@ export type {
   CompanyMembershipPermissions,
   ArchiveBlockers,
 } from './services/companies-hooks';
-export { downloadLicensePdf, downloadPaymentAttestation } from './services/company-pdf';
+export { downloadLicensePdf, downloadPaymentAttestation, downloadPaymentSlip } from './services/company-pdf';

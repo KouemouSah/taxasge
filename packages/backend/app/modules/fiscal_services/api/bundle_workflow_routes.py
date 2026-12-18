@@ -568,7 +568,7 @@ async def initiate_bundle_payment(
             raise HTTPException(status_code=422, detail=_error_detail("PHONE_REQUIRED"))
         import re
         phone_clean = re.sub(r"[\s\-\(\)]", "", body.phone_number)
-        if not re.match(r"^\+?240?\d{9}$", phone_clean):
+        if not re.match(r"^(\+?240)?\d{9}$", phone_clean):
             raise HTTPException(
                 status_code=422,
                 detail=_error_detail("PHONE_REQUIRED"),

@@ -231,6 +231,19 @@ export const API_ENDPOINTS = {
   },
 
   // -------------------------------------------------------------------------
+  // Licence payment options & instalment plans (phase L3)
+  //   Backend: app/modules/fiscal_services/api/license_payment_plan_routes.py
+  // -------------------------------------------------------------------------
+  licencePayments: {
+    options: (licenseId: string) => `/licenses/${licenseId}/payment-options` as const,
+    plans: (licenseId: string) => `/licenses/${licenseId}/payment-plans` as const,
+    plan: (licenseId: string, planId: string) =>
+      `/licenses/${licenseId}/payment-plans/${planId}` as const,
+    payInstallment: (licenseId: string, planId: string, seq: number) =>
+      `/licenses/${licenseId}/payment-plans/${planId}/installments/${seq}/pay` as const,
+  },
+
+  // -------------------------------------------------------------------------
   // Companies (business users — manage own companies)
   //   Backend: app/modules/companies/api/company_routes.py (prefix /api/v1/companies)
   // -------------------------------------------------------------------------

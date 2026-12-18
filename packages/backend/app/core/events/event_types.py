@@ -283,6 +283,19 @@ class EventType(str, Enum):
     """Automated reminder sent (email/SMS) for upcoming or overdue obligation"""
 
     # ==========================================================================
+    # LICENCE INSTALMENT PLAN EVENTS (phase L3/L4)
+    # ==========================================================================
+
+    INSTALLMENT_REMINDER = "installment.reminder"
+    """A licence instalment (tranche) falls due within the reminder window"""
+
+    INSTALLMENT_OVERDUE = "installment.overdue"
+    """A licence instalment passed its due date unpaid (grace period running)"""
+
+    INSTALLMENT_PLAN_DEFAULTED = "installment.plan_defaulted"
+    """Grace expired: the plan is defaulted, the remaining debt is due at once"""
+
+    # ==========================================================================
     # FIELD INSPECTION EVENTS
     # ==========================================================================
 

@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/licenses", tags=["licence-payment-plans"])
 
 MANUAL_OR_GATEWAY = "^(cash|check|mobile_money|card|bank_transfer|bange_wallet)$"
-PHONE_RE = re.compile(r"^\+?240?\d{9}$")
+PHONE_RE = re.compile(r"^(\+?240)?\d{9}$")
 
 
 class PaymentPlanCreateRequest(BaseModel):

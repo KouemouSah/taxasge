@@ -26,6 +26,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '@core/theme';
 import { useAuth } from '@core/hooks/use-auth';
 import { CompanyArchiveDialog } from '@modules/companies/components/company-archive-dialog';
+import { LicencePlanPanel } from '@modules/bundle-workflow/components/licence-plan-panel';
 import {
   useCompanyMembers,
   useCompanyMembership,
@@ -62,7 +63,7 @@ function statusColor(status: string | null, colors: ReturnType<typeof useAppThem
 
 export default function CompanyDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors } = useAppTheme();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
@@ -77,7 +78,7 @@ export default function CompanyDetailScreen() {
 
   const company = detail.data?.company ?? null;
   const license = detail.data?.license ?? null;
-  const obligations = detail.data?.obligations ?? [];
+  const obligations = useMemo(() => detail.data?.obligations ?? [], [detail.data?.obligations]);
 
   const pendingObligations = useMemo(
     () => obligations.filter((o) => o.status === 'pending' || o.status === 'overdue'),
@@ -257,6 +258,13 @@ export default function CompanyDetailScreen() {
               )}
             </Card.Content>
           </Card>
+
+          {/* Instalment plan — pay the next tranche / cancel (hidden once fully paid) */}
+          {license && !['paid', 'complete', 'closed'].includes(license.status) ? (
+            <View style={styles.card}>
+              <LicencePlanPanel licenseId={license.id} companyId={id} lang={i18n.language} />
+            </View>
+          ) : null}
 
           {/* Obligations */}
           <Card style={styles.card}>
