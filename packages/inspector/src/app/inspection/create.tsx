@@ -18,6 +18,7 @@ import { useLocation } from '@core/hooks/use-location';
 import { apiErrorMessage } from '@core/api/errors';
 import { generateIdempotencyKey } from '@core/api/idempotency';
 import { useCreateInspection } from '@modules/inspections/services/inspections-hooks';
+import { MissionLinkPicker } from '@modules/inspections/components/mission-link-picker';
 
 export default function CreateInspectionScreen() {
   const { t } = useTranslation();
@@ -37,6 +38,8 @@ export default function CreateInspectionScreen() {
   const createInspection = useCreateInspection(idempotencyKeyRef.current);
 
   const [notes, setNotes] = useState('');
+  // undefined = not chosen yet (picker pre-selects today's mission); '' = none
+  const [missionId, setMissionId] = useState<string | undefined>(undefined);
   const [error, setError] = useState('');
 
   // Auto-capture GPS on mount
@@ -56,6 +59,7 @@ export default function CreateInspectionScreen() {
         license_id: params.license_id,
         company_id: params.company_id,
         notes: notes.trim() || undefined,
+        mission_id: missionId || undefined,
       });
 
       // Send GPS coordinates via update (create endpoint doesn't accept GPS)
@@ -77,7 +81,7 @@ export default function CreateInspectionScreen() {
     } catch (err) {
       setError(apiErrorMessage(err, t));
     }
-  }, [params, notes, location, createInspection, t]);
+  }, [params, notes, missionId, location, createInspection, t]);
 
   const handleCancel = useCallback(() => {
     if (notes.trim()) {
@@ -144,6 +148,9 @@ export default function CreateInspectionScreen() {
             </Button>
           )}
         </View>
+
+        {/* Today's mission (M2) */}
+        <MissionLinkPicker value={missionId} onChange={setMissionId} />
 
         <Divider style={{ marginVertical: 8 }} />
 

@@ -1,7 +1,7 @@
 """Field Mission Models — Pydantic v2 models for mission planning system."""
 
 from datetime import date, datetime
-from typing import Dict, List, Optional
+from typing import List, Literal, Optional
 from uuid import UUID
 from enum import Enum
 
@@ -70,8 +70,16 @@ class MissionAgentBatchAssign(BaseModel):
 
 
 class MissionCompleteRequest(BaseModel):
-    """Complete a mission."""
+    """Complete a mission. Open inspections block the completion unless a
+    supervisor forces it with a reason (>= 10 chars, audited) — M2."""
     notes: Optional[str] = Field(None, max_length=2000)
+    force: bool = False
+    force_reason: Optional[str] = Field(None, max_length=500)
+
+
+class MyMissionStatusUpdate(BaseModel):
+    """The agent starts / ends their own participation in a mission."""
+    status: Literal["active", "completed"]
 
 
 class AgentStatusUpdate(BaseModel):

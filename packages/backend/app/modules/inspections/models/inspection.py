@@ -98,6 +98,18 @@ class SealApproveRequest(BaseModel):
     notes: Optional[str] = Field(None, max_length=2000)
 
 
+class InspectionCancelRequest(BaseModel):
+    """Cancel an inspection (M2). Reason mandatory for a supervisor or
+    after a formal notice (checked by the service: >= 10 chars)."""
+    reason: Optional[str] = Field(None, max_length=500)
+
+
+class SealLiftRequest(BaseModel):
+    """Lift an approved seal (M2). Justification mandatory unless the
+    formal notice debt is settled (checked by the service)."""
+    reason: Optional[str] = Field(None, max_length=1000)
+
+
 class FieldCollectRequest(BaseModel):
     """Collect payment in the field — cash only (decision 2026-12-18).
 
@@ -184,7 +196,13 @@ class InspectionResponse(BaseModel):
     seal_approved_at: Optional[datetime] = None
     seal_rejection_reason: Optional[str] = None
     seal_escalated_at: Optional[datetime] = None
+    seal_lifted_at: Optional[datetime] = None
+    seal_lift_reason: Optional[str] = None
     med_settled_at: Optional[datetime] = None
+
+    cancelled_at: Optional[datetime] = None
+    cancellation_reason: Optional[str] = None
+    stale_flagged_at: Optional[datetime] = None
 
     payment_collected: bool = False
     payment_id: Optional[UUID] = None
@@ -192,6 +210,8 @@ class InspectionResponse(BaseModel):
     payment_amount: Optional[Decimal] = None
 
     agent_signature: Optional[str] = None
+    signature_hash: Optional[str] = None
+    signature_signed_at: Optional[datetime] = None
 
     created_at: datetime
     updated_at: datetime

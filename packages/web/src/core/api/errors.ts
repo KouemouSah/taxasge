@@ -181,6 +181,10 @@ export function extractApiError(
         isNetworkError: false,
         isServerError,
         isRetryable: isServerError || RETRYABLE_STATUSES.has(status),
+        // The API flattens coded business errors (FastAPI handler in
+        // main.py): extra fields such as `open_inspections` sit next to
+        // `detail`.
+        raw: data,
       };
     }
 

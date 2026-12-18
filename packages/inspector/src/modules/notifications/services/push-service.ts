@@ -111,6 +111,7 @@ export function parseNotificationDeepLink(
 
     // Sent to the proposing agent: the inspection detail shows the reason.
     case 'SEAL_REJECTED':
+    case 'SEAL_LIFTED':
       return inspectionId ? `/inspection/${inspectionId}` : null;
 
     case 'INSPECTION_COMPLETED':

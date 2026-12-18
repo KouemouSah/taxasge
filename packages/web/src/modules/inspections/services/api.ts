@@ -19,6 +19,8 @@ import type {
   FilterPreset,
   FilterPresetListResponse,
   LiveStatusResponse,
+  MyMission,
+  MissionCompleteWarnings,
 } from '../types'
 
 export const inspectionApi = {
@@ -26,8 +28,23 @@ export const inspectionApi = {
   // CRUD
   // ============================================================
 
-  create: (data: { license_id: string; company_id: string; notes?: string }) =>
+  create: (data: { license_id: string; company_id: string; notes?: string; mission_id?: string }) =>
     apiClient.post<Inspection>('/inspections/', data).then(r => r.data),
+
+  /** Cancel an open inspection; reason mandatory for supervisors / after a MED */
+  cancel: (id: string, reason?: string) =>
+    apiClient.post<Inspection>(`/inspections/${id}/cancel`, { reason }).then(r => r.data),
+
+  /** Supervisor: lift an applied seal (restores the licence status) */
+  liftSeal: (id: string, reason?: string) =>
+    apiClient.post<Inspection>(`/inspections/${id}/seal/lift`, { reason }).then(r => r.data),
+
+  /** Agent: today's and upcoming missions */
+  myMissions: () =>
+    apiClient.get<{ items: MyMission[]; total: number }>('/inspections/missions/mine').then(r => r.data),
+
+  updateMyMissionStatus: (missionId: string, status: 'active' | 'completed') =>
+    apiClient.put(`/inspections/missions/mine/${missionId}/status`, { status }).then(r => r.data),
 
   get: (id: string) =>
     apiClient.get<Inspection>(`/inspections/${id}`).then(r => r.data),
@@ -270,8 +287,15 @@ export const inspectionApi = {
   removeAgent: (missionId: string, agentId: string) =>
     apiClient.delete(`/inspections/missions/${missionId}/agents/${agentId}`),
 
-  completeMission: (id: string, notes?: string) =>
-    apiClient.post(`/inspections/missions/${id}/complete`, { notes }).then(r => r.data),
+  /**
+   * Complete a mission. 409 MISSION_OPEN_INSPECTIONS while inspections are
+   * still open — a supervisor may force with a reason (audited).
+   */
+  completeMission: (id: string, notes?: string, force?: { reason: string }) =>
+    apiClient.post<{ warnings?: MissionCompleteWarnings }>(`/inspections/missions/${id}/complete`, {
+      notes,
+      ...(force ? { force: true, force_reason: force.reason } : {}),
+    }).then(r => r.data),
 
   suggestZones: () =>
     apiClient.get<ZoneSuggestion[]>('/inspections/missions/suggest-zones').then(r => r.data),

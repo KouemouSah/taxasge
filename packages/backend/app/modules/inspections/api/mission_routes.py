@@ -26,6 +26,7 @@ from app.modules.inspections.models.mission import (
     MissionUpdate,
     MissionAgentBatchAssign,
     MissionCompleteRequest,
+    MyMissionStatusUpdate,
     AgentStatusUpdate,
     MissionResponse,
     MissionListResponse,
@@ -53,6 +54,36 @@ router = APIRouter(prefix="/inspections/missions", tags=["Inspection Missions"])
 # ============================================================
 # Static paths BEFORE /{id}
 # ============================================================
+
+
+@router.get("/mine")
+async def list_my_missions(
+    db=Depends(get_database),
+    current_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("inspection.view_own")),
+):
+    """Agent: my missions of today / upcoming (and in-progress ones not yet
+    closed), with my zones, target, progress and the team (M2)."""
+    items = await MissionService.list_my_missions(db, UUID(current_user.id))
+    return {"items": items, "total": len(items)}
+
+
+@router.put("/mine/{mission_id}/status")
+async def update_my_mission_status(
+    mission_id: UUID,
+    data: MyMissionStatusUpdate,
+    db=Depends(get_database),
+    current_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("inspection.view_own")),
+):
+    """Agent: start (active) or end (completed) my participation (M2)."""
+    try:
+        async with db.transaction():
+            return await MissionService.update_my_status(
+                db, UUID(current_user.id), mission_id, data.status,
+            )
+    except ValueError as e:
+        raise to_http(e, user_lang(current_user))
 
 
 @router.post("/", status_code=201)
@@ -525,12 +556,15 @@ async def complete_mission(
     current_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("inspection.manage_missions")),
 ):
-    """Complete a mission with optional notes."""
+    """Complete a mission. Open inspections → 409 with the list unless
+    force=true with a reason; pending field cash is returned in warnings."""
     try:
         async with db.transaction():
             result = await MissionService.complete_mission(
                 db, UUID(current_user.id), mission_id,
                 notes=data.notes,
+                force=data.force,
+                force_reason=data.force_reason,
             )
     except ValueError as e:
         raise to_http(e, user_lang(current_user))

@@ -11492,7 +11492,37 @@
       "lastUpdate": "Actualizado: {time}",
       "autoRefresh": "Auto-refresh cada 30s"
     },
-    "notes": "Notas"
+    "notes": "Notas",
+    "myMission": {
+      "title": "Mi misión de hoy",
+      "link": "Vincular a la misión",
+      "none": "Sin misión",
+      "hint": "La inspección se registrará en esta misión.",
+      "progress": "{done}/{target} inspecciones"
+    },
+    "cancelInspection": {
+      "action": "Anular la inspección",
+      "confirm": "La inspección quedará anulada. Podrá crear otra hoy para esta empresa.",
+      "reason": "Motivo (obligatorio para un supervisor o tras un requerimiento, mín. 10 caracteres)",
+      "done": "Inspección anulada",
+      "cancelledBanner": "Inspección anulada",
+      "staleAuto": "Anulada automáticamente: abierta demasiado tiempo sin cobro ni requerimiento.",
+      "staleFlagged": "Abierta desde hace demasiado tiempo: ciérrela o anúlela."
+    },
+    "sealLift": {
+      "action": "Levantar el precinto",
+      "hint": "La licencia recupera su estado anterior y se notifica al titular. Si la deuda del requerimiento no está saldada, indique la justificación.",
+      "reason": "Justificación",
+      "done": "Precinto levantado",
+      "liftedBanner": "Precinto levantado el {date}"
+    },
+    "missionComplete": {
+      "openTitle": "Inspecciones aún abiertas",
+      "openHint": "Ciérrelas o anúlelas, o fuerce el cierre indicando un motivo (auditado).",
+      "forceReason": "Motivo del cierre forzado (mín. 10 caracteres)",
+      "force": "Forzar el cierre",
+      "cashWarning": "Efectivo de campo pendiente de entrega: {count} cobro(s), {amount}"
+    }
   },
   "paymentResult": {
     "loading": "Verificando su pago...",

@@ -17,6 +17,7 @@ import { StatusBadge } from '@components/ui/status-badge';
 import { SkeletonInspectionDetail } from '@components/ui/skeleton';
 import { useInspectionDetail, useUpdateInspection, useUploadPhoto } from '@modules/inspections/services/inspections-hooks';
 import { ActionButtons } from '@modules/inspections/components/action-buttons';
+import { CancelInspectionPanel } from '@modules/inspections/components/cancel-inspection-panel';
 import { PhotoGallery } from '@modules/camera/components/photo-gallery';
 import type { PhotoCapture } from '@modules/camera/services/photo-service';
 
@@ -314,8 +315,44 @@ export default function InspectionDetailScreen() {
           </>
         )}
 
+        {/* Cancelled / lifted / left open too long (M2) */}
+        {inspection.status === 'cancelled' ? (
+          <View style={styles.section}>
+            <Text variant="labelMedium" style={{ color: colors.error }}>
+              {inspection.cancellation_reason === 'stale_auto'
+                ? t('cancelInspection.staleAuto')
+                : t('cancelInspection.cancelled')}
+            </Text>
+            {inspection.cancellation_reason && inspection.cancellation_reason !== 'stale_auto' ? (
+              <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>
+                {t('cancelInspection.cancelledReason', { reason: inspection.cancellation_reason })}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+        {inspection.seal_lifted_at ? (
+          <View style={styles.section}>
+            <Text variant="labelMedium" style={{ color: colors.primary }}>
+              {t('sealLift.lifted', { date: formatDate(inspection.seal_lifted_at, 'dd/MM/yyyy HH:mm') })}
+            </Text>
+            {inspection.seal_lift_reason ? (
+              <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>
+                {inspection.seal_lift_reason}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+        {inspection.stale_flagged_at && inspection.status === 'in_progress' ? (
+          <View style={styles.section}>
+            <Text variant="labelMedium" style={{ color: colors.error }}>
+              {t('cancelInspection.staleFlagged')}
+            </Text>
+          </View>
+        ) : null}
+
         {/* Action Buttons */}
         <ActionButtons inspection={inspection} />
+        <CancelInspectionPanel inspection={inspection} />
       </ScrollView>
     </View>
   );

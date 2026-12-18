@@ -32,8 +32,12 @@ export default function CompleteInspectionScreen() {
   const [notes, setNotes] = useState('');
   const [signatureResult, setSignatureResult] = useState<SignatureResult | null>(null);
   const [error, setError] = useState('');
+  // Reset when the agent signs again (new image → must be uploaded again).
+  const [signatureSaved, setSignatureSaved] = useState(false);
+  const [signatureFailed, setSignatureFailed] = useState(false);
 
   // Predict result (safe even before data loads — defaults to non_conforme)
+  const activityChecked = inspection?.activity_conforme === true || inspection?.activity_conforme === false;
   const isConforme = inspection?.activity_conforme === true && inspection?.unpaid_obligations_count === 0;
   const predictedResult = isConforme ? 'conforme' : 'non_conforme';
   const resultColor = isConforme ? (custom.status.conforme as string) : (custom.status.nonConforme as string);
@@ -41,11 +45,20 @@ export default function CompleteInspectionScreen() {
   const handleComplete = useCallback(async () => {
     if (!id || !signatureResult) return;
 
-    // Save signature first
-    try {
-      await updateMutation.mutateAsync({ agent_signature: signatureResult.base64 });
-    } catch {
-      // Continue even if signature save fails — hash ensures integrity
+    // Save the signature first: closing without the signature evidence
+    // (server-side hash + timestamp) is refused — the agent retries instead.
+    if (!signatureSaved) {
+      try {
+        setError('');
+        await updateMutation.mutateAsync({ agent_signature: signatureResult.base64 });
+        setSignatureSaved(true);
+        setSignatureFailed(false);
+      } catch {
+        hapticError();
+        setSignatureFailed(true);
+        setError(t('complete.signatureFailed'));
+        return;
+      }
     }
 
     Alert.alert(
@@ -70,7 +83,7 @@ export default function CompleteInspectionScreen() {
         },
       ],
     );
-  }, [id, signatureResult, notes, predictedResult, completeMutation, updateMutation, t]);
+  }, [id, signatureResult, signatureSaved, notes, predictedResult, completeMutation, updateMutation, t]);
 
   if (isLoading || !inspection) return <LoadingScreen />;
 
@@ -104,8 +117,10 @@ export default function CompleteInspectionScreen() {
           </View>
           <View style={styles.summaryRow}>
             <Text variant="bodyMedium" style={{ color: colors.onSurfaceVariant }}>{t('complete.activity')}</Text>
-            <Text variant="bodyMedium" style={{ color: inspection.activity_conforme ? (custom.status.conforme as string) : (custom.status.nonConforme as string) }}>
-              {inspection.activity_conforme ? t('complete.conforme') : t('complete.nonConforme')}
+            {/* The server refuses to close an inspection whose activity check
+                was not performed: show it as missing, not as non-compliant. */}
+            <Text variant="bodyMedium" style={{ color: activityChecked ? (inspection.activity_conforme ? (custom.status.conforme as string) : (custom.status.nonConforme as string)) : colors.error }}>
+              {!activityChecked ? t('complete.activityNotChecked') : inspection.activity_conforme ? t('complete.conforme') : t('complete.nonConforme')}
             </Text>
           </View>
           <View style={styles.summaryRow}>
@@ -149,8 +164,15 @@ export default function CompleteInspectionScreen() {
             {t('inspection.signature')}
           </Text>
           <SignaturePad
-            onSignature={(result) => setSignatureResult(result)}
-            onClear={() => setSignatureResult(null)}
+            onSignature={(result) => {
+              setSignatureResult(result);
+              setSignatureSaved(false);
+            }}
+            onClear={() => {
+              setSignatureResult(null);
+              setSignatureSaved(false);
+              setSignatureFailed(false);
+            }}
             height={180}
           />
         </View>
@@ -181,14 +203,14 @@ export default function CompleteInspectionScreen() {
         <View style={styles.submitSection}>
           <Button
             mode="contained"
-            icon="check-circle"
+            icon={signatureFailed ? 'refresh' : 'check-circle'}
             onPress={handleComplete}
-            loading={completeMutation.isPending}
-            disabled={completeMutation.isPending || !signatureResult}
+            loading={completeMutation.isPending || updateMutation.isPending}
+            disabled={completeMutation.isPending || updateMutation.isPending || !signatureResult || !activityChecked}
             style={styles.submitButton}
             contentStyle={{ paddingVertical: 6 }}
           >
-            {t('inspection.complete')}
+            {signatureFailed ? t('complete.retrySignature') : t('inspection.complete')}
           </Button>
         </View>
       </ScrollView>

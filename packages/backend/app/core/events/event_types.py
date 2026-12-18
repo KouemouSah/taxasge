@@ -315,6 +315,10 @@ class EventType(str, Enum):
     SEAL_REJECTED = "inspection.seal.rejected"
     """Supervisor rejected a seal proposal — the proposing agent is notified"""
 
+    SEAL_LIFTED = "inspection.seal.lifted"
+    """Supervisor lifted an approved seal — the licence is reactivated and
+    the company owner is notified (M2)"""
+
     # ==========================================================================
     # FIELD MISSION EVENTS
     # ==========================================================================

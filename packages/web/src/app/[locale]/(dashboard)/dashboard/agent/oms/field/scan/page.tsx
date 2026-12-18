@@ -11,6 +11,8 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { inspectionApi } from '@/modules/inspections/services/api'
+import { extractApiError } from '@/core/api/errors'
+import { MissionLinkSelect } from '@/modules/inspections/components/MissionLinkSelect'
 import { fmtXAF } from '@/modules/inspections/utils/formatters'
 import type { LicenseVerification } from '@/modules/inspections/types'
 
@@ -23,6 +25,7 @@ export default function ScanPage() {
   const [searching, setSearching] = useState(false)
   const [result, setResult] = useState<LicenseVerification | null>(null)
   const [creating, setCreating] = useState(false)
+  const [missionId, setMissionId] = useState<string | undefined>(undefined)
   // Fix m2: Debounce ref for search
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -43,7 +46,7 @@ export default function ScanPage() {
     } finally {
       setSearching(false)
     }
-  }, [toast])
+  }, [toast, t])
 
   // Fix m2: Debounced search on input change
   useEffect(() => {
@@ -145,15 +148,16 @@ export default function ScanPage() {
       const inspection = await inspectionApi.create({
         license_id: result.license_id,
         company_id: result.company_id,
+        mission_id: missionId,
       })
       router.push(`/${locale}/dashboard/agent/oms/field/inspect?id=${inspection.id}`)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t('common.error')
-      toast({ title: t('common.error'), description: msg, variant: 'destructive' })
+      const apiErr = extractApiError(err, locale as 'es' | 'fr' | 'en')
+      toast({ title: t('common.error'), description: apiErr.message, variant: 'destructive' })
     } finally {
       setCreating(false)
     }
-  }, [result, locale, router, toast])
+  }, [result, missionId, locale, router, toast, t])
 
   const unpaidObligations = result?.obligations.filter(
     o => o.status === 'pending' || o.status === 'overdue'
@@ -345,6 +349,9 @@ export default function ScanPage() {
                   </CardContent>
                 </Card>
               )}
+
+              {/* Today's mission (M2) */}
+              <MissionLinkSelect value={missionId} onChange={setMissionId} />
 
               {/* Start inspection button */}
               <Button

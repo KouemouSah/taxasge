@@ -216,9 +216,13 @@ class TestMissionUse:
         assert "data.get('mission_id')" in src and "data.get('zone_id')" in src
 
     def test_snapshot_counts_only_obligations_in_agent_scope(self):
+        # M2: the scoped count lives in obligation_stats, shared by the
+        # creation snapshot and the live recomputation at completion.
         src = _fn("modules/inspections/services/inspection_service.py", "create_inspection")
-        assert "agent_obligation_scope(conn, user_id)" in src
-        assert "obligations_out_of_scope(" in src
+        assert "InspectionService.obligation_stats(conn, license_id, user_id)" in src
+        stats = _fn("modules/inspections/services/inspection_service.py", "obligation_stats")
+        assert "agent_obligation_scope(conn, user_id)" in stats
+        assert "obligations_out_of_scope(" in stats
 
     def test_formal_notice_limited_to_own_entity_obligations(self):
         src = _fn("modules/inspections/services/inspection_service.py", "issue_mise_en_demeure")

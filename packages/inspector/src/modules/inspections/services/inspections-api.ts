@@ -12,6 +12,7 @@ import type {
   InspectionListResponse,
   InspectionListFilters,
   InspectionStats,
+  MyMissionsResponse,
 } from '@modules/inspections/types/inspection.types';
 
 // ---------------------------------------------------------------------------
@@ -22,6 +23,18 @@ export interface CreateInspectionRequest {
   license_id: string;
   company_id: string;
   notes?: string;
+  /** Today's mission of the agent (the backend checks membership and site). */
+  mission_id?: string;
+}
+
+export interface CancelInspectionRequest {
+  /** Mandatory (>= 10 chars) for a supervisor or after a formal notice. */
+  reason?: string;
+}
+
+export interface SealLiftRequest {
+  /** Mandatory (>= 10 chars) unless the formal notice debt is settled. */
+  reason?: string;
 }
 
 export interface UpdateInspectionRequest {
@@ -136,6 +149,22 @@ export const inspectionsApi = {
 
   sealApprove: (id: string, data: SealApproveRequest) =>
     apiPost<InspectionDetail>(API_ENDPOINTS.inspections.sealApprove(id), data),
+
+  sealLift: (id: string, data: SealLiftRequest) =>
+    apiPost<InspectionDetail>(API_ENDPOINTS.inspections.sealLift(id), data),
+
+  cancel: (id: string, data: CancelInspectionRequest) =>
+    apiPost<InspectionDetail>(API_ENDPOINTS.inspections.cancel(id), data),
+
+  // --- My missions (agent) ---
+
+  myMissions: () => apiGet<MyMissionsResponse>(API_ENDPOINTS.missions.mine),
+
+  updateMyMissionStatus: (missionId: string, status: 'active' | 'completed') =>
+    apiPut<{ mission_id: string; my_status: string }>(
+      API_ENDPOINTS.missions.mineStatus(missionId),
+      { status },
+    ),
 
   /**
    * Collect a field payment. CRITICAL — Idempotency-Key is strongly recommended

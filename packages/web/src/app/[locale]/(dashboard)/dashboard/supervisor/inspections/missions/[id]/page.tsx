@@ -27,8 +27,12 @@ import {
   AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { inspectionApi } from '@/modules/inspections/services/api'
+import { extractApiError } from '@/core/api/errors'
 import { INSPECTION_STATUS_CONFIG, fmtXAF } from '@/modules/inspections/utils/formatters'
-import type { Mission, MissionAgent, AgentAvailability, InspectionListItem, MissionStatus } from '@/modules/inspections/types'
+import type {
+  Mission, MissionAgent, AgentAvailability, InspectionListItem, MissionStatus,
+  OpenMissionInspection,
+} from '@/modules/inspections/types'
 
 // ---------------------------------------------------------------------------
 // Status config
@@ -85,6 +89,10 @@ export default function MissionDetailPage() {
   // Status change
   const [statusAction, setStatusAction] = useState<MissionStatus | null>(null)
   const [completeNotes, setCompleteNotes] = useState('')
+  // 409 MISSION_OPEN_INSPECTIONS: list shown, supervisor may force (audited)
+  const [openInspections, setOpenInspections] = useState<OpenMissionInspection[] | null>(null)
+  const [forceReason, setForceReason] = useState('')
+  const [forceError, setForceError] = useState('')
   const [changingStatus, setChangingStatus] = useState(false)
 
   // Linked inspections (from the mission's agents)
@@ -222,13 +230,24 @@ export default function MissionDetailPage() {
     }
   }, [mission, removeAgent, toast, t, fetchMission])
 
+  // Field cash not yet handed over: completion goes through, supervisor warned.
+  const notifyPendingCash = useCallback((cash: { amount: number }[]) => {
+    if (!cash.length) return
+    const amount = cash.reduce((sum, c) => sum + (c.amount || 0), 0)
+    toast({
+      title: t('missionComplete.cashWarning', { count: cash.length, amount: fmtXAF(amount, locale) }),
+      variant: 'destructive',
+    })
+  }, [toast, t, locale])
+
   const handleStatusChange = useCallback(async () => {
     if (!mission || !statusAction) return
     setChangingStatus(true)
     try {
       if (statusAction === 'completed') {
-        await inspectionApi.completeMission(mission.id, completeNotes || undefined)
+        const res = await inspectionApi.completeMission(mission.id, completeNotes || undefined)
         toast({ title: t('mission.completed_msg') })
+        notifyPendingCash(res?.warnings?.pending_field_cash ?? [])
       } else if (statusAction === 'in_progress') {
         await inspectionApi.updateMission(mission.id, { status: 'in_progress' })
         toast({ title: t('mission.started') })
@@ -240,12 +259,40 @@ export default function MissionDetailPage() {
       setCompleteNotes('')
       fetchMission()
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t('common.error')
-      toast({ title: t('common.error'), description: msg, variant: 'destructive' })
+      const apiErr = extractApiError(err, locale as 'es' | 'fr' | 'en')
+      const open = apiErr.raw?.open_inspections
+      if (apiErr.code === 'MISSION_OPEN_INSPECTIONS' && Array.isArray(open)) {
+        setStatusAction(null)
+        setForceReason('')
+        setForceError('')
+        setOpenInspections(open as OpenMissionInspection[])
+      } else {
+        toast({ title: t('common.error'), description: apiErr.message, variant: 'destructive' })
+      }
     } finally {
       setChangingStatus(false)
     }
-  }, [mission, statusAction, completeNotes, toast, t, fetchMission])
+  }, [mission, statusAction, completeNotes, toast, t, fetchMission, locale, notifyPendingCash])
+
+  const handleForceComplete = useCallback(async () => {
+    if (!mission) return
+    setChangingStatus(true)
+    setForceError('')
+    try {
+      const res = await inspectionApi.completeMission(
+        mission.id, completeNotes || undefined, { reason: forceReason.trim() },
+      )
+      toast({ title: t('mission.completed_msg') })
+      notifyPendingCash(res?.warnings?.pending_field_cash ?? [])
+      setOpenInspections(null)
+      setCompleteNotes('')
+      fetchMission()
+    } catch (err: unknown) {
+      setForceError(extractApiError(err, locale as 'es' | 'fr' | 'en').message)
+    } finally {
+      setChangingStatus(false)
+    }
+  }, [mission, completeNotes, forceReason, toast, t, fetchMission, locale, notifyPendingCash])
 
   // =========================================================================
   // Loading
@@ -615,6 +662,45 @@ export default function MissionDetailPage() {
               className="bg-red-600 hover:bg-red-700">
               {removing ? t('common.loading') : t('mission.removeAgent')}
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* ---- Open inspections block the completion (M2) ---- */}
+      <AlertDialog open={!!openInspections} onOpenChange={(o) => { if (!o) setOpenInspections(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('missionComplete.openTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('missionComplete.openHint')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul className="max-h-40 overflow-y-auto text-sm divide-y">
+            {(openInspections ?? []).map(i => (
+              <li key={i.inspection_id} className="py-1.5 flex justify-between gap-2">
+                <button
+                  type="button"
+                  className="text-left underline-offset-2 hover:underline"
+                  onClick={() => router.push(`/${locale}/dashboard/supervisor/inspections/${i.inspection_id}`)}
+                >
+                  {i.company_name ?? '—'}
+                </button>
+                <span className="text-muted-foreground">{i.agent_name ?? '—'}</span>
+              </li>
+            ))}
+          </ul>
+          <Textarea
+            aria-label={t('missionComplete.forceReason')}
+            placeholder={t('missionComplete.forceReason')}
+            value={forceReason}
+            onChange={(e) => setForceReason(e.target.value)}
+            maxLength={500}
+            className="min-h-[70px]"
+          />
+          {forceError ? <p role="alert" className="text-sm text-destructive">{forceError}</p> : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <Button variant="destructive" onClick={handleForceComplete} disabled={changingStatus}>
+              {changingStatus ? t('common.loading') : t('missionComplete.force')}
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

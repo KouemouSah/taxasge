@@ -15,6 +15,7 @@ import { apiErrorMessage } from '@core/api/errors';
 import { formatDate, formatCurrency } from '@core/utils/format';
 import { LoadingScreen } from '@components/ui/loading-screen';
 import { useInspectionDetail, useApproveSeal } from '@modules/inspections/services/inspections-hooks';
+import { SealLiftPanel } from '@modules/inspections/components/seal-lift-panel';
 
 export default function SealReviewScreen() {
   const { t } = useTranslation();
@@ -53,7 +54,7 @@ export default function SealReviewScreen() {
 
   const handleReject = useCallback(async () => {
     if (!rejectNotes.trim()) {
-      setError(t('seal.rejectionReason') + ' obligatorio');
+      setError(t('seal.rejectReasonRequired'));
       return;
     }
     try {
@@ -99,7 +100,7 @@ export default function SealReviewScreen() {
         {/* Seal details */}
         <View style={styles.section}>
           <Text variant="labelLarge" style={[styles.sectionTitle, { color: colors.onSurfaceVariant }]}>
-            Motivo del precinto
+            {t('seal.sealReasonTitle')}
           </Text>
           <View style={[styles.reasonBox, { backgroundColor: `${custom.status.sealProposed}12` }]}>
             <MaterialCommunityIcons name="lock-alert" size={20} color={custom.status.sealProposed as string} />
@@ -109,19 +110,27 @@ export default function SealReviewScreen() {
           </View>
           {inspection.seal_notes && (
             <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant, marginTop: 8 }}>
-              Notas: {inspection.seal_notes}
+              {t('seal.sealNotes')}: {inspection.seal_notes}
             </Text>
           )}
           <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant, marginTop: 4 }}>
-            Propuesto por: {inspection.agent_name} • {inspection.seal_proposed_at ? formatDate(inspection.seal_proposed_at, 'dd/MM/yyyy HH:mm') : ''}
+            {t('seal.proposedBy')}: {inspection.agent_name} • {inspection.seal_proposed_at ? formatDate(inspection.seal_proposed_at, 'dd/MM/yyyy HH:mm') : ''}
           </Text>
         </View>
         <Divider />
 
+        {/* Applied seal: the supervisor can lift it (M2) */}
+        {inspection.status === 'seal_approved' && inspection.seal_applied ? (
+          <SealLiftPanel inspectionId={inspection.id} />
+        ) : null}
+
+        {/* Approve / reject only while the proposal is pending */}
+        {inspection.status === 'seal_proposed' ? (
+        <>
         {/* Reject notes */}
         <View style={styles.section}>
           <Text variant="labelLarge" style={[styles.sectionTitle, { color: colors.onSurfaceVariant }]}>
-            {t('seal.rejectionReason')} (si rechaza)
+            {t('seal.rejectionReason')} {t('seal.ifReject')}
           </Text>
           <TextInput
             mode="flat"
@@ -130,7 +139,7 @@ export default function SealReviewScreen() {
             multiline
             numberOfLines={3}
             maxLength={2000}
-            placeholder="Motivo del rechazo..."
+            placeholder={t('seal.rejectionReason')}
             style={{ backgroundColor: 'transparent' }}
           />
         </View>
@@ -164,6 +173,8 @@ export default function SealReviewScreen() {
             {t('seal.reject')}
           </Button>
         </View>
+        </>
+        ) : null}
       </ScrollView>
     </View>
   );

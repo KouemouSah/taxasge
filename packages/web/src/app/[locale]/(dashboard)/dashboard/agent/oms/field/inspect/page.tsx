@@ -30,6 +30,9 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { inspectionApi } from '@/modules/inspections/services/api'
 import { extractApiError } from '@/core/api/errors'
 import { SignaturePad } from '@/modules/inspections/components/SignaturePad'
+import {
+  InspectionReasonAction, InspectionLifecycleBanners,
+} from '@/modules/inspections/components/InspectionReasonAction'
 import { INSPECTION_STATUS_CONFIG, SEAL_REASONS, fmtXAF } from '@/modules/inspections/utils/formatters'
 import type { Inspection, SealReason, LicenseObligation } from '@/modules/inspections/types'
 
@@ -360,6 +363,22 @@ export default function InspectPage() {
           {t(`status.${inspection.status}`)}
         </Badge>
       </div>
+
+      {/* Cancelled / lifted / left open too long (M2) */}
+      <InspectionLifecycleBanners inspection={inspection} />
+
+      {/* Cancel an open inspection (frees today's slot for this company) */}
+      {(inspection.status === 'in_progress' || inspection.status === 'mise_en_demeure')
+        && !inspection.payment_collected && (
+        <div className="flex justify-end">
+          <InspectionReasonAction
+            kind="cancel"
+            inspectionId={inspection.id}
+            onDone={setInspection}
+            className="text-destructive"
+          />
+        </div>
+      )}
 
       {/* 1. Company info (readonly) */}
       <Card>

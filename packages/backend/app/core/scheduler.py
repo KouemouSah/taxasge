@@ -139,7 +139,7 @@ class InternalScheduler:
             (
                 "mission-stale-cleanup",
                 self._mission_stale_cleanup,
-                settings.SCHEDULER_WEEKLY_INTERVAL,
+                settings.SCHEDULER_DAILY_INTERVAL,
             ),
             (
                 "mission-auto-create",
@@ -584,7 +584,7 @@ class InternalScheduler:
                         f"REFRESH MATERIALIZED VIEW CONCURRENTLY {view}"
                     )
                     refreshed.append(view)
-                except Exception as e:
+                except Exception:
                     # CONCURRENTLY requires a unique index; fall back to blocking refresh
                     try:
                         await db.execute(f"REFRESH MATERIALIZED VIEW {view}")
@@ -608,12 +608,12 @@ class InternalScheduler:
                 await db.execute(
                     f"REFRESH MATERIALIZED VIEW CONCURRENTLY {view}"
                 )
-                logger.info(f"Inspection zone analytics view refreshed (CONCURRENTLY)")
+                logger.info("Inspection zone analytics view refreshed (CONCURRENTLY)")
                 return {"refreshed": view}
             except Exception:
                 try:
                     await db.execute(f"REFRESH MATERIALIZED VIEW {view}")
-                    logger.info(f"Inspection zone analytics view refreshed (blocking)")
+                    logger.info("Inspection zone analytics view refreshed (blocking)")
                     return {"refreshed": view}
                 except Exception as e2:
                     if "does not exist" in str(e2):
@@ -844,66 +844,60 @@ class InternalScheduler:
         return None
 
     async def _mission_stale_cleanup(self):
-        """Auto-cancel missions that were planned but never started.
-
-        Runs weekly. Cancels missions where:
-        - status = 'planned'
-        - mission_date < today - 7 days
-        Notifies supervisors of cancelled missions.
+        """Daily field cleanup (M2) — one instance at a time (session
+        advisory lock), one transaction for the state changes, e-mails after
+        the commit. See MissionService.run_stale_cleanup:
+        - planned missions never started, 7+ days past → cancelled;
+        - inspections left in progress → cancelled when nothing is at stake,
+          otherwise flagged to the supervisors;
+        - missions left in progress → completed when clean, otherwise flagged.
         """
         from app.database.connection import db_manager
         from app.core.events.event_bus import EventBus
         from app.core.events.event_types import EventType
-
-        cutoff = date.today() - timedelta(days=7)
+        from app.modules.inspections.services.mission_service import MissionService
 
         try:
             async with db_manager.get_connection() as db:
-                # Find stale missions
-                stale = await db.fetch("""
-                    SELECT fm.id, fm.title, fm.mission_date, fm.supervisor_id,
-                           u.email, u.first_name, u.last_name, u.preferred_language
-                    FROM field_missions fm
-                    JOIN users u ON u.id = fm.supervisor_id
-                    WHERE fm.status = 'planned'
-                      AND fm.mission_date < $1
-                """, cutoff)
+                got = await db.fetchval(
+                    "SELECT pg_try_advisory_lock(hashtext('field-stale-cleanup'))"
+                )
+                if not got:
+                    return {"skipped": "locked"}
+                try:
+                    async with db.transaction():
+                        stats = await MissionService.run_stale_cleanup(db)
+                    notify = stats.pop("_notify", {})
 
-                if not stale:
-                    return {"cancelled": 0}
+                    for row in notify.get("missions_cancelled", []):
+                        EventBus.publish_nowait(EventType.MISSION_CANCELLED, {
+                            "user_id": str(row["supervisor_id"]),
+                            "user_email": row["email"],
+                            "preferred_language": row["preferred_language"] or "es",
+                            "agent_name": f"{row['first_name']} {row['last_name']}".strip(),
+                            "mission_id": str(row["id"]),
+                            "mission_date": str(row["mission_date"]),
+                            "mission_title": row["title"] or str(row["mission_date"]),
+                            "cancellation_reason": "Auto-cancelled: mission date passed 7+ days ago",
+                            "zone_names": "",
+                            "target_inspections": "",
+                            "agent_count": "",
+                        })
+                    try:
+                        await MissionService.notify_stale(db, notify)
+                    except Exception as e:  # e-mails are best effort
+                        logger.warning(f"Field stale cleanup e-mails failed: {e}")
+                finally:
+                    await db.execute(
+                        "SELECT pg_advisory_unlock(hashtext('field-stale-cleanup'))"
+                    )
 
-                ids = [row["id"] for row in stale]
-
-                # Cancel them
-                await db.execute("""
-                    UPDATE field_missions
-                    SET status = 'cancelled', updated_at = NOW()
-                    WHERE id = ANY($1::uuid[])
-                      AND status = 'planned'
-                """, ids)
-
-                # Notify supervisors
-                for row in stale:
-                    EventBus.publish_nowait(EventType.MISSION_CANCELLED, {
-                        "user_id": str(row["supervisor_id"]),
-                        "user_email": row["email"],
-                        "preferred_language": row["preferred_language"] or "es",
-                        "agent_name": f"{row['first_name']} {row['last_name']}".strip(),
-                        "mission_id": str(row["id"]),
-                        "mission_date": str(row["mission_date"]),
-                        "mission_title": row["title"] or str(row["mission_date"]),
-                        "cancellation_reason": "Auto-cancelled: mission date passed 7+ days ago",
-                        "zone_names": "",
-                        "target_inspections": "",
-                        "agent_count": "",
-                    })
-
-                logger.info(f"Mission stale cleanup: {len(stale)} missions auto-cancelled")
-                return {"cancelled": len(stale)}
+                logger.info(f"Field stale cleanup: {stats}")
+                return stats
         except Exception as e:
             if "does not exist" in str(e):
                 return None
-            logger.error(f"Mission stale cleanup failed: {e}")
+            logger.error(f"Field stale cleanup failed: {e}")
         return None
 
     async def _mission_auto_create(self):
@@ -919,8 +913,6 @@ class InternalScheduler:
         After creation, auto-assigns default agents if configured.
         """
         from app.database.connection import db_manager
-        from app.core.events.event_bus import EventBus
-        from app.core.events.event_types import EventType
 
         today = date.today()
         weekday = today.weekday()  # 0=Monday

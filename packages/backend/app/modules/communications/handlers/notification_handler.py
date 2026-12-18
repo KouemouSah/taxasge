@@ -383,6 +383,13 @@ EVENT_NOTIFICATION_MAP: Dict[EventType, NotificationConfig] = {
         subject_key="notifications.inspection.seal_rejected.subject",
         requires_user_prefs=False,  # The proposing agent must know
     ),
+    EventType.SEAL_LIFTED: NotificationConfig(
+        template_code="seal_lifted",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.PUSH],
+        priority="high",
+        subject_key="notifications.inspection.seal_lifted.subject",
+        requires_user_prefs=False,  # The owner must know the licence is back
+    ),
 
     # Field Mission Events
     EventType.MISSION_AGENT_ASSIGNED: NotificationConfig(
@@ -460,6 +467,7 @@ _TEMPLATE_TO_PUSH_TYPE: Dict[str, str] = {
     "seal_proposed": "SEAL_PROPOSED",
     "seal_approved": "SEAL_APPROVED",
     "seal_rejected": "SEAL_REJECTED",
+    "seal_lifted": "SEAL_LIFTED",
     "payment_completed": "PAYMENT_COMPLETED",
     "request_submitted": "REQUEST_SUBMITTED",
     "request_approved": "REQUEST_APPROVED",

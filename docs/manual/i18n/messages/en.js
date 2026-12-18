@@ -4801,6 +4801,7 @@ window.__I18N__.en = {
       "caption": "Field control dashboard with today's commercial bundle inspections."
     },
     "s5": {
+      "m2": "If you have a mission today, the <strong>Link to mission</strong> field is filled with today's running (or planned) mission; you can pick another one or “No mission”. On the record, the <strong>Cancel the inspection</strong> button closes it without effect (reason required for a supervisor or after a formal notice).",
       "title": "5. Starting a new commercial inspection",
       "body": "To start an inspection, the agent can scan the commercial licence QR posted at the establishment (typical case when arriving at the premises) or look up the NIF manually from the office. The system validates the QR against the database and opens the inspection form pre-populated with the data (outstanding obligations, expected amounts, merchant's bundle history)."
     },
@@ -5065,6 +5066,7 @@ window.__I18N__.en = {
     "title": "OMS field work: bundle commercial inspection + payment collection + MED / sealing flow",
     "description": "OMS agents carry out <strong>commercial</strong> inspections at establishments holding bundle licences. The goal is not health-related — it is to verify that the merchant is up to date with their bundle <strong>obligations</strong> (the 3 fee_types: <code>tesoro</code>, <code>municipal</code>, <code>chamber</code>) and, if applicable, to collect outstanding amounts directly in the field (cash; mobile money is paid online). For this field work the inspector agents use the <strong>native <code>@facil/inspector</code> app</strong> (Expo/React Native, package <code>packages/inspector/</code>) which is distinct from the citizen app <code>@facil/mobile</code>. The inspector app offers licence QR scan (<code>expo-camera</code>), commercial checklist, geo-tagged photo capture (EXIF GPS), MED form + sealing proposal, time-stamped SignaturePad with SHA-256 hash. The backend implementation of the field collection lives in <code>packages/backend/app/modules/inspections/services/collection_service.py</code>.",
     "s1": {
+      "l5": "Open the <strong>My mission</strong> card on the home screen: zones, target, your own and the team's progress. Tap <strong>Start my day</strong> (the planned mission moves to <code>in_progress</code>); at the end, <strong>Finish my day</strong> — refused while one of your inspections is still open. Each new inspection is linked automatically to today's mission (pick one if there are several, or “No mission” for an ad-hoc control).",
       "title": "1. Day preparation (office, before leaving)",
       "body": "Before leaving, the agent prepares their day from the Web back-office (see <a href=\"66-agente-min-oms.html\">page 66</a>):",
       "l1": "Selects the establishments to visit (advance scheduling, day's route, or companies with overdue obligations flagged by the system)",
@@ -5188,6 +5190,7 @@ window.__I18N__.en = {
       }
     },
     "s4d": {
+      "m2": "The signature evidence (SHA-256 of the signature, the agent and the server time) is stored in a dedicated column (<code>signature_hash</code>, <code>signature_signed_at</code>), no longer inside the notes. If sending the signature fails, the app <strong>does not close</strong> the inspection and offers <strong>Retry the signature</strong>. The result (compliant / non-compliant) is <strong>recomputed at closing</strong> from the live state of your entity's obligations (an overdue instalment of a payment plan counts as unpaid). <br><strong>Cancelling an inspection</strong>: “Cancel the inspection” button on the record. The agent cancels it without a reason while it is in progress with no collection, no formal notice and no seal; after a formal notice only a supervisor can cancel it, with a reason. The (agent, company, day) slot is freed: you can create the inspection again the same day. An inspection left in progress more than 2 days (rule <code>FIELD_INSPECTION_STALE_DAYS</code>) is cancelled automatically each night when nothing is at stake; otherwise it is flagged to the supervisor.",
       "title": "4 quater. Finalise the form and sign (SignaturePad)",
       "body": "Once all actions (checklist, collection or MED, optional sealing) are completed, the agent <strong>signs the form</strong> on screen with their finger and finalises it. Implementation: <code>signature-pad.tsx</code> component based on <code>react-native-signature-canvas</code> (<code>packages/inspector/src/modules/signature/</code>). The signature is captured as <strong>Base64 PNG</strong>, together with a <strong>SHA-256 hash</strong> (tamper-detection, OWASP A08) and an <strong>ISO-8601 timestamp</strong> generated at the moment of the stroke. It is not an X.509 cryptographic signature — it is a time-stamped visual capture with an integrity hash. Backend endpoint: <code>POST /inspections/{id}/complete</code>.",
       "fig": {
@@ -5666,6 +5669,8 @@ window.__I18N__.en = {
       }
     },
     "s5": {
+      "l6": "<strong>Completing a mission</strong> — refused (409) while inspections are still in progress: the list is shown and you can open each one to close or cancel it, or <strong>force the completion</strong> with a reason (audited). Field cash not yet handed over does not block the completion but raises a warning. Every night a single job (advisory lock) cancels abandoned inspections with nothing at stake, flags the others, completes clean overdue missions (rule <code>FIELD_MISSION_STALE_GRACE_DAYS</code>) and e-mails you those that need your decision.",
+      "l5": "<strong>Lift the seal</strong> (after approval) — on the inspection record (web or app, seal review screen). No reason needed when the formal notice debt is settled; otherwise a justification is required (min. 10 characters). The licence gets back the status it had before the seal (unless another active seal keeps it suspended), the <code>license_reactivated</code> event is logged, the owner receives the <code>seal_lifted</code> e-mail and the public registry shows the seal as <em>closed</em>. Endpoint <code>POST /inspections/{id}/seal/lift</code> (permission <code>inspection.seal_approve</code>).",
       "title": "5. seal/approve decision: the supervisor's 4 alternatives",
       "intro": "When examining a <code>seal_proposed</code>, the supervisor has 4 concrete actions (implemented in <code>approve_seal</code>):",
       "l1": "<strong>Approve (approved=true)</strong> — the sealing takes effect. The business is officially closed until lifting. Owner notified.",

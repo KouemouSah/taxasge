@@ -117,6 +117,67 @@ FIELD_ERROR_MESSAGES: Dict[str, tuple] = {
         "Seal for non-payment: an expired formal notice of this inspection with "
         "still unpaid obligations is required.",
     ),
+    "INSPECTION_NOT_FOUND": (
+        "Inspección no encontrada.",
+        "Inspection introuvable.",
+        "Inspection not found.",
+    ),
+    "INSPECTION_NOT_OWNER": (
+        "Solo el agente de la inspección o un supervisor puede hacer esto.",
+        "Seul l'agent de l'inspection ou un superviseur peut faire cela.",
+        "Only the inspection's agent or a supervisor can do this.",
+    ),
+    "INSPECTION_NOT_CANCELLABLE": (
+        "Esta inspección ya no se puede anular (cerrada, anulada o precinto en curso).",
+        "Cette inspection ne peut plus être annulée (clôturée, annulée ou scellé en cours).",
+        "This inspection can no longer be cancelled (closed, cancelled or seal in progress).",
+    ),
+    "INSPECTION_HAS_PAYMENT": (
+        "Hay un cobro de campo en curso en esta inspección: no se puede anular.",
+        "Un encaissement terrain est en cours sur cette inspection : annulation impossible.",
+        "A field collection is in progress on this inspection: it cannot be cancelled.",
+    ),
+    "INSPECTION_CANCEL_SUPERVISOR": (
+        "Tras un requerimiento, solo un supervisor puede anular la inspección.",
+        "Après une mise en demeure, seul un superviseur peut annuler l'inspection.",
+        "After a formal notice, only a supervisor can cancel the inspection.",
+    ),
+    "REASON_REQUIRED": (
+        "Indique un motivo (al menos 10 caracteres).",
+        "Indiquez un motif (au moins 10 caractères).",
+        "Give a reason (at least 10 characters).",
+    ),
+    "MISSION_OPEN_INSPECTIONS": (
+        "Hay inspecciones aún en curso en esta misión. Ciérrelas o anúlelas, "
+        "o fuerce el cierre indicando un motivo.",
+        "Des inspections sont encore en cours dans cette mission. Clôturez-les ou "
+        "annulez-les, ou forcez la clôture en indiquant un motif.",
+        "Inspections are still in progress in this mission. Close or cancel them, "
+        "or force the completion with a reason.",
+    ),
+    "MISSION_NOT_IN_PROGRESS": (
+        "La misión no está en curso.",
+        "La mission n'est pas en cours.",
+        "The mission is not in progress.",
+    ),
+    "AGENT_STATUS_TRANSITION": (
+        "Cambio de estado no permitido para su participación en la misión.",
+        "Changement de statut non autorisé pour votre participation à la mission.",
+        "Status change not allowed for your participation in the mission.",
+    ),
+    "SEAL_NOT_APPLIED": (
+        "No hay precinto aplicado que levantar en esta inspección.",
+        "Aucun scellé appliqué à lever sur cette inspection.",
+        "There is no applied seal to lift on this inspection.",
+    ),
+    "SEAL_LIFT_REASON_REQUIRED": (
+        "El requerimiento no está saldado: para levantar el precinto indique la "
+        "justificación (al menos 10 caracteres).",
+        "La mise en demeure n'est pas soldée : pour lever le scellé, indiquez la "
+        "justification (au moins 10 caractères).",
+        "The formal notice is not settled: give the justification to lift the "
+        "seal (at least 10 characters).",
+    ),
     "MED_SETTLED": (
         "El requerimiento ya fue saldado por el pago de la empresa.",
         "La mise en demeure a déjà été soldée par le paiement de l'entreprise.",
@@ -130,8 +191,10 @@ class FieldError(ValueError):
 
     status_code = 422
 
-    def __init__(self, code: str, message: Optional[str] = None):
+    def __init__(self, code: str, message: Optional[str] = None,
+                 extra: Optional[Dict] = None):
         self.code = code
+        self.extra = extra or {}
         es = FIELD_ERROR_MESSAGES.get(code, (code,))[0]
         super().__init__(message or es)
 
@@ -164,9 +227,10 @@ def error_detail(code: str, message: Optional[str] = None, lang: str = "es") -> 
 def to_http(exc: ValueError, lang: str = "es") -> HTTPException:
     """FieldError → coded, translated response; plain ValueError → 422 text."""
     if isinstance(exc, FieldError):
-        return HTTPException(
-            status_code=exc.status_code, detail=error_detail(exc.code, str(exc), lang),
-        )
+        detail = error_detail(exc.code, str(exc), lang)
+        if getattr(exc, "extra", None):
+            detail.update(exc.extra)
+        return HTTPException(status_code=exc.status_code, detail=detail)
     return HTTPException(status_code=422, detail=str(exc))
 
 

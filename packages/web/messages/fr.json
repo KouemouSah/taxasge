@@ -11492,7 +11492,37 @@
       "lastUpdate": "Mis à jour : {time}",
       "autoRefresh": "Auto-refresh toutes les 30s"
     },
-    "notes": "Notes"
+    "notes": "Notes",
+    "myMission": {
+      "title": "Ma mission du jour",
+      "link": "Rattacher à la mission",
+      "none": "Sans mission",
+      "hint": "L'inspection sera rattachée à cette mission.",
+      "progress": "{done}/{target} inspections"
+    },
+    "cancelInspection": {
+      "action": "Annuler l'inspection",
+      "confirm": "L'inspection sera annulée. Vous pourrez en créer une autre aujourd'hui pour cette entreprise.",
+      "reason": "Motif (obligatoire pour un superviseur ou après une mise en demeure, 10 caractères min.)",
+      "done": "Inspection annulée",
+      "cancelledBanner": "Inspection annulée",
+      "staleAuto": "Annulée automatiquement : ouverte trop longtemps sans encaissement ni mise en demeure.",
+      "staleFlagged": "Ouverte depuis trop longtemps : clôturez-la ou annulez-la."
+    },
+    "sealLift": {
+      "action": "Lever le scellé",
+      "hint": "La licence retrouve son statut antérieur et le titulaire est notifié. Si la dette de la mise en demeure n'est pas soldée, indiquez la justification.",
+      "reason": "Justification",
+      "done": "Scellé levé",
+      "liftedBanner": "Scellé levé le {date}"
+    },
+    "missionComplete": {
+      "openTitle": "Inspections encore ouvertes",
+      "openHint": "Clôturez-les ou annulez-les, ou forcez la clôture avec un motif (audité).",
+      "forceReason": "Motif de la clôture forcée (10 caractères min.)",
+      "force": "Forcer la clôture",
+      "cashWarning": "Espèces terrain non remises : {count} encaissement(s), {amount}"
+    }
   },
   "paymentResult": {
     "loading": "Verification de votre paiement...",

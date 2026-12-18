@@ -33,6 +33,8 @@ from app.modules.inspections.models.inspection import (
     MiseEnDemeureRequest,
     SealProposeRequest,
     SealApproveRequest,
+    InspectionCancelRequest,
+    SealLiftRequest,
     FieldCollectRequest,
     InspectionResponse,
     InspectionListResponse,
@@ -687,6 +689,46 @@ async def approve_seal(
                 db, inspection_id, UUID(current_user.id),
                 approved=data.approved,
                 notes=data.notes,
+            )
+    except ValueError as e:
+        raise to_http(e, user_lang(current_user))
+    return InspectionResponse(**result)
+
+
+@router.post("/{inspection_id}/cancel", response_model=InspectionResponse)
+async def cancel_inspection(
+    inspection_id: UUID,
+    data: InspectionCancelRequest,
+    db=Depends(get_database),
+    current_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("inspection.create")),
+):
+    """Cancel an inspection: its agent while nothing is at stake, a
+    supervisor in scope (with a reason) also after a formal notice (M2)."""
+    try:
+        async with db.transaction():
+            result = await InspectionService.cancel_inspection(
+                db, inspection_id, UUID(current_user.id), reason=data.reason,
+            )
+    except ValueError as e:
+        raise to_http(e, user_lang(current_user))
+    return InspectionResponse(**result)
+
+
+@router.post("/{inspection_id}/seal/lift", response_model=InspectionResponse)
+async def lift_seal(
+    inspection_id: UUID,
+    data: SealLiftRequest,
+    db=Depends(get_database),
+    current_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("inspection.seal_approve")),
+):
+    """Supervisor lifts an approved seal: the licence is reactivated.
+    Justification required unless the formal notice debt is settled (M2)."""
+    try:
+        async with db.transaction():
+            result = await InspectionService.lift_seal(
+                db, inspection_id, UUID(current_user.id), reason=data.reason,
             )
     except ValueError as e:
         raise to_http(e, user_lang(current_user))
