@@ -16,6 +16,7 @@ export {
   useUpdateMemberRole,
   useRemoveMember,
   useDownloadLicensePdf,
+  useDownloadPaymentAttestation,
   useArchiveCompany,
   isArchiveBlockedError,
   getArchiveBlockers,
@@ -24,4 +25,4 @@ export type {
   CompanyMembershipPermissions,
   ArchiveBlockers,
 } from './services/companies-hooks';
-export { downloadLicensePdf } from './services/company-pdf';
+export { downloadLicensePdf, downloadPaymentAttestation } from './services/company-pdf';

@@ -4,7 +4,8 @@
  * Public verification of inspection documents (phase C — migration 344).
  *
  * QR printed on inspection reports, formal notices (mise en demeure), seal
- * notices, mission reports and inspection exports:
+ * notices, mission reports, inspection exports and licence payment
+ * attestations (migration 346 — live ministry processing progress):
  *   /verify/document/{code}?t={hmac}
  * The backend answers identically for an unknown code and a forged token.
  * Inspection documents show their LIVE state (notice settled, seal decided);
@@ -25,6 +26,10 @@ interface DocumentSummary {
   non_conforme?: number | null;
   total_collected?: number | null;
   currency?: string | null;
+  fiscal_year?: number | null;
+  obligations?: number | null;
+  processed?: number | null;
+  amount_paid?: number | null;
 }
 
 interface DocumentResult {
@@ -42,10 +47,13 @@ interface DocumentResult {
   summary?: DocumentSummary | null;
 }
 
-const DOC_TYPES = ['inspection_report', 'mise_en_demeure', 'seal', 'mission_report', 'inspection_export'] as const;
+const DOC_TYPES = [
+  'inspection_report', 'mise_en_demeure', 'seal', 'mission_report', 'inspection_export',
+  'payment_attestation',
+] as const;
 const STATES = [
   'conforme', 'non_conforme', 'pending', 'settled', 'overdue', 'proposed', 'approved',
-  'rejected', 'closed', 'planned', 'in_progress', 'completed', 'cancelled',
+  'rejected', 'closed', 'planned', 'in_progress', 'completed', 'cancelled', 'paid', 'complete',
 ] as const;
 
 function known<T extends string>(list: readonly T[], value?: string | null): value is T {
@@ -118,6 +126,12 @@ export default function VerifyDocumentPage() {
   }
 
   const valid = result.valid;
+  const summary = result.summary;
+  const progress =
+    summary?.obligations !== undefined && summary?.obligations !== null &&
+    summary?.processed !== undefined && summary?.processed !== null
+      ? t('progressValue', { processed: summary.processed, total: summary.obligations })
+      : null;
   const docLabel = known(DOC_TYPES, result.doc_type) ? t(`docType.${result.doc_type}`) : null;
   const stateLabel = known(STATES, result.state) ? t(`state.${result.state}`) : result.state;
 
@@ -138,6 +152,14 @@ export default function VerifyDocumentPage() {
           t('field.collected'),
           result.summary?.total_collected !== undefined && result.summary?.total_collected !== null
             ? `${fmtNumber(result.summary.total_collected)} ${result.summary.currency || ''}`.trim()
+            : null,
+        ],
+        [t('field.fiscalYear'), summary?.fiscal_year ? String(summary.fiscal_year) : null],
+        [t('field.progress'), progress],
+        [
+          t('field.amountPaid'),
+          summary?.amount_paid !== undefined && summary?.amount_paid !== null
+            ? `${fmtNumber(summary.amount_paid)} ${summary.currency || ''}`.trim()
             : null,
         ],
         [t('field.issuedAt'), fmtDate(result.issued_at)],
@@ -174,6 +196,9 @@ export default function VerifyDocumentPage() {
                 </div>
               ))}
           </dl>
+          {valid && result.doc_type === 'payment_attestation' && (
+            <p className="mt-4 text-xs font-medium">{t('attestationNote')}</p>
+          )}
           <p className="mt-4 text-xs text-muted-foreground">{t('privacyNote')}</p>
         </CardContent>
       </Card>

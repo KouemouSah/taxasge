@@ -9,6 +9,8 @@ interface PaymentModeSwitcherProps {
   onChange: (mode: ProcessingMode) => void
   locale: string
   disabled?: boolean
+  /** Modes the backend still accepts (a mode is locked after the first payment). */
+  available?: ProcessingMode[]
 }
 
 const modeLabels: Record<ProcessingMode, { es: string; fr: string; en: string }> = {
@@ -37,7 +39,7 @@ const modeDescriptions: Record<ProcessingMode, { es: string; fr: string; en: str
   },
 }
 
-export function PaymentModeSwitcher({ value, onChange, locale, disabled }: PaymentModeSwitcherProps) {
+export function PaymentModeSwitcher({ value, onChange, locale, disabled, available }: PaymentModeSwitcherProps) {
   const lang = (locale === 'fr' ? 'fr' : locale === 'en' ? 'en' : 'es') as 'es' | 'fr' | 'en'
 
   return (
@@ -47,7 +49,9 @@ export function PaymentModeSwitcher({ value, onChange, locale, disabled }: Payme
       disabled={disabled}
       className="space-y-3"
     >
-      {(['per_line', 'consolidated'] as ProcessingMode[]).map((mode) => (
+      {(['per_line', 'consolidated'] as ProcessingMode[])
+        .filter((mode) => !available || available.length === 0 || available.includes(mode))
+        .map((mode) => (
         <div
           key={mode}
           className={`flex items-start space-x-3 rounded-lg border p-4 transition-colors ${

@@ -30,6 +30,7 @@ import {
   useCompanyMembers,
   useCompanyMembership,
   useDownloadLicensePdf,
+  useDownloadPaymentAttestation,
 } from '@modules/companies';
 import {
   useBundleMyCompanyDetail,
@@ -40,7 +41,11 @@ function statusColor(status: string | null, colors: ReturnType<typeof useAppThem
   switch (status) {
     case 'active':
     case 'paid':
+    case 'complete':
       return colors.tertiary;
+    case 'open':
+    case 'partial':
+      return colors.primary;
     case 'pending':
     case 'pending_payment':
     case 'draft':
@@ -68,6 +73,7 @@ export default function CompanyDetailScreen() {
   const detail = useBundleMyCompanyDetail(id);
   const members = useCompanyMembers(id ?? null);
   const downloadPdf = useDownloadLicensePdf();
+  const downloadAttestation = useDownloadPaymentAttestation();
 
   const company = detail.data?.company ?? null;
   const license = detail.data?.license ?? null;
@@ -95,6 +101,17 @@ export default function CompanyDetailScreen() {
       },
     );
   }, [downloadPdf, id, t]);
+
+  const handleDownloadAttestation = useCallback(() => {
+    if (!id) return;
+    downloadAttestation.mutate(
+      { companyId: id, language: 'es' },
+      {
+        onError: (err) =>
+          setSnackbar(err instanceof Error ? err.message : t('companies.errors.unknown')),
+      },
+    );
+  }, [downloadAttestation, id, t]);
 
   const handlePayObligations = useCallback(() => {
     if (!id) return;
@@ -218,6 +235,20 @@ export default function CompanyDetailScreen() {
                   >
                     {t('companies.detail.actions.downloadLicense')}
                   </Button>
+                  {license.attestation_available ? (
+                    <Button
+                      mode="outlined"
+                      icon="receipt"
+                      onPress={handleDownloadAttestation}
+                      loading={downloadAttestation.isPending}
+                      disabled={downloadAttestation.isPending}
+                      style={{ marginTop: 8, alignSelf: 'center' }}
+                      accessibilityLabel={t('companies.detail.actions.downloadAttestation')}
+                      accessibilityHint={t('companies.detail.actions.attestationHint')}
+                    >
+                      {t('companies.detail.actions.downloadAttestation')}
+                    </Button>
+                  ) : null}
                 </>
               ) : (
                 <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>

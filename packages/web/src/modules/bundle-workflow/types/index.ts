@@ -176,6 +176,8 @@ export interface BundleInitiateResponse {
   fiscalYear: number
   currency: string
   processingModesAvailable: ProcessingMode[]
+  /** Mode chosen at the year's first payment — the other one is refused (409). */
+  processingModeLocked?: ProcessingMode | null
   companyCreated?: boolean
   companyAlreadyExisted?: boolean
 }

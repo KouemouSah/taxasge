@@ -400,6 +400,11 @@ export function useBundleWizard(): UseBundleWizardReturn {
       }
 
       setLicenseData(result)
+      // A mode locked by an earlier payment of the year is the only one the
+      // backend accepts (PROCESSING_MODE_LOCKED otherwise).
+      if (result.processingModeLocked) {
+        setSelectedMode(result.processingModeLocked)
+      }
 
       // Auto-select all payable obligations
       const payableIds = result.obligations

@@ -31,6 +31,9 @@ import asyncpg
 
 DOC_TYPES = frozenset({
     "inspection_report", "mise_en_demeure", "seal", "mission_report", "inspection_export",
+    # Licence payment attestation (migration 346): proves the payment, NOT
+    # the licence — its QR shows the live ministry processing progress.
+    "payment_attestation",
 })
 SNAPSHOT_TYPES = frozenset({"inspection_export"})
 
@@ -85,7 +88,7 @@ async def ensure_document_code(
     entity_id: Any = None,
     issued_by: Any = None,
 ) -> str:
-    """Stable code of an inspection document (created on first issue)."""
+    """Stable code of a source-bound document (created on first issue)."""
     if doc_type not in DOC_TYPES or doc_type in SNAPSHOT_TYPES:
         raise ValueError(f"not a source-bound document type: {doc_type}")
     if source_id is None:
@@ -150,6 +153,50 @@ _PAID_OBLIGATION_STATES = ("paid", "processing", "completed")
 
 def _iso(value) -> Optional[str]:
     return value.isoformat() if value is not None and hasattr(value, "isoformat") else None
+
+
+async def _attestation_view(db, license_id) -> Optional[Dict[str, Any]]:
+    """Live view of a licence payment attestation.
+
+    state 'paid'     → paid, the ministries are still processing;
+    state 'complete' → every obligation processed, licence delivered.
+    A licence that fell back below 'paid' (data correction) vouches nothing.
+    """
+    row = await db.fetchrow(
+        """
+        SELECT cl.status, cl.fiscal_year, cl.amount_paid,
+               cl.attestation_generated_at, c.legal_name,
+               COUNT(lo.id) FILTER (WHERE lo.status <> 'cancelled') AS obligations,
+               COUNT(lo.id) FILTER (WHERE lo.status IN ('completed', 'waived'))
+                   AS processed
+        FROM commercial_licenses cl
+        JOIN companies c ON c.id = cl.company_id
+        LEFT JOIN license_obligations lo ON lo.license_id = cl.id
+        WHERE cl.id = $1
+        GROUP BY cl.id, c.legal_name
+        """,
+        license_id,
+    )
+    if not row:
+        return None
+    if row["status"] == "closed":
+        state = "closed"
+    elif row["status"] in ("paid", "complete"):
+        state = row["status"]
+    else:
+        return None
+    return {
+        "company_name": row["legal_name"],
+        "document_date": _iso(row["attestation_generated_at"]),
+        "state": state,
+        "summary": {
+            "fiscal_year": row["fiscal_year"],
+            "obligations": row["obligations"],
+            "processed": row["processed"],
+            "amount_paid": float(row["amount_paid"] or 0),
+            "currency": "XAF",
+        },
+    }
 
 
 async def _inspection_view(db, doc_type: str, source_id) -> Optional[Dict[str, Any]]:
@@ -242,6 +289,12 @@ async def public_view(db: asyncpg.Connection, code: str, token: Optional[str]) -
                 "total_collected", "currency",
             )
         }
+        return view
+    if doc_type == "payment_attestation":
+        detail = await _attestation_view(db, reg["source_id"])
+        if detail is None:
+            return None
+        view.update(detail)
         return view
     if doc_type == "mission_report":
         row = await db.fetchrow(

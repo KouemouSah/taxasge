@@ -325,6 +325,70 @@ async def download_my_license_pdf(
     )
 
 
+@router.get("/my-companies/{company_id}/payment-attestation")
+async def download_my_payment_attestation(
+    company_id: str,
+    language: str = Query("es", pattern="^(es|fr|en)$"),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db=Depends(get_database),
+):
+    """Payment attestation of the company's latest fully paid licence.
+
+    Proves the payment only (the licence certificate is issued once the
+    ministries have processed every obligation). Same ownership rule as
+    license-pdf. 409 while the licence is not fully paid.
+    """
+    from fastapi.responses import Response
+    from app.modules.fiscal_services.services.license_pdf_service import license_pdf_service
+
+    user_id = UUID(current_user.id if hasattr(current_user, 'id') else current_user.get("sub"))
+    try:
+        company_uuid = UUID(company_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="No license found for this company")
+
+    ownership = await db.fetchval(
+        "SELECT 1 FROM user_company_roles WHERE user_id = $1 AND company_id = $2",
+        user_id, company_uuid,
+    )
+    if not ownership:
+        raise HTTPException(status_code=403, detail="You don't have access to this company")
+
+    license_id = await db.fetchval("""
+        SELECT id FROM commercial_licenses
+        WHERE company_id = $1 AND status IN ('paid', 'complete')
+        ORDER BY fiscal_year DESC LIMIT 1
+    """, company_uuid)
+    if not license_id:
+        raise HTTPException(status_code=409, detail=_error_detail("LICENSE_NOT_PAID"))
+
+    try:
+        pdf_bytes, number = await license_pdf_service.generate_payment_attestation(
+            db, str(license_id), language, issued_by=str(user_id),
+        )
+    except ValueError:
+        raise HTTPException(status_code=409, detail=_error_detail("LICENSE_NOT_PAID"))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    # Record the number on first download if the post-commit handler has not
+    # run yet (the registry code is stable, so the number is too).
+    await db.execute("""
+        UPDATE commercial_licenses
+        SET attestation_number = $2,
+            attestation_generated_at = COALESCE(attestation_generated_at, NOW())
+        WHERE id = $1 AND attestation_number IS NULL
+    """, license_id, number)
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{number}.pdf"',
+        },
+    )
+
+
 @router.get("/search-company")
 async def search_eligible_company(
     q: str = Query(..., min_length=2, max_length=100),
@@ -630,6 +694,21 @@ _error_messages = {
         "fr": "Mode de paiement invalide (per_line ou consolidated)",
         "en": "Invalid payment mode (per_line or consolidated)",
     },
+    "LICENSE_NOT_PAID": {
+        "es": "El atestado de pago se emite cuando todas las obligaciones del año están pagadas",
+        "fr": "L'attestation de paiement est délivrée lorsque toutes les obligations de l'année sont payées",
+        "en": "The payment attestation is issued once every obligation of the year is paid",
+    },
+    "PROCESSING_MODE_LOCKED": {
+        "es": "El modo de pago de esta licencia ya fue elegido en el primer pago del año y no puede cambiarse",
+        "fr": "Le mode de paiement de cette licence a été choisi au premier paiement de l'année et ne peut plus être modifié",
+        "en": "This license's payment mode was chosen at the first payment of the year and can no longer be changed",
+    },
+    "CONSOLIDATED_REQUIRES_ALL": {
+        "es": "El Modo B (consolidado) exige pagar todas las obligaciones pendientes a la vez",
+        "fr": "Le Mode B (consolidé) exige de payer toutes les obligations en attente en une seule fois",
+        "en": "Mode B (consolidated) requires paying all pending obligations at once",
+    },
     "INVALID_PAYMENT_METHOD": {
         "es": "Método de pago no soportado",
         "fr": "Méthode de paiement non supportée",
@@ -706,7 +785,7 @@ def _error_status(code: str) -> int:
         return 403
     if code.endswith("RACE_CONDITION") or code == "PAYMENT_ALREADY_IN_PROGRESS":
         return 409
-    if code in ("LICENSE_ALREADY_COMPLETE",):
+    if code in ("LICENSE_ALREADY_COMPLETE", "PROCESSING_MODE_LOCKED"):
         return 409
     if code == "PAYMENT_INITIATION_FAILED":
         return 503

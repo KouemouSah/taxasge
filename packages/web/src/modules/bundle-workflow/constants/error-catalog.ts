@@ -68,6 +68,33 @@ export const BUNDLE_ERROR_CATALOG: Record<string, BundleErrorCatalogEntry> = {
     cta: 'back',
   },
 
+  PROCESSING_MODE_LOCKED: {
+    title: {
+      es: 'Modo de pago bloqueado',
+      fr: 'Mode de paiement verrouillé',
+      en: 'Payment mode locked',
+    },
+    hint: {
+      es: 'El modo elegido en el primer pago del año se mantiene. Vuelva atrás y continúe con ese modo.',
+      fr: 'Le mode choisi au premier paiement de l\'année est conservé. Revenez en arrière et poursuivez avec ce mode.',
+      en: 'The mode chosen at the first payment of the year is kept. Go back and continue with that mode.',
+    },
+    cta: 'back',
+  },
+  CONSOLIDATED_REQUIRES_ALL: {
+    title: {
+      es: 'Modo B: todo a la vez',
+      fr: 'Mode B : tout en une fois',
+      en: 'Mode B: everything at once',
+    },
+    hint: {
+      es: 'El Modo B exige pagar todas las obligaciones pendientes. Seleccione todas o elija el Modo A.',
+      fr: 'Le Mode B exige de payer toutes les obligations en attente. Sélectionnez-les toutes ou choisissez le Mode A.',
+      en: 'Mode B requires paying every pending obligation. Select them all or choose Mode A.',
+    },
+    cta: 'inline',
+  },
+
   // ── 404 — not found ───────────────────────────────────────────
   LICENSE_NOT_FOUND: {
     title: {

@@ -251,8 +251,11 @@ class EventType(str, Enum):
     LICENSE_CREATED = "license.created"
     """Commercial license created (obligations generated, ready for payment)"""
 
+    LICENSE_PAID = "license.paid"
+    """All obligations settled — issue the payment attestation (not the licence)"""
+
     LICENSE_COMPLETED = "license.completed"
-    """All obligations completed — trigger PDF generation + email to citizen"""
+    """All obligations processed by the ministries — issue the licence certificate"""
 
     LICENSE_COUNTER_REFRESH = "license.counter_refresh"
     """Async counter refresh — recalculate paid/overdue counts post-commit"""

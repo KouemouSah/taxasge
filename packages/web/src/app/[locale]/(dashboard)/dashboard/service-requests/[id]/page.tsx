@@ -52,6 +52,7 @@ import { DynamicDataSections } from '@/modules/service-requests/components/Dynam
 import { CitizenDocumentPreview } from '@/modules/service-requests/components/CitizenDocumentPreview'
 import { serviceRequestsApi } from '@/modules/service-requests/services/api'
 import { paymentsApi } from '@/modules/payments/services'
+import { bundleWorkflowApi } from '@/modules/bundle-workflow/services/bundle-workflow-api'
 import { toast } from 'sonner'
 import type { DetailViewDocumentInfo } from '@/modules/service-requests/types'
 
@@ -372,6 +373,20 @@ export default function ServiceRequestDetailPage() {
                             <span className="text-sm font-normal text-muted-foreground">RC: {bd.registration_number}</span>
                           )}
                         </CardTitle>
+                        {bd.company_id && (bd.license_status === 'paid' || bd.license_status === 'complete') && (
+                          <Button
+                            variant="outline" size="sm" className="h-7 text-xs gap-1"
+                            title={t('bundle.attestationHint')}
+                            onClick={() => {
+                              bundleWorkflowApi
+                                .downloadPaymentAttestation(bd.company_id as string, locale)
+                                .catch(() => toast.error(t('bundle.attestationError')))
+                            }}
+                          >
+                            <Download className="h-3 w-3" />
+                            {t('bundle.downloadAttestation')}
+                          </Button>
+                        )}
                         {bd.certificate_url && (
                           <Button variant="outline" size="sm" className="h-7 text-xs gap-1" asChild>
                             <a href={bd.certificate_url} target="_blank" rel="noopener noreferrer">

@@ -14,7 +14,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   Building2, Plus, MapPin, RefreshCw, ArrowRight,
-  AlertTriangle, CheckCircle2, Clock, DollarSign, Shield,
+  AlertTriangle, CheckCircle2, Clock, DollarSign, Receipt, Shield,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -29,6 +29,7 @@ import { bundleWorkflowApi } from '@/modules/bundle-workflow/services/bundle-wor
 const STATUS_CONFIG: Record<string, { color: string; icon: typeof Clock }> = {
   open:     { color: 'bg-blue-100 text-blue-800', icon: Clock },
   partial:  { color: 'bg-yellow-100 text-yellow-800', icon: DollarSign },
+  paid:     { color: 'bg-info-subtle text-info-subtle-foreground', icon: Receipt },
   complete: { color: 'bg-green-100 text-green-800', icon: CheckCircle2 },
   overdue:  { color: 'bg-red-100 text-red-800', icon: AlertTriangle },
   closed:   { color: 'bg-gray-100 text-gray-800', icon: Shield },

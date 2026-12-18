@@ -920,7 +920,14 @@
         "active": "Activa",
         "expired": "Vencida",
         "revoked": "Revocada",
-        "cancelled": "Cancelada"
+        "cancelled": "Cancelada",
+        "open": "Abierta",
+        "partial": "Pago parcial",
+        "paid": "Pagada — en tramitación",
+        "complete": "Licencia expedida",
+        "overdue": "Vencida",
+        "suspended": "Suspendida",
+        "closed": "Cerrada"
       }
     },
     "obligations": {
@@ -992,7 +999,9 @@
         "delete": "Eliminar",
         "manageMembers": "Gestionar",
         "downloadLicense": "Descargar licencia (PDF)",
-        "viewPayments": "Historial de pagos"
+        "viewPayments": "Historial de pagos",
+        "downloadAttestation": "Atestado de pago (PDF)",
+        "attestationHint": "Acredita el pago íntegro; la licencia se expide cuando cada ministerio haya tramitado su parte."
       }
     },
     "form": {

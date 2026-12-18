@@ -394,10 +394,18 @@ class ManualValidationProcessor(PaymentProcessorBase):
         )
         if sr_wf == "BUNDLE_PAYMENT":
             # Check if all sibling splits are now completed
+            # A rejected/expired/cancelled split will never complete: it must
+            # not keep the request in PAYMENT_PROCESSING forever (its
+            # obligations were released and can be paid in a new request).
             pending_splits = await db.fetchval("""
                 SELECT COUNT(*) FROM service_payments
                 WHERE service_request_id = $1
                   AND workflow_status != 'completed'
+                  AND status IN ('pending', 'processing')
+                  AND workflow_status::text NOT IN (
+                      'rejected_by_agent', 'cancelled_by_user',
+                      'cancelled_by_agent', 'expired'
+                  )
             """, sr_id)
             if pending_splits == 0:
                 await db.execute("""
@@ -550,6 +558,15 @@ class ManualValidationProcessor(PaymentProcessorBase):
                     rejection_reason,
                     list(allowed_statuses),
                 )
+                if updated:
+                    # L1: a rejected split gives its licence obligations
+                    # back (payable again) in the same transaction.
+                    from app.modules.fiscal_services.services.license_service import (
+                        LicenseService,
+                    )
+                    await LicenseService.release_payment_obligations(
+                        db, payment_id, reason="rejected_by_agent",
+                    )
                 if updated and in_tx is not None:
                     await in_tx(db, updated)
 

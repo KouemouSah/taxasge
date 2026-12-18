@@ -1485,7 +1485,10 @@
       "updateSuccess": "Estado actualizado exitosamente",
       "updateError": "Error al actualizar el estado",
       "loadError": "Error al cargar los datos",
-      "back": "Volver"
+      "back": "Volver",
+      "statusPaid": "Pagada — en tramitación",
+      "eventLicensePaid": "Licencia pagada — atestado de pago emitido",
+      "eventPaymentReleased": "Pago fallido — obligaciones liberadas"
     },
     "configRules": {
       "title": "Reglas de Configuración Fiscal",
@@ -7438,6 +7441,11 @@
     "paymentSlip": {
       "download": "Descargar comprobante de pago",
       "error": "No se pudo descargar el comprobante. Inténtelo de nuevo."
+    },
+    "bundle": {
+      "downloadAttestation": "Atestado de pago",
+      "attestationHint": "Acredita el pago íntegro. La licencia se expide cuando cada ministerio haya tramitado su parte.",
+      "attestationError": "No se pudo descargar el atestado de pago"
     }
   },
   "treasury": {
@@ -11934,7 +11942,12 @@
     "overdue": "Vencida",
     "viewDetail": "Ver detalle",
     "back": "Volver",
-    "fiscalYear": "Año Fiscal"
+    "fiscalYear": "Año Fiscal",
+    "paid": "Pagada — en tramitación",
+    "downloadAttestation": "Atestado de pago",
+    "attestationHint": "Acredita el pago íntegro. La licencia se expide cuando cada ministerio haya tramitado su parte.",
+    "closed": "Cerrada",
+    "suspended": "Suspendida"
   },
   "documentVerify": {
     "loading": "Verificando el documento…",
@@ -11951,7 +11964,8 @@
       "mise_en_demeure": "Requerimiento de pago",
       "seal": "Acta de precinto",
       "mission_report": "Informe de misión",
-      "inspection_export": "Informe de inspecciones (exportación)"
+      "inspection_export": "Informe de inspecciones (exportación)",
+      "payment_attestation": "Atestado de pago de licencia"
     },
     "state": {
       "conforme": "Conforme",
@@ -11966,7 +11980,9 @@
       "planned": "Planificada",
       "in_progress": "En curso",
       "completed": "Completada",
-      "cancelled": "Cancelada"
+      "cancelled": "Cancelada",
+      "paid": "Pagada — en tramitación por los ministerios",
+      "complete": "Licencia expedida"
     },
     "field": {
       "code": "Código",
@@ -11982,8 +11998,13 @@
       "conforme": "Conformes",
       "nonConforme": "No conformes",
       "collected": "Recaudado",
-      "issuedAt": "Registrado el"
-    }
+      "issuedAt": "Registrado el",
+      "fiscalYear": "Año fiscal",
+      "progress": "Tramitación ministerial",
+      "amountPaid": "Importe pagado"
+    },
+    "progressValue": "{processed} de {total} obligaciones tramitadas",
+    "attestationNote": "Un atestado de pago acredita el pago, no la licencia: ésta se expide cuando todos los ministerios han tramitado su parte."
   },
   "batchSlip": {
     "download": "Descargar comprobante del lote",

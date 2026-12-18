@@ -636,14 +636,15 @@ class DocumentVerificationResponse(BaseModel):
 @router.get(
     "/document/{code}",
     response_model=DocumentVerificationResponse,
-    summary="Verify an inspection document (public)",
+    summary="Verify a registered document (public)",
 )
 async def verify_document(
     code: str = Path(..., min_length=12, max_length=16),
     t: str = Query(..., min_length=1, max_length=64, description="Verification token (from QR code)"),
 ):
-    """Verify an inspection report, formal notice, seal notice, mission report
-    or inspection export. Unknown code and wrong token get the same answer."""
+    """Verify an inspection report, formal notice, seal notice, mission report,
+    inspection export or licence payment attestation. Unknown code and wrong
+    token get the same answer."""
     from app.modules.shared.services.document_registry import public_view
 
     async with db_manager.get_connection() as db:

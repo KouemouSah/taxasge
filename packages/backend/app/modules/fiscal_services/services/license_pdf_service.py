@@ -22,7 +22,7 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import asyncpg
 from loguru import logger
@@ -185,6 +185,11 @@ TRANSLATIONS = {
 }
 
 
+# Obligation statuses whose amount has been received (processing = paid,
+# being processed by the ministry).
+_PAID_OBLIGATION_STATUSES = ("paid", "processing", "completed")
+
+
 def _format_amount(amount) -> str:
     """Format amount as XAF with space thousands separator."""
     try:
@@ -323,9 +328,12 @@ class LicensePDFService:
         for ob in obligations_rows:
             amt = Decimal(str(ob["amount"] or 0))
             pen = Decimal(str(ob["penalty_amount"] or 0))
-            total_amount += amt
+            # Waived / cancelled obligations are listed but not owed.
+            if ob["status"] not in ("waived", "cancelled"):
+                total_amount += amt
             total_penalties += pen
-            if ob["status"] in ("paid", "completed"):
+            # 'processing' = paid, the ministry is processing it: it is paid.
+            if ob["status"] in _PAID_OBLIGATION_STATUSES:
                 total_paid += amt
             if ob["status"] == "overdue":
                 is_overdue = True
@@ -333,7 +341,7 @@ class LicensePDFService:
                 has_any_penalty = True
 
             status_key = f"status_{ob['status']}" if f"status_{ob['status']}" in texts else "status_pending"
-            status_class = "paid" if ob["status"] in ("paid", "completed") else (
+            status_class = "paid" if ob["status"] in _PAID_OBLIGATION_STATUSES else (
                 "overdue" if ob["status"] == "overdue" else "pending"
             )
 
@@ -352,7 +360,7 @@ class LicensePDFService:
             })
 
         balance = total_amount - total_paid
-        is_fully_paid = balance <= 0 and total_amount > 0
+        is_fully_paid = balance <= 0 and obligation_count > 0
 
         obligation_groups = [
             {"ministry_name": name, "obligations": items}
@@ -382,6 +390,8 @@ class LicensePDFService:
         license_id: str,
         texts: Dict[str, str],
         language: str = "es",
+        verification_url: Optional[str] = None,
+        license_ref: Optional[str] = None,
     ) -> bytes:
         """Internal: generate license PDF with caller-provided texts.
 
@@ -469,9 +479,17 @@ class LicensePDFService:
         from app.config import get_settings
         app_settings = get_settings()
         frontend_url = getattr(app_settings, 'FRONTEND_URL', 'https://facil.gq')
-        license_ref = f"LIC-{lic.get('fiscal_year', '')}-{str(license_id)[:8].upper()}"
-        token = self.generate_verification_token(license_id, str(total_amount))
-        verification_url = f"{frontend_url}/verify/{license_ref}?t={token}&lid={license_id}"
+        if license_ref is None:
+            license_ref = f"LIC-{lic.get('fiscal_year', '')}-{str(license_id)[:8].upper()}"
+        if verification_url is None:
+            # Token over the gross obligation sum (waived included), unchanged
+            # since the dossier QR was introduced — keeps printed QRs valid.
+            gross_amount = sum(
+                (Decimal(str(ob["amount"] or 0)) for ob in obligations_rows),
+                Decimal("0"),
+            )
+            token = self.generate_verification_token(license_id, str(gross_amount))
+            verification_url = f"{frontend_url}/verify/{license_ref}?t={token}&lid={license_id}"
         qr_base64 = self._generate_qr(verification_url)
 
         # Render template
@@ -597,6 +615,101 @@ class LicensePDFService:
             f"(ref={payment_reference}, {len(pdf_bytes)} bytes)"
         )
         return pdf_bytes
+
+    # ================================================================
+    # Payment attestation — licence fully PAID, ministries processing
+    # ================================================================
+
+    ATTESTATION_OVERRIDES = {
+        "es": {
+            "title": "Atestado de Pago",
+            "validity_period": "Ejercicio pagado",
+            "subtitle": "República de Guinea Ecuatorial — Sistema Facil",
+            "disclaimer": (
+                "ATESTADO DE PAGO: este documento acredita el pago íntegro de "
+                "las obligaciones fiscales del año indicado. NO es la licencia "
+                "comercial: ésta se expide cuando cada ministerio competente ha "
+                "tramitado y validado su parte. Escanee el código QR para ver "
+                "el estado de tramitación en tiempo real."
+            ),
+        },
+        "fr": {
+            "title": "Attestation de Paiement",
+            "validity_period": "Exercice payé",
+            "subtitle": "République de Guinée Équatoriale — Système Facil",
+            "disclaimer": (
+                "ATTESTATION DE PAIEMENT : ce document atteste le paiement "
+                "intégral des obligations fiscales de l'année indiquée. Il ne "
+                "constitue PAS la licence commerciale : celle-ci est délivrée "
+                "une fois que chaque ministère compétent a traité et validé sa "
+                "part. Scannez le QR code pour voir l'état du traitement en "
+                "temps réel."
+            ),
+        },
+        "en": {
+            "title": "Payment Attestation",
+            "validity_period": "Paid fiscal period",
+            "subtitle": "Republic of Equatorial Guinea — Facil System",
+            "disclaimer": (
+                "PAYMENT ATTESTATION: this document attests full payment of the "
+                "fiscal obligations for the stated year. It is NOT the "
+                "commercial license: the license is issued once every competent "
+                "ministry has processed and validated its part. Scan the QR "
+                "code to see the live processing status."
+            ),
+        },
+    }
+
+    @staticmethod
+    def attestation_number(fiscal_year, code: str) -> str:
+        return f"ATP-{fiscal_year}-{code}"
+
+    async def generate_payment_attestation(
+        self,
+        db: asyncpg.Connection,
+        license_id: str,
+        language: str = "es",
+        issued_by: Optional[str] = None,
+    ) -> Tuple[bytes, str]:
+        """Payment attestation PDF for a licence whose obligations are all paid.
+
+        Proves the PAYMENT only. Its QR (document registry, type
+        payment_attestation) shows the live ministry processing progress; the
+        legally binding licence is the certificate issued at 'complete'.
+
+        Returns (pdf_bytes, attestation_number).
+        """
+        from uuid import UUID
+        from app.modules.fiscal_services.models.licenses import (
+            SETTLED_LICENSE_STATUSES,
+        )
+        from app.modules.shared.services import document_registry
+
+        row = await db.fetchrow(
+            "SELECT status, fiscal_year FROM commercial_licenses WHERE id = $1",
+            UUID(license_id),
+        )
+        if not row:
+            raise ValueError(f"License {license_id} not found")
+        if row["status"] not in SETTLED_LICENSE_STATUSES:
+            raise ValueError("LICENSE_NOT_PAID")
+
+        code = await document_registry.ensure_document_code(
+            db, "payment_attestation", license_id, issued_by=issued_by,
+        )
+        number = self.attestation_number(row["fiscal_year"], code)
+
+        base_texts = TRANSLATIONS.get(language, TRANSLATIONS["es"])
+        overrides = self.ATTESTATION_OVERRIDES.get(
+            language, self.ATTESTATION_OVERRIDES["es"]
+        )
+        pdf_bytes = await self._generate_license_pdf_with_texts(
+            db, license_id, {**base_texts, **overrides}, language,
+            verification_url=document_registry.verification_url(code),
+            license_ref=number,
+        )
+        logger.info(f"Payment attestation generated: {number} ({len(pdf_bytes)} bytes)")
+        return pdf_bytes, number
 
     # ================================================================
     # Certificate — formal document for completed licenses

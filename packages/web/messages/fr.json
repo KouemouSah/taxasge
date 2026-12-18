@@ -1485,7 +1485,10 @@
       "updateSuccess": "Statut mis à jour avec succès",
       "updateError": "Erreur lors de la mise à jour du statut",
       "loadError": "Erreur lors du chargement des données",
-      "back": "Retour"
+      "back": "Retour",
+      "statusPaid": "Payée — en traitement",
+      "eventLicensePaid": "Licence payée — attestation de paiement émise",
+      "eventPaymentReleased": "Paiement échoué — obligations libérées"
     },
     "configRules": {
       "title": "Règles de Configuration Fiscale",
@@ -7438,6 +7441,11 @@
     "paymentSlip": {
       "download": "Télécharger le justificatif de paiement",
       "error": "Impossible de télécharger le justificatif. Réessayez."
+    },
+    "bundle": {
+      "downloadAttestation": "Attestation de paiement",
+      "attestationHint": "Atteste le paiement intégral. La licence est délivrée une fois que chaque ministère a traité sa part.",
+      "attestationError": "Impossible de télécharger l'attestation de paiement"
     }
   },
   "treasury": {
@@ -11934,7 +11942,12 @@
     "overdue": "En retard",
     "viewDetail": "Voir détail",
     "back": "Retour",
-    "fiscalYear": "Année Fiscale"
+    "fiscalYear": "Année Fiscale",
+    "paid": "Payée — en traitement",
+    "downloadAttestation": "Attestation de paiement",
+    "attestationHint": "Atteste le paiement intégral. La licence est délivrée une fois que chaque ministère a traité sa part.",
+    "closed": "Fermée",
+    "suspended": "Suspendue"
   },
   "documentVerify": {
     "loading": "Vérification du document…",
@@ -11951,7 +11964,8 @@
       "mise_en_demeure": "Mise en demeure",
       "seal": "Procès-verbal de scellé",
       "mission_report": "Rapport de mission",
-      "inspection_export": "Rapport d'inspections (export)"
+      "inspection_export": "Rapport d'inspections (export)",
+      "payment_attestation": "Attestation de paiement de licence"
     },
     "state": {
       "conforme": "Conforme",
@@ -11966,7 +11980,9 @@
       "planned": "Planifiée",
       "in_progress": "En cours",
       "completed": "Terminée",
-      "cancelled": "Annulée"
+      "cancelled": "Annulée",
+      "paid": "Payée — en traitement par les ministères",
+      "complete": "Licence délivrée"
     },
     "field": {
       "code": "Code",
@@ -11982,8 +11998,13 @@
       "conforme": "Conformes",
       "nonConforme": "Non conformes",
       "collected": "Encaissé",
-      "issuedAt": "Enregistré le"
-    }
+      "issuedAt": "Enregistré le",
+      "fiscalYear": "Année fiscale",
+      "progress": "Traitement ministériel",
+      "amountPaid": "Montant payé"
+    },
+    "progressValue": "{processed} sur {total} obligations traitées",
+    "attestationNote": "Une attestation de paiement prouve le paiement, pas la licence : celle-ci est délivrée quand tous les ministères ont traité leur part."
   },
   "batchSlip": {
     "download": "Télécharger le justificatif du lot",

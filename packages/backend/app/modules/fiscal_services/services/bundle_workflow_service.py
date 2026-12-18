@@ -26,6 +26,8 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
+from app.modules.fiscal_services.models.licenses import SETTLED_LICENSE_STATUSES
+
 logger = logging.getLogger(__name__)
 
 
@@ -148,7 +150,8 @@ class BundleWorkflowService:
                    cl.fiscal_year, cl.total_amount, cl.amount_paid,
                    cl.penalty_amount, cl.obligations_total, cl.obligations_paid,
                    cl.deadline, cl.completed_at, cl.created_at as license_created_at,
-                   cl.certificate_number, cl.certificate_url
+                   cl.certificate_number, cl.certificate_url,
+                   cl.attestation_number
             FROM companies c
             LEFT JOIN commerce_zones cz ON c.zone_id = cz.id
             LEFT JOIN cities ct ON c.city_id = ct.id
@@ -266,6 +269,10 @@ class BundleWorkflowService:
                 "expiry_date": f"{row['fiscal_year']}-12-31",
                 "certificate_number": row.get("certificate_number"),
                 "certificate_url": row.get("certificate_url"),
+                # Payment attestation: downloadable as soon as every
+                # obligation is paid (the certificate only at 'complete').
+                "attestation_number": row.get("attestation_number"),
+                "attestation_available": row["license_status"] in SETTLED_LICENSE_STATUSES,
             } if row["license_id"] else None,
             "obligations": obligations,
             "inspections": inspections,
@@ -865,12 +872,12 @@ class BundleWorkflowService:
             company_id, bundle["id"], fiscal_year,
         )
 
-        if license_row and license_row["status"] == "complete":
-            # Already fully paid
+        if license_row and license_row["status"] in SETTLED_LICENSE_STATUSES:
+            # Already fully paid (attestation issued, or licence delivered)
             return {
                 "license_id": str(license_row["id"]),
                 "already_complete": True,
-                "license_status": "complete",
+                "license_status": license_row["status"],
                 "total_amount": float(license_row["total_amount"]),
                 "amount_paid": float(license_row["amount_paid"]),
                 "amount_remaining": 0,
@@ -927,6 +934,9 @@ class BundleWorkflowService:
             "SELECT * FROM commercial_licenses WHERE id = $1",
             license_id,
         )
+        locked_mode = await BundleWorkflowService.locked_processing_mode(
+            conn, license_row
+        )
 
         formatted_obligations = []
         for ob in obligations:
@@ -961,7 +971,12 @@ class BundleWorkflowService:
             "bundle": BundleWorkflowService._format_bundle(bundle),
             "fiscal_year": fiscal_year,
             "currency": "XAF",
-            "processing_modes_available": ["per_line", "consolidated"],
+            # A mode chosen at the first payment is locked for the year:
+            # offering the other one would only produce PROCESSING_MODE_LOCKED.
+            "processing_modes_available": (
+                [locked_mode] if locked_mode else ["per_line", "consolidated"]
+            ),
+            "processing_mode_locked": locked_mode,
         }
 
     # ================================================================
@@ -995,8 +1010,11 @@ class BundleWorkflowService:
             raise ValueError("LICENSE_NOT_FOUND")
         if license_row["status"] in ("suspended", "closed"):
             raise ValueError("LICENSE_SUSPENDED")
-        if license_row["status"] == "complete":
+        if license_row["status"] in SETTLED_LICENSE_STATUSES:
             raise ValueError("LICENSE_ALREADY_COMPLETE")
+        await BundleWorkflowService.assert_processing_mode_allowed(
+            conn, license_row, processing_mode
+        )
 
         # Fetch payable obligations
         payable = await conn.fetch("""
@@ -1104,8 +1122,30 @@ class BundleWorkflowService:
             raise
         if not license_row:
             raise ValueError("LICENSE_NOT_FOUND")
-        if license_row["status"] in ("suspended", "closed", "complete"):
+        if license_row["status"] in ("suspended", "closed") or (
+            license_row["status"] in SETTLED_LICENSE_STATUSES
+        ):
             raise ValueError("LICENSE_NOT_PAYABLE")
+        if processing_mode not in ("per_line", "consolidated"):
+            raise ValueError("INVALID_PROCESSING_MODE")
+        if not selected_obligation_ids:
+            raise ValueError("NO_OBLIGATIONS_SELECTED")
+        await BundleWorkflowService.assert_processing_mode_allowed(
+            conn, license_row, processing_mode
+        )
+        if processing_mode == "consolidated":
+            # Mode B = the whole remaining dossier in one go. Enforced here,
+            # not only in the wizard: a crafted request must not pay a subset
+            # under the consolidated routing.
+            payable_ids = {
+                r["id"] for r in await conn.fetch(
+                    "SELECT id FROM license_obligations "
+                    "WHERE license_id = $1 AND status IN ('pending', 'overdue')",
+                    license_id,
+                )
+            }
+            if set(selected_obligation_ids) != payable_ids:
+                raise ValueError("CONSOLIDATED_REQUIRES_ALL")
 
         # Audit: log third-party bundle payments (user paying for a company
         # they don't own). Consistent with BundleWorkflowService.initiate:
@@ -1257,12 +1297,16 @@ class BundleWorkflowService:
         # 3. Update license with processing_mode chosen by citizen.
         # service_request_id is synced automatically by trigger trg_sync_license_sr_id
         # (AFTER INSERT on service_requests, migration 291) — do NOT write it here.
-        await conn.execute("""
-            UPDATE commercial_licenses
-            SET processing_mode = $1,
-                updated_at = NOW()
-            WHERE id = $2
-        """, processing_mode, license_id)
+        # assert_processing_mode_allowed() guarantees this is either the first
+        # payment of the year or the same mode — the write never flips a
+        # locked mode.
+        if license_row["processing_mode"] != processing_mode:
+            await conn.execute("""
+                UPDATE commercial_licenses
+                SET processing_mode = $1,
+                    updated_at = NOW()
+                WHERE id = $2
+            """, processing_mode, license_id)
 
         # Update service_request amounts and mark as SUBMITTED.
         # bundle_id / zone_id were already set at INSERT time above.
@@ -1588,6 +1632,40 @@ class BundleWorkflowService:
     # ================================================================
     # Document Persistence (Firebase)
     # ================================================================
+
+    @staticmethod
+    async def locked_processing_mode(conn, license_row) -> Optional[str]:
+        """Return the licence's locked processing mode, or None if still free.
+
+        The mode is chosen at the first payment of the fiscal year and then
+        locked: once any obligation is in flight or settled, switching mode
+        would re-route already-paid TESORO lines differently from the rest
+        of the dossier.
+        """
+        if not license_row or not license_row["processing_mode"]:
+            return None
+        engaged = await conn.fetchval(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM license_obligations
+                WHERE license_id = $1
+                  AND status IN ('payment_pending', 'paid', 'processing', 'completed')
+            )
+            """,
+            license_row["id"],
+        )
+        return license_row["processing_mode"] if engaged else None
+
+    @staticmethod
+    async def assert_processing_mode_allowed(
+        conn, license_row, processing_mode: str
+    ) -> None:
+        """Raise PROCESSING_MODE_LOCKED when the requested mode differs."""
+        locked = await BundleWorkflowService.locked_processing_mode(
+            conn, license_row
+        )
+        if locked and locked != processing_mode:
+            raise ValueError(f"PROCESSING_MODE_LOCKED:{locked}")
 
     @staticmethod
     async def _persist_session_documents(

@@ -70,6 +70,7 @@ const OBL_STATUS: Record<string, { color: string; icon: typeof Clock }> = {
 const LIC_STATUS: Record<string, { color: string; icon: typeof Clock }> = {
   open:     { color: 'bg-blue-100 text-blue-800', icon: Clock },
   partial:  { color: 'bg-yellow-100 text-yellow-800', icon: DollarSign },
+  paid:     { color: 'bg-info-subtle text-info-subtle-foreground', icon: Receipt },
   complete: { color: 'bg-green-100 text-green-800', icon: CheckCircle2 },
   overdue:  { color: 'bg-red-100 text-red-800', icon: AlertTriangle },
 }
@@ -222,6 +223,14 @@ export default function CompanyDetailPage() {
               <a href={lic.certificateUrl} target="_blank" rel="noopener noreferrer">
                 <Award className="h-3.5 w-3.5" /> {t('downloadCertificate')}
               </a>
+            </Button>
+          )}
+          {lic && lic.attestationAvailable && (
+            <Button variant="outline" size="sm" className="h-8 text-xs gap-1"
+              title={t('attestationHint')}
+              onClick={() => bundleWorkflowApi.downloadPaymentAttestation(companyId, locale)}
+            >
+              <Receipt className="h-3.5 w-3.5" /> {t('downloadAttestation')}
             </Button>
           )}
           {lic && (

@@ -138,6 +138,21 @@ export const bundleWorkflowApi = {
     a.click()
     URL.revokeObjectURL(url)
   },
+
+  /** Payment attestation PDF — 409 LICENSE_NOT_PAID until every obligation is paid. */
+  downloadPaymentAttestation: async (companyId: string, language = 'es'): Promise<void> => {
+    const { data } = await apiClient.get(
+      `${BASE}/my-companies/${companyId}/payment-attestation?language=${language}`,
+      { responseType: 'blob' },
+    )
+    const blob = new Blob([data], { type: 'application/pdf' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `attestation-${companyId}.pdf`
+    a.click()
+    URL.revokeObjectURL(url)
+  },
 }
 
 // ========== Citizen Company Types ==========
@@ -155,6 +170,8 @@ export interface CompanyDetailResponse {
     obligationsTotal: number; obligationsPaid: number
     deadline: string | null; completedAt: string | null; expiryDate: string
     certificateNumber: string | null; certificateUrl: string | null
+    /** Payment attestation (all obligations paid) — NOT the licence itself. */
+    attestationNumber: string | null; attestationAvailable: boolean
   } | null
   obligations: Array<{
     id: string; feeType: string; amount: number; penaltyAmount: number

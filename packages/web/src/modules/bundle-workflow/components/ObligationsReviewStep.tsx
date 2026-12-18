@@ -385,6 +385,7 @@ export function ObligationsReviewStep({ wizard, locale }: ObligationsReviewStepP
           value={wizard.selectedMode}
           onChange={wizard.setSelectedMode}
           locale={locale}
+          available={licenseData.processingModesAvailable}
         />
       </div>
 

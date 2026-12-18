@@ -920,7 +920,14 @@
         "active": "Active",
         "expired": "Expirée",
         "revoked": "Révoquée",
-        "cancelled": "Annulée"
+        "cancelled": "Annulée",
+        "open": "Ouverte",
+        "partial": "Paiement partiel",
+        "paid": "Payée — en traitement",
+        "complete": "Licence délivrée",
+        "overdue": "En retard",
+        "suspended": "Suspendue",
+        "closed": "Fermée"
       }
     },
     "obligations": {
@@ -992,7 +999,9 @@
         "delete": "Supprimer",
         "manageMembers": "Gérer",
         "downloadLicense": "Télécharger la licence (PDF)",
-        "viewPayments": "Historique des paiements"
+        "viewPayments": "Historique des paiements",
+        "downloadAttestation": "Attestation de paiement (PDF)",
+        "attestationHint": "Atteste le paiement intégral ; la licence est délivrée une fois que chaque ministère a traité sa part."
       }
     },
     "form": {

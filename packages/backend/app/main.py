@@ -293,13 +293,15 @@ async def lifespan(app: FastAPI):
 
             EventBus.subscribe(EventType.LICENSE_COUNTER_REFRESH, _handle_counter_refresh)
 
-            # Bundle PDF handler — generates proforma (at payment) and final license (at completion)
+            # Bundle PDF handler — proforma (at payment), payment attestation
+            # (licence fully paid) and licence certificate (ministries done).
             async def _handle_bundle_pdf(payload):
-                """Generate + store bundle PDF (proforma or final) post-commit."""
+                """Generate + store bundle PDF (proforma / attestation / certificate) post-commit."""
                 from uuid import UUID
                 event_type = payload.get("event_type", "")
                 license_id = payload.get("license_id")
                 workflow_code = payload.get("workflow_code")
+                att_number = None
                 user_email = payload.get("user_email")
 
                 # Only handle bundle payments
@@ -319,10 +321,32 @@ async def lifespan(app: FastAPI):
                             )
                             doc_type = "proforma"
                         else:
-                            pdf_bytes = await license_pdf_service.generate_license_certificate(
-                                conn, license_id,
-                            )
-                            doc_type = "certificate"
+                            # The event is published from inside the
+                            # transaction that changes the licence status
+                            # (publish_nowait): the handler can run before the
+                            # COMMIT is visible. Both generators refuse a
+                            # licence not yet paid/complete (ValueError) — wait
+                            # for the commit instead of losing the document.
+                            import asyncio as _asyncio
+                            for _attempt in range(6):
+                                try:
+                                    if event_type == "license.paid":
+                                        pdf_bytes, att_number = (
+                                            await license_pdf_service.generate_payment_attestation(
+                                                conn, license_id,
+                                            )
+                                        )
+                                        doc_type = "attestation"
+                                    else:
+                                        pdf_bytes = await license_pdf_service.generate_license_certificate(
+                                            conn, license_id,
+                                        )
+                                        doc_type = "certificate"
+                                    break
+                                except ValueError:
+                                    if _attempt == 5:
+                                        raise
+                                    await _asyncio.sleep(0.5 * (_attempt + 1))
 
                     # Store in Firebase (best-effort)
                     stored_url = None
@@ -337,6 +361,33 @@ async def lifespan(app: FastAPI):
                         logger.info(f"Bundle {doc_type} PDF stored: {stored_url}")
                     except Exception as store_err:
                         logger.warning(f"PDF storage failed (non-blocking): {store_err}")
+
+                    # Persist attestation number/URL. Only the FIRST issuance
+                    # goes to the vault + email (LICENSE_PAID may be published
+                    # twice by concurrent counter refreshes).
+                    if doc_type == "attestation":
+                        async with db_manager.acquire() as conn2:
+                            prev_url = await conn2.fetchval("""
+                                UPDATE commercial_licenses cl
+                                SET attestation_number = $2,
+                                    attestation_url = COALESCE($1, cl.attestation_url),
+                                    attestation_generated_at =
+                                        COALESCE(cl.attestation_generated_at, NOW())
+                                FROM (
+                                    SELECT id, attestation_url AS old_url
+                                    FROM commercial_licenses
+                                    WHERE id = $3::uuid FOR UPDATE
+                                ) o
+                                WHERE cl.id = o.id
+                                RETURNING COALESCE(o.old_url, '')
+                            """, stored_url, att_number, license_id)
+                        if prev_url:
+                            logger.info(
+                                f"Attestation {att_number} already issued for "
+                                f"license {license_id} — vault/email skipped"
+                            )
+                            return
+                        logger.info(f"Attestation {att_number} persisted for license {license_id}")
 
                     # Persist certificate URL + number in BD (best-effort)
                     if doc_type == "certificate" and stored_url:
@@ -377,6 +428,7 @@ async def lifespan(app: FastAPI):
 
                                 vault_doc_type = {
                                     "proforma": "PROFORMA_INVOICE",
+                                    "attestation": "PAYMENT_ATTESTATION",
                                     "certificate": "LICENSE_CERTIFICATE",
                                 }.get(doc_type, "LICENSE_DOSSIER")
 
@@ -392,7 +444,11 @@ async def lifespan(app: FastAPI):
                                         document_type=vault_doc_type,
                                         document_category="fiscal",
                                         source_request_id=_UUID(sr_id) if sr_id else None,
-                                        document_number=cert_number if doc_type == "certificate" else None,
+                                        document_number=(
+                                            cert_number if doc_type == "certificate"
+                                            else att_number if doc_type == "attestation"
+                                            else None
+                                        ),
                                         holder_name=owner["representante_legal"] or owner["legal_name"],
                                         expiry_date=_date(fy, 12, 31),
                                     )
@@ -405,11 +461,10 @@ async def lifespan(app: FastAPI):
                             from app.modules.communications.services.email_service import get_email_service
                             email_svc = get_email_service()
                             ref = f"LIC-{str(license_id)[:8].upper()}"
-                            subject = (
-                                f"Factura Proforma — {ref}"
-                                if doc_type == "proforma"
-                                else f"Licencia Comercial Completada — {ref}"
-                            )
+                            subject = {
+                                "proforma": f"Factura Proforma — {ref}",
+                                "attestation": f"Atestado de Pago de Licencia — {ref}",
+                            }.get(doc_type, f"Licencia Comercial Completada — {ref}")
                             body = (
                                 f"<p>Adjunto encontrará su {doc_type.replace('_', ' ')}.</p>"
                                 f"<p>Referencia: <strong>{ref}</strong></p>"
@@ -431,6 +486,7 @@ async def lifespan(app: FastAPI):
                     logger.error(f"Bundle PDF generation failed: {e}", exc_info=True)
 
             EventBus.subscribe(EventType.PAYMENT_CASH_PENDING, _handle_bundle_pdf)
+            EventBus.subscribe(EventType.LICENSE_PAID, _handle_bundle_pdf)
             EventBus.subscribe(EventType.LICENSE_COMPLETED, _handle_bundle_pdf)
             logger.info("✅ Bundle PDF + counter refresh handlers registered")
 

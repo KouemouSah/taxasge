@@ -1485,7 +1485,10 @@
       "updateSuccess": "Status updated successfully",
       "updateError": "Error updating the status",
       "loadError": "Error loading data",
-      "back": "Back"
+      "back": "Back",
+      "statusPaid": "Paid — processing",
+      "eventLicensePaid": "License paid — payment attestation issued",
+      "eventPaymentReleased": "Payment failed — obligations released"
     },
     "configRules": {
       "title": "Fiscal Configuration Rules",
@@ -7438,6 +7441,11 @@
     "paymentSlip": {
       "download": "Download payment slip",
       "error": "Could not download the payment slip. Please try again."
+    },
+    "bundle": {
+      "downloadAttestation": "Payment attestation",
+      "attestationHint": "Proves full payment. The license is issued once every ministry has processed its part.",
+      "attestationError": "Could not download the payment attestation"
     }
   },
   "treasury": {
@@ -11934,7 +11942,12 @@
     "overdue": "Overdue",
     "viewDetail": "View detail",
     "back": "Back",
-    "fiscalYear": "Fiscal Year"
+    "fiscalYear": "Fiscal Year",
+    "paid": "Paid — processing",
+    "downloadAttestation": "Payment attestation",
+    "attestationHint": "Proves full payment. The license is issued once every ministry has processed its part.",
+    "closed": "Closed",
+    "suspended": "Suspended"
   },
   "documentVerify": {
     "loading": "Verifying the document…",
@@ -11951,7 +11964,8 @@
       "mise_en_demeure": "Formal notice",
       "seal": "Seal notice",
       "mission_report": "Mission report",
-      "inspection_export": "Inspections report (export)"
+      "inspection_export": "Inspections report (export)",
+      "payment_attestation": "License payment attestation"
     },
     "state": {
       "conforme": "Compliant",
@@ -11966,7 +11980,9 @@
       "planned": "Planned",
       "in_progress": "In progress",
       "completed": "Completed",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "paid": "Paid — being processed by the ministries",
+      "complete": "License issued"
     },
     "field": {
       "code": "Code",
@@ -11982,8 +11998,13 @@
       "conforme": "Compliant",
       "nonConforme": "Non-compliant",
       "collected": "Collected",
-      "issuedAt": "Registered on"
-    }
+      "issuedAt": "Registered on",
+      "fiscalYear": "Fiscal year",
+      "progress": "Ministry processing",
+      "amountPaid": "Amount paid"
+    },
+    "progressValue": "{processed} of {total} obligations processed",
+    "attestationNote": "A payment attestation proves the payment, not the license: the license is issued once every ministry has processed its part."
   },
   "batchSlip": {
     "download": "Download batch payment slip",

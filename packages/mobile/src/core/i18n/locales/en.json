@@ -920,7 +920,14 @@
         "active": "Active",
         "expired": "Expired",
         "revoked": "Revoked",
-        "cancelled": "Cancelled"
+        "cancelled": "Cancelled",
+        "open": "Open",
+        "partial": "Partially paid",
+        "paid": "Paid — processing",
+        "complete": "License issued",
+        "overdue": "Overdue",
+        "suspended": "Suspended",
+        "closed": "Closed"
       }
     },
     "obligations": {
@@ -992,7 +999,9 @@
         "delete": "Delete",
         "manageMembers": "Manage",
         "downloadLicense": "Download licence (PDF)",
-        "viewPayments": "Payment history"
+        "viewPayments": "Payment history",
+        "downloadAttestation": "Payment attestation (PDF)",
+        "attestationHint": "Proves full payment; the license is issued once every ministry has processed its part."
       }
     },
     "form": {
