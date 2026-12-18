@@ -196,3 +196,17 @@ def test_gq_phone_rule_accepts_national_numbers(phone, ok):
     src = (BACKEND / "app/modules/fiscal_services/api/bundle_workflow_routes.py").read_text(
         encoding="utf-8")
     assert r're.match(r"^(\+?240)?\d{9}$", phone_clean)' in src
+
+
+def test_db_email_variables_are_html_escaped():
+    from app.modules.communications.services.email_service import EmailService
+    tpl = '<p>{{company_name}}</p><a href="{{company_url}}">x</a>{{block_html}}'
+    out = EmailService.render_html_variables(tpl, {
+        "company_name": '<img src=x onerror=alert(1)>"Evil"',
+        "company_url": 'https://x/" onclick="a',
+        "block_html": "<b>ok</b>",
+        "missing": None,
+    })
+    assert "<img" not in out and "&lt;img" in out
+    assert 'onclick="a' not in out and "&quot; onclick=&quot;a" in out
+    assert "<b>ok</b>" in out

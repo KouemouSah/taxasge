@@ -604,10 +604,11 @@ class EmailService:
                     logger.error(f"No HTML content for template: {template_code}")
                     return False
 
-            # Replace variables in HTML content
-            for var_name, var_value in variables.items():
-                placeholder = "{{" + var_name + "}}"
-                html_content = html_content.replace(placeholder, str(var_value))
+            # Replace variables in HTML content. Values are user-controlled
+            # (company names, free-text messages): HTML-escape them so they
+            # cannot inject markup or links. A variable that must stay raw
+            # HTML has to be named explicitly with the "_html" suffix.
+            html_content = self.render_html_variables(html_content, variables)
 
             # Get subject based on language
             if language == "fr":
@@ -631,6 +632,17 @@ class EmailService:
         except Exception as e:
             logger.error(f"Error sending database template {template_code}: {e}")
             return False
+
+    @staticmethod
+    def render_html_variables(html_content: str, variables: Dict[str, Any]) -> str:
+        import html as _html
+
+        for var_name, var_value in variables.items():
+            value = "" if var_value is None else str(var_value)
+            if not var_name.endswith("_html"):
+                value = _html.escape(value, quote=True)
+            html_content = html_content.replace("{{" + var_name + "}}", value)
+        return html_content
 
     def _html_to_plain_text(self, html: str) -> str:
         """
