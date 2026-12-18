@@ -8,6 +8,7 @@
  */
 
 import { getAuthData, setAuthData, clearAuthData } from '@/core/auth/storage'
+import apiClient from '@/core/api/client'
 import type {
   BackendBatchRequest,
   BackendBatchDetailResponse,
@@ -345,7 +346,26 @@ class BatchApiClient {
     return {
       ...transformBatchRequest(raw),
       items: (raw.items || []).map(transformBatchItem),
+      hasPendingManualPayment: Boolean(raw.has_pending_manual_payment),
     }
+  }
+
+  /**
+   * Download the batch payment slip (one PDF + QR for the whole batch).
+   * BACKEND: GET /api/v1/payments/batch/{batch_id}/slip — submitter only
+   */
+  async downloadBatchSlip(batchId: string, reference?: string | null): Promise<void> {
+    const response = await apiClient.get(`/payments/batch/${batchId}/slip`, {
+      responseType: 'blob',
+    })
+    const url = URL.createObjectURL(response.data as Blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `comprobante-lote-${reference || batchId}.pdf`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
   }
 
   async updateBatch(

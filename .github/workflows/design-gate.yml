@@ -78,11 +78,13 @@ jobs:
       #
       # 2026-12-16 (forced password change): web 4050 / 446 after removing the
       # unused LoginForm (one of the 7 token-storage findings).
+      # 2026-12-18 (licence payment L4): web 4048 / 446, mobile 288 / 1 — raw
+      # colours replaced by theme tokens in the payment / confirmation screens.
       - name: audit all packages
         env:
-          WEB_MAX_ERRORS: '4050'
+          WEB_MAX_ERRORS: '4048'
           WEB_MAX_WARNINGS: '446'
-          MOBILE_MAX_ERRORS: '290'
+          MOBILE_MAX_ERRORS: '288'
           MOBILE_MAX_WARNINGS: '1'
           INSPECTOR_MAX_ERRORS: '47'
           INSPECTOR_MAX_WARNINGS: '2'

@@ -325,6 +325,70 @@ async def download_my_license_pdf(
     )
 
 
+@router.get("/my-companies/{company_id}/payment-attestation")
+async def download_my_payment_attestation(
+    company_id: str,
+    language: str = Query("es", pattern="^(es|fr|en)$"),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db=Depends(get_database),
+):
+    """Payment attestation of the company's latest fully paid licence.
+
+    Proves the payment only (the licence certificate is issued once the
+    ministries have processed every obligation). Same ownership rule as
+    license-pdf. 409 while the licence is not fully paid.
+    """
+    from fastapi.responses import Response
+    from app.modules.fiscal_services.services.license_pdf_service import license_pdf_service
+
+    user_id = UUID(current_user.id if hasattr(current_user, 'id') else current_user.get("sub"))
+    try:
+        company_uuid = UUID(company_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="No license found for this company")
+
+    ownership = await db.fetchval(
+        "SELECT 1 FROM user_company_roles WHERE user_id = $1 AND company_id = $2",
+        user_id, company_uuid,
+    )
+    if not ownership:
+        raise HTTPException(status_code=403, detail="You don't have access to this company")
+
+    license_id = await db.fetchval("""
+        SELECT id FROM commercial_licenses
+        WHERE company_id = $1 AND status IN ('paid', 'complete')
+        ORDER BY fiscal_year DESC LIMIT 1
+    """, company_uuid)
+    if not license_id:
+        raise HTTPException(status_code=409, detail=_error_detail("LICENSE_NOT_PAID"))
+
+    try:
+        pdf_bytes, number = await license_pdf_service.generate_payment_attestation(
+            db, str(license_id), language, issued_by=str(user_id),
+        )
+    except ValueError:
+        raise HTTPException(status_code=409, detail=_error_detail("LICENSE_NOT_PAID"))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    # Record the number on first download if the post-commit handler has not
+    # run yet (the registry code is stable, so the number is too).
+    await db.execute("""
+        UPDATE commercial_licenses
+        SET attestation_number = $2,
+            attestation_generated_at = COALESCE(attestation_generated_at, NOW())
+        WHERE id = $1 AND attestation_number IS NULL
+    """, license_id, number)
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{number}.pdf"',
+        },
+    )
+
+
 @router.get("/search-company")
 async def search_eligible_company(
     q: str = Query(..., min_length=2, max_length=100),
@@ -504,7 +568,7 @@ async def initiate_bundle_payment(
             raise HTTPException(status_code=422, detail=_error_detail("PHONE_REQUIRED"))
         import re
         phone_clean = re.sub(r"[\s\-\(\)]", "", body.phone_number)
-        if not re.match(r"^\+?240?\d{9}$", phone_clean):
+        if not re.match(r"^(\+?240)?\d{9}$", phone_clean):
             raise HTTPException(
                 status_code=422,
                 detail=_error_detail("PHONE_REQUIRED"),
@@ -630,6 +694,21 @@ _error_messages = {
         "fr": "Mode de paiement invalide (per_line ou consolidated)",
         "en": "Invalid payment mode (per_line or consolidated)",
     },
+    "LICENSE_NOT_PAID": {
+        "es": "El atestado de pago se emite cuando todas las obligaciones del año están pagadas",
+        "fr": "L'attestation de paiement est délivrée lorsque toutes les obligations de l'année sont payées",
+        "en": "The payment attestation is issued once every obligation of the year is paid",
+    },
+    "PROCESSING_MODE_LOCKED": {
+        "es": "El modo de pago de esta licencia ya fue elegido en el primer pago del año y no puede cambiarse",
+        "fr": "Le mode de paiement de cette licence a été choisi au premier paiement de l'année et ne peut plus être modifié",
+        "en": "This license's payment mode was chosen at the first payment of the year and can no longer be changed",
+    },
+    "CONSOLIDATED_REQUIRES_ALL": {
+        "es": "El Modo B (consolidado) exige pagar todas las obligaciones pendientes a la vez",
+        "fr": "Le Mode B (consolidé) exige de payer toutes les obligations en attente en une seule fois",
+        "en": "Mode B (consolidated) requires paying all pending obligations at once",
+    },
     "INVALID_PAYMENT_METHOD": {
         "es": "Método de pago no soportado",
         "fr": "Méthode de paiement non supportée",
@@ -675,6 +754,81 @@ _error_messages = {
         "fr": "La demande du forfait ne respecte pas les règles d'intégrité. Contactez le support",
         "en": "Bundle request does not meet integrity rules. Contact support",
     },
+    "PLAN_ALREADY_ACTIVE": {
+        "es": "Ya existe un plan de cuotas activo para esta licencia",
+        "fr": "Un plan d'échéances est déjà actif pour cette licence",
+        "en": "An instalment plan is already active for this licence",
+    },
+    "PLAN_NOT_FOUND": {
+        "es": "Plan de cuotas no encontrado",
+        "fr": "Plan d'échéances introuvable",
+        "en": "Instalment plan not found",
+    },
+    "PLAN_NOT_ACTIVE": {
+        "es": "El plan de cuotas ya no está activo",
+        "fr": "Le plan d'échéances n'est plus actif",
+        "en": "The instalment plan is no longer active",
+    },
+    "PLAN_ALREADY_STARTED": {
+        "es": "El plan ya tiene cuotas pagadas: solo un supervisor puede anularlo",
+        "fr": "Le plan a déjà des échéances payées : seul un superviseur peut l'annuler",
+        "en": "The plan already has paid instalments: only a supervisor can cancel it",
+    },
+    "PLAN_PAYMENT_IN_PROGRESS": {
+        "es": "Hay un pago de cuota en curso: espere su resultado",
+        "fr": "Un paiement d'échéance est en cours : attendez son résultat",
+        "en": "An instalment payment is in progress: wait for its outcome",
+    },
+    "INSTALLMENTS_NOT_ELIGIBLE": {
+        "es": "Este paquete no admite el pago fraccionado",
+        "fr": "Ce forfait n'autorise pas le paiement échelonné",
+        "en": "This bundle does not allow instalments",
+    },
+    "INSTALLMENT_FREQUENCY_UNSUPPORTED": {
+        "es": "Frecuencia de cuotas no soportada",
+        "fr": "Fréquence d'échéances non prise en charge",
+        "en": "Unsupported instalment frequency",
+    },
+    "INSTALLMENT_WINDOW_EXCEEDED": {
+        "es": "La última cuota superaría la fecha límite de la licencia",
+        "fr": "La dernière échéance dépasserait la date limite de la licence",
+        "en": "The last instalment would fall after the licence deadline",
+    },
+    "INVALID_INSTALLMENTS_COUNT": {
+        "es": "Número de cuotas no válido",
+        "fr": "Nombre d'échéances invalide",
+        "en": "Invalid number of instalments",
+    },
+    "AMOUNT_TOO_SMALL": {
+        "es": "Importe demasiado bajo para fraccionarlo",
+        "fr": "Montant trop faible pour être échelonné",
+        "en": "Amount too small to split",
+    },
+    "INSTALLMENT_NOT_FOUND": {
+        "es": "Cuota no encontrada",
+        "fr": "Échéance introuvable",
+        "en": "Instalment not found",
+    },
+    "INSTALLMENT_NOT_PAYABLE": {
+        "es": "Esta cuota no se puede pagar",
+        "fr": "Cette échéance ne peut pas être payée",
+        "en": "This instalment cannot be paid",
+    },
+    "INSTALLMENT_OUT_OF_ORDER": {
+        "es": "Pague primero las cuotas anteriores",
+        "fr": "Payez d'abord les échéances précédentes",
+        "en": "Pay the previous instalments first",
+    },
+    "INSTALLMENT_EXCEEDS_REMAINING": {
+        "es": "La cuota supera el importe pendiente",
+        "fr": "L'échéance dépasse le montant restant dû",
+        "en": "The instalment exceeds the remaining amount",
+    },
+    "NOTHING_TO_PAY": {
+        "es": "No queda importe pendiente",
+        "fr": "Aucun montant restant dû",
+        "en": "Nothing left to pay",
+    },
     "DATABASE_CONSTRAINT_VIOLATION": {
         "es": "La operación viola una regla de la base de datos",
         "fr": "L'opération viole une règle de la base de données",
@@ -704,9 +858,15 @@ def _error_status(code: str) -> int:
         return 404
     if code in ("LICENSE_SUSPENDED",):
         return 403
+    if code in ("PLAN_NOT_FOUND", "INSTALLMENT_NOT_FOUND"):
+        return 404
     if code.endswith("RACE_CONDITION") or code == "PAYMENT_ALREADY_IN_PROGRESS":
         return 409
-    if code in ("LICENSE_ALREADY_COMPLETE",):
+    if code in ("PLAN_ALREADY_ACTIVE", "PLAN_NOT_ACTIVE", "PLAN_ALREADY_STARTED",
+                "PLAN_PAYMENT_IN_PROGRESS", "INSTALLMENT_NOT_PAYABLE",
+                "INSTALLMENT_OUT_OF_ORDER"):
+        return 409
+    if code in ("LICENSE_ALREADY_COMPLETE", "PROCESSING_MODE_LOCKED"):
         return 409
     if code == "PAYMENT_INITIATION_FAILED":
         return 503

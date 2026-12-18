@@ -9,7 +9,9 @@ import type { FeeType } from './service-bundle'
 // Enums (union types)
 // ============================================================
 
-export type LicenseStatus = 'open' | 'partial' | 'complete' | 'overdue' | 'suspended' | 'closed'
+/** paid = every obligation paid (payment attestation); complete = every
+ *  obligation processed by its ministry (licence certificate). */
+export type LicenseStatus = 'open' | 'partial' | 'paid' | 'complete' | 'overdue' | 'suspended' | 'closed'
 
 export type ObligationStatus =
   | 'pending'
@@ -35,7 +37,9 @@ export type ComplianceEventType =
   | 'overdue_flagged'
   | 'penalty_applied'
   | 'reminder_sent'
+  | 'license_paid'
   | 'license_completed'
+  | 'payment_released'
   | 'license_renewed'
   | 'license_suspended'
   | 'config_changed'
@@ -50,6 +54,7 @@ export type ProcessingMode = 'per_line' | 'consolidated'
 export const LICENSE_STATUS_LABELS: Record<LicenseStatus, { es: string; fr: string; en: string }> = {
   open: { es: 'Abierta', fr: 'Ouverte', en: 'Open' },
   partial: { es: 'Parcial', fr: 'Partiel', en: 'Partial' },
+  paid: { es: 'Pagada — en tramitación', fr: 'Payée — en traitement', en: 'Paid — processing' },
   complete: { es: 'Completa', fr: 'Complète', en: 'Complete' },
   overdue: { es: 'Vencida', fr: 'En retard', en: 'Overdue' },
   suspended: { es: 'Suspendida', fr: 'Suspendue', en: 'Suspended' },

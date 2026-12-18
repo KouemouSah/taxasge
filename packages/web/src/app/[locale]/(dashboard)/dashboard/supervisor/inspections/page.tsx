@@ -203,7 +203,12 @@ export default function SupervisorInspectionDashboard() {
       setConfirmPayment(null)
       toast({
         title: t('payments.validated'),
-        description: t('payments.routedDesc', { count: result.routed_obligations || 0 }),
+        description: [
+          result.receipt_number
+            ? t('payments.receiptIssued', { number: result.receipt_number })
+            : t('payments.receiptPending'),
+          t('payments.routedDesc', { count: result.routed_obligations || 0 }),
+        ].join(' · '),
       })
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : t('common.error')

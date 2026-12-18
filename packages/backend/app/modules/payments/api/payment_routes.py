@@ -8,9 +8,10 @@ Endpoints pour paiements mobiles intégrés avec BANGE:
 - Idempotency support (prevent double-click)
 """
 
-from fastapi import APIRouter, HTTPException, Depends, status, Query
+from fastapi import APIRouter, HTTPException, Depends, status, Query, Response
 from fastapi.security import HTTPBearer
 from typing import Dict, Any
+from uuid import UUID
 from loguru import logger
 
 from app.core.ids import same_id
@@ -96,6 +97,115 @@ async def get_payment(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your payment")
 
     return PaymentResponse(**payment)
+
+
+@router.get(
+    "/{payment_id}/slip",
+    summary="Download the manual payment slip (payer only)",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def download_payment_slip(
+    payment_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db=Depends(get_database),
+):
+    """PDF slip the payer presents at the office for a cash/check payment.
+
+    Owner only: an unknown id and someone else's payment answer the same 404
+    (ids cannot be probed). Only while the payment awaits agent validation —
+    afterwards the official receipt replaces it (409).
+    """
+    from app.core.cache import check_rate_limit
+    from app.modules.payments.services.payment_slip_service import (
+        generate_slip_pdf,
+        load_slip_data,
+    )
+
+    user_id = current_user.id if hasattr(current_user, 'id') else current_user.get("sub")
+    allowed, _ = await check_rate_limit(str(user_id), "/payments/slip", 20, 3600)
+    if not allowed:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many requests")
+
+    try:
+        UUID(str(payment_id))
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment not found")
+
+    data = await load_slip_data(db, payment_id)
+    if not data or not same_id(data["user_id"], user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment not found")
+    if data["workflow_status"] != "pending_agent_review":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The slip is only available while the payment awaits validation; use the receipt instead",
+        )
+
+    pdf = generate_slip_pdf(dict(data))
+    filename = f"comprobante-{data['payment_reference']}.pdf"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.get(
+    "/batch/{batch_id}/slip",
+    summary="Download the batch payment slip (submitter only)",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def download_batch_payment_slip(
+    batch_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db=Depends(get_database),
+):
+    """ONE slip for a batch paid in cash/check (phase D).
+
+    Submitter only, same 404 for an unknown and a foreign batch; only while at
+    least one payment of the batch awaits validation (409 afterwards). The QR
+    carries the batch reference so the agent lookup opens the whole batch.
+    """
+    from app.core.cache import check_rate_limit
+    from app.modules.payments.services.payment_slip_service import (
+        batch_slip_owner_id,
+        generate_batch_slip_pdf,
+        load_batch_slip_data,
+    )
+
+    user_id = current_user.id if hasattr(current_user, 'id') else current_user.get("sub")
+    allowed, _ = await check_rate_limit(str(user_id), "/payments/slip", 20, 3600)
+    if not allowed:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many requests")
+
+    try:
+        UUID(str(batch_id))
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Batch not found")
+
+    data = await load_batch_slip_data(db, batch_id)
+    if not data or not same_id(batch_slip_owner_id(data), user_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Batch not found")
+    if not data["items"]:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No payment of this batch awaits validation; use the receipts instead",
+        )
+
+    pdf = generate_batch_slip_pdf(data)
+    filename = f"comprobante-lote-{data['reference']}.pdf"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("", response_model=PaymentListResponse)

@@ -6,7 +6,7 @@
  * All require authentication.
  */
 
-import { apiGet, apiPost } from '@core/api/client';
+import { apiDelete, apiGet, apiPost } from '@core/api/client';
 import { API_ENDPOINTS } from '@core/api/endpoints';
 import type {
   MyCompaniesResponse,
@@ -14,6 +14,9 @@ import type {
   BundleInitiateResponse,
   ClassifyPreviewResponse,
   BundlePaymentResult,
+  InstallmentPlan,
+  LicencePaymentOptions,
+  ProcessingMode,
 } from '../types';
 
 /** GET /bundle-workflow/my-companies */
@@ -114,4 +117,43 @@ export async function getMyCompanyPayments(
  */
 export function getMyCompanyLicensePdfPath(companyId: string, language = 'es'): string {
   return `${API_ENDPOINTS.bundleWorkflow.myCompanyLicensePdf(companyId)}?language=${encodeURIComponent(language)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Licence payment options & instalment plans (phase L3)
+// Backend: app/modules/fiscal_services/api/license_payment_plan_routes.py
+// ---------------------------------------------------------------------------
+
+/** GET /licenses/{id}/payment-options */
+export async function getPaymentOptions(licenseId: string): Promise<LicencePaymentOptions> {
+  return apiGet<LicencePaymentOptions>(API_ENDPOINTS.licencePayments.options(licenseId));
+}
+
+/** POST /licenses/{id}/payment-plans — option 1 (pro-rata schedule) */
+export async function createPaymentPlan(
+  licenseId: string,
+  params: { installments_count: number; processing_mode: ProcessingMode; obligation_ids?: string[] },
+): Promise<InstallmentPlan> {
+  return apiPost<InstallmentPlan>(API_ENDPOINTS.licencePayments.plans(licenseId), params);
+}
+
+/** POST /licenses/{id}/payment-plans/{plan}/installments/{seq}/pay */
+export async function payInstallment(
+  licenseId: string,
+  planId: string,
+  seq: number,
+  params: { payment_method: string; phone_number?: string },
+): Promise<BundlePaymentResult> {
+  return apiPost<BundlePaymentResult>(
+    API_ENDPOINTS.licencePayments.payInstallment(licenseId, planId, seq),
+    params,
+  );
+}
+
+/** DELETE /licenses/{id}/payment-plans/{plan} — citizen: before the first paid tranche */
+export async function cancelPaymentPlan(licenseId: string, planId: string): Promise<InstallmentPlan> {
+  const res = await apiDelete<{ plan: InstallmentPlan }>(
+    API_ENDPOINTS.licencePayments.plan(licenseId, planId),
+  );
+  return res.plan;
 }

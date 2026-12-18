@@ -24,10 +24,21 @@ class LicenseStatus(str, Enum):
     """License dossier lifecycle status."""
     open = "open"
     partial = "partial"
+    # Every obligation is settled: the payment attestation is issued, the
+    # ministries are still processing. NOT the delivered licence.
+    paid = "paid"
+    # Every obligation processed by its ministry: the licence certificate
+    # (the legally binding document) is issued.
     complete = "complete"
     overdue = "overdue"
     suspended = "suspended"
     closed = "closed"
+
+
+# Licence statuses where the citizen owes nothing more for the fiscal year.
+# "paid" counts as fiscally compliant (renewal, reminders, payability);
+# only "complete" means the licence itself was delivered.
+SETTLED_LICENSE_STATUSES = frozenset({"paid", "complete"})
 
 
 class ObligationStatus(str, Enum):

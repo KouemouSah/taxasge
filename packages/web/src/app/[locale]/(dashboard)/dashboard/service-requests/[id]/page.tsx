@@ -51,6 +51,9 @@ import { DynamicDataSections } from '@/modules/service-requests/components/Dynam
 // CitizenNotificationsPanel removed — notifications moved to dedicated /notifications page
 import { CitizenDocumentPreview } from '@/modules/service-requests/components/CitizenDocumentPreview'
 import { serviceRequestsApi } from '@/modules/service-requests/services/api'
+import { paymentsApi } from '@/modules/payments/services'
+import { bundleWorkflowApi } from '@/modules/bundle-workflow/services/bundle-workflow-api'
+import { toast } from 'sonner'
 import type { DetailViewDocumentInfo } from '@/modules/service-requests/types'
 
 // Status configuration for visual styling (messages use translation keys)
@@ -87,6 +90,7 @@ export default function ServiceRequestDetailPage() {
   // State
   const [activeTab, setActiveTab] = useState('overview')
   const [downloadingPdf, setDownloadingPdf] = useState(false)
+  const [downloadingSlip, setDownloadingSlip] = useState(false)
   const [previewDoc, setPreviewDoc] = useState<DetailViewDocumentInfo | null>(null)
 
   // Handle PDF download
@@ -108,6 +112,21 @@ export default function ServiceRequestDetailPage() {
       setDownloadingPdf(false)
     }
   }, [requestId, locale, detailView])
+
+  // C5: manual payment slip (cash/check awaiting the agent) — QR read by the agent
+  const paymentSlipId = detailView?.payment_slip_id
+  const paymentSlipReference = detailView?.payment_reference
+  const handleDownloadSlip = useCallback(async () => {
+    if (!paymentSlipId) return
+    setDownloadingSlip(true)
+    try {
+      await paymentsApi.downloadPaymentSlip(paymentSlipId, paymentSlipReference)
+    } catch {
+      toast.error(t('paymentSlip.error'))
+    } finally {
+      setDownloadingSlip(false)
+    }
+  }, [paymentSlipId, paymentSlipReference, t])
 
   // Auto-redirect DRAFT status to wizard
   useEffect(() => {
@@ -354,6 +373,20 @@ export default function ServiceRequestDetailPage() {
                             <span className="text-sm font-normal text-muted-foreground">RC: {bd.registration_number}</span>
                           )}
                         </CardTitle>
+                        {bd.company_id && (bd.license_status === 'paid' || bd.license_status === 'complete') && (
+                          <Button
+                            variant="outline" size="sm" className="h-7 text-xs gap-1"
+                            title={t('bundle.attestationHint')}
+                            onClick={() => {
+                              bundleWorkflowApi
+                                .downloadPaymentAttestation(bd.company_id as string, locale)
+                                .catch(() => toast.error(t('bundle.attestationError')))
+                            }}
+                          >
+                            <Download className="h-3 w-3" />
+                            {t('bundle.downloadAttestation')}
+                          </Button>
+                        )}
                         {bd.certificate_url && (
                           <Button variant="outline" size="sm" className="h-7 text-xs gap-1" asChild>
                             <a href={bd.certificate_url} target="_blank" rel="noopener noreferrer">
@@ -566,6 +599,17 @@ export default function ServiceRequestDetailPage() {
           </Link>
         </Button>
         <div className="flex gap-2">
+          {/* Manual payment slip (C5) */}
+          {paymentSlipId && (
+            <Button onClick={handleDownloadSlip} disabled={downloadingSlip}>
+              {downloadingSlip ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="mr-2 h-4 w-4" />
+              )}
+              {t('paymentSlip.download')}
+            </Button>
+          )}
           {/* Download PDF */}
           {!['DRAFT'].includes(request.status) && (
             <Button variant="outline" onClick={handleDownloadPdf} disabled={downloadingPdf}>

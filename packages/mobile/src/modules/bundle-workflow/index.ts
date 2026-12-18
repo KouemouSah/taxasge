@@ -7,3 +7,5 @@ export { CompanyUploadStep } from './components/company-upload';
 export { ObligationsReviewStep } from './components/obligations-review';
 export { BundlePaymentStep } from './components/bundle-payment';
 export { BundleConfirmationStep } from './components/bundle-confirmation';
+export { LicencePlanPanel } from './components/licence-plan-panel';
+export { InstallmentPlanSummary } from './components/installment-plan-summary';

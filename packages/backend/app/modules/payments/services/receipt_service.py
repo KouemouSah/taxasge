@@ -14,10 +14,8 @@ Table: payment_receipts
 from typing import Dict, Any, Optional, List
 from io import BytesIO
 from pathlib import Path
-from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from datetime import datetime, timezone
 from app.core.pdf_safety import safe_link_callback
-import uuid
 import base64
 import json
 import hmac
@@ -29,10 +27,16 @@ from jinja2 import Environment, FileSystemLoader
 
 from app.config import settings
 
+def receipt_language(user_data) -> str:
+    """Receipt language = payer's preferred language when supported."""
+    lang = (user_data.get("preferred_language") if user_data else None) or "es"
+    lang = str(lang).lower()[:2]
+    return lang if lang in ("es", "fr", "en") else "es"
+
+
 # QR Code generation
 try:
     import qrcode
-    from qrcode.image.pure import PyPNGImage
     QRCODE_AVAILABLE = True
 except ImportError:
     QRCODE_AVAILABLE = False
@@ -50,6 +54,13 @@ except ImportError:
 # ============================================================================
 # TRANSLATIONS
 # ============================================================================
+
+# Beneficiary entities of a licence payment (guichet unique, phase L2).
+BENEFICIARY_LABELS = {
+    "TESORO": "Tesoro Publico",
+    "AYUNTAMIENTO": "Ayuntamiento",
+    "CAMARA_COMERCIO": "Camara de Comercio",
+}
 
 RECEIPT_TRANSLATIONS = {
     "es": {
@@ -83,12 +94,12 @@ RECEIPT_TRANSLATIONS = {
         "validation_code": "Codigo de Validacion",
         "receipt_number": "No. Recibo",
         "generated_on": "Generado",
-        "verification_url": "Verificar en: taxasge.emacsah.com/verify",
+        "verification_url": "Verificar en: {verify_host}",
         "scan_to_verify": "Escanear para verificar",
         "legal_disclaimer": "Este recibo es valido como comprobante de pago oficial.",
         "legal_notice": "Documento oficial emitido por el Tesoro Publico de la Republica de Guinea Ecuatorial. "
                        "La falsificacion de este documento esta penada por la ley. "
-                       "Para verificar la autenticidad, escanee el codigo QR o visite taxasge.emacsah.com/verify",
+                       "Para verificar la autenticidad, escanee el codigo QR o visite {verify_host}",
         # Payment method labels
         "method_cash": "Efectivo",
         "method_check": "Cheque",
@@ -136,12 +147,12 @@ RECEIPT_TRANSLATIONS = {
         "validation_code": "Code de Validation",
         "receipt_number": "No. Recu",
         "generated_on": "Genere le",
-        "verification_url": "Verifier sur: taxasge.emacsah.com/verify",
+        "verification_url": "Verifier sur: {verify_host}",
         "scan_to_verify": "Scanner pour verifier",
         "legal_disclaimer": "Ce recu est valide comme preuve de paiement officielle.",
         "legal_notice": "Document officiel emis par le Tresor Public de la Republique de Guinee Equatoriale. "
                        "La falsification de ce document est punie par la loi. "
-                       "Pour verifier l'authenticite, scannez le code QR ou visitez taxasge.emacsah.com/verify",
+                       "Pour verifier l'authenticite, scannez le code QR ou visitez {verify_host}",
         # Payment method labels
         "method_cash": "Especes",
         "method_check": "Cheque",
@@ -189,12 +200,12 @@ RECEIPT_TRANSLATIONS = {
         "validation_code": "Validation Code",
         "receipt_number": "Receipt No.",
         "generated_on": "Generated on",
-        "verification_url": "Verify at: taxasge.emacsah.com/verify",
+        "verification_url": "Verify at: {verify_host}",
         "scan_to_verify": "Scan to verify",
         "legal_disclaimer": "This receipt is valid as official proof of payment.",
         "legal_notice": "Official document issued by the Public Treasury of the Republic of Equatorial Guinea. "
                        "Falsification of this document is punishable by law. "
-                       "To verify authenticity, scan the QR code or visit taxasge.emacsah.com/verify",
+                       "To verify authenticity, scan the QR code or visit {verify_host}",
         # Payment method labels
         "method_cash": "Cash",
         "method_check": "Check",
@@ -463,6 +474,22 @@ class ReceiptService:
         }
         return method_map.get(method, method.replace("_", " ").title())
 
+    @staticmethod
+    def _bundle_description(details: Dict[str, Any], target_entity: str, count: int) -> str:
+        collector = details.get("collector_entity")
+        inst = details.get("installment") or {}
+        if collector:
+            text = (
+                f"Licencia - cobro unico {BENEFICIARY_LABELS.get(collector, collector)}"
+                f" ({count} items)"
+            )
+            if inst.get("seq") and inst.get("count"):
+                text += f" - cuota {inst['seq']}/{inst['count']}"
+            return text
+        if target_entity:
+            return f"Paquete fiscal - {target_entity} ({count} items)"
+        return f"Paquete de obligaciones fiscales ({count} items)"
+
     def _parse_calculation_details(
         self,
         calculation_details: Optional[Dict[str, Any]],
@@ -517,7 +544,35 @@ class ReceiptService:
             }
 
             supplements_list: List[Dict[str, Any]] = []
+
+            # Guichet unique (phase L2): ONE payment split by beneficiary.
+            # Items are grouped under a heading row per beneficiary entity
+            # carrying its subtotal (principal + penalties).
+            beneficiaries = calculation_details.get("beneficiaries") or []
+            if beneficiaries:
+                order = {b.get("entity_code"): i for i, b in enumerate(beneficiaries)}
+                obligations = sorted(
+                    obligations,
+                    key=lambda o: order.get(o.get("beneficiary"), len(order)),
+                )
+            current_beneficiary = object()
+            subtotals = {b.get("entity_code"): float(b.get("subtotal") or 0) for b in beneficiaries}
+
             for ob in obligations:
+                if beneficiaries and ob.get("beneficiary") != current_beneficiary:
+                    current_beneficiary = ob.get("beneficiary")
+                    sub = subtotals.get(current_beneficiary, 0.0)
+                    label = BENEFICIARY_LABELS.get(current_beneficiary, current_beneficiary or "-")
+                    supplements_list.append({
+                        "code": current_beneficiary or "",
+                        "name_es": f"{label} - Subtotal",
+                        "unit_price": sub,
+                        "unit_price_formatted": self._format_amount(sub, currency),
+                        "quantity": 1,
+                        "subtotal": sub,
+                        "subtotal_formatted": self._format_amount(sub, currency),
+                        "is_group": True,
+                    })
                 amt = float(ob.get("amount", 0) or 0)
                 fee_type = (ob.get("fee_type") or "").lower()
                 ob_id = str(ob.get("id") or "")
@@ -551,10 +606,8 @@ class ReceiptService:
                 # Section header row: show a label but empty amount cell so it
                 # acts visually as a section heading above the itemized list.
                 "base_amount": 0,
-                "base_description": (
-                    f"Paquete fiscal - {target_entity} ({len(obligations)} items)"
-                    if target_entity
-                    else f"Paquete de obligaciones fiscales ({len(obligations)} items)"
+                "base_description": self._bundle_description(
+                    calculation_details, target_entity, len(obligations),
                 ),
                 "base_amount_formatted": "",
                 "supplements": supplements_list,
@@ -640,6 +693,14 @@ class ReceiptService:
 
         # Get translations
         texts = RECEIPT_TRANSLATIONS.get(language, RECEIPT_TRANSLATIONS["es"])
+        # Printed "verify at …" host follows FRONTEND_URL (staging, prod and
+        # white-label domains differ) instead of a hard-coded domain.
+        from app.modules.shared.services.document_registry import public_verify_host
+        _host = public_verify_host()
+        texts = {
+            k: (v.replace("{verify_host}", _host) if isinstance(v, str) else v)
+            for k, v in texts.items()
+        }
 
         # Parse calculation details
         calculation_details = payment_data.get("calculation_details")
@@ -804,6 +865,7 @@ class ReceiptService:
         validated_at: Optional[datetime] = None,
         language: str = "es",
         agent_location: Optional[Dict[str, str]] = None,
+        receipt_number: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Generate receipt PDF and store in Firebase Storage.
@@ -820,14 +882,16 @@ class ReceiptService:
             validated_at: Validation timestamp
             language: Language for the receipt
             agent_location: Agent's treasury office location (from entity_locations)
+            receipt_number: Re-render an ALREADY ISSUED number (PDF regeneration);
+                None allocates a new one from the atomic counter.
 
         Returns:
             Dict with receipt_number, receipt_url, file_path
         """
         from app.modules.documents.services.storage_service import firebase_storage_service
 
-        # Generate receipt number
-        receipt_number = await self.generate_receipt_number_from_db(db)
+        if not receipt_number:
+            receipt_number = await self.generate_receipt_number_from_db(db)
 
         # Generate PDF
         pdf_bytes = await self.generate_receipt_pdf(
@@ -883,7 +947,9 @@ class ReceiptService:
                     id, service_payment_id, receipt_number, file_path,
                     file_size_bytes, qr_code_data, generated_at, generated_by
                 ) VALUES ($1, $2::uuid, $3, $4, $5, $6, NOW(), $7)
-                ON CONFLICT (receipt_number) DO NOTHING
+                ON CONFLICT (receipt_number) DO UPDATE
+                    SET file_path = COALESCE(EXCLUDED.file_path, payment_receipts.file_path),
+                        generated_at = NOW()
             """
             await db.execute(
                 insert_query,
@@ -958,6 +1024,200 @@ class ReceiptService:
             "pdf_bytes": pdf_bytes,
         }
 
+    async def _load_receipt_inputs(
+        self,
+        db: asyncpg.Connection,
+        payment: Any,
+        validator_profile_id: Optional[str],
+    ) -> Dict[str, Any]:
+        """Payer, request and validator data of a receipt (keyword arguments
+        of generate_and_store_receipt), shared by issuance and regeneration."""
+        user_data = await db.fetchrow(
+            """
+            SELECT id, email, phone_number as phone, first_name, last_name,
+                   document_number, document_type, preferred_language
+            FROM users WHERE id = $1
+            """,
+            payment["user_id"],
+        )
+        service_data = None
+        if payment["service_request_id"]:
+            service_data = await db.fetchrow(
+                """
+                SELECT sr.id, sr.reference, sr.workflow_code, sr.solicitud_type, sr.entity_code,
+                       el.location_name, el.city, el.location_address
+                FROM service_requests sr
+                LEFT JOIN entity_locations el ON el.id = sr.entity_location_id
+                WHERE sr.id = $1
+                """,
+                payment["service_request_id"],
+            )
+        agent = None if not validator_profile_id else await db.fetchrow(
+            """
+            SELECT ap.user_id, u.first_name, u.last_name,
+                   el.location_name AS treasury_location_name,
+                   el.location_address AS treasury_location_address,
+                   el.city AS treasury_city,
+                   el.phone AS treasury_phone,
+                   e.name AS entity_name
+            FROM agent_profiles ap
+            JOIN users u ON u.id = ap.user_id
+            LEFT JOIN entity_locations el ON el.id = ap.entity_location_id
+            LEFT JOIN entities e ON e.id = ap.entity_id
+            WHERE ap.id = $1::uuid
+            """,
+            str(validator_profile_id),
+        )
+        agent_name = None
+        agent_location = None
+        validator_user_id = None
+        if agent:
+            validator_user_id = str(agent["user_id"])
+            agent_name = f"{agent['first_name'] or ''} {agent['last_name'] or ''}".strip()
+            if agent["treasury_location_name"]:
+                agent_location = {
+                    "location_name": agent["treasury_location_name"],
+                    "location_address": agent["treasury_location_address"],
+                    "city": agent["treasury_city"],
+                    "phone": agent["treasury_phone"],
+                    "entity_name": agent["entity_name"],
+                }
+        return {
+            "user_data": dict(user_data) if user_data else {},
+            "service_data": dict(service_data) if service_data else None,
+            "validated_by": validator_user_id,
+            "validated_by_name": agent_name,
+            "language": receipt_language(user_data),
+            "agent_location": agent_location,
+        }
+
+    async def regenerate_missing_receipt_pdfs(
+        self,
+        db: asyncpg.Connection,
+        limit: int = 20,
+        max_attempts: int = 5,
+    ) -> Dict[str, int]:
+        """Re-render the PDF of validated payments whose receipt has a number
+        but no stored file (PDF or storage failure at validation time).
+
+        Always reuses the EXISTING receipt number: numbering stays gap-free
+        for the payer and the public verification token is unchanged (it
+        signs number + amount + paid_at). Each payment is retried at most
+        `max_attempts` times (counter in the cache) so a permanently failing
+        one cannot starve the others; failures are logged and skipped.
+        """
+        from app.core.cache import get_cache
+
+        cache = get_cache()
+        candidates = await db.fetch(
+            """
+            SELECT *
+            FROM service_payments
+            WHERE workflow_status = 'completed'
+              AND receipt_number IS NOT NULL
+              AND receipt_url IS NULL
+              AND validated_at < NOW() - INTERVAL '10 minutes'
+            ORDER BY validated_at ASC
+            LIMIT $1
+            """,
+            limit * 3,
+        )
+        stats = {"regenerated": 0, "failed": 0, "skipped": 0}
+        for payment in candidates:
+            if stats["regenerated"] + stats["failed"] >= limit:
+                break
+            key = f"receipt_regen:attempts:{payment['id']}"
+            attempts = int(await cache.get(key) or 0)
+            if attempts >= max_attempts:
+                stats["skipped"] += 1
+                continue
+            await cache.set(key, attempts + 1, ttl=7 * 86400)
+            try:
+                inputs = await self._load_receipt_inputs(
+                    db, payment, payment["validated_by_agent_id"]
+                )
+                result = await self.generate_and_store_receipt(
+                    db=db,
+                    payment_id=str(payment["id"]),
+                    user_id=str(payment["user_id"]),
+                    payment_data=dict(payment),
+                    validated_at=payment["paid_at"] or payment["validated_at"],
+                    receipt_number=payment["receipt_number"],
+                    **inputs,
+                )
+                if result.get("receipt_url"):
+                    stats["regenerated"] += 1
+                    await cache.delete(key)
+                else:
+                    stats["failed"] += 1
+            except Exception as e:  # noqa: BLE001 — one bad payment must not stop the batch
+                stats["failed"] += 1
+                logger.error(
+                    f"Receipt PDF regeneration failed for {payment['receipt_number']}: {e}"
+                )
+        return stats
+
+    async def issue_receipt_for_validated_payment(
+        self,
+        db: asyncpg.Connection,
+        payment_id: str,
+        validator_profile_id: str,
+        validated_at: Optional[datetime] = None,
+    ) -> Dict[str, Any]:
+        """Issue the official REC receipt of a payment that was just validated.
+
+        The single issuance path shared by the treasury (manual cash/check
+        validation) and supervisors (field cash reconciliation). Call it AFTER
+        the validating transaction commits: it reloads the committed row, so
+        the receipt's amount and paid_at are exactly what the public
+        verification endpoint will check.
+
+        - Idempotent: a payment that already has a receipt_number keeps it.
+        - Never fails the caller: if the PDF/storage step fails, an official
+          number is still allocated from the shared atomic counter.
+
+        Returns {receipt_number, receipt_url, pdf_bytes} (pdf_bytes None when
+        nothing new was generated).
+        """
+        payment = await db.fetchrow(
+            "SELECT * FROM service_payments WHERE id = $1::uuid", str(payment_id)
+        )
+        if not payment:
+            raise ValueError(f"Payment {payment_id} not found")
+        if payment["receipt_number"]:
+            return {
+                "receipt_number": payment["receipt_number"],
+                "receipt_url": payment["receipt_url"],
+                "pdf_bytes": None,
+            }
+
+        try:
+            inputs = await self._load_receipt_inputs(db, payment, validator_profile_id)
+            result = await self.generate_and_store_receipt(
+                db=db,
+                payment_id=str(payment_id),
+                user_id=str(payment["user_id"]),
+                payment_data=dict(payment),
+                validated_at=validated_at or payment["paid_at"] or payment["validated_at"],
+                **inputs,
+            )
+            return {
+                "receipt_number": result["receipt_number"],
+                "receipt_url": result["receipt_url"],
+                "pdf_bytes": result.get("pdf_bytes"),
+            }
+        except Exception as e:
+            # The payment is validated; a missing PDF must not undo it. Still
+            # allocate a unique official number so it is never left without one.
+            logger.error(f"Failed to generate receipt for payment {payment_id}: {e}")
+            receipt_number = await self.generate_receipt_number_from_db(db)
+            await db.execute(
+                "UPDATE service_payments SET receipt_number = $1 "
+                "WHERE id = $2::uuid AND receipt_number IS NULL",
+                receipt_number, str(payment_id),
+            )
+            return {"receipt_number": receipt_number, "receipt_url": None, "pdf_bytes": None}
+
     async def get_receipt_download_url(
         self,
         db: asyncpg.Connection,
@@ -965,8 +1225,6 @@ class ReceiptService:
         user_id: str,
     ) -> Optional[str]:
         """Get download URL for existing receipt."""
-        from app.modules.documents.services.storage_service import firebase_storage_service
-
         # Get receipt info from database
         query = """
             SELECT receipt_number, receipt_url

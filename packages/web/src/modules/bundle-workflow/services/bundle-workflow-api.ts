@@ -14,7 +14,10 @@ import type {
   MyCompaniesResponse,
   SearchCompanyResponse,
   ClassifyPreviewResponse,
+  InstallmentPlan,
+  LicencePaymentOptions,
 } from '../types'
+import type { ProcessingMode } from '@/types/service-bundle'
 
 const BASE = '/bundle-workflow'
 
@@ -114,6 +117,56 @@ export const bundleWorkflowApi = {
   }): Promise<BundlePaymentResult> =>
     post('/initiate-payment', params),
 
+  // ========== Licence payment options & instalment plans (L3) ==========
+
+  /** Remaining due per obligation, collector, instalment eligibility, active plan. */
+  getPaymentOptions: async (licenseId: string): Promise<LicencePaymentOptions> => {
+    const { data } = await apiClient.get(`/licenses/${licenseId}/payment-options`)
+    return transformKeys<LicencePaymentOptions>(data)
+  },
+
+  /** Option 1 — schedule pro-rata over the chosen obligations (2..12 tranches). */
+  createPaymentPlan: async (
+    licenseId: string,
+    params: { installmentsCount: number; processingMode: ProcessingMode; obligationIds?: string[] },
+  ): Promise<InstallmentPlan> => {
+    const { data } = await apiClient.post(
+      `/licenses/${licenseId}/payment-plans`,
+      toSnakeCase(params),
+    )
+    return transformKeys<InstallmentPlan>(data)
+  },
+
+  getActivePaymentPlan: async (licenseId: string): Promise<InstallmentPlan | null> => {
+    const { data } = await apiClient.get(`/licenses/${licenseId}/payment-plans/active`)
+    return transformKeys<{ plan: InstallmentPlan | null }>(data).plan
+  },
+
+  /** Pay ONE tranche — same response shape as initiatePayment. */
+  payInstallment: async (
+    licenseId: string,
+    planId: string,
+    seq: number,
+    params: { paymentMethod: string; phoneNumber?: string },
+  ): Promise<BundlePaymentResult> => {
+    const { data } = await apiClient.post(
+      `/licenses/${licenseId}/payment-plans/${planId}/installments/${seq}/pay`,
+      toSnakeCase(params),
+    )
+    return transformKeys<BundlePaymentResult>(data)
+  },
+
+  /** Citizen: only before the first paid tranche (409 PLAN_ALREADY_STARTED otherwise). */
+  cancelPaymentPlan: async (
+    licenseId: string,
+    planId: string,
+    reason?: string,
+  ): Promise<InstallmentPlan> => {
+    const q = reason ? `?reason=${encodeURIComponent(reason)}` : ''
+    const { data } = await apiClient.delete(`/licenses/${licenseId}/payment-plans/${planId}${q}`)
+    return transformKeys<{ plan: InstallmentPlan }>(data).plan
+  },
+
   // ========== Citizen Company Management ==========
 
   /** Company detail with license + obligations + inspections */
@@ -138,6 +191,21 @@ export const bundleWorkflowApi = {
     a.click()
     URL.revokeObjectURL(url)
   },
+
+  /** Payment attestation PDF — 409 LICENSE_NOT_PAID until every obligation is paid. */
+  downloadPaymentAttestation: async (companyId: string, language = 'es'): Promise<void> => {
+    const { data } = await apiClient.get(
+      `${BASE}/my-companies/${companyId}/payment-attestation?language=${language}`,
+      { responseType: 'blob' },
+    )
+    const blob = new Blob([data], { type: 'application/pdf' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `attestation-${companyId}.pdf`
+    a.click()
+    URL.revokeObjectURL(url)
+  },
 }
 
 // ========== Citizen Company Types ==========
@@ -155,6 +223,8 @@ export interface CompanyDetailResponse {
     obligationsTotal: number; obligationsPaid: number
     deadline: string | null; completedAt: string | null; expiryDate: string
     certificateNumber: string | null; certificateUrl: string | null
+    /** Payment attestation (all obligations paid) — NOT the licence itself. */
+    attestationNumber: string | null; attestationAvailable: boolean
   } | null
   obligations: Array<{
     id: string; feeType: string; amount: number; penaltyAmount: number

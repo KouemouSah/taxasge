@@ -11,6 +11,15 @@
 
 import apiClient from '@/core/api/client';
 import type {
+  QueueItem,
+  QueuePage,
+  QueueParams,
+  QueueSite,
+  QueueMethod,
+  ClaimResult,
+  ReleaseResult,
+} from '../types/queue';
+import type {
   PendingPayment,
   PendingPaymentsListResponse,
   PendingPaymentsParams,
@@ -131,6 +140,16 @@ function transformPayment(data: Record<string, unknown>): PendingPayment {
   return transformed as PendingPayment;
 }
 
+function transformQueueItem(data: Record<string, unknown>): QueueItem {
+  const item = toCamelCase<QueueItem>(data);
+  return {
+    ...item,
+    amount: Number(item.amount) || 0,
+    claimedByMe: Boolean(item.claimedByMe),
+    claimedByOther: Boolean(item.claimedByOther),
+  };
+}
+
 function transformTransaction(data: Record<string, unknown>): BankTransaction {
   return toCamelCase<BankTransaction>(data);
 }
@@ -144,6 +163,77 @@ function transformBankConfig(data: Record<string, unknown>): BankConfiguration {
 // =============================================================================
 
 export const treasuryApi = {
+  // -------------------------------------------------------------------------
+  // Counter queue (phase D) — shared queue + claim lease
+  // -------------------------------------------------------------------------
+
+  /**
+   * Shared queue of the collecting entity, keyset-paginated.
+   * BACKEND: GET /api/v1/admin/service-requests/treasury/queue
+   */
+  getQueue: async (params: QueueParams = {}): Promise<QueuePage> => {
+    const queryParams: Record<string, string | number> = {
+      site: params.site || 'mine',
+      limit: params.limit || 25,
+    };
+    if (params.method) queryParams.method = params.method;
+    if (params.cursor) queryParams.cursor = params.cursor;
+    const response = await apiClient.get<Record<string, unknown>>(`${TREASURY_BASE}/queue`, {
+      params: queryParams,
+    });
+    const data = response.data;
+    const counts = (data.counts as Record<string, number> | undefined) || {};
+    return {
+      items: ((data.items as Record<string, unknown>[]) || []).map(transformQueueItem),
+      nextCursor: (data.next_cursor as string | null) ?? null,
+      counts: { site: counts.site ?? 0, entity: counts.entity ?? 0, mine: counts.mine ?? 0 },
+      siteAmount: Number(data.site_amount ?? 0),
+    };
+  },
+
+  /**
+   * Exact lookup by payment reference, batch reference or scanned slip QR.
+   * BACKEND: POST /api/v1/admin/service-requests/treasury/queue/lookup (404 = not found)
+   */
+  lookupQueue: async (q: string): Promise<QueueItem[]> => {
+    const response = await apiClient.post<Record<string, unknown>>(`${TREASURY_BASE}/queue/lookup`, { q });
+    return ((response.data.items as Record<string, unknown>[]) || []).map(transformQueueItem);
+  },
+
+  /** BACKEND: POST .../treasury/queue/{id}/claim (409 = held by another / too many claims) */
+  claimPayment: async (paymentId: string): Promise<ClaimResult> => {
+    const response = await apiClient.post<Record<string, unknown>>(
+      `${TREASURY_BASE}/queue/${paymentId}/claim`
+    );
+    return toCamelCase<ClaimResult>(response.data);
+  },
+
+  /** Claim the oldest free payment of the counter. BACKEND: POST .../treasury/queue/next */
+  claimNext: async (site: QueueSite, method?: QueueMethod): Promise<QueueItem | null> => {
+    const response = await apiClient.post<Record<string, unknown>>(`${TREASURY_BASE}/queue/next`, {
+      site,
+      ...(method ? { method } : {}),
+    });
+    const item = response.data.item as Record<string, unknown> | null | undefined;
+    return item ? transformQueueItem(item) : null;
+  },
+
+  /** BACKEND: POST .../treasury/queue/{id}/renew */
+  renewClaim: async (paymentId: string): Promise<ClaimResult> => {
+    const response = await apiClient.post<Record<string, unknown>>(
+      `${TREASURY_BASE}/queue/${paymentId}/renew`
+    );
+    return toCamelCase<ClaimResult>(response.data);
+  },
+
+  /** BACKEND: POST .../treasury/queue/{id}/release */
+  releaseClaim: async (paymentId: string): Promise<ReleaseResult> => {
+    const response = await apiClient.post<Record<string, unknown>>(
+      `${TREASURY_BASE}/queue/${paymentId}/release`
+    );
+    return toCamelCase<ReleaseResult>(response.data);
+  },
+
   // -------------------------------------------------------------------------
   // Pending Payments
   // -------------------------------------------------------------------------
@@ -215,7 +305,7 @@ export const treasuryApi = {
   },
 
   // -------------------------------------------------------------------------
-  // Payment Actions (Simplified: No lock/unlock with auto-assignment)
+  // Payment Actions (validate/reject require a live claim — see queue above)
   // -------------------------------------------------------------------------
 
   /**

@@ -1,31 +1,52 @@
 """
 Payment Assignment Event Handler
 ================================
-Handles auto-assignment of manual payments (Cash/Check) to Treasury agents.
+Routes manual payments (Cash/Check) to the SHARED counter queue of their
+collecting entity (phase D, migration 345).
 
-Business Logic:
-- When a manual payment is created (PAYMENT_MANUAL_PENDING event),
-  auto-assign it to an available Treasury agent
-- Uses AutoAssignmentService with site-based routing (entity_location_id)
-- Fallback: site exact → floating agents → entity-wide
+Before 2026-12-18 each payment was pushed to one named agent; the citizen
+walks into the counter of their choice, so the agent present did not see it.
+Now the handler only records:
+- the collecting entity (service_payments.entity_code), and
+- the expected counter (service_payments.treasury_location_id, main office
+  first, same city as the request) — a queue FILTER, not an assignment.
+Agents take the payment at the counter (payment_queue_service.claim).
 
 @module payments/handlers/payment_assignment_handler
 """
 
 import logging
 from typing import Optional
-from uuid import UUID
 
 from app.core.events import EventBus, EventType, EventPayload
 from app.database.connection import get_db_connection, release_db_connection
-from app.modules.assignment.services.auto_assignment_service import AutoAssignmentService
 
 logger = logging.getLogger(__name__)
 
 
+async def resolve_treasury_location(conn, service_request_id, entity_code: str) -> Optional[str]:
+    """Counter of `entity_code` in the request's city: main office first,
+    deterministic order. None when the city has no counter (the payment is
+    then visible at every counter of the entity)."""
+    if not service_request_id:
+        return None
+    location = await conn.fetchval("""
+        SELECT tel.id
+        FROM service_requests sr
+        JOIN entity_locations sr_el ON sr_el.id = sr.entity_location_id
+        JOIN entity_locations tel ON tel.city_id = sr_el.city_id
+            AND tel.entity_code = $2
+            AND tel.is_active = true
+        WHERE sr.id = $1::uuid
+        ORDER BY tel.is_main_office DESC NULLS LAST, tel.id
+        LIMIT 1
+    """, str(service_request_id), entity_code)
+    return str(location) if location else None
+
+
 class PaymentAssignmentHandler:
     """
-    Event handler that auto-assigns manual payments to validator agents.
+    Event handler that routes manual payments to their entity's shared queue.
 
     This handler listens to:
     - PAYMENT_MANUAL_PENDING: Triggered when Cash/Check payment is created
@@ -35,8 +56,7 @@ class PaymentAssignmentHandler:
       TESORO / AYUNTAMIENTO / CAMARA_COMERCIO per obligation group)
     - Falls back to TESORO for legacy non-bundle manual payments where the
       producer does not propagate target_entity_code
-    - Selects the agent with lowest workload within that entity
-    - Creates assignment with item_type = 'payment_validation'
+    - Records the expected counter (treasury_location_id); no named agent
     """
 
     # Fallback for legacy non-bundle manual payments that do not propagate
@@ -69,10 +89,8 @@ class PaymentAssignmentHandler:
         """
         Handle PAYMENT_MANUAL_PENDING event.
 
-        When a manual payment is created:
-        1. Find available Treasury agents
-        2. Select agent with lowest workload
-        3. Create assignment record
+        When a manual payment is created: record its collecting entity and
+        expected counter so it appears in that entity's shared queue.
 
         Args:
             payload: Event payload containing:
@@ -107,85 +125,32 @@ class PaymentAssignmentHandler:
         try:
             conn = await get_db_connection()
 
-            # 1. Check if assignment already exists (duplicate guard)
-            existing = await conn.fetchval("""
-                SELECT id FROM assignments
-                WHERE item_id = $1::uuid AND item_type = 'payment_validation'
-            """, payment_id)
-
-            if existing:
-                logger.info(f"Payment {payment_id} already assigned, skipping")
-                return
-
-            # 2. Resolve target entity location (explicit > city auto > fallback).
-            # For bundle workflows, target_entity_code is TESORO, AYUNTAMIENTO
-            # or CAMARA_COMERCIO depending on which entity_group the payment
-            # belongs to — the location lookup must respect that.
-            target_location_id = payload.get("treasury_location_id")
-
-            if not target_location_id and service_request_id:
-                target_location_id = await conn.fetchval("""
-                    SELECT tel.id
-                    FROM service_requests sr
-                    JOIN entity_locations sr_el ON sr_el.id = sr.entity_location_id
-                    JOIN entity_locations tel ON tel.city_id = sr_el.city_id
-                        AND tel.entity_code = $2
-                        AND tel.is_active = true
-                    WHERE sr.id = $1::uuid
-                    LIMIT 1
-                """, service_request_id, target_entity_code)
-
-            if target_location_id:
-                logger.info(
-                    f"{target_entity_code} location resolved: "
-                    f"{target_location_id} "
-                    f"(explicit={'treasury_location_id' in (payload or {})})"
-                )
-
-            # 3. Auto-assign via AutoAssignmentService (site-based routing with fallback)
-            assignment_service = AutoAssignmentService()
-            assignment = await assignment_service.auto_assign_item(
-                db=conn,
-                item_id=UUID(str(payment_id)),
-                item_type="payment_validation",
-                item_data={"amount": amount, "payment_method": payment_method},
-                entity_code=target_entity_code,
-                entity_location_id=target_location_id,
-                priority_level=5,
+            # Counter: explicit (bundle / batch payload) > same-city counter.
+            target_location_id = payload.get("treasury_location_id") or (
+                await resolve_treasury_location(conn, service_request_id, target_entity_code)
             )
 
-            if not assignment:
-                logger.warning(
-                    f"No available {target_entity_code} agents for payment "
-                    f"{payment_id}. Payment will remain unassigned in the queue."
-                )
-                return
-
-            agent_profile_id = assignment.agent_profile_id
-
-            # 4. Update service_payments with assigned agent + entity_code + assigned_at
-            # entity_code must reflect the VALIDATOR entity (TESORO, AYUNTAMIENTO, etc.)
-            # not the workflow entity (DGT, CNEDOGE, etc.) — otherwise dashboard
-            # stats queries that filter on sp.entity_code miss the payment.
+            # entity_code must reflect the COLLECTING entity (TESORO,
+            # AYUNTAMIENTO, CAMARA_COMERCIO), not the workflow entity — the
+            # shared queue and the dashboards filter on it. No named agent:
+            # the payment waits in the entity's shared queue.
             await conn.execute("""
                 UPDATE service_payments
-                SET assigned_agent_id = $1,
-                    entity_code = $3,
-                    assigned_at = NOW(),
+                SET entity_code = $2,
+                    treasury_location_id = COALESCE(treasury_location_id, $3::uuid),
                     updated_at = NOW()
-                WHERE id = $2::uuid
-            """, agent_profile_id, payment_id, target_entity_code)
+                WHERE id = $1::uuid
+                  AND workflow_status = 'pending_agent_review'
+            """, str(payment_id), target_entity_code, target_location_id)
 
             logger.info(
-                f"Payment {payment_id} auto-assigned to {target_entity_code} "
-                f"agent (agent_profile_id: {agent_profile_id}). "
-                f"Assignment ID: {assignment.id}, "
-                f"location_id: {target_location_id}"
+                f"Payment {payment_id} queued for {target_entity_code} "
+                f"(counter: {target_location_id or 'any'})"
             )
 
         except Exception as e:
             logger.error(
-                f"Failed to auto-assign payment {payment_id} to Treasury agent: {e}",
+                f"Failed to queue payment {payment_id} for its counter: {e}",
                 exc_info=True
             )
         finally:

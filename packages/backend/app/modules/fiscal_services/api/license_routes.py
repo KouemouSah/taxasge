@@ -303,6 +303,15 @@ async def get_license_stats(
         ministry_id=scope.ministry_id,
         processing_mode=scope.processing_mode,
     )
+    if not scope.is_scoped:
+        # Phase L3 — instalment plans (global view only: a plan spans every
+        # fee type / ministry of the licence).
+        from app.modules.fiscal_services.services.licence_payment_service import (
+            LicencePaymentService,
+        )
+        stats["installment_plans"] = await LicencePaymentService.plan_stats(
+            db, fiscal_year=fiscal_year,
+        )
     return stats
 
 
@@ -844,9 +853,9 @@ async def renew_batch(
     scope: AgentScope = Depends(get_agent_scope),
     _: None = Depends(permission_required("fiscal_service.manage_bundles")),
 ):
-    """Batch-renew all complete licenses for a new fiscal year.
+    """Batch-renew all settled licenses for a new fiscal year.
 
-    Finds all licenses with status='complete' for current year and creates
+    Finds all licenses fully paid ('paid' or 'complete') for the previous year and creates
     new dossiers for the target fiscal year. Skips if target year already exists.
     Platform-wide operation: platform admins only (scoped supervisors would
     otherwise renew licences of every city and entity).
@@ -864,11 +873,11 @@ async def renew_batch(
             detail=f"Target year {fiscal_year} is too old. Must be >= {current_year}",
         )
 
-    # Find all complete licenses for the previous year
+    # Find all settled licenses for the previous year (paid = compliant)
     source_year = fiscal_year - 1
     candidates = await db.fetch(
         "SELECT id, company_id, bundle_id FROM commercial_licenses "
-        "WHERE status = 'complete' AND fiscal_year = $1",
+        "WHERE status IN ('paid', 'complete') AND fiscal_year = $1",
         source_year,
     )
 

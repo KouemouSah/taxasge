@@ -104,6 +104,8 @@ export interface BundleInitiateResponse {
   fiscal_year: number;
   currency: string;
   processing_modes_available: ProcessingMode[];
+  /** Mode chosen at the year's first payment — the other one is refused (409). */
+  processing_mode_locked?: ProcessingMode | null;
   // Extra fields from initiate_from_upload
   company_created?: boolean;
   company_already_existed?: boolean;
@@ -139,6 +141,15 @@ export interface BundlePaymentResult {
   obligations_count: number;
   processing_mode: string;
   entity_payments?: Record<string, { count: number; amount: number }>;
+  /** Single collector (guichet unique) — TESORO by default */
+  collector_entity_code?: string;
+  /** Allocation of the single payment per beneficiary entity */
+  beneficiaries?: BeneficiarySubtotal[];
+  /** Cash/check only: slip (QR) to present at the counter */
+  slip_url?: string | null;
+  /** Set when the payment settles one tranche of an instalment plan */
+  installment_plan_id?: string;
+  installment_seq?: number;
   message_es?: string;
   message_fr?: string;
   message_en?: string;
@@ -159,4 +170,97 @@ export interface DocumentPreview {
   extraction: Record<string, any>;
   confidence?: number;
   document_type?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Licence payment options & instalment plans (phase L3/L4) —
+// GET /licenses/{id}/payment-options, /licenses/{id}/payment-plans/*
+// ---------------------------------------------------------------------------
+
+export type InstallmentFrequency = 'weekly' | 'biweekly' | 'monthly' | 'quarterly';
+export type InstallmentPlanStatus = 'active' | 'completed' | 'defaulted' | 'cancelled';
+export type InstallmentStatus = 'pending' | 'payment_pending' | 'paid' | 'overdue' | 'cancelled';
+export type PaymentSchedule = 'full' | 'installments';
+
+export interface BeneficiarySubtotal {
+  entity_code: string;
+  subtotal: number;
+  count: number;
+}
+
+export interface PayableObligation {
+  id: string;
+  fee_type: string;
+  beneficiary_entity_code: string;
+  service_name: string | null;
+  service_code: string | null;
+  amount: number;
+  penalty_amount: number;
+  amount_paid: number;
+  remaining: number;
+  status: string;
+  due_date: string | null;
+}
+
+export interface InstallmentPreview {
+  installments_count: number;
+  installments: { seq: number; due_date: string; amount: number }[];
+}
+
+export interface InstallmentOptions {
+  eligible: boolean;
+  reason: string | null;
+  frequency: InstallmentFrequency;
+  deadline: string | null;
+  bundle_max_installments: number;
+  max_installments: number;
+  allowed_counts: number[];
+  previews: InstallmentPreview[];
+  public_visible: boolean;
+}
+
+export interface InstallmentItem {
+  seq: number;
+  due_date: string;
+  amount: number;
+  status: InstallmentStatus;
+  payment_id: string | null;
+  payment_reference: string | null;
+  paid_at: string | null;
+  payable: boolean;
+}
+
+export interface InstallmentPlan {
+  id: string;
+  license_id: string;
+  status: InstallmentPlanStatus;
+  installments_count: number;
+  frequency: InstallmentFrequency;
+  processing_mode: ProcessingMode;
+  total_amount: number;
+  amount_paid: number;
+  remaining: number;
+  obligation_ids: string[];
+  first_due_date: string;
+  last_due_date: string;
+  created_at: string | null;
+  cancelled_at: string | null;
+  defaulted_at: string | null;
+  completed_at: string | null;
+  next_installment_seq: number | null;
+  installments: InstallmentItem[];
+}
+
+export interface LicencePaymentOptions {
+  license_id: string;
+  fiscal_year: number;
+  license_status: string;
+  collector_entity_code: string;
+  processing_mode: ProcessingMode | null;
+  processing_mode_locked: ProcessingMode | null;
+  payable_obligations: PayableObligation[];
+  total_remaining: number;
+  obligations_in_payment: number;
+  installments: InstallmentOptions;
+  active_plan: InstallmentPlan | null;
 }

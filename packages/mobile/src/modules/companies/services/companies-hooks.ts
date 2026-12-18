@@ -17,7 +17,7 @@ import {
 } from '@tanstack/react-query';
 
 import * as companiesApi from './companies-api';
-import { downloadLicensePdf } from './company-pdf';
+import { downloadLicensePdf, downloadPaymentAttestation } from './company-pdf';
 import type {
   AddMemberRequest,
   CompanyCreate,
@@ -299,5 +299,16 @@ export function useDownloadLicensePdf(): UseMutationResult<
   return useMutation({
     mutationFn: ({ companyId, language }) =>
       downloadLicensePdf(companyId, language ?? 'es'),
+  });
+}
+
+export function useDownloadPaymentAttestation(): UseMutationResult<
+  void,
+  Error,
+  { companyId: string; language?: 'es' | 'fr' | 'en' }
+> {
+  return useMutation({
+    mutationFn: ({ companyId, language }) =>
+      downloadPaymentAttestation(companyId, language ?? 'es'),
   });
 }

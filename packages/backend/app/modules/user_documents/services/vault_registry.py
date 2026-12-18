@@ -81,6 +81,7 @@ async def register_document_in_vault(
     type_titles = {
         "LICENSE_CERTIFICATE": ("Certificado Licencia Comercial", "Certificat Licence Commerciale", "Commercial License Certificate"),
         "PROFORMA_INVOICE": ("Factura Proforma", "Facture Proforma", "Proforma Invoice"),
+        "PAYMENT_ATTESTATION": ("Atestado de Pago de Licencia", "Attestation de Paiement de Licence", "License Payment Attestation"),
         "PAYMENT_RECEIPT": ("Recibo de Pago", "Reçu de Paiement", "Payment Receipt"),
         "LICENSE_DOSSIER": ("Expediente de Licencia", "Dossier de Licence", "License Dossier"),
         "VALIDATION_CERTIFICATE": ("Certificado de Validación", "Certificat de Validation", "Validation Certificate"),

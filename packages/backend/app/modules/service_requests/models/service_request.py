@@ -826,6 +826,8 @@ class DetailViewResponse(BaseModel):
     payment_status: Optional[str] = None
     payment_reference: Optional[str] = None
     receipt_number: Optional[str] = None
+    # Payment id when a manual payment slip can be downloaded (C5)
+    payment_slip_id: Optional[str] = None
 
     # Appointment
     appointment: Optional[Dict[str, Any]] = None

@@ -258,6 +258,9 @@ class Settings(BaseSettings):
     # daily cap of Gemini calls it may trigger (nested tool calls included).
     ANALYST_ENABLED: bool = Field(default=False, env="ANALYST_ENABLED")
     ANALYST_DAILY_LLM_BUDGET: int = Field(default=100, ge=1, le=1000, env="ANALYST_DAILY_LLM_BUDGET")
+    # Shared counter queue for manual payments (phase D, migration 345).
+    TREASURY_CLAIM_LEASE_MINUTES: int = Field(default=15, ge=5, le=60, env="TREASURY_CLAIM_LEASE_MINUTES")
+    TREASURY_MAX_ACTIVE_CLAIMS: int = Field(default=3, ge=1, le=20, env="TREASURY_MAX_ACTIVE_CLAIMS")
     GEMINI_PRO_MODEL: str = Field(
         default="gemini-2.5-flash",
         env="GEMINI_PRO_MODEL"

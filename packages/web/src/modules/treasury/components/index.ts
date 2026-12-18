@@ -5,6 +5,7 @@ export { PaymentRejectionDialog } from './PaymentRejectionDialog';
 export { SLABadge, SLAIndicator } from './SLABadge';
 // Split view detail panel
 export { PaymentDetailPanel } from './PaymentDetailPanel';
+export { CounterQueue } from './CounterQueue';
 // Receipt success dialog
 export { ReceiptSuccessDialog } from './ReceiptSuccessDialog';
 // Phase 3 - Supervisor Piloting Dashboard

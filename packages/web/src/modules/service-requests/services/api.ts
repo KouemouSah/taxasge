@@ -1429,6 +1429,7 @@ class ServiceRequestsApiClient {
       payment_status?: string | null
       payment_reference?: string | null
       receipt_number?: string | null
+      payment_slip_id?: string | null
       appointment?: { date?: string | null; time?: string | null; location?: string | null } | null
       documents: DetailViewResponse['documents']
       workflow_name_es: string
@@ -1450,6 +1451,7 @@ class ServiceRequestsApiClient {
       payment_status: backend.payment_status,
       payment_reference: backend.payment_reference,
       receipt_number: backend.receipt_number,
+      payment_slip_id: backend.payment_slip_id,
       appointment: backend.appointment,
       documents: backend.documents || [],
       workflow_name_es: backend.workflow_name_es,

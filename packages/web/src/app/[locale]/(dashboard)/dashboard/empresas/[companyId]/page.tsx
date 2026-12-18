@@ -35,6 +35,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import { bundleWorkflowApi } from '@/modules/bundle-workflow/services/bundle-workflow-api'
+import { LicencePlanPanel } from '@/modules/bundle-workflow/components/LicencePlanPanel'
 import { useCompanyMembership } from '@/modules/companies/hooks/useCompanyArchive'
 import { ArchiveCompanyDialog } from '@/modules/companies/components/ArchiveCompanyDialog'
 import { getAuthData } from '@/core/auth/storage'
@@ -70,6 +71,7 @@ const OBL_STATUS: Record<string, { color: string; icon: typeof Clock }> = {
 const LIC_STATUS: Record<string, { color: string; icon: typeof Clock }> = {
   open:     { color: 'bg-blue-100 text-blue-800', icon: Clock },
   partial:  { color: 'bg-yellow-100 text-yellow-800', icon: DollarSign },
+  paid:     { color: 'bg-info-subtle text-info-subtle-foreground', icon: Receipt },
   complete: { color: 'bg-green-100 text-green-800', icon: CheckCircle2 },
   overdue:  { color: 'bg-red-100 text-red-800', icon: AlertTriangle },
 }
@@ -224,6 +226,14 @@ export default function CompanyDetailPage() {
               </a>
             </Button>
           )}
+          {lic && lic.attestationAvailable && (
+            <Button variant="outline" size="sm" className="h-8 text-xs gap-1"
+              title={t('attestationHint')}
+              onClick={() => bundleWorkflowApi.downloadPaymentAttestation(companyId, locale)}
+            >
+              <Receipt className="h-3.5 w-3.5" /> {t('downloadAttestation')}
+            </Button>
+          )}
           {lic && (
             <Button variant="outline" size="sm" className="h-8 text-xs gap-1"
               onClick={() => bundleWorkflowApi.downloadLicensePdf(companyId, locale)}
@@ -303,6 +313,11 @@ export default function CompanyDetailPage() {
             </p>
           </Card>
         </div>
+      )}
+
+      {/* Instalment plan (pay next tranche / cancel) — hidden once fully paid */}
+      {lic && !['paid', 'complete', 'closed'].includes(lic.status) && (
+        <LicencePlanPanel licenseId={lic.id} companyId={companyId} locale={locale} />
       )}
 
       {/* Tabs: Obligations / Payments / Inspections */}

@@ -487,14 +487,22 @@ class GatewayProcessor(PaymentProcessorBase):
         status: PaymentStatus,
         error: Optional[str] = None,
     ) -> None:
-        """Update payment status."""
+        """Update payment status (failed/cancelled releases licence obligations)."""
         query = """
             UPDATE service_payments
             SET status = $2,
                 updated_at = NOW()
             WHERE id = $1
         """
-        await db.execute(query, payment_id, status.value)
+        async with db.transaction():
+            await db.execute(query, payment_id, status.value)
+            if status in (PaymentStatus.FAILED, PaymentStatus.CANCELLED):
+                from app.modules.fiscal_services.services.license_service import (
+                    LicenseService,
+                )
+                await LicenseService.release_payment_obligations(
+                    db, payment_id, reason=f"gateway_{status.value}",
+                )
 
     async def _mark_payment_completed(
         self,

@@ -51,8 +51,11 @@ export default function ReconciliationScreen() {
               try {
                 setError('');
                 const result = await validateMutation.mutateAsync(item.id);
+                const receipt = result.receipt_number
+                  ? t('supervisor.receiptIssued', { number: result.receipt_number })
+                  : t('supervisor.receiptPending');
                 setSnack(
-                  `${t('supervisor.validate')}: ${result.routed_obligations} obligations`,
+                  `${receipt} · ${t('supervisor.routedObligations', { count: result.routed_obligations })}`,
                 );
               } catch (err) {
                 setError(extractApiError(err).message);

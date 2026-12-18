@@ -1706,14 +1706,20 @@ async def get_request_detail_view(
     # 12. Get payment reference from service_payments
     payment_reference = None
     receipt_number = None
+    payment_slip_id = None
     try:
         pay_row = await db.fetchrow(
-            "SELECT payment_reference, receipt_number FROM service_payments WHERE service_request_id = $1 ORDER BY created_at DESC LIMIT 1",
+            "SELECT id, payment_reference, receipt_number, workflow_status::text AS workflow_status "
+            "FROM service_payments WHERE service_request_id = $1 ORDER BY created_at DESC LIMIT 1",
             request_id,
         )
         if pay_row:
             payment_reference = pay_row["payment_reference"]
             receipt_number = pay_row["receipt_number"]
+            # C5: a cash/check payment awaiting the agent has a downloadable
+            # slip (GET /payments/{id}/slip re-checks ownership and status).
+            if pay_row["workflow_status"] == "pending_agent_review":
+                payment_slip_id = str(pay_row["id"])
     except Exception as e:
         logger.warning(f"Could not fetch payment reference: {e}")
 
@@ -1834,6 +1840,7 @@ async def get_request_detail_view(
         payment_status=request.payment_status,
         payment_reference=payment_reference,
         receipt_number=receipt_number,
+        payment_slip_id=payment_slip_id,
         appointment=appointment,
         documents=documents,
         workflow_name_es=workflow_name_es,

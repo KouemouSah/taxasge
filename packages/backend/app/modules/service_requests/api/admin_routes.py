@@ -3102,6 +3102,23 @@ def _raise_if_concurrent(result) -> None:
         )
 
 
+_QUEUE_VISIBLE_STATUSES = frozenset({"pending_agent_review"})
+
+
+def _authorize_payment_view(tctx: TreasuryAgentContext, payment: Mapping) -> None:
+    """Read access: everything `_authorize_payment_action` allows, plus any
+    agent of the collecting entity for a payment waiting in the shared counter
+    queue (phase D) — the queue already lists it to them."""
+    if (
+        tctx.profile_id
+        and tctx.entity_code
+        and payment.get("entity_code") == tctx.entity_code
+        and str(payment.get("workflow_status") or "") in _QUEUE_VISIBLE_STATUSES
+    ):
+        return
+    _authorize_payment_action(tctx, payment)
+
+
 def _authorize_payment_action(tctx: TreasuryAgentContext, payment: Mapping) -> None:
     """Raise 403 if the current agent cannot act (validate/reject/escalate) on
     this payment.
@@ -3144,6 +3161,47 @@ def _authorize_payment_action(tctx: TreasuryAgentContext, payment: Mapping) -> N
             f"assigned={assigned_agent_id is not None})"
         ),
     )
+
+
+async def _authorize_counter_action(
+    db: asyncpg.Connection,
+    tctx: "TreasuryAgentContext",
+    payment: Mapping,
+) -> tuple:
+    """Who may validate / reject a manual payment at the counter (phase D).
+
+    - treasury.view_all, or supervisor of the payment's collecting entity:
+      allowed, also on 'escalated_supervisor' payments;
+    - any other agent of the entity: only while holding a LIVE claim taken
+      through the shared queue (POST /treasury/queue/{id}/claim).
+
+    Returns the workflow statuses the caller may act on.
+    """
+    from app.modules.payments.services.payment_queue_service import (
+        AGENT_STATUSES,
+        SUPERVISOR_STATUSES,
+        holds_live_claim,
+    )
+
+    payment_entity = payment.get("entity_code")
+    if tctx.has_global_scope or (
+        tctx.is_supervisor and payment_entity and tctx.entity_code == payment_entity
+    ):
+        return SUPERVISOR_STATUSES
+    if not payment_entity or tctx.entity_code != payment_entity:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized: payment outside your entity scope",
+        )
+    if not await holds_live_claim(db, tctx.profile_id, payment["id"]):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Tome este pago en la cola antes de procesarlo / "
+                "Claim this payment in the queue first"
+            ),
+        )
+    return AGENT_STATUSES
 
 
 async def _authorize_export_action(
@@ -3710,12 +3768,28 @@ async def get_pending_payments(
         # Batch-fetch obligations for bundle payments (single query, no N+1)
         bundle_payment_ids = [p.payment_id for p in payments if p.workflow_code == "BUNDLE_PAYMENT"]
         if bundle_payment_ids:
+            # Allocation-driven (phase L2): the amount actually covered by
+            # THIS payment (a tranche covers part of each obligation) and
+            # its beneficiary. Legacy payments without allocation fall back
+            # to the obligations linked by payment_id.
             obl_rows = await db.fetch("""
-                SELECT lo.payment_id::text, fs.name_es, lo.amount, lo.fee_type
+                SELECT pa.payment_id::text AS payment_id, fs.name_es,
+                       pa.amount + pa.penalty_amount AS amount, lo.fee_type,
+                       pa.beneficiary_entity_code
+                FROM payment_allocations pa
+                JOIN license_obligations lo ON lo.id = pa.obligation_id
+                LEFT JOIN fiscal_services fs ON fs.id = lo.fiscal_service_id
+                WHERE pa.payment_id = ANY($1::uuid[])
+                UNION ALL
+                SELECT lo.payment_id::text, fs.name_es, lo.amount, lo.fee_type, NULL
                 FROM license_obligations lo
                 LEFT JOIN fiscal_services fs ON fs.id = lo.fiscal_service_id
                 WHERE lo.payment_id = ANY($1::uuid[])
-                ORDER BY lo.payment_id, fs.name_es
+                  AND NOT EXISTS (
+                      SELECT 1 FROM payment_allocations pa2
+                      WHERE pa2.payment_id = lo.payment_id
+                  )
+                ORDER BY 1, 2
             """, bundle_payment_ids)
             # Group by payment_id
             obl_map: Dict[str, list] = {}
@@ -3725,6 +3799,7 @@ async def get_pending_payments(
                     "name": orow["name_es"] or "—",
                     "amount": float(orow["amount"]) if orow["amount"] else 0,
                     "fee_type": orow["fee_type"],
+                    "beneficiary_entity_code": orow["beneficiary_entity_code"],
                 })
             for p in payments:
                 if p.payment_id in obl_map:
@@ -3989,7 +4064,14 @@ async def get_payment_details(
     # P7 security (2026-05-06): scope check by entity. Without this, any
     # treasury-permitted user could read any payment's details by UUID.
     tctx = await _get_treasury_context(db, current_user.id)
-    _authorize_payment_action(tctx, row)
+    _authorize_payment_view(tctx, row)
+    # A counter agent may open any payment of the shared queue of its entity,
+    # but never learns which colleague holds it.
+    hide_holder = not (
+        tctx.has_global_scope
+        or tctx.is_supervisor
+        or (row["assigned_agent_id"] and str(row["assigned_agent_id"]) == str(tctx.profile_id))
+    )
 
     return PendingPaymentResponse(
         payment_id=str(row["payment_id"]),
@@ -4015,13 +4097,192 @@ async def get_payment_details(
         batch_reference=row["batch_reference"],
         batch_total_items=row["batch_total_items"],
         beneficiary_name=row.get("beneficiary_name"),
-        assigned_agent_id=str(row["assigned_agent_id"]) if row["assigned_agent_id"] else None,
-        assigned_agent_name=row["assigned_agent_name"],
+        assigned_agent_id=(
+            None if hide_holder or not row["assigned_agent_id"] else str(row["assigned_agent_id"])
+        ),
+        assigned_agent_name=None if hide_holder else row["assigned_agent_name"],
         escalation_level=row["escalation_level"],
         escalation_reason=row["escalation_reason"],
         escalated_at=row["escalated_at"].isoformat() if row["escalated_at"] else None,
         sla_escalated=row["sla_escalated"],
     )
+
+
+# ═══════════════════════════════════════════════════════════════
+# SHARED COUNTER QUEUE (phase D — migration 345)
+# Manual payments wait in their collecting entity's shared queue; the agent
+# at the counter takes one with a short renewable lease before validating.
+# ═══════════════════════════════════════════════════════════════
+
+
+class QueueLookupRequest(BaseModel):
+    q: str = Field(..., min_length=1, max_length=200,
+                   description="Payment reference, batch reference or slip QR payload")
+
+
+class QueueNextRequest(BaseModel):
+    site: str = Field("mine", max_length=64, description="mine | all | entity_location uuid")
+    method: Optional[str] = Field(None, pattern="^(cash|check)$")
+
+
+async def _queue_caller(db: asyncpg.Connection, current_user):
+    from app.modules.payments.services.payment_queue_service import QueueCaller
+
+    tctx = await _get_treasury_context(db, current_user.id)
+    if not tctx.has_profile:
+        no_agent_profile()
+    if not tctx.has_global_scope and not tctx.entity_code:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Not authorized: entity scope required")
+    return QueueCaller(
+        profile_id=tctx.profile_id,
+        entity_code=tctx.entity_code,
+        location_id=tctx.entity_location_id,
+        is_main_office=tctx.is_main_office,
+        is_supervisor=tctx.is_supervisor,
+        is_global=tctx.has_global_scope,
+    )
+
+
+def _queue_http_error(exc) -> HTTPException:
+    from app.modules.payments.services import payment_queue_service as q
+
+    if isinstance(exc, q.QueueNotFound):
+        return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=q.NOT_FOUND_DETAIL)
+    if isinstance(exc, q.QueueInvalidStatus):
+        return HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"El pago no está pendiente de validación (estado: {exc})",
+        )
+    if isinstance(exc, q.QueueClaimedByOther):
+        expires = exc.claim_expires_at.isoformat() if exc.claim_expires_at else None
+        return HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "CLAIMED_BY_OTHER",
+                "message": "Otro agente está atendiendo este pago / Another agent is serving this payment",
+                "claim_expires_at": expires,
+            },
+        )
+    if isinstance(exc, q.QueueClaimLimit):
+        return HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "CLAIM_LIMIT",
+                "message": f"Máximo {exc.limit} pagos en atención / At most {exc.limit} payments at once",
+                "limit": exc.limit,
+            },
+        )
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Parámetro inválido / Invalid parameter")
+
+
+@router.get("/treasury/queue", summary="Shared counter queue of manual payments")
+async def get_counter_queue(
+    site: str = Query("mine", max_length=64, description="mine | all | entity_location uuid"),
+    method: Optional[str] = Query(None, pattern="^(cash|check)$"),
+    cursor: Optional[str] = Query(None, max_length=200),
+    limit: int = Query(20, ge=1, le=50),
+    db: asyncpg.Connection = Depends(get_database),
+    current_user=Depends(get_current_user),
+    _=Depends(permission_required("treasury.validate_payment")),
+):
+    from app.modules.payments.services import payment_queue_service as q
+
+    caller = await _queue_caller(db, current_user)
+    try:
+        return await q.list_queue(db, caller, site=site, method=method, cursor=cursor, limit=limit)
+    except q.QueueError as e:
+        raise _queue_http_error(e)
+
+
+@router.post("/treasury/queue/lookup", summary="Find a payment by reference or slip QR")
+async def lookup_counter_queue(
+    body: QueueLookupRequest,
+    db: asyncpg.Connection = Depends(get_database),
+    current_user=Depends(get_current_user),
+    _=Depends(permission_required("treasury.validate_payment")),
+):
+    from app.core.cache import check_rate_limit
+    from app.modules.payments.services import payment_queue_service as q
+
+    allowed, _remaining = await check_rate_limit(
+        str(current_user.id), "/treasury/queue/lookup", 60, 60
+    )
+    if not allowed:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                            detail="Demasiadas búsquedas / Too many lookups",
+                            headers={"Retry-After": "60"})
+    caller = await _queue_caller(db, current_user)
+    try:
+        return {"items": await q.lookup(db, caller, body.q)}
+    except q.QueueError as e:
+        raise _queue_http_error(e)
+
+
+@router.post("/treasury/queue/next", summary="Claim the oldest waiting payment")
+async def claim_next_counter_payment(
+    body: QueueNextRequest = Body(default=QueueNextRequest()),
+    db: asyncpg.Connection = Depends(get_database),
+    current_user=Depends(get_current_user),
+    _=Depends(permission_required("treasury.validate_payment")),
+):
+    from app.modules.payments.services import payment_queue_service as q
+
+    caller = await _queue_caller(db, current_user)
+    try:
+        item = await q.claim_next(db, caller, site=body.site, method=body.method,
+                                  user_id=str(current_user.id))
+    except q.QueueError as e:
+        raise _queue_http_error(e)
+    return {"item": item}
+
+
+@router.post("/treasury/queue/{payment_id}/claim", summary="Take a payment at the counter")
+async def claim_counter_payment(
+    payment_id: str = Path(..., max_length=64),
+    db: asyncpg.Connection = Depends(get_database),
+    current_user=Depends(get_current_user),
+    _=Depends(permission_required("treasury.validate_payment")),
+):
+    from app.modules.payments.services import payment_queue_service as q
+
+    caller = await _queue_caller(db, current_user)
+    try:
+        return await q.claim(db, caller, payment_id, user_id=str(current_user.id))
+    except q.QueueError as e:
+        raise _queue_http_error(e)
+
+
+@router.post("/treasury/queue/{payment_id}/renew", summary="Extend the counter lease")
+async def renew_counter_claim(
+    payment_id: str = Path(..., max_length=64),
+    db: asyncpg.Connection = Depends(get_database),
+    current_user=Depends(get_current_user),
+    _=Depends(permission_required("treasury.validate_payment")),
+):
+    from app.modules.payments.services import payment_queue_service as q
+
+    caller = await _queue_caller(db, current_user)
+    try:
+        return await q.renew(db, caller, payment_id)
+    except q.QueueError as e:
+        raise _queue_http_error(e)
+
+
+@router.post("/treasury/queue/{payment_id}/release", summary="Return a payment to the queue")
+async def release_counter_claim(
+    payment_id: str = Path(..., max_length=64),
+    db: asyncpg.Connection = Depends(get_database),
+    current_user=Depends(get_current_user),
+    _=Depends(permission_required("treasury.validate_payment")),
+):
+    from app.modules.payments.services import payment_queue_service as q
+
+    caller = await _queue_caller(db, current_user)
+    try:
+        return await q.release(db, caller, payment_id, user_id=str(current_user.id))
+    except q.QueueError as e:
+        raise _queue_http_error(e)
 
 
 @router.post(
@@ -4067,55 +4328,23 @@ async def validate_payment(
     if not payment:
         payment_not_found(payment_id)
 
-    # P8.2-B1 security: scope check. Without this, any user with the
-    # treasury.validate_payment permission could validate any pending payment
-    # by providing its UUID — regardless of assignment or entity.
-    _authorize_payment_action(tctx, payment)
-
-    # With auto-assignment architecture, agent validates directly
-    # Only pending_agent_review payments can be validated
-    if payment["workflow_status"] != "pending_agent_review":
+    # Phase D: counter rule — a live claim from the shared queue, or a
+    # supervisor of the collecting entity (who may also clear escalations).
+    allowed_statuses = await _authorize_counter_action(db, tctx, payment)
+    if payment["workflow_status"] not in allowed_statuses:
         raise TreasuryError(
             error_code=TreasuryErrorCode.INVALID_PAYMENT_STATUS,
             status_code=status.HTTP_400_BAD_REQUEST,
             detail_override=f"El pago no está pendiente de validación (estado: {payment['workflow_status']})"
         )
 
-    # Validate via registry (using agent_profile_id)
-    result = await payment_processor_registry.validate_manual_payment(
-        db=db,
-        payment_id=payment_id,
-        agent_profile_id=agent_profile_id,
-        comment=body.comment
-    )
-
-    if not result.paid:
-        _raise_if_concurrent(result)
-        return PaymentActionResponse(
-            success=False,
-            payment_id=payment_id,
-            status=result.status.value,
-            error=result.error
-        )
-
-    # Wrap post-validation updates + outbox INSERT in a single transaction
-    # so the outbox item is guaranteed to exist if payment is validated.
-    async with db.transaction():
-        await db.execute("SET LOCAL lock_timeout = '5s'")
-        await db.execute("SET LOCAL statement_timeout = '30s'")
-        # Update service_request if linked
-        if payment["service_request_id"]:
-            await db.execute(
-                """
-                UPDATE service_requests
-                SET payment_status = 'completed', paid_at = NOW(), updated_at = NOW()
-                WHERE id = $1
-                """,
-                payment["service_request_id"]
-            )
-
+    async def _post_validation(conn, _updated) -> None:
+        """Runs INSIDE the processor's validation transaction: audit,
+        statistics and outbox commit with the payment, or not at all. The
+        service request itself is synced by the processor (bundle-aware)."""
+        await conn.execute("SET LOCAL statement_timeout = '30s'")
         # Update assignment status to COMPLETED
-        await db.execute("""
+        await conn.execute("""
             UPDATE assignments
             SET status = 'completed',
                 completed_at = NOW(),
@@ -4126,38 +4355,36 @@ async def validate_payment(
         """, payment_id)
 
         # Insert audit record (action_duration_seconds = time from payment creation to now)
-        await db.execute("""
+        await conn.execute("""
             INSERT INTO payment_validation_audit
                 (id, payment_id, agent_profile_id, agent_user_id, action,
                  from_status, to_status, comment, action_duration_seconds, created_at)
             VALUES (gen_random_uuid(), $1::uuid, $2, $3,
                     'approve'::agent_action_type,
-                    'pending_agent_review'::payment_workflow_status,
+                    $5::payment_workflow_status,
                     'completed'::payment_workflow_status,
                     $4,
                     (SELECT EXTRACT(EPOCH FROM (NOW() - sp.created_at))::int FROM service_payments sp WHERE sp.id = $1::uuid),
                     NOW())
-        """, payment_id, agent_profile_id, current_user.id, body.comment)
+        """, payment_id, agent_profile_id, current_user.id, body.comment, payment["workflow_status"])
 
         # Update agent performance stats
         from app.modules.agents.repositories.workload_repository import WorkloadRepository
         _workload_repo = WorkloadRepository()
-        await _workload_repo.increment_processed(db, str(agent_profile_id))
-        await _workload_repo.increment_approved(db, str(agent_profile_id))
+        await _workload_repo.increment_processed(conn, str(agent_profile_id))
+        await _workload_repo.increment_approved(conn, str(agent_profile_id))
 
         # Track SLA compliance (was payment validated within SLA target?)
         sla_respected = (
             payment.get("sla_target_date") is None
             or datetime.now(timezone.utc) <= payment["sla_target_date"]
         )
-        await _workload_repo.update_sla_stats(db, str(agent_profile_id), sla_respected)
+        await _workload_repo.update_sla_stats(conn, str(agent_profile_id), sla_respected)
 
-        # Decrement agent workload cache
-        await db.execute("""
+        # current_assignments is maintained by trigger (migration 345).
+        await conn.execute("""
             UPDATE agent_workloads
-            SET current_assignments = GREATEST(current_assignments - 1, 0),
-                last_completion_at = NOW(),
-                last_updated_at = NOW()
+            SET last_completion_at = NOW(), last_updated_at = NOW()
             WHERE agent_profile_id = $1::uuid
         """, str(agent_profile_id))
 
@@ -4168,7 +4395,7 @@ async def validate_payment(
             from app.modules.service_requests.services.assignment_outbox_service import (
                 assignment_outbox_service,
             )
-            sr_data = await db.fetchrow(
+            sr_data = await conn.fetchrow(
                 "SELECT workflow_code, entity_code, entity_location_id "
                 "FROM service_requests WHERE id = $1",
                 payment["service_request_id"],
@@ -4177,13 +4404,13 @@ async def validate_payment(
 
             # Resolve entity_code from entity_location_id if NULL
             if not entity_code and sr_data and sr_data["entity_location_id"]:
-                entity_code = await db.fetchval(
+                entity_code = await conn.fetchval(
                     "SELECT entity_code FROM entity_locations "
                     "WHERE id = $1 AND is_active = true",
                     sr_data["entity_location_id"],
                 )
                 if entity_code:
-                    await db.execute(
+                    await conn.execute(
                         "UPDATE service_requests SET entity_code = $1 WHERE id = $2",
                         entity_code, payment["service_request_id"],
                     )
@@ -4195,14 +4422,14 @@ async def validate_payment(
 
             # Fallback: resolve from workflow_code → entities.workflow_codes
             if not entity_code and sr_data and sr_data["workflow_code"]:
-                entity_code = await db.fetchval(
+                entity_code = await conn.fetchval(
                     "SELECT e.code FROM entities e "
                     "WHERE e.workflow_codes ? $1 AND e.is_active = true "
                     "LIMIT 1",
                     sr_data["workflow_code"],
                 )
                 if entity_code:
-                    await db.execute(
+                    await conn.execute(
                         "UPDATE service_requests SET entity_code = $1 WHERE id = $2",
                         entity_code, payment["service_request_id"],
                     )
@@ -4214,7 +4441,7 @@ async def validate_payment(
 
             if entity_code:
                 await assignment_outbox_service.enqueue(
-                    db=db,
+                    conn=conn,
                     service_request_id=payment["service_request_id"],
                     workflow_code=sr_data["workflow_code"],
                     entity_code=entity_code,
@@ -4228,7 +4455,25 @@ async def validate_payment(
                     f"entity_code unresolvable (no entity_location_id, "
                     f"no workflow_code match)"
                 )
-    # End of transaction block
+
+    result = await payment_processor_registry.validate_manual_payment(
+        db=db,
+        payment_id=payment_id,
+        agent_profile_id=agent_profile_id,
+        comment=body.comment,
+        in_tx=_post_validation,
+        allowed_statuses=allowed_statuses,
+    )
+
+    if not result.paid:
+        _raise_if_concurrent(result)
+        return PaymentActionResponse(
+            success=False,
+            payment_id=payment_id,
+            status=result.status.value,
+            error=result.error
+        )
+
 
     # Publish PAYMENT_CASH_VALIDATED event
     try:
@@ -4424,24 +4669,70 @@ async def reject_payment(
     if not payment:
         payment_not_found(payment_id)
 
-    # P8.2-B1 security: same scope check as validate_payment
-    _authorize_payment_action(tctx, payment)
-
-    # With auto-assignment architecture, agent rejects directly
-    # Only pending_agent_review payments can be rejected
-    if payment["workflow_status"] != "pending_agent_review":
+    # Phase D: same counter rule as validate_payment.
+    allowed_statuses = await _authorize_counter_action(db, tctx, payment)
+    if payment["workflow_status"] not in allowed_statuses:
         raise TreasuryError(
             error_code=TreasuryErrorCode.INVALID_PAYMENT_STATUS,
             status_code=status.HTTP_400_BAD_REQUEST,
             detail_override=f"El pago no está pendiente de validación (estado: {payment['workflow_status']})"
         )
 
-    # Reject via registry (using agent_profile_id)
+    async def _post_rejection(conn, _updated) -> None:
+        """Runs INSIDE the processor's rejection transaction (atomic)."""
+        await conn.execute("SET LOCAL statement_timeout = '30s'")
+        # Update assignment status to REJECTED
+        await conn.execute("""
+            UPDATE assignments
+            SET status = 'rejected',
+                completed_at = NOW(),
+                processing_duration_hours = EXTRACT(EPOCH FROM (NOW() - COALESCE(started_at, assigned_at))) / 3600,
+                updated_at = NOW()
+            WHERE item_id = $1::uuid AND item_type = 'payment_validation'
+              AND status NOT IN ('completed', 'cancelled', 'rejected')
+        """, payment_id)
+
+        # Insert audit record (action_duration_seconds = time from payment creation to now)
+        await conn.execute("""
+            INSERT INTO payment_validation_audit
+                (id, payment_id, agent_profile_id, agent_user_id, action,
+                 from_status, to_status, comment, action_duration_seconds, created_at)
+            VALUES (gen_random_uuid(), $1::uuid, $2, $3,
+                    'reject'::agent_action_type,
+                    $5::payment_workflow_status,
+                    'rejected_by_agent'::payment_workflow_status,
+                    $4,
+                    (SELECT EXTRACT(EPOCH FROM (NOW() - sp.created_at))::int FROM service_payments sp WHERE sp.id = $1::uuid),
+                    NOW())
+        """, payment_id, agent_profile_id, current_user.id, body.reason, payment["workflow_status"])
+
+        # Update agent performance stats
+        from app.modules.agents.repositories.workload_repository import WorkloadRepository
+        _workload_repo = WorkloadRepository()
+        await _workload_repo.increment_processed(conn, str(agent_profile_id))
+        await _workload_repo.increment_rejected(conn, str(agent_profile_id))
+
+        # Track SLA compliance
+        sla_respected = (
+            payment.get("sla_target_date") is None
+            or datetime.now(timezone.utc) <= payment["sla_target_date"]
+        )
+        await _workload_repo.update_sla_stats(conn, str(agent_profile_id), sla_respected)
+
+        # current_assignments is maintained by trigger (migration 345).
+        await conn.execute("""
+            UPDATE agent_workloads
+            SET last_completion_at = NOW(), last_updated_at = NOW()
+            WHERE agent_profile_id = $1::uuid
+        """, str(agent_profile_id))
+
     result = await payment_processor_registry.reject_manual_payment(
         db=db,
         payment_id=payment_id,
         agent_profile_id=agent_profile_id,
-        reason=body.reason
+        reason=body.reason,
+        in_tx=_post_rejection,
+        allowed_statuses=allowed_statuses,
     )
 
     _raise_if_concurrent(result)
@@ -4454,57 +4745,6 @@ async def reject_payment(
             status=result.status.value,
             error=result.error,
         )
-
-    # Wrap post-rejection updates in a single transaction for atomicity
-    async with db.transaction():
-        await db.execute("SET LOCAL lock_timeout = '5s'")
-        await db.execute("SET LOCAL statement_timeout = '30s'")
-        # Update assignment status to REJECTED
-        await db.execute("""
-            UPDATE assignments
-            SET status = 'rejected',
-                completed_at = NOW(),
-                processing_duration_hours = EXTRACT(EPOCH FROM (NOW() - COALESCE(started_at, assigned_at))) / 3600,
-                updated_at = NOW()
-            WHERE item_id = $1::uuid AND item_type = 'payment_validation'
-              AND status NOT IN ('completed', 'cancelled', 'rejected')
-        """, payment_id)
-
-        # Insert audit record (action_duration_seconds = time from payment creation to now)
-        await db.execute("""
-            INSERT INTO payment_validation_audit
-                (id, payment_id, agent_profile_id, agent_user_id, action,
-                 from_status, to_status, comment, action_duration_seconds, created_at)
-            VALUES (gen_random_uuid(), $1::uuid, $2, $3,
-                    'reject'::agent_action_type,
-                    'pending_agent_review'::payment_workflow_status,
-                    'rejected_by_agent'::payment_workflow_status,
-                    $4,
-                    (SELECT EXTRACT(EPOCH FROM (NOW() - sp.created_at))::int FROM service_payments sp WHERE sp.id = $1::uuid),
-                    NOW())
-        """, payment_id, agent_profile_id, current_user.id, body.reason)
-
-        # Update agent performance stats
-        from app.modules.agents.repositories.workload_repository import WorkloadRepository
-        _workload_repo = WorkloadRepository()
-        await _workload_repo.increment_processed(db, str(agent_profile_id))
-        await _workload_repo.increment_rejected(db, str(agent_profile_id))
-
-        # Track SLA compliance
-        sla_respected = (
-            payment.get("sla_target_date") is None
-            or datetime.now(timezone.utc) <= payment["sla_target_date"]
-        )
-        await _workload_repo.update_sla_stats(db, str(agent_profile_id), sla_respected)
-
-        # Decrement agent workload cache
-        await db.execute("""
-            UPDATE agent_workloads
-            SET current_assignments = GREATEST(current_assignments - 1, 0),
-                last_completion_at = NOW(),
-                last_updated_at = NOW()
-            WHERE agent_profile_id = $1::uuid
-        """, str(agent_profile_id))
 
     # Publish PAYMENT_CASH_REJECTED event
     try:
@@ -4664,14 +4904,18 @@ async def reassign_payment(
               AND status IN ('assigned', 'in_progress', 'pending_review')
         """, body.target_agent_profile_id, payment_id)
 
-        # Update service_payments
+        # Update service_payments. Phase D: reassigning hands the counter
+        # lease to the target agent (shared queue, migration 345).
+        from app.modules.payments.services.payment_queue_service import lease_minutes
         await db.execute("""
             UPDATE service_payments
             SET assigned_agent_id = $1::uuid,
                 assigned_at = NOW(),
+                claimed_by_agent_id = $1::uuid,
+                claim_expires_at = NOW() + make_interval(mins => $3::int),
                 updated_at = NOW()
             WHERE id = $2::uuid
-        """, body.target_agent_profile_id, payment_id)
+        """, body.target_agent_profile_id, payment_id, lease_minutes())
 
         # If escalated, reset to pending_agent_review
         if payment["workflow_status"] == "escalated_supervisor":
@@ -4694,19 +4938,7 @@ async def reassign_payment(
         """, payment_id, supervisor_profile_id, current_user.id,
             payment["workflow_status"], body.reason or f"Reassigned to {target['full_name']}")
 
-        # Update workload counters
-        old_agent_id = payment["assigned_agent_id"]
-        if old_agent_id:
-            await db.execute("""
-                UPDATE agent_workloads
-                SET current_assignments = GREATEST(current_assignments - 1, 0), last_updated_at = NOW()
-                WHERE agent_profile_id = $1::uuid
-            """, str(old_agent_id))
-        await db.execute("""
-            UPDATE agent_workloads
-            SET current_assignments = current_assignments + 1, last_updated_at = NOW()
-            WHERE agent_profile_id = $1::uuid
-        """, body.target_agent_profile_id)
+        # Workload counters follow the assignments rows (trigger, migration 345).
 
     logger.info(f"Payment {payment_id} reassigned to {body.target_agent_profile_id} by supervisor {current_user.id}")
 
@@ -4935,6 +5167,27 @@ async def validate_batch_payments(
                     ),
                 )
 
+        # Phase D counter rule: a supervisor of the entity, or an agent
+        # holding a live claim on one of the batch's payments.
+        if not tctx.has_global_scope and not tctx.is_supervisor:
+            holds = await db.fetchval(
+                """
+                SELECT 1 FROM service_payments
+                WHERE batch_id = $1::uuid AND claimed_by_agent_id = $2::uuid
+                  AND claim_expires_at > NOW()
+                LIMIT 1
+                """,
+                batch_id, agent_profile_id,
+            )
+            if not holds:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Tome un pago del lote en la cola antes de validarlo / "
+                        "Claim a payment of this batch in the queue first"
+                    ),
+                )
+
         # 2. Count pending payments in this batch
         pending_count = await db.fetchval("""
             SELECT COUNT(*) FROM service_payments
@@ -5080,6 +5333,8 @@ async def escalate_payment(
                 escalation_level = $3::escalation_level,
                 escalation_reason = $4,
                 escalated_at = NOW(),
+                claimed_by_agent_id = NULL,
+                claim_expires_at = NULL,
                 updated_at = NOW()
             WHERE id = $1::uuid
         """, payment_id, supervisor_id, level, body.reason)
@@ -5115,13 +5370,7 @@ async def escalate_payment(
         _workload_repo = WorkloadRepository()
         await _workload_repo.increment_escalated(db, str(agent_profile_id))
 
-        # Decrement agent workload cache (escalated = no longer in this agent's queue)
-        await db.execute("""
-            UPDATE agent_workloads
-            SET current_assignments = GREATEST(current_assignments - 1, 0),
-                last_updated_at = NOW()
-            WHERE agent_profile_id = $1::uuid
-        """, str(agent_profile_id))
+        # current_assignments follows the cancelled assignment (trigger, migration 345).
 
         logger.info(
             f"[Treasury] Payment {payment_id} escalated to supervisor {supervisor_id} "
@@ -9765,3 +10014,99 @@ async def sync_predefined_workflows(
         delete_existing=delete_existing,
     )
     return result.to_dict()
+
+
+# ═══════════════════════════════════════════════════════════════
+# LICENCE GUICHET UNIQUE — beneficiary visibility + reversement basis (L2)
+# ═══════════════════════════════════════════════════════════════
+
+async def _beneficiary_scope(db, current_user, beneficiary: Optional[str]) -> Optional[str]:
+    from app.modules.payments.services.payment_allocation_service import resolve_access
+
+    access = await resolve_access(db, current_user.id)
+    try:
+        return access.beneficiary_filter(beneficiary)
+    except PermissionError:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Requires treasury.view_all or supervising the beneficiary entity",
+        )
+
+
+def _allocation_window(date_from: Optional[date], date_to: Optional[date]):
+    from app.modules.payments.services.payment_allocation_service import date_window
+
+    try:
+        return date_window(date_from, date_to)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+
+
+@router.get(
+    "/treasury/stats/beneficiaries",
+    summary="Licence collections split by beneficiary entity",
+    description="""
+    Single licence payments are collected by ONE entity (TESORO by default)
+    and split by beneficiary (payment_allocations). Received = allocations
+    of completed payments; in flight = allocations of payments still pending.
+
+    **Access:** treasury.view_all (every beneficiary, optional filter) or
+    supervisor of the beneficiary entity (own entity only, read-only).
+    """,
+)
+async def get_beneficiary_collection_stats(
+    date_from: Optional[date] = Query(None, description="Default: first day of the current month"),
+    date_to: Optional[date] = Query(None, description="Default: today (max range 366 days)"),
+    beneficiary: Optional[str] = Query(None, max_length=50),
+    db: asyncpg.Connection = Depends(get_database),
+    current_user=Depends(get_current_user),
+):
+    from app.modules.payments.services.payment_allocation_service import beneficiary_totals
+
+    scope = await _beneficiary_scope(db, current_user, beneficiary)
+    d_from, d_to, start, end = _allocation_window(date_from, date_to)
+    items = await beneficiary_totals(db, start=start, end=end, beneficiary=scope)
+    return {
+        "date_from": d_from.isoformat(),
+        "date_to": d_to.isoformat(),
+        "beneficiary": scope,
+        "items": items,
+        "total_received": sum(i["received"] for i in items),
+        "total_in_flight": sum(i["in_flight"] for i in items),
+    }
+
+
+@router.get(
+    "/treasury/reversements",
+    summary="Reversement basis per beneficiary and period",
+    description="""
+    Amounts per beneficiary per period from the allocations of COMPLETED
+    payments. `to_transfer` = part collected by another entity (e.g. TESORO
+    collected for AYUNTAMIENTO); `collected_directly` = collected by the
+    beneficiary itself (nothing to transfer).
+
+    **Access:** treasury.view_all or supervisor of the beneficiary entity.
+    """,
+)
+async def get_reversement_basis(
+    period: str = Query("month", pattern="^(day|week|month|quarter|year)$"),
+    date_from: Optional[date] = Query(None),
+    date_to: Optional[date] = Query(None),
+    beneficiary: Optional[str] = Query(None, max_length=50),
+    db: asyncpg.Connection = Depends(get_database),
+    current_user=Depends(get_current_user),
+):
+    from app.modules.payments.services.payment_allocation_service import reversement_basis
+
+    scope = await _beneficiary_scope(db, current_user, beneficiary)
+    d_from, d_to, start, end = _allocation_window(date_from, date_to)
+    rows = await reversement_basis(db, start=start, end=end, beneficiary=scope, period=period)
+    return {
+        "period": period,
+        "date_from": d_from.isoformat(),
+        "date_to": d_to.isoformat(),
+        "beneficiary": scope,
+        "items": rows,
+        "total": sum(r["total"] for r in rows),
+        "total_to_transfer": sum(r["to_transfer"] for r in rows),
+    }

@@ -130,6 +130,8 @@ export interface BackendBatchRequest {
 
 export interface BackendBatchDetailResponse extends BackendBatchRequest {
   items: BackendBatchItem[]
+  /** True while ≥1 cash/check payment of the batch awaits agent validation */
+  has_pending_manual_payment?: boolean
 }
 
 export interface BackendBatchListResponse {
@@ -394,6 +396,7 @@ export interface ValidationError {
 
 export interface BatchDetail extends BatchRequest {
   items: BatchItem[]
+  hasPendingManualPayment: boolean
 }
 
 export interface BatchListResponse {

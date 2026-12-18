@@ -31,6 +31,10 @@ from app.modules.communications.models.communication import CommunicationType
 SLA_WARNING_HOURS = 48        # 48h → send warning to treasury agent
 SLA_ESCALATION_DAYS = 5       # 5 days → escalate to supervisor
 SLA_EXPIRATION_DAYS = 15      # 15 days → expire payment + request
+# Electronic payments holding licence obligations: abandoned checkouts are
+# re-verified with the gateway, then cancelled, past this grace period
+# (or past the gateway's own expires_at when it is later).
+GATEWAY_ABANDON_HOURS = 48
 
 
 # =============================================================================
@@ -98,6 +102,13 @@ class PaymentSLAService:
         except Exception as e:
             logger.error(f"SLA expiration check failed: {e}")
             results["errors"].append(f"expirations: {str(e)}")
+
+        # 4. Abandoned electronic payments still holding licence obligations
+        try:
+            results["gateway_abandoned"] = await self._process_abandoned_gateway_payments(db)
+        except Exception as e:
+            logger.error(f"Abandoned gateway payment check failed: {e}")
+            results["errors"].append(f"gateway_abandoned: {str(e)}")
 
         return results
 
@@ -171,7 +182,9 @@ class PaymentSLAService:
         escalated_payments = await db.fetch("""
             UPDATE service_payments sp
             SET sla_escalated = true,
-                workflow_status = 'escalated_supervisor'
+                workflow_status = 'escalated_supervisor',
+                claimed_by_agent_id = NULL,
+                claim_expires_at = NULL
             FROM service_requests sr
             JOIN users u ON u.id = sr.user_id
             LEFT JOIN entity_locations el ON el.id = sr.entity_location_id
@@ -183,6 +196,8 @@ class PaymentSLAService:
               AND sp.sla_warning_sent = true
               AND sp.sla_escalated = false
               AND sp.created_at < $1
+              -- never pull a payment from an agent serving it at the counter
+              AND (sp.claimed_by_agent_id IS NULL OR sp.claim_expires_at < NOW())
             RETURNING
                 sp.id, sp.payment_reference, sp.total_amount, sp.currency,
                 sp.payment_method, sp.created_at,
@@ -239,7 +254,9 @@ class PaymentSLAService:
         expired_payments = await db.fetch("""
             UPDATE service_payments sp
             SET status = 'cancelled',
-                workflow_status = 'expired'
+                workflow_status = 'expired',
+                claimed_by_agent_id = NULL,
+                claim_expires_at = NULL
             FROM service_requests sr, users u
             WHERE sp.service_request_id = sr.id
               AND sp.user_id = u.id
@@ -248,6 +265,7 @@ class PaymentSLAService:
               AND sp.workflow_status IN ('pending_agent_review', 'escalated_supervisor')
               AND sp.validated_at IS NULL
               AND sp.created_at < $1
+              AND (sp.claimed_by_agent_id IS NULL OR sp.claim_expires_at < NOW())
             RETURNING
                 sp.id as payment_id, sp.payment_reference, sp.total_amount,
                 sp.currency, sp.created_at as payment_created,
@@ -265,6 +283,16 @@ class PaymentSLAService:
 
         request_ids = [r["request_id"] for r in expired_payments]
 
+        # Legacy push-assignments of expired payments must not stay open
+        # (they inflated agents' live load; migration 345 cleaned the past).
+        await db.execute("""
+            UPDATE assignments
+            SET status = 'cancelled', updated_at = NOW()
+            WHERE item_type = 'payment_validation'
+              AND item_id = ANY($1::uuid[])
+              AND status IN ('assigned', 'in_progress')
+        """, [r["payment_id"] for r in expired_payments])
+
         # Batch update service_requests status
         if request_ids:
             await db.execute("""
@@ -274,6 +302,13 @@ class PaymentSLAService:
                 WHERE id = ANY($1::uuid[])
                   AND status NOT IN ('COMPLETED', 'CANCELLED', 'EXPIRED')
             """, request_ids)
+
+        # L1: expired bundle splits give their licence obligations back
+        # (payable again) and close the bundle request when nothing is live.
+        from app.modules.fiscal_services.services.license_service import LicenseService
+        await LicenseService.release_payment_obligations(
+            db, [r["payment_id"] for r in expired_payments], reason="expired",
+        )
 
         # P1: Cancel linked appointments (reservations + holds)
         await self._cancel_appointments(db, request_ids)
@@ -304,6 +339,55 @@ class PaymentSLAService:
                 )
 
         return len(expired_payments)
+
+    async def _process_abandoned_gateway_payments(self, db, limit: int = 200) -> int:
+        """Cancel abandoned electronic payments that still lock licence obligations.
+
+        A citizen who leaves the gateway checkout leaves a 'processing'
+        payment whose obligations stay payment_pending: the licence can never
+        be paid again. The gateway is asked first — a payment it reports as
+        paid is completed normally; one it cannot verify is left for the next
+        run (never cancel on doubt, the money may have been taken).
+        """
+        from app.modules.payments.models.payment import PaymentStatus
+        from app.modules.payments.services.processors.registry import (
+            PaymentProcessorRegistry,
+        )
+
+        rows = await db.fetch("""
+            SELECT sp.id
+            FROM service_payments sp
+            WHERE sp.payment_method NOT IN ('cash', 'check')
+              AND sp.status IN ('pending', 'processing')
+              AND GREATEST(
+                    sp.created_at + make_interval(hours => $1),
+                    COALESCE(sp.expires_at, sp.created_at)
+                  ) < NOW()
+              AND EXISTS (
+                  SELECT 1 FROM license_obligations lo
+                  WHERE lo.payment_id = sp.id AND lo.status = 'payment_pending'
+              )
+            ORDER BY sp.created_at
+            LIMIT $2
+        """, GATEWAY_ABANDON_HOURS, limit)
+        if not rows:
+            return 0
+
+        registry = PaymentProcessorRegistry()
+        cancelled = 0
+        for r in rows:
+            pid = str(r["id"])
+            try:
+                status = await registry.check_status(db, pid)
+                if status.error or status.status != PaymentStatus.PROCESSING:
+                    # completed by the check, already terminal, or unverifiable
+                    continue
+                if await registry.cancel_payment(db, pid, "abandoned_checkout"):
+                    cancelled += 1
+            except Exception as e:
+                logger.warning(f"Abandoned gateway payment {pid} not handled: {e}")
+        logger.info(f"Abandoned gateway payments cancelled: {cancelled}/{len(rows)}")
+        return cancelled
 
     # =========================================================================
     # P1: Cancel linked appointments

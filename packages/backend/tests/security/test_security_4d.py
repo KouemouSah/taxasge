@@ -110,8 +110,13 @@ async def test_validate_loses_race_returns_already_processed():
 
 def test_state_guard_in_validate_and_reject_updates():
     src = _src("modules/payments/services/processors/manual_processor.py")
-    guarded = re.findall(r"WHERE id = \$1::uuid\s+AND workflow_status = 'pending_agent_review'", src)
+    # Phase D: the allowed states are a parameter (supervisors may also clear
+    # 'escalated_supervisor'); the default stays pending_agent_review only.
+    guarded = re.findall(
+        r"WHERE id = \$1::uuid\s+AND workflow_status::text = ANY\(\$\d::text\[\]\)", src
+    )
     assert len(guarded) == 2, "validate and reject must both be conditional on the state"
+    assert src.count('allowed_statuses: Tuple[str, ...] = ("pending_agent_review",)') == 2
 
 
 @pytest.mark.asyncio
@@ -140,9 +145,14 @@ def test_route_maps_concurrent_processing_to_409():
 def test_reject_route_does_not_audit_a_failed_rejection():
     src = _src("modules/service_requests/api/admin_routes.py")
     reject = src[src.index("async def reject_payment("):]
-    reject = reject[: reject.index("# Wrap post-rejection updates")]
+    reject = reject[: reject.index("# Publish PAYMENT_CASH_REJECTED event")]
     assert "_raise_if_concurrent(result)" in reject
     assert 'result.status.value != "failed" or result.error_code' in reject
+    # Phase D: the audit runs INSIDE the processor's transaction, through the
+    # in_tx hook, which the processor only calls after a successful UPDATE.
+    hook = reject[reject.index("async def _post_rejection("):reject.index("result = await payment_processor_registry")]
+    assert "INSERT INTO payment_validation_audit" in hook
+    assert "in_tx=_post_rejection" in reject
 
 
 # ===================================================== receipt numbering

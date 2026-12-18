@@ -173,6 +173,17 @@ async def _resolve_agent_context(
         agent_count = counts["total"] or 0
         available_count = counts["available"] or 0
 
+    # L1 (phase D): a supervisor whose entity runs its own cash desk gets the
+    # "collection" tool group. DB-driven: holding treasury.validate_payment.
+    collects_payments = False
+    if agent_type == "supervisor":
+        from app.modules.permissions.repositories.user_permission_repository import (
+            UserPermissionRepository,
+        )
+        collects_payments = await UserPermissionRepository(db).has_permission(
+            str(user_id), "treasury.validate_payment"
+        )
+
     now = datetime.now(timezone.utc)
 
     return {
@@ -185,6 +196,7 @@ async def _resolve_agent_context(
         "city": row["city"] or "",
         "workflow_codes": workflow_codes,
         "is_supervisor": row["is_supervisor"] or False,
+        "collects_payments": collects_payments,
         "agent_count": agent_count,
         "available_count": available_count,
         "current_date": now.strftime("%Y-%m-%d"),
@@ -329,6 +341,7 @@ async def analyst_ask(
         "entity_location_id": agent_ctx.get("entity_location_id"),
         "is_main_office": agent_ctx.get("is_main_office", True),
         "workflow_codes": agent_ctx.get("workflow_codes", []),
+        "collects_payments": agent_ctx.get("collects_payments", False),
     }
 
     # Session ID for conversation memory

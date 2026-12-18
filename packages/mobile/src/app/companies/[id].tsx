@@ -26,10 +26,12 @@ import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '@core/theme';
 import { useAuth } from '@core/hooks/use-auth';
 import { CompanyArchiveDialog } from '@modules/companies/components/company-archive-dialog';
+import { LicencePlanPanel } from '@modules/bundle-workflow/components/licence-plan-panel';
 import {
   useCompanyMembers,
   useCompanyMembership,
   useDownloadLicensePdf,
+  useDownloadPaymentAttestation,
 } from '@modules/companies';
 import {
   useBundleMyCompanyDetail,
@@ -40,7 +42,11 @@ function statusColor(status: string | null, colors: ReturnType<typeof useAppThem
   switch (status) {
     case 'active':
     case 'paid':
+    case 'complete':
       return colors.tertiary;
+    case 'open':
+    case 'partial':
+      return colors.primary;
     case 'pending':
     case 'pending_payment':
     case 'draft':
@@ -57,7 +63,7 @@ function statusColor(status: string | null, colors: ReturnType<typeof useAppThem
 
 export default function CompanyDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors } = useAppTheme();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
@@ -68,10 +74,11 @@ export default function CompanyDetailScreen() {
   const detail = useBundleMyCompanyDetail(id);
   const members = useCompanyMembers(id ?? null);
   const downloadPdf = useDownloadLicensePdf();
+  const downloadAttestation = useDownloadPaymentAttestation();
 
   const company = detail.data?.company ?? null;
   const license = detail.data?.license ?? null;
-  const obligations = detail.data?.obligations ?? [];
+  const obligations = useMemo(() => detail.data?.obligations ?? [], [detail.data?.obligations]);
 
   const pendingObligations = useMemo(
     () => obligations.filter((o) => o.status === 'pending' || o.status === 'overdue'),
@@ -95,6 +102,17 @@ export default function CompanyDetailScreen() {
       },
     );
   }, [downloadPdf, id, t]);
+
+  const handleDownloadAttestation = useCallback(() => {
+    if (!id) return;
+    downloadAttestation.mutate(
+      { companyId: id, language: 'es' },
+      {
+        onError: (err) =>
+          setSnackbar(err instanceof Error ? err.message : t('companies.errors.unknown')),
+      },
+    );
+  }, [downloadAttestation, id, t]);
 
   const handlePayObligations = useCallback(() => {
     if (!id) return;
@@ -218,6 +236,20 @@ export default function CompanyDetailScreen() {
                   >
                     {t('companies.detail.actions.downloadLicense')}
                   </Button>
+                  {license.attestation_available ? (
+                    <Button
+                      mode="outlined"
+                      icon="receipt"
+                      onPress={handleDownloadAttestation}
+                      loading={downloadAttestation.isPending}
+                      disabled={downloadAttestation.isPending}
+                      style={{ marginTop: 8, alignSelf: 'center' }}
+                      accessibilityLabel={t('companies.detail.actions.downloadAttestation')}
+                      accessibilityHint={t('companies.detail.actions.attestationHint')}
+                    >
+                      {t('companies.detail.actions.downloadAttestation')}
+                    </Button>
+                  ) : null}
                 </>
               ) : (
                 <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>
@@ -226,6 +258,13 @@ export default function CompanyDetailScreen() {
               )}
             </Card.Content>
           </Card>
+
+          {/* Instalment plan — pay the next tranche / cancel (hidden once fully paid) */}
+          {license && !['paid', 'complete', 'closed'].includes(license.status) ? (
+            <View style={styles.card}>
+              <LicencePlanPanel licenseId={license.id} companyId={id} lang={i18n.language} />
+            </View>
+          ) : null}
 
           {/* Obligations */}
           <Card style={styles.card}>

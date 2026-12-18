@@ -36,6 +36,7 @@ import type { ServiceBundle, CommerceZone } from "@/types/service-bundle"
 const STATUS_COLORS: Record<LicenseStatus, string> = {
   open: "bg-blue-100 text-blue-800",
   partial: "bg-yellow-100 text-yellow-800",
+  paid: "bg-info-subtle text-info-subtle-foreground",
   complete: "bg-green-100 text-green-800",
   overdue: "bg-red-100 text-red-800",
   suspended: "bg-gray-100 text-gray-800",
@@ -129,7 +130,7 @@ export default function LicensesPage() {
 
   const statusLabel = (status: LicenseStatus) => {
     const key = `status${status.charAt(0).toUpperCase() + status.slice(1)}` as
-      "statusOpen" | "statusPartial" | "statusComplete" | "statusOverdue" | "statusSuspended" | "statusClosed"
+      "statusOpen" | "statusPartial" | "statusPaid" | "statusComplete" | "statusOverdue" | "statusSuspended" | "statusClosed"
     return t(key)
   }
 
@@ -302,7 +303,7 @@ export default function LicensesPage() {
           <SelectTrigger className="w-[140px] h-9"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t("allStatuses")}</SelectItem>
-            {(["open", "partial", "complete", "overdue", "suspended", "closed"] as LicenseStatus[]).map(s => (
+            {(["open", "partial", "paid", "complete", "overdue", "suspended", "closed"] as LicenseStatus[]).map(s => (
               <SelectItem key={s} value={s}>{statusLabel(s)}</SelectItem>
             ))}
           </SelectContent>

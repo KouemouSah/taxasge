@@ -125,6 +125,28 @@ EVENT_NOTIFICATION_MAP: Dict[EventType, NotificationConfig] = {
         subject_key="notifications.obligation.reminder.subject",
         sms_template_code="OBLIGATION_REMINDER",
     ),
+    # Licence instalment plans (phase L4 — templates from migration 348)
+    EventType.INSTALLMENT_REMINDER: NotificationConfig(
+        template_code="installment_reminder",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.SMS, NotificationChannel.PUSH],
+        priority="normal",
+        subject_key="notifications.installment.reminder.subject",
+        sms_template_code="INSTALLMENT_REMINDER",
+    ),
+    EventType.INSTALLMENT_OVERDUE: NotificationConfig(
+        template_code="installment_overdue",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.SMS, NotificationChannel.PUSH],
+        priority="high",
+        subject_key="notifications.installment.overdue.subject",
+        sms_template_code="INSTALLMENT_OVERDUE",
+    ),
+    EventType.INSTALLMENT_PLAN_DEFAULTED: NotificationConfig(
+        template_code="installment_plan_defaulted",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.SMS, NotificationChannel.PUSH],
+        priority="high",
+        subject_key="notifications.installment.defaulted.subject",
+        sms_template_code="INSTALLMENT_PLAN_DEFAULTED",
+    ),
     EventType.OBLIGATION_PROCESSED: NotificationConfig(
         template_code="obligation_processed",
         channels=[NotificationChannel.PUSH],
@@ -391,6 +413,38 @@ EVENT_NOTIFICATION_MAP: Dict[EventType, NotificationConfig] = {
     ),
 }
 
+def _format_xaf(value: Any) -> Optional[str]:
+    """Whole francs, space-grouped (1 250 000) — None stays None."""
+    if value is None:
+        return None
+    try:
+        return f"{int(round(float(value))):,}".replace(",", " ")
+    except (TypeError, ValueError):
+        return str(value)
+
+
+_LICENCE_KEYS = (
+    "license_id", "company_name", "fiscal_year", "message", "obligations_count",
+    "installment_seq", "installments_count", "due_date", "company_url",
+)
+_LICENCE_AMOUNT_KEYS = ("total_amount", "plan_amount_paid", "plan_remaining")
+
+
+def _licence_context(payload: EventPayload) -> Dict[str, Any]:
+    """Variables of the obligation_* / installment_* templates present in the payload.
+
+    They used to be dropped by _build_template_context, so those templates
+    rendered with blanks (e-mail) or were refused (SMS: missing variable).
+    """
+    out: Dict[str, Any] = {
+        k: payload[k] for k in _LICENCE_KEYS if payload.get(k) is not None
+    }
+    out.update({
+        k: _format_xaf(payload[k]) for k in _LICENCE_AMOUNT_KEYS if payload.get(k) is not None
+    })
+    return out
+
+
 # Map template_code → push notification type for mobile deep linking
 # Mobile parseNotificationDeepLink expects these type values
 _TEMPLATE_TO_PUSH_TYPE: Dict[str, str] = {
@@ -406,6 +460,9 @@ _TEMPLATE_TO_PUSH_TYPE: Dict[str, str] = {
     "mission_started": "MISSION_STARTED",
     "mission_cancelled": "MISSION_CANCELLED",
     "mission_daily_reminder": "MISSION_REMINDER",
+    "installment_reminder": "INSTALLMENT_REMINDER",
+    "installment_overdue": "INSTALLMENT_OVERDUE",
+    "installment_plan_defaulted": "INSTALLMENT_PLAN_DEFAULTED",
 }
 
 
@@ -695,8 +752,6 @@ class NotificationEventHandler:
         Returns:
             Dictionary of template variables
         """
-        from datetime import datetime
-
         # Get appointment date/time
         appointment_date = payload.get("appointment_date")
         appointment_time = payload.get("appointment_time")
@@ -780,6 +835,11 @@ class NotificationEventHandler:
 
             # Verification URL (HMAC-signed link for receipt/request verification)
             "verification_url": payload.get("verification_url"),
+
+            # Licence obligations / instalments (obligation_* / installment_*
+            # templates). Only keys the payload carries: a missing variable
+            # must stay missing (SMS render refuses it) rather than print "None".
+            **_licence_context(payload),
 
             # Global template variables
             "current_year": str(datetime.now().year),

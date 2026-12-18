@@ -251,8 +251,11 @@ class EventType(str, Enum):
     LICENSE_CREATED = "license.created"
     """Commercial license created (obligations generated, ready for payment)"""
 
+    LICENSE_PAID = "license.paid"
+    """All obligations settled — issue the payment attestation (not the licence)"""
+
     LICENSE_COMPLETED = "license.completed"
-    """All obligations completed — trigger PDF generation + email to citizen"""
+    """All obligations processed by the ministries — issue the licence certificate"""
 
     LICENSE_COUNTER_REFRESH = "license.counter_refresh"
     """Async counter refresh — recalculate paid/overdue counts post-commit"""
@@ -278,6 +281,19 @@ class EventType(str, Enum):
 
     OBLIGATION_REMINDER_SENT = "obligation.reminder_sent"
     """Automated reminder sent (email/SMS) for upcoming or overdue obligation"""
+
+    # ==========================================================================
+    # LICENCE INSTALMENT PLAN EVENTS (phase L3/L4)
+    # ==========================================================================
+
+    INSTALLMENT_REMINDER = "installment.reminder"
+    """A licence instalment (tranche) falls due within the reminder window"""
+
+    INSTALLMENT_OVERDUE = "installment.overdue"
+    """A licence instalment passed its due date unpaid (grace period running)"""
+
+    INSTALLMENT_PLAN_DEFAULTED = "installment.plan_defaulted"
+    """Grace expired: the plan is defaulted, the remaining debt is due at once"""
 
     # ==========================================================================
     # FIELD INSPECTION EVENTS

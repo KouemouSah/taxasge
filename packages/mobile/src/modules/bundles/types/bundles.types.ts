@@ -97,6 +97,9 @@ export interface LicenseInfo {
   expiry_date: string;
   certificate_number: string | null;
   certificate_url: string | null;
+  /** Payment attestation (every obligation paid) — not the licence itself. */
+  attestation_number?: string | null;
+  attestation_available?: boolean;
 }
 
 export interface LicenseObligation {

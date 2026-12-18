@@ -1386,6 +1386,8 @@ export interface DetailViewResponse {
   payment_status?: string | null
   payment_reference?: string | null
   receipt_number?: string | null
+  /** Set when a manual payment slip can be downloaded (cash/check awaiting the agent) */
+  payment_slip_id?: string | null
   appointment?: {
     date?: string | null
     time?: string | null

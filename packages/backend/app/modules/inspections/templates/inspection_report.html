@@ -166,7 +166,7 @@ td { border-bottom: 1px solid #ddd; }
     </div>
     {% if qr_base64 %}
     <div style="display:inline-block; vertical-align:top; width:30%; text-align:right;">
-        <img src="data:image/png;base64,{{ qr_base64 }}" style="width:70px;height:70px;">
+        <img src="data:image/png;base64,{{ qr_base64 }}" style="width:70px;height:70px;">{% if verification_code %}<br><span style="font-size:7pt;font-family:monospace;">{{ verification_code }}</span>{% endif %}
     </div>
     {% endif %}
 </div>

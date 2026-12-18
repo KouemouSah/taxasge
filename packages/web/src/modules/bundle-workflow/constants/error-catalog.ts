@@ -68,6 +68,33 @@ export const BUNDLE_ERROR_CATALOG: Record<string, BundleErrorCatalogEntry> = {
     cta: 'back',
   },
 
+  PROCESSING_MODE_LOCKED: {
+    title: {
+      es: 'Modo de pago bloqueado',
+      fr: 'Mode de paiement verrouillé',
+      en: 'Payment mode locked',
+    },
+    hint: {
+      es: 'El modo elegido en el primer pago del año se mantiene. Vuelva atrás y continúe con ese modo.',
+      fr: 'Le mode choisi au premier paiement de l\'année est conservé. Revenez en arrière et poursuivez avec ce mode.',
+      en: 'The mode chosen at the first payment of the year is kept. Go back and continue with that mode.',
+    },
+    cta: 'back',
+  },
+  CONSOLIDATED_REQUIRES_ALL: {
+    title: {
+      es: 'Modo B: todo a la vez',
+      fr: 'Mode B : tout en une fois',
+      en: 'Mode B: everything at once',
+    },
+    hint: {
+      es: 'El Modo B exige pagar todas las obligaciones pendientes. Seleccione todas o elija el Modo A.',
+      fr: 'Le Mode B exige de payer toutes les obligations en attente. Sélectionnez-les toutes ou choisissez le Mode A.',
+      en: 'Mode B requires paying every pending obligation. Select them all or choose Mode A.',
+    },
+    cta: 'inline',
+  },
+
   // ── 404 — not found ───────────────────────────────────────────
   LICENSE_NOT_FOUND: {
     title: {
@@ -255,6 +282,125 @@ export const BUNDLE_ERROR_CATALOG: Record<string, BundleErrorCatalogEntry> = {
     },
     cta: 'retry',
     retryCooldownMs: 2000,
+  },
+  // ── Instalment plans (phase L3) ───────────────────────────────
+  PLAN_ALREADY_ACTIVE: {
+    title: { es: 'Plan ya en curso', fr: 'Plan déjà en cours', en: 'Plan already active' },
+    hint: {
+      es: 'Esta licencia ya tiene un plan a plazos: pague su próxima cuota desde la ficha de la empresa.',
+      fr: 'Cette licence a déjà un plan échelonné : payez sa prochaine échéance depuis la fiche entreprise.',
+      en: 'This licence already has an instalment plan: pay its next tranche from the company page.',
+    },
+    cta: 'back',
+  },
+  PLAN_NOT_FOUND: {
+    title: { es: 'Plan no encontrado', fr: 'Plan introuvable', en: 'Plan not found' },
+    hint: {
+      es: 'Recargue la página para ver el estado actual de la licencia.',
+      fr: 'Rechargez la page pour voir l\'état actuel de la licence.',
+      en: 'Reload the page to see the licence\'s current state.',
+    },
+    cta: 'back',
+  },
+  PLAN_NOT_ACTIVE: {
+    title: { es: 'Plan cerrado', fr: 'Plan clôturé', en: 'Plan closed' },
+    hint: {
+      es: 'El plan fue completado, anulado o incumplido. El saldo restante se paga en una sola vez.',
+      fr: 'Le plan est soldé, annulé ou défaillant. Le reste dû se paie en une fois.',
+      en: 'The plan was completed, cancelled or defaulted. The remaining balance is paid at once.',
+    },
+    cta: 'back',
+  },
+  PLAN_ALREADY_STARTED: {
+    title: { es: 'Anulación imposible', fr: 'Annulation impossible', en: 'Cannot cancel' },
+    hint: {
+      es: 'Ya hay cuotas pagadas: solo un supervisor puede anular el plan. Contacte el soporte.',
+      fr: 'Des échéances sont déjà payées : seul un superviseur peut annuler le plan. Contactez le support.',
+      en: 'Tranches are already paid: only a supervisor can cancel the plan. Contact support.',
+    },
+    cta: 'support',
+  },
+  PLAN_PAYMENT_IN_PROGRESS: {
+    title: { es: 'Pago en curso', fr: 'Paiement en cours', en: 'Payment in progress' },
+    hint: {
+      es: 'Una cuota se está pagando. Espere su resultado antes de reintentar.',
+      fr: 'Une échéance est en cours de paiement. Attendez son résultat avant de réessayer.',
+      en: 'A tranche is being paid. Wait for its result before retrying.',
+    },
+    cta: 'retry',
+    retryCooldownMs: 10000,
+  },
+  INSTALLMENTS_NOT_ELIGIBLE: {
+    title: { es: 'Plazos no disponibles', fr: 'Échelonnement indisponible', en: 'Instalments unavailable' },
+    hint: {
+      es: 'Este paquete no admite el pago a plazos. Elija «Pagar ahora».',
+      fr: 'Ce forfait n\'autorise pas l\'échelonnement. Choisissez « Payer maintenant ».',
+      en: 'This bundle does not allow instalments. Choose "Pay now".',
+    },
+    cta: 'inline',
+  },
+  INSTALLMENT_FREQUENCY_UNSUPPORTED: {
+    title: { es: 'Plazos no disponibles', fr: 'Échelonnement indisponible', en: 'Instalments unavailable' },
+    hint: {
+      es: 'La configuración del paquete es inválida. Contacte el soporte o pague ahora.',
+      fr: 'La configuration du forfait est invalide. Contactez le support ou payez maintenant.',
+      en: 'The bundle configuration is invalid. Contact support or pay now.',
+    },
+    cta: 'support',
+  },
+  INSTALLMENT_WINDOW_EXCEEDED: {
+    title: { es: 'Demasiadas cuotas', fr: 'Trop d\'échéances', en: 'Too many tranches' },
+    hint: {
+      es: 'La última cuota superaría la fecha límite. Elija menos cuotas.',
+      fr: 'La dernière échéance dépasserait la date limite. Choisissez moins d\'échéances.',
+      en: 'The last tranche would pass the deadline. Choose fewer tranches.',
+    },
+    cta: 'inline',
+  },
+  INVALID_INSTALLMENTS_COUNT: {
+    title: { es: 'Número de cuotas inválido', fr: 'Nombre d\'échéances invalide', en: 'Invalid number of tranches' },
+    hint: {
+      es: 'Elija uno de los números de cuotas propuestos.',
+      fr: 'Choisissez l\'un des nombres d\'échéances proposés.',
+      en: 'Choose one of the proposed numbers of tranches.',
+    },
+    cta: 'inline',
+  },
+  AMOUNT_TOO_SMALL: {
+    title: { es: 'Importe demasiado bajo', fr: 'Montant trop faible', en: 'Amount too small' },
+    hint: {
+      es: 'Este importe no puede pagarse a plazos. Elija «Pagar ahora».',
+      fr: 'Ce montant ne peut pas être échelonné. Choisissez « Payer maintenant ».',
+      en: 'This amount cannot be split. Choose "Pay now".',
+    },
+    cta: 'inline',
+  },
+  INSTALLMENT_NOT_FOUND: {
+    title: { es: 'Cuota no encontrada', fr: 'Échéance introuvable', en: 'Tranche not found' },
+    hint: {
+      es: 'Recargue la página para ver el calendario actual.',
+      fr: 'Rechargez la page pour voir l\'échéancier actuel.',
+      en: 'Reload the page to see the current schedule.',
+    },
+    cta: 'back',
+  },
+  INSTALLMENT_NOT_PAYABLE: {
+    title: { es: 'Cuota no pagable', fr: 'Échéance non payable', en: 'Tranche not payable' },
+    hint: {
+      es: 'Esta cuota ya está pagada o en curso de pago.',
+      fr: 'Cette échéance est déjà payée ou en cours de paiement.',
+      en: 'This tranche is already paid or being paid.',
+    },
+    cta: 'back',
+  },
+  INSTALLMENT_OUT_OF_ORDER: {
+    title: { es: 'Orden de las cuotas', fr: 'Ordre des échéances', en: 'Tranche order' },
+    hint: {
+      es: 'Las cuotas se pagan en orden: pague primero la cuota anterior.',
+      fr: 'Les échéances se paient dans l\'ordre : payez d\'abord la précédente.',
+      en: 'Tranches are paid in order: pay the previous one first.',
+    },
+    cta: 'back',
   },
   UNKNOWN_ERROR: {
     title: {

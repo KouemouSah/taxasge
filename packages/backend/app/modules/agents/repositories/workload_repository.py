@@ -116,99 +116,6 @@ class WorkloadRepository:
         result = await conn.fetchrow(query, *params)
         return dict(result) if result else None
 
-    async def increment_assignments(
-        self,
-        conn: asyncpg.Connection,
-        agent_id: str,
-    ) -> Dict[str, Any]:
-        """DEPRECATED: Uses dead agent_id column. No live callers."""
-        query = """
-            UPDATE agent_workloads
-            SET current_assignments = current_assignments + 1,
-                pending_declarations = pending_declarations + 1,
-                capacity_percentage = ((current_assignments + 1)::numeric / max_concurrent_assignments::numeric) * 100,
-                workload_status = CASE
-                    WHEN ((current_assignments + 1)::numeric / max_concurrent_assignments::numeric) >= 1.0 THEN 'overloaded'::workload_status_enum
-                    WHEN ((current_assignments + 1)::numeric / max_concurrent_assignments::numeric) >= 0.8 THEN 'busy'::workload_status_enum
-                    WHEN ((current_assignments + 1)::numeric / max_concurrent_assignments::numeric) >= 0.5 THEN 'normal'::workload_status_enum
-                    ELSE 'available'::workload_status_enum
-                END,
-                last_assignment_at = NOW(),
-                last_updated_at = NOW()
-            WHERE agent_id = $1
-            RETURNING *
-        """
-        result = await conn.fetchrow(query, agent_id)
-        return dict(result)
-
-    async def decrement_assignments(
-        self,
-        conn: asyncpg.Connection,
-        agent_id: str,
-    ) -> Dict[str, Any]:
-        """DEPRECATED: Uses dead agent_id column. No live callers."""
-        query = """
-            UPDATE agent_workloads
-            SET current_assignments = GREATEST(0, current_assignments - 1),
-                pending_declarations = GREATEST(0, pending_declarations - 1),
-                capacity_percentage = (GREATEST(0, current_assignments - 1)::numeric / max_concurrent_assignments::numeric) * 100,
-                workload_status = CASE
-                    WHEN (GREATEST(0, current_assignments - 1)::numeric / max_concurrent_assignments::numeric) >= 1.0 THEN 'overloaded'::workload_status_enum
-                    WHEN (GREATEST(0, current_assignments - 1)::numeric / max_concurrent_assignments::numeric) >= 0.8 THEN 'busy'::workload_status_enum
-                    WHEN (GREATEST(0, current_assignments - 1)::numeric / max_concurrent_assignments::numeric) >= 0.5 THEN 'normal'::workload_status_enum
-                    ELSE 'available'::workload_status_enum
-                END,
-                last_completion_at = NOW(),
-                last_updated_at = NOW()
-            WHERE agent_id = $1
-            RETURNING *
-        """
-        result = await conn.fetchrow(query, agent_id)
-        return dict(result)
-
-    async def start_assignment(
-        self,
-        conn: asyncpg.Connection,
-        agent_id: str,
-    ) -> Dict[str, Any]:
-        """DEPRECATED: Uses dead agent_id column. No live callers."""
-        query = """
-            UPDATE agent_workloads
-            SET pending_declarations = GREATEST(0, pending_declarations - 1),
-                in_progress_declarations = in_progress_declarations + 1,
-                last_updated_at = NOW()
-            WHERE agent_id = $1
-            RETURNING *
-        """
-        result = await conn.fetchrow(query, agent_id)
-        return dict(result)
-
-    async def complete_assignment(
-        self,
-        conn: asyncpg.Connection,
-        agent_id: str,
-    ) -> Dict[str, Any]:
-        """DEPRECATED: Uses dead agent_id column. No live callers."""
-        query = """
-            UPDATE agent_workloads
-            SET in_progress_declarations = GREATEST(0, in_progress_declarations - 1),
-                current_assignments = GREATEST(0, current_assignments - 1),
-                capacity_percentage = (GREATEST(0, current_assignments - 1)::numeric / max_concurrent_assignments::numeric) * 100,
-                workload_status = CASE
-                    WHEN (GREATEST(0, current_assignments - 1)::numeric / max_concurrent_assignments::numeric) >= 1.0 THEN 'overloaded'::workload_status_enum
-                    WHEN (GREATEST(0, current_assignments - 1)::numeric / max_concurrent_assignments::numeric) >= 0.8 THEN 'busy'::workload_status_enum
-                    WHEN (GREATEST(0, current_assignments - 1)::numeric / max_concurrent_assignments::numeric) >= 0.5 THEN 'normal'::workload_status_enum
-                    ELSE 'available'::workload_status_enum
-                END,
-                avg_daily_completions = avg_daily_completions + 1,
-                last_completion_at = NOW(),
-                last_updated_at = NOW()
-            WHERE agent_id = $1
-            RETURNING *
-        """
-        result = await conn.fetchrow(query, agent_id)
-        return dict(result)
-
     async def get_available_agents(
         self,
         conn: asyncpg.Connection,
@@ -367,8 +274,8 @@ class WorkloadRepository:
             lock_stats AS (
                 SELECT COUNT(*)::int as active_locks
                 FROM service_payments
-                WHERE assigned_agent_id = $1::uuid
-                AND workflow_status = 'agent_reviewing'
+                WHERE claimed_by_agent_id = $1::uuid
+                AND claim_expires_at > NOW()
             )
             SELECT
                 $1 as agent_profile_id,
@@ -787,7 +694,7 @@ class WorkloadRepository:
                 WHERE sp.assigned_agent_id IS NOT NULL
                 AND ($1::text[] IS NULL OR sp.entity_code = ANY($1::text[]))
                 AND sp.assigned_at < NOW() - INTERVAL '4 hours'
-                AND sp.workflow_status = 'agent_reviewing'
+                AND sp.claimed_by_agent_id IS NOT NULL AND sp.claim_expires_at > NOW()
             ),
             sla_at_risk AS (
                 SELECT sp.id as payment_id,

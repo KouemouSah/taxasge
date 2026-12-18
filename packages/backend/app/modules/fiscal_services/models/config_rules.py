@@ -20,6 +20,8 @@ class ConfigType(str, Enum):
     deadline = "deadline"
     installment = "installment"
     processing_mode = "processing_mode"
+    # Phase L2/L3: collector of the single licence payment + plan settings.
+    payment_collection = "payment_collection"
 
 
 class FeeTypeScope(str, Enum):
@@ -72,6 +74,18 @@ class ConfigRuleCreate(BaseModel):
                 raise ValueError("Installment config must include 'max_installments'")
             if cfg["max_installments"] < 1:
                 raise ValueError("max_installments must be >= 1")
+
+        elif ct == ConfigType.payment_collection:
+            collector = cfg.get("collector_entity_code")
+            if not isinstance(collector, str) or not collector.strip():
+                raise ValueError(
+                    "Payment collection config must include 'collector_entity_code'"
+                )
+            for key in ("installment_grace_days", "reminder_days_before"):
+                if key in cfg and (
+                    not isinstance(cfg[key], int) or not 0 <= cfg[key] <= 90
+                ):
+                    raise ValueError(f"{key} must be an integer between 0 and 90")
 
         return self
 

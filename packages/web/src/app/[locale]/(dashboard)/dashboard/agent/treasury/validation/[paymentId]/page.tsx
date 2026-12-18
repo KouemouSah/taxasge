@@ -6,7 +6,7 @@
 
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
@@ -45,10 +45,14 @@ import {
   Receipt,
   Building2,
   Package,
+  Hourglass,
+  Lock,
+  RefreshCw,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { treasuryApi } from '@/modules/treasury/services/api';
-import { usePendingPayments, usePaymentActions } from '@/modules/treasury/hooks';
+import { usePendingPayments, usePaymentActions, useLeaseTimer, useQueueActions } from '@/modules/treasury/hooks';
+import { errorStatus, formatCountdown } from '@/modules/treasury/utils/queue';
 import {
   PaymentMethodBadge,
   WorkflowStatusBadge,
@@ -141,6 +145,70 @@ export default function PaymentDetailPage() {
     isEscalating,
   } = usePaymentActions();
 
+  // ---------------------------------------------------------------------------
+  // Claim lease (phase D): validate/reject require holding the payment.
+  // Supervisors of the entity act without a claim; an agent claims on open.
+  // ---------------------------------------------------------------------------
+  const tq = useTranslations('treasuryQueue');
+  const { renew } = useQueueActions();
+  type ClaimState = 'idle' | 'pending' | 'held' | 'taken' | 'failed' | 'none';
+  const [claimState, setClaimState] = useState<ClaimState>('idle');
+  const [leaseExpiresAt, setLeaseExpiresAt] = useState<string | null>(null);
+  const [claimAttempt, setClaimAttempt] = useState(0);
+  const heldRef = useRef<string | null>(null);
+  const settledRef = useRef(false);
+  const listLoaded = !!paymentsData;
+  const supervisorView = paymentsData?.isSupervisor ?? false;
+  const paymentPending = payment?.workflowStatus === 'pending_agent_review';
+
+  useEffect(() => {
+    if (!paymentPending || !listLoaded) return undefined;
+    if (supervisorView) {
+      setClaimState('none');
+      return undefined;
+    }
+    let cancelled = false;
+    setClaimState('pending');
+    treasuryApi
+      .claimPayment(paymentId)
+      .then((result) => {
+        if (cancelled) return;
+        heldRef.current = paymentId;
+        settledRef.current = false;
+        setLeaseExpiresAt(result.claimExpiresAt);
+        setClaimState('held');
+      })
+      .catch((error) => {
+        if (!cancelled) setClaimState(errorStatus(error) === 409 ? 'taken' : 'failed');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [paymentId, paymentPending, listLoaded, supervisorView, claimAttempt]);
+
+  // Leaving the page returns an unprocessed payment to the shared queue.
+  useEffect(() => {
+    return () => {
+      const held = heldRef.current;
+      if (held && !settledRef.current) {
+        treasuryApi.releaseClaim(held).catch(() => undefined);
+      }
+      heldRef.current = null;
+    };
+  }, [paymentId]);
+
+  const leaseRemaining = useLeaseTimer({
+    expiresAt: leaseExpiresAt,
+    enabled: claimState === 'held',
+    onRenew: () => {
+      renew
+        .mutateAsync(paymentId)
+        .then((result) => setLeaseExpiresAt(result.claimExpiresAt))
+        .catch(() => undefined);
+    },
+  });
+  const holdsLease = claimState === 'none' || (claimState === 'held' && leaseRemaining > 0);
+
   // Calculate navigation (prev/next)
   const navigation = useMemo(() => {
     const payments = paymentsData?.payments || [];
@@ -159,6 +227,7 @@ export default function PaymentDetailPage() {
   // Navigation handlers
   const navigateToPayment = (id: string) => {
     const navParams = new URLSearchParams();
+    if (searchParams.get('view') === 'list') navParams.set('view', 'list');
     if (statusFilter) navParams.set('status', statusFilter);
     if (methodFilter) navParams.set('method', methodFilter);
     router.push(`/${locale}/dashboard/agent/treasury/validation/${id}?${navParams.toString()}`);
@@ -166,6 +235,7 @@ export default function PaymentDetailPage() {
 
   const goBack = () => {
     const navParams = new URLSearchParams();
+    if (searchParams.get('view') === 'list') navParams.set('view', 'list');
     if (statusFilter) navParams.set('status', statusFilter);
     if (methodFilter) navParams.set('method', methodFilter);
     router.push(`/${locale}/dashboard/agent/treasury/validation?${navParams.toString()}`);
@@ -187,6 +257,7 @@ export default function PaymentDetailPage() {
         paymentId,
         request: comment ? { comment } : undefined,
       });
+      settledRef.current = true;
       setShowValidateConfirm(false);
       setComment('');
       // Show receipt dialog if receipt was generated
@@ -207,6 +278,7 @@ export default function PaymentDetailPage() {
         paymentId,
         request: { reason: rejectReason },
       });
+      settledRef.current = true;
       setShowRejectConfirm(false);
       setRejectReason('');
       // Navigate to next payment or back to list
@@ -228,6 +300,7 @@ export default function PaymentDetailPage() {
         reason: escalateReason,
         level: escalateLevel,
       });
+      settledRef.current = true;
       setShowEscalateConfirm(false);
       setEscalateReason('');
       goBack();
@@ -236,7 +309,7 @@ export default function PaymentDetailPage() {
     }
   };
 
-  const isActionable = payment?.workflowStatus === 'pending_agent_review';
+  const isActionable = paymentPending && holdsLease;
   const isAnyLoading = isValidating || isRejecting || isEscalating;
 
   // Loading state
@@ -482,6 +555,50 @@ export default function PaymentDetailPage() {
 
         {/* Sidebar - Actions only */}
         <div className="space-y-4">
+          {/* Claim / lease status (agents only) */}
+          {paymentPending && claimState !== 'none' && claimState !== 'idle' && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm ${
+                claimState === 'held' && leaseRemaining > 0
+                  ? 'bg-success-subtle text-success-subtle-foreground'
+                  : claimState === 'pending'
+                    ? 'bg-muted text-muted-foreground'
+                    : 'bg-warning-subtle text-warning-subtle-foreground'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                {claimState === 'pending' ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : claimState === 'taken' ? (
+                  <Lock className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Hourglass className="h-4 w-4" aria-hidden="true" />
+                )}
+                {claimState === 'pending'
+                  ? tq('claiming')
+                  : claimState === 'taken'
+                    ? tq('takenByOther')
+                    : claimState === 'failed'
+                      ? tq('errors.claimFailed')
+                      : leaseRemaining > 0
+                        ? tq('leaseHeld', { time: formatCountdown(leaseRemaining) })
+                        : tq('leaseExpired')}
+              </span>
+              {(claimState === 'failed' || claimState === 'taken' || (claimState === 'held' && leaseRemaining <= 0)) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="min-h-[36px]"
+                  onClick={() => setClaimAttempt((n) => n + 1)}
+                >
+                  <RefreshCw className="h-4 w-4 mr-1" aria-hidden="true" />
+                  {tq('reclaim')}
+                </Button>
+              )}
+            </div>
+          )}
           {/* Actions Card */}
           {isActionable && (
             <Card className="border-primary">
@@ -548,7 +665,7 @@ export default function PaymentDetailPage() {
           )}
 
           {/* Already processed - compact inline */}
-          {!isActionable && (
+          {!paymentPending && (
             <Card className="border-muted">
               <CardContent className="py-4">
                 {payment.workflowStatus === 'completed' && (

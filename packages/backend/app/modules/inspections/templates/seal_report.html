@@ -136,7 +136,7 @@ th { background: #f8d7da; }
 {% if qr_base64 %}
 <div class="qr">
     <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR"><br>
-    <span style="font-size:7pt;">{{ texts.qr_label }}</span>
+    <span style="font-size:7pt;">{{ texts.qr_label }}</span>{% if verification_code %}<br><span style="font-size:7pt;font-family:monospace;">{{ verification_code }}</span>{% endif %}
 </div>
 {% endif %}
 

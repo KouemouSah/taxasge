@@ -10,7 +10,7 @@ Instead, they create a record in 'pending_agent_review' status
 and wait for a Treasury agent to validate.
 """
 
-from typing import Optional
+from typing import Any, Awaitable, Callable, Optional, Tuple
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -31,11 +31,8 @@ from .base import (
 )
 
 
-def _receipt_language(user_data) -> str:
-    """Receipt language = payer's preferred language when supported."""
-    lang = (user_data.get("preferred_language") if user_data else None) or "es"
-    lang = str(lang).lower()[:2]
-    return lang if lang in ("es", "fr", "en") else "es"
+# Callback run inside the validation / rejection transaction (phase D).
+InTxHook = Callable[[Any, Any], Awaitable[None]]
 
 
 class ManualValidationProcessor(PaymentProcessorBase):
@@ -93,16 +90,18 @@ class ManualValidationProcessor(PaymentProcessorBase):
             if context.payment_method == PaymentMethod.CASH:
                 message = (
                     f"Pago en efectivo registrado. "
-                    f"Presente este comprobante en la oficina del Tesoro "
-                    f"junto con el monto de {context.amount:,.0f} {context.currency}. "
+                    f"Descargue su comprobante de pago (con código QR) desde su solicitud "
+                    f"y preséntelo en la oficina del Tesoro junto con el importe de "
+                    f"{context.amount:,.0f} {context.currency}. "
                     f"Referencia: {payment_reference}"
                 )
                 action_type = "agent_validation_cash"
             else:  # CHECK
                 message = (
                     f"Pago con cheque registrado. "
-                    f"Presente el cheque por {context.amount:,.0f} {context.currency} "
-                    f"en la oficina del Tesoro. "
+                    f"Descargue su comprobante de pago (con código QR) desde su solicitud "
+                    f"y preséntelo en la oficina del Tesoro junto con el cheque por "
+                    f"{context.amount:,.0f} {context.currency}. "
                     f"Referencia: {payment_reference}"
                 )
                 action_type = "agent_validation_check"
@@ -229,10 +228,17 @@ class ManualValidationProcessor(PaymentProcessorBase):
         db: asyncpg.Connection,
         payment_id: str,
         agent_profile_id: str,
-        validation_comment: Optional[str] = None
+        validation_comment: Optional[str] = None,
+        in_tx: Optional[InTxHook] = None,
+        allowed_statuses: Tuple[str, ...] = ("pending_agent_review",),
     ) -> PaymentStatusResult:
         """
         Validate a manual payment (called by Treasury agent).
+
+        ``in_tx(conn, updated_row)`` runs INSIDE the validation transaction,
+        right after the conditional UPDATE: the caller's audit / outbox /
+        statistics commit together with the payment, or not at all.
+        ``allowed_statuses`` lets a supervisor process an escalated payment.
 
         Updates status to completed, generates receipt PDF, and notifies user.
 
@@ -277,61 +283,14 @@ class ManualValidationProcessor(PaymentProcessorBase):
                 )
 
             # 2. Verify it's pending validation
-            if payment["workflow_status"] != "pending_agent_review":
+            if payment["workflow_status"] not in allowed_statuses:
                 return PaymentStatusResult(
                     payment_id=payment_id,
                     status=PaymentStatus(payment["status"]),
                     error=f"Payment is not pending validation (status: {payment['workflow_status']})"
                 )
 
-            # 3. Get user data for receipt and notifications
-            user_query = """
-                SELECT id, email, phone_number as phone, first_name, last_name, document_number, document_type, preferred_language
-                FROM users WHERE id = $1
-            """
-            user_data = await db.fetchrow(user_query, payment["user_id"])
-            if not user_data:
-                user_data = {"email": "N/A", "first_name": "", "last_name": ""}
-
-            # 4. Get service request data for receipt (workflow_code, entity_code, solicitud_type, location)
-            service_query = """
-                SELECT sr.id, sr.reference, sr.workflow_code, sr.solicitud_type, sr.entity_code,
-                       el.location_name, el.city, el.location_address
-                FROM service_requests sr
-                LEFT JOIN entity_locations el ON el.id = sr.entity_location_id
-                WHERE sr.id = $1
-            """
-            service_data = await db.fetchrow(service_query, payment["service_request_id"])
-
-            # 5. Get agent data + entity name + treasury location for receipt
-            agent_query = """
-                SELECT u.first_name, u.last_name,
-                       el.location_name AS treasury_location_name,
-                       el.location_address AS treasury_location_address,
-                       el.city AS treasury_city,
-                       el.phone AS treasury_phone,
-                       e.name AS entity_name
-                FROM agent_profiles ap
-                JOIN users u ON u.id = ap.user_id
-                LEFT JOIN entity_locations el ON el.id = ap.entity_location_id
-                LEFT JOIN entities e ON e.id = ap.entity_id
-                WHERE ap.id = $1::uuid
-            """
-            agent_data = await db.fetchrow(agent_query, agent_profile_id)
-            agent_name = None
-            agent_location = None
-            if agent_data:
-                agent_name = f"{agent_data['first_name'] or ''} {agent_data['last_name'] or ''}".strip()
-                if agent_data.get("treasury_location_name"):
-                    agent_location = {
-                        "location_name": agent_data["treasury_location_name"],
-                        "location_address": agent_data.get("treasury_location_address"),
-                        "city": agent_data.get("treasury_city"),
-                        "phone": agent_data.get("treasury_phone"),
-                        "entity_name": agent_data.get("entity_name"),
-                    }
-
-            # 6. Update payment status. validated_by_agent_id stores agent_profiles.id
+            # 3. Update payment status. validated_by_agent_id stores agent_profiles.id
             # (FK to agent_profiles — enforced by
             # service_payments_validated_by_agent_profile_id_fkey).
             #
@@ -349,9 +308,11 @@ class ManualValidationProcessor(PaymentProcessorBase):
                     validated_by_agent_id = $3::uuid,
                     validated_at = NOW(),
                     validation_comment = $4,
+                    claimed_by_agent_id = NULL,
+                    claim_expires_at = NULL,
                     updated_at = NOW()
                 WHERE id = $1::uuid
-                  AND workflow_status = 'pending_agent_review'
+                  AND workflow_status::text = ANY($5::text[])
                 RETURNING *
             """
             async with db.transaction():
@@ -361,7 +322,8 @@ class ManualValidationProcessor(PaymentProcessorBase):
                     payment_id,
                     paid_at,
                     agent_profile_id,
-                    validation_comment
+                    validation_comment,
+                    list(allowed_statuses),
                 )
                 if not updated:
                     return PaymentStatusResult(
@@ -373,41 +335,23 @@ class ManualValidationProcessor(PaymentProcessorBase):
                 await self._sync_request_after_validation(
                     db, payment, paid_at, agent_profile_id
                 )
+                if in_tx is not None:
+                    # Any exception here rolls the whole validation back.
+                    await in_tx(db, updated)
 
-            # 7. Generate and store receipt PDF (after commit: slow I/O must
-            # not hold row locks; the payment is already durably validated).
-            receipt_number = None
-            receipt_url = None
-            receipt_pdf_bytes = None
+            # 4. Official REC receipt (after commit: slow I/O must not hold row
+            # locks; the payment is already durably validated). Shared with the
+            # field-cash reconciliation path; never raises for a PDF failure.
+            receipt_number = receipt_url = receipt_pdf_bytes = None
             try:
-                payment_data = dict(updated)
-                receipt_result = await receipt_service.generate_and_store_receipt(
-                    db=db,
-                    payment_id=payment_id,
-                    user_id=str(payment["user_id"]),
-                    payment_data=payment_data,
-                    user_data=dict(user_data) if user_data else {},
-                    service_data=dict(service_data) if service_data else None,
-                    validated_by=agent_user_id,
-                    validated_by_name=agent_name,
-                    validated_at=paid_at,
-                    language=_receipt_language(user_data),
-                    agent_location=agent_location,
+                receipt = await receipt_service.issue_receipt_for_validated_payment(
+                    db, payment_id, agent_profile_id, paid_at,
                 )
-                receipt_number = receipt_result["receipt_number"]
-                receipt_url = receipt_result["receipt_url"]
-                receipt_pdf_bytes = receipt_result.get("pdf_bytes")
-                logger.info(f"Receipt generated: {receipt_number}")
+                receipt_number = receipt["receipt_number"]
+                receipt_url = receipt["receipt_url"]
+                receipt_pdf_bytes = receipt["pdf_bytes"]
             except Exception as e:
-                # The payment is validated; a missing PDF must not undo it.
-                # Still allocate a unique official number from the shared
-                # counter so the payment is never left without one.
-                logger.error(f"Failed to generate receipt for payment {payment_id}: {e}")
-                receipt_number = await receipt_service.generate_receipt_number_from_db(db)
-                await db.execute(
-                    "UPDATE service_payments SET receipt_number = $1 WHERE id = $2::uuid",
-                    receipt_number, payment_id
-                )
+                logger.error(f"Receipt issuance failed for validated payment {payment_id}: {e}")
 
             # Note: notification event is published by admin_routes.validate_payment()
             # (PAYMENT_CASH_VALIDATED) — do NOT publish here to avoid duplicate emails.
@@ -450,10 +394,18 @@ class ManualValidationProcessor(PaymentProcessorBase):
         )
         if sr_wf == "BUNDLE_PAYMENT":
             # Check if all sibling splits are now completed
+            # A rejected/expired/cancelled split will never complete: it must
+            # not keep the request in PAYMENT_PROCESSING forever (its
+            # obligations were released and can be paid in a new request).
             pending_splits = await db.fetchval("""
                 SELECT COUNT(*) FROM service_payments
                 WHERE service_request_id = $1
                   AND workflow_status != 'completed'
+                  AND status IN ('pending', 'processing')
+                  AND workflow_status::text NOT IN (
+                      'rejected_by_agent', 'cancelled_by_user',
+                      'cancelled_by_agent', 'expired'
+                  )
             """, sr_id)
             if pending_splits == 0:
                 await db.execute("""
@@ -513,7 +465,7 @@ class ManualValidationProcessor(PaymentProcessorBase):
         receipt_pdf_bytes: Optional[bytes],
     ) -> PaymentStatusResult:
         """Post-commit side effects of a validation, then the result."""
-        # 8. OMS hook: if this payment has fee_type, route linked obligations
+        # 5. OMS hook: if this payment has fee_type, route linked obligations
         try:
             from app.modules.fiscal_services.services.license_service import (
                 LicenseService,
@@ -545,10 +497,15 @@ class ManualValidationProcessor(PaymentProcessorBase):
         db: asyncpg.Connection,
         payment_id: str,
         agent_profile_id: str,
-        rejection_reason: str
+        rejection_reason: str,
+        in_tx: Optional[InTxHook] = None,
+        allowed_statuses: Tuple[str, ...] = ("pending_agent_review",),
     ) -> PaymentStatusResult:
         """
         Reject a manual payment (called by Treasury agent).
+
+        The conditional UPDATE and ``in_tx(conn, updated_row)`` (audit,
+        assignment closing) commit in ONE transaction.
 
         Args:
             db: Database connection
@@ -585,17 +542,33 @@ class ManualValidationProcessor(PaymentProcessorBase):
                     validated_by_agent_id = $2::uuid,
                     validated_at = NOW(),
                     validation_comment = $3,
+                    claimed_by_agent_id = NULL,
+                    claim_expires_at = NULL,
                     updated_at = NOW()
                 WHERE id = $1::uuid
-                  AND workflow_status = 'pending_agent_review'
+                  AND workflow_status::text = ANY($4::text[])
                 RETURNING *
             """
-            updated = await db.fetchrow(
-                query,
-                payment_id,
-                agent_profile_id,
-                rejection_reason
-            )
+            async with db.transaction():
+                await db.execute("SET LOCAL lock_timeout = '5s'")
+                updated = await db.fetchrow(
+                    query,
+                    payment_id,
+                    agent_profile_id,
+                    rejection_reason,
+                    list(allowed_statuses),
+                )
+                if updated:
+                    # L1: a rejected split gives its licence obligations
+                    # back (payable again) in the same transaction.
+                    from app.modules.fiscal_services.services.license_service import (
+                        LicenseService,
+                    )
+                    await LicenseService.release_payment_obligations(
+                        db, payment_id, reason="rejected_by_agent",
+                    )
+                if updated and in_tx is not None:
+                    await in_tx(db, updated)
 
             if not updated:
                 if not payment:
@@ -669,20 +642,37 @@ class ManualValidationProcessor(PaymentProcessorBase):
         # fiscal_service_code column removed in migration 041
         # All payments now link via service_request_id
 
+        # Shared counter queue (phase D): collecting entity and expected
+        # counter are written WITH the row. The post-commit event handler
+        # runs on another connection and must not be the only writer
+        # (MVCC race observed with bundles, P8.2-B1.2).
+        from app.modules.payments.handlers.payment_assignment_handler import (
+            PaymentAssignmentHandler,
+            resolve_treasury_location,
+        )
+        metadata = context.metadata or {}
+        collecting_entity = (
+            metadata.get("target_entity_code")
+            or PaymentAssignmentHandler.DEFAULT_VALIDATOR_ENTITY_CODE
+        )
+        counter = metadata.get("treasury_location_id") or await resolve_treasury_location(
+            db, context.service_request_id, collecting_entity,
+        )
+
         query = """
             INSERT INTO service_payments (
                 id, payment_reference, user_id, service_request_id,
                 payment_type, payment_method, base_amount, total_amount, currency,
                 calculation_details,
                 status, workflow_status, requires_agent_validation,
-                sla_target_date,
+                sla_target_date, entity_code, treasury_location_id,
                 created_at, updated_at
             ) VALUES (
                 $1::uuid, $2, $3::uuid, $4::uuid,
                 'full', $5, $6, $7, $8,
                 $9::jsonb,
                 'pending', 'pending_agent_review', true,
-                NOW() + INTERVAL '48 hours',
+                NOW() + INTERVAL '48 hours', $10, $11::uuid,
                 NOW(), NOW()
             )
         """
@@ -697,6 +687,8 @@ class ManualValidationProcessor(PaymentProcessorBase):
             total_amount,
             context.currency,
             calculation_details,
+            collecting_entity,
+            counter,
         )
 
     async def _get_payment(

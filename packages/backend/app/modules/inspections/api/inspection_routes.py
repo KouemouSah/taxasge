@@ -380,12 +380,31 @@ async def validate_field_reconciliation(
         logger.error(f"Field reconciliation failed: {e}")
         raise HTTPException(status_code=500, detail="Reconciliation validation failed")
 
+    # Official REC receipt — AFTER the commit (slow PDF/storage I/O must not
+    # hold the payment row lock), from the committed row, so the public
+    # verification (amount + paid_at) matches. Same issuance path as a
+    # treasury-validated manual payment. A receipt failure never undoes the
+    # validation (the cash is already reconciled).
+    receipt_number = None
+    receipt_url = None
+    try:
+        from app.modules.payments.services.receipt_service import receipt_service
+        receipt = await receipt_service.issue_receipt_for_validated_payment(
+            db, str(payment_id), str(ctx["agent_profile_id"]),
+        )
+        receipt_number = receipt["receipt_number"]
+        receipt_url = receipt["receipt_url"]
+    except Exception as e:
+        logger.error(f"Receipt issuance failed for field payment {payment_id}: {e}")
+
     return {
         "payment_id": str(payment_id),
         "status": "completed",
         "routed_obligations": routed,
         "validated_by": current_user.id,
         "validated_by_agent_profile_id": str(ctx["agent_profile_id"]),
+        "receipt_number": receipt_number,
+        "receipt_url": receipt_url,
     }
 
 

@@ -47,7 +47,23 @@ export function ObligationsReviewStep({ wizard, lang }: { wizard: Wizard; lang: 
         </View>
       )}
 
-      {/* Mode switcher */}
+      {/* Active instalment plan: its obligations are locked in the plan */}
+      {wizard.activePlan?.next_installment_seq ? (
+        <View style={[s.planBanner, { backgroundColor: colors.primaryContainer }]} accessibilityRole="alert">
+          <MaterialCommunityIcons name="calendar-clock" size={18} color={colors.onPrimaryContainer} />
+          <Text variant="bodySmall" style={{ flex: 1, color: colors.onPrimaryContainer }}>
+            {(lang === 'fr'
+              ? "Plan échelonné en cours : continuez pour payer l'échéance {seq}/{count}."
+              : lang === 'en'
+                ? 'Instalment plan in progress: continue to pay tranche {seq}/{count}.'
+                : 'Plan a plazos en curso: continúe para pagar la cuota {seq}/{count}.')
+              .replace('{seq}', String(wizard.activePlan.next_installment_seq))
+              .replace('{count}', String(wizard.activePlan.installments_count))}
+          </Text>
+        </View>
+      ) : null}
+
+      {/* Mode switcher — only the locked mode once the year's first payment is made */}
       <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
         <SegmentedButtons
           value={wizard.selectedMode}
@@ -58,7 +74,8 @@ export function ObligationsReviewStep({ wizard, lang }: { wizard: Wizard; lang: 
           buttons={[
             { value: 'per_line', label: lang === 'fr' ? 'Par ligne' : lang === 'en' ? 'Per line' : 'Por línea' },
             { value: 'consolidated', label: lang === 'fr' ? 'Consolidé' : lang === 'en' ? 'Consolidated' : 'Consolidado' },
-          ]}
+          ].filter((b) => !wizard.licenseData?.processing_mode_locked
+            || b.value === wizard.licenseData.processing_mode_locked)}
           density="small"
         />
       </View>
@@ -138,6 +155,7 @@ export function ObligationsReviewStep({ wizard, lang }: { wizard: Wizard; lang: 
 }
 
 const s = StyleSheet.create({
+  planBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 12, padding: 10, borderRadius: 8 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
   feeBadge: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 },
   totalBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14 },

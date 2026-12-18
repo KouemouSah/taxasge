@@ -291,7 +291,8 @@ async def get_operations_dashboard(
                 SELECT COUNT(*) FROM service_payments sp
                 WHERE sp.assigned_agent_id IS NOT NULL
                   AND sp.assigned_at < NOW() - INTERVAL '4 hours'
-                  AND sp.workflow_status = 'agent_reviewing'
+                  -- live counter lease held > 4h (phase D, migration 345)
+                  AND sp.claimed_by_agent_id IS NOT NULL AND sp.claim_expires_at > NOW()
             """)
 
     payment_rows, agent_row, pipeline_row, stale_locks = await asyncio.gather(

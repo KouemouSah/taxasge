@@ -6,7 +6,7 @@ Handles the complete lifecycle of paying bundle obligations for autonomo compani
   - initiate(): Verify/create license → return obligations for review
   - initiate_from_upload(): OCR extraction → create company → classify → create license
   - validate_selection(): Validate mode + obligation selection before payment
-  - initiate_payment(): Create service_request + service_payment + link obligations (atomic)
+  - initiate_payment(): Create service_request + ONE collector payment + allocations (atomic)
 
 Architecture:
   - This service contains the BUSINESS LOGIC. The BundlePaymentWorkflow class
@@ -17,14 +17,13 @@ Architecture:
 See: .claude/plans/design_bundle_workflow.md for complete data flow.
 """
 
-import json
 import logging
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from uuid import UUID, uuid4
 
-import asyncpg
+from app.modules.fiscal_services.models.licenses import SETTLED_LICENSE_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -148,7 +147,8 @@ class BundleWorkflowService:
                    cl.fiscal_year, cl.total_amount, cl.amount_paid,
                    cl.penalty_amount, cl.obligations_total, cl.obligations_paid,
                    cl.deadline, cl.completed_at, cl.created_at as license_created_at,
-                   cl.certificate_number, cl.certificate_url
+                   cl.certificate_number, cl.certificate_url,
+                   cl.attestation_number
             FROM companies c
             LEFT JOIN commerce_zones cz ON c.zone_id = cz.id
             LEFT JOIN cities ct ON c.city_id = ct.id
@@ -266,6 +266,10 @@ class BundleWorkflowService:
                 "expiry_date": f"{row['fiscal_year']}-12-31",
                 "certificate_number": row.get("certificate_number"),
                 "certificate_url": row.get("certificate_url"),
+                # Payment attestation: downloadable as soon as every
+                # obligation is paid (the certificate only at 'complete').
+                "attestation_number": row.get("attestation_number"),
+                "attestation_available": row["license_status"] in SETTLED_LICENSE_STATUSES,
             } if row["license_id"] else None,
             "obligations": obligations,
             "inspections": inspections,
@@ -804,7 +808,6 @@ class BundleWorkflowService:
             BundleInitiateResponse with license + obligations + amounts
         """
         from app.modules.fiscal_services.services.license_service import LicenseService
-        from app.modules.fiscal_services.services.bundle_service import BundleService
 
         if not fiscal_year:
             fiscal_year = datetime.now(timezone.utc).year
@@ -865,12 +868,12 @@ class BundleWorkflowService:
             company_id, bundle["id"], fiscal_year,
         )
 
-        if license_row and license_row["status"] == "complete":
-            # Already fully paid
+        if license_row and license_row["status"] in SETTLED_LICENSE_STATUSES:
+            # Already fully paid (attestation issued, or licence delivered)
             return {
                 "license_id": str(license_row["id"]),
                 "already_complete": True,
-                "license_status": "complete",
+                "license_status": license_row["status"],
                 "total_amount": float(license_row["total_amount"]),
                 "amount_paid": float(license_row["amount_paid"]),
                 "amount_remaining": 0,
@@ -927,6 +930,9 @@ class BundleWorkflowService:
             "SELECT * FROM commercial_licenses WHERE id = $1",
             license_id,
         )
+        locked_mode = await BundleWorkflowService.locked_processing_mode(
+            conn, license_row
+        )
 
         formatted_obligations = []
         for ob in obligations:
@@ -961,7 +967,12 @@ class BundleWorkflowService:
             "bundle": BundleWorkflowService._format_bundle(bundle),
             "fiscal_year": fiscal_year,
             "currency": "XAF",
-            "processing_modes_available": ["per_line", "consolidated"],
+            # A mode chosen at the first payment is locked for the year:
+            # offering the other one would only produce PROCESSING_MODE_LOCKED.
+            "processing_modes_available": (
+                [locked_mode] if locked_mode else ["per_line", "consolidated"]
+            ),
+            "processing_mode_locked": locked_mode,
         }
 
     # ================================================================
@@ -995,8 +1006,11 @@ class BundleWorkflowService:
             raise ValueError("LICENSE_NOT_FOUND")
         if license_row["status"] in ("suspended", "closed"):
             raise ValueError("LICENSE_SUSPENDED")
-        if license_row["status"] == "complete":
+        if license_row["status"] in SETTLED_LICENSE_STATUSES:
             raise ValueError("LICENSE_ALREADY_COMPLETE")
+        await BundleWorkflowService.assert_processing_mode_allowed(
+            conn, license_row, processing_mode
+        )
 
         # Fetch payable obligations
         payable = await conn.fetch("""
@@ -1055,31 +1069,24 @@ class BundleWorkflowService:
         phone_number: Optional[str] = None,
         wizard_session_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Create service_request + service_payment + link obligations.
+        """Create service_request + ONE service_payment + allocations (guichet unique).
 
         This is the ATOMIC step — all-or-nothing within a transaction.
 
         Flow:
           1. Validate (re-check obligations are still payable — race protection)
-          2. Create service_request
+          2. Create service_request (owned by the collector entity)
           2b. Persist documents from wizard session to Firebase (if session_id provided)
-          3. Update license.processing_mode + service_request_id
-          4. Create service_payment
-          5. Link obligations to payment (UPDATE ... WHERE status IN (...) RETURNING)
+          3. Update license.processing_mode
+          4. Create ONE service_payment at the collector (phase L2) and one
+             payment_allocation per obligation (beneficiary entity)
+          5. Link obligations to the payment (payment_pending)
           6. Log compliance events
 
         Returns:
-            Payment result (redirect_url for BANGE, reference for cash)
+            Payment result — see LicencePaymentService.payment_response
+            (redirect_url for gateways, CSH-/CHK- reference + slip_url for cash).
         """
-        from app.modules.payments.services.processors.base import (
-            PaymentContext,
-        )
-        from app.modules.payments.services.processors.registry import (
-            PaymentProcessorRegistry,
-        )
-        from app.modules.service_requests.repositories.service_request_repository import (
-            ServiceRequestRepository,
-        )
         from app.modules.fiscal_services.repositories.license_repository import (
             LicenseRepository,
         )
@@ -1104,8 +1111,30 @@ class BundleWorkflowService:
             raise
         if not license_row:
             raise ValueError("LICENSE_NOT_FOUND")
-        if license_row["status"] in ("suspended", "closed", "complete"):
+        if license_row["status"] in ("suspended", "closed") or (
+            license_row["status"] in SETTLED_LICENSE_STATUSES
+        ):
             raise ValueError("LICENSE_NOT_PAYABLE")
+        if processing_mode not in ("per_line", "consolidated"):
+            raise ValueError("INVALID_PROCESSING_MODE")
+        if not selected_obligation_ids:
+            raise ValueError("NO_OBLIGATIONS_SELECTED")
+        await BundleWorkflowService.assert_processing_mode_allowed(
+            conn, license_row, processing_mode
+        )
+        if processing_mode == "consolidated":
+            # Mode B = the whole remaining dossier in one go. Enforced here,
+            # not only in the wizard: a crafted request must not pay a subset
+            # under the consolidated routing.
+            payable_ids = {
+                r["id"] for r in await conn.fetch(
+                    "SELECT id FROM license_obligations "
+                    "WHERE license_id = $1 AND status IN ('pending', 'overdue')",
+                    license_id,
+                )
+            }
+            if set(selected_obligation_ids) != payable_ids:
+                raise ValueError("CONSOLIDATED_REQUIRES_ALL")
 
         # Audit: log third-party bundle payments (user paying for a company
         # they don't own). Consistent with BundleWorkflowService.initiate:
@@ -1163,77 +1192,43 @@ class BundleWorkflowService:
         if len(obligations) != len(selected_obligation_ids):
             raise ValueError("OBLIGATION_RACE_CONDITION")
 
-        total_amount = sum(
-            r["amount"] + r["penalty_amount"] for r in obligations
+        # Remaining due per obligation (an obligation partly paid by a
+        # cancelled instalment plan only owes the rest).
+        from app.modules.fiscal_services.services.licence_payment_service import (
+            LicencePaymentService,
+            remaining_due,
         )
+        obligations = [dict(r) for r in obligations]
+        portions = {ob["id"]: remaining_due(ob) for ob in obligations}
+        total_amount = sum(portions.values(), Decimal("0"))
+        if total_amount <= 0:
+            raise ValueError("NO_PAYABLE_OBLIGATIONS")
 
-        # 2. Group obligations by target payment entity (Mode A: per-entity validation)
-        # Routing: chamber→CAMARA, municipal→AYUNTAMIENTO, tesoro→TESORO
-        # Dynamic: uses v_obligation_routing config, no hardcoded entity codes
-        FEE_TO_ENTITY_SQL = """
-            SELECT DISTINCT validates_fee_type, entity_code
-            FROM v_obligation_routing
-            WHERE routing_role = 'payment_validator'
-        """
-        fee_entity_rows = await conn.fetch(FEE_TO_ENTITY_SQL)
-        fee_to_entity = {r["validates_fee_type"]: r["entity_code"] for r in fee_entity_rows}
-        # Fallback: unknown fee_types go to TESORO
-        default_entity = "TESORO"
+        # 2. Guichet unique (phase L2): ONE payment at the collector entity
+        #    (fiscal_config_rules 'payment_collection', TESORO by default),
+        #    split by beneficiary in payment_allocations.
+        collector, collector_fee_type = await LicencePaymentService.collector(
+            conn, license_row["bundle_id"],
+        )
+        lines = await LicencePaymentService.build_lines(conn, obligations, portions)
 
-        # Determine the primary entity (entity with the most obligations = service_request owner)
-        entity_groups: dict = {}  # entity_code -> list of obligations
-        for ob in obligations:
-            target_entity = fee_to_entity.get(ob["fee_type"], default_entity)
-            entity_groups.setdefault(target_entity, []).append(ob)
-
-        # Primary entity = largest group (or TESORO if only tesoro obligations)
-        primary_entity = max(entity_groups, key=lambda e: len(entity_groups[e]))
-
-        # 2b. Create service_request (1 per bundle, primary entity owns it).
-        # Bundle workflow requires commercial_license_id + fiscal_year (migration 291,
-        # trigger fn_enforce_bundle_sr_integrity). bundle_id + zone_id are inserted in
-        # the same INSERT to avoid a redundant UPDATE round-trip on the critical path.
-        sr_repo = ServiceRequestRepository()
         form_data = {
             "license_id": str(license_id),
             "processing_mode": processing_mode,
             "obligation_ids": [str(oid) for oid in selected_obligation_ids],
             "company_id": str(license_row["company_id"]),
-            "entity_payments": {ec: len(obs) for ec, obs in entity_groups.items()},
+            "collector_entity": collector,
+            "entity_payments": {
+                g["entity_code"]: g["count"]
+                for g in LicencePaymentService._beneficiary_groups(lines)
+            },
         }
-
-        try:
-            sr = await sr_repo.create(
-                db=conn,
-                user_id=user_id,
-                workflow_code="BUNDLE_PAYMENT",
-                solicitud_type="expedicion",
-                form_data=form_data,
-                company_id=license_row["company_id"],
-                entity_code=primary_entity,
-                commercial_license_id=license_id,
-                fiscal_year=license_row["fiscal_year"],
-                bundle_id=license_row["bundle_id"],
-                zone_id=license_row["zone_id"],
-                source="citizen_wizard",
-            )
-        except asyncpg.UniqueViolationError:
-            # Safety net: idx_sr_commercial_license_unique (migration 291,
-            # relaxed in 297 to exclude terminal statuses PAID/EXPIRED).
-            # Fires when a concurrent request creates an SR for the same
-            # license while one is already in-flight. Deterministic: the
-            # caller should resume the existing SR, not retry.
-            raise ValueError("PAYMENT_ALREADY_IN_PROGRESS")
-        except asyncpg.CheckViolationError as ex:
-            # Defensive: fn_enforce_bundle_sr_integrity fired despite our
-            # fail-fast guard in sr_repo.create(). Surface a clear metier code
-            # instead of leaking a 500 to the client.
-            logger.error(
-                "Bundle SR integrity trigger fired unexpectedly: %s (license=%s)",
-                ex, license_id,
-            )
-            raise ValueError("BUNDLE_INTEGRITY_ERROR")
-        service_request_id = sr["id"]
+        # Bundle workflow requires commercial_license_id + fiscal_year
+        # (fn_enforce_bundle_sr_integrity); one in-flight request per licence.
+        service_request_id = await LicencePaymentService.create_bundle_request(
+            conn, license_row=dict(license_row), user_id=user_id,
+            collector=collector, form_data=form_data, total_amount=total_amount,
+        )
 
         # 2b. Persist documents from wizard session cache to Firebase (if provided)
         # Same process as PredefinedWorkflow: base64 from Redis → Firebase Storage → uploaded_files
@@ -1257,242 +1252,60 @@ class BundleWorkflowService:
         # 3. Update license with processing_mode chosen by citizen.
         # service_request_id is synced automatically by trigger trg_sync_license_sr_id
         # (AFTER INSERT on service_requests, migration 291) — do NOT write it here.
-        await conn.execute("""
-            UPDATE commercial_licenses
-            SET processing_mode = $1,
-                updated_at = NOW()
-            WHERE id = $2
-        """, processing_mode, license_id)
-
-        # Update service_request amounts and mark as SUBMITTED.
-        # bundle_id / zone_id were already set at INSERT time above.
-        await conn.execute("""
-            UPDATE service_requests
-            SET total_amount = $1, base_amount = $1,
-                currency = 'XAF', status = 'SUBMITTED',
-                submitted_at = NOW()
-            WHERE id = $2
-        """, total_amount, service_request_id)
-
-        # 4. Create N service_payments — one per target entity (Mode A split)
-        #    Each entity validates their portion independently.
-        #    Electronic payments (BANGE): all complete simultaneously via webhook.
-        #    Cash/check: each entity validates their payment in their queue.
-        from app.modules.payments.models.payment import PaymentMethod
-        try:
-            pm_enum = PaymentMethod(payment_method)
-        except ValueError:
-            raise ValueError(f"INVALID_PAYMENT_METHOD:{payment_method}")
-
-        registry = PaymentProcessorRegistry()
-        all_payment_ids = []
-        primary_payment_id = None
-
-        for entity_code, entity_obligations in entity_groups.items():
-            entity_amount = sum(
-                ob["amount"] + ob["penalty_amount"] for ob in entity_obligations
-            )
-            entity_ob_ids = [ob["id"] for ob in entity_obligations]
-
-            calculation_details = {
-                "obligations": [
-                    {
-                        "id": str(ob["id"]),
-                        "fee_type": ob["fee_type"],
-                        "amount": float(ob["amount"]),
-                        "penalty": float(ob["penalty_amount"]),
-                        # Human-readable name for receipts / citizen summaries.
-                        # Falls back to fee_type label if the fiscal_service link
-                        # is missing (legacy data).
-                        "name": ob.get("fiscal_service_name") or None,
-                        "code": ob.get("fiscal_service_code") or None,
-                    }
-                    for ob in entity_obligations
-                ],
-                "processing_mode": processing_mode,
-                "license_id": str(license_id),
-                "target_entity": entity_code,
-            }
-
-            context = PaymentContext(
-                service_request_id=str(service_request_id),
-                user_id=str(user_id),
-                amount=Decimal(str(entity_amount)),
-                currency="XAF",
-                payment_method=pm_enum,
-                tariff_breakdown=calculation_details,
-                workflow_code="BUNDLE_PAYMENT",
-                service_name=f"Obligaciones Fiscales - {entity_code}",
-                user_phone=phone_number,
-                metadata={
-                    # Tells PaymentAssignmentHandler which entity's agents
-                    # should validate THIS split (TESORO / AYUNTAMIENTO /
-                    # CAMARA_COMERCIO). Without this the handler falls back
-                    # to TESORO and every bundle split ends up in the
-                    # Treasury queue regardless of fee_type.
-                    "target_entity_code": entity_code,
-                },
-            )
-
-            payment_result = await registry.initiate_payment(conn, context)
-            if not payment_result.success:
-                raise ValueError(
-                    f"PAYMENT_INITIATION_FAILED:{entity_code}:{payment_result.error}"
-                )
-
-            # Update service_payment with entity_code + fee_type + company_id.
-            # fee_type MUST be one of tesoro/municipal/chamber (CHECK constraint
-            # service_payments_fee_type_check). Because entity_groups are built
-            # from v_obligation_routing which maps fee_type <-> entity_code 1:1,
-            # every obligation in entity_obligations shares the same fee_type
-            # as the entity_code — so taking the first one is safe and
-            # semantically correct.
-            entity_fee_type = entity_obligations[0]["fee_type"]
-            await conn.execute(
-                """
-                UPDATE service_payments
-                SET fee_type = $2,
-                    entity_code = $3,
-                    company_id = $4
-                WHERE id = $1::uuid
-                """,
-                payment_result.payment_id,
-                entity_fee_type,
-                entity_code,
-                license_row["company_id"],
-            )
-
-            # Inline auto-assignment INSIDE the transaction.
-            # Rationale (P8.2-B1.2): the previous flow relied on an async event
-            # handler (PaymentAssignmentHandler → PAYMENT_MANUAL_PENDING) to do
-            # the assignment. That handler runs on a different connection (its
-            # own pool slot) while this transaction is still open, which means
-            # it cannot see the just-INSERTed service_payments row in its MVCC
-            # snapshot. The handler's `UPDATE service_payments ... WHERE id=X`
-            # silently returned `UPDATE 0` and the row stayed
-            # assigned_agent_id=NULL. Observed on 2026-04-15 as the
-            # CAMARA_COMERCIO split of LIC-2026-00001 staying unassigned while
-            # AYUNT/TESORO got assigned by pure timing luck.
-            # Doing the assignment inline eliminates the cross-transaction race
-            # entirely: both the INSERT assignments row and the UPDATE
-            # service_payments run in T1 with full row visibility.
-            #
-            # Location routing (P8.2-B1.3): the SR created here has no
-            # entity_location_id of its own (bundle does not pick a site), so
-            # we derive the target entity_location from the commercial_license
-            # city. Without this, auto_assign_item has no city preference and
-            # picks agents "at random" across all the entity's sites — a bundle
-            # for a Malabo license was being routed to Bata agents and vice
-            # versa. Fall back to no-location filter if the entity has no
-            # active location in that city.
-            try:
-                from app.modules.assignment.services.auto_assignment_service import (
-                    AutoAssignmentService,
-                )
-
-                target_location_id = None
-                if license_row.get("city_id"):
-                    target_location_id = await conn.fetchval("""
-                        SELECT el.id
-                        FROM entity_locations el
-                        JOIN entities e ON e.id = el.entity_id
-                        WHERE e.code = $1
-                          AND el.city_id = $2
-                          AND el.is_active = true
-                        ORDER BY el.is_main_office DESC NULLS LAST
-                        LIMIT 1
-                    """, entity_code, license_row["city_id"])
-
-                assignment_service = AutoAssignmentService()
-                assignment = await assignment_service.auto_assign_item(
-                    db=conn,
-                    item_id=UUID(str(payment_result.payment_id)),
-                    item_type="payment_validation",
-                    item_data={
-                        "amount": float(entity_amount),
-                        "payment_method": payment_method,
-                    },
-                    entity_code=entity_code,
-                    entity_location_id=target_location_id,
-                    priority_level=5,
-                )
-                if assignment:
-                    await conn.execute(
-                        """
-                        UPDATE service_payments
-                        SET assigned_agent_id = $1::uuid,
-                            assigned_at = NOW(),
-                            updated_at = NOW()
-                        WHERE id = $2::uuid
-                        """,
-                        str(assignment.agent_profile_id),
-                        payment_result.payment_id,
-                    )
-                    logger.info(
-                        "OMS: Payment %s inline-assigned to agent_profile %s "
-                        "(entity=%s)",
-                        payment_result.payment_id,
-                        assignment.agent_profile_id,
-                        entity_code,
-                    )
-                else:
-                    logger.warning(
-                        "OMS: No %s agent available for payment %s; remains "
-                        "unassigned (PaymentAssignmentHandler fallback may "
-                        "still pick it up post-commit)",
-                        entity_code,
-                        payment_result.payment_id,
-                    )
-            except Exception as assign_err:
-                # Non-fatal: log and continue. PaymentAssignmentHandler will
-                # receive its event and retry the assignment after commit.
-                logger.error(
-                    "OMS: Inline auto-assignment failed for payment %s "
-                    "(%s): %s. Falling back to event-based handler.",
-                    payment_result.payment_id, entity_code, assign_err,
-                )
-
-            # Link this entity's obligations to their payment
-            updated_rows = await conn.fetch("""
-                UPDATE license_obligations
-                SET payment_id = $1::uuid,
-                    status = 'payment_pending',
+        # assert_processing_mode_allowed() guarantees this is either the first
+        # payment of the year or the same mode — the write never flips a
+        # locked mode.
+        if license_row["processing_mode"] != processing_mode:
+            await conn.execute("""
+                UPDATE commercial_licenses
+                SET processing_mode = $1,
                     updated_at = NOW()
-                WHERE id = ANY($2::uuid[])
-                  AND status IN ('pending', 'overdue')
-                RETURNING id
-            """, payment_result.payment_id, entity_ob_ids)
+                WHERE id = $2
+            """, processing_mode, license_id)
 
-            if len(updated_rows) != len(entity_ob_ids):
-                logger.error(
-                    "OMS: %s — Expected %d obligations linked, got %d",
-                    entity_code, len(entity_ob_ids), len(updated_rows),
-                )
+        # 4. ONE service_payment at the collector + one allocation per
+        #    obligation. Cash/check: one CSH-/CHK- reference for the slip;
+        #    gateway: one transaction and its redirect_url.
+        pay = await LicencePaymentService.create_collector_payment(
+            conn, license_row=dict(license_row), service_request_id=service_request_id,
+            lines=lines, payment_method=payment_method, user_id=user_id,
+            processing_mode=processing_mode, collector=collector,
+            collector_fee_type=collector_fee_type, phone_number=phone_number,
+        )
+        payment_id = pay["payment_id"]
 
-            # Log compliance events per obligation
-            for ob in entity_obligations:
-                await LicenseRepository.log_event(
-                    conn, license_id, "payment_initiated",
-                    event_data={
-                        "payment_id": payment_result.payment_id,
-                        "fee_type": ob["fee_type"],
-                        "amount": float(ob["amount"]),
+        # 5. Link the obligations to the payment
+        updated_rows = await conn.fetch("""
+            UPDATE license_obligations
+            SET payment_id = $1::uuid,
+                status = 'payment_pending',
+                updated_at = NOW()
+            WHERE id = ANY($2::uuid[])
+              AND status IN ('pending', 'overdue')
+            RETURNING id
+        """, payment_id, [ob["id"] for ob in obligations])
+        if len(updated_rows) != len(obligations):
+            raise ValueError("OBLIGATION_RACE_CONDITION")
+
+        # 6. Compliance events (one batch insert)
+        await LicenseRepository.log_events_batch(
+            conn, license_id, "payment_initiated",
+            [
+                {
+                    "obligation_id": ln["id"],
+                    "event_data": {
+                        "payment_id": payment_id,
+                        "fee_type": ln["fee_type"],
+                        "amount": float(ln["alloc_amount"] + ln["alloc_penalty"]),
                         "payment_method": payment_method,
-                        "target_entity": entity_code,
+                        "collector": collector,
+                        "beneficiary": ln["beneficiary_entity_code"],
                     },
-                    obligation_id=ob["id"],
-                    triggered_by=user_id,
-                )
-
-            all_payment_ids.append(payment_result.payment_id)
-            if entity_code == primary_entity:
-                primary_payment_id = payment_result.payment_id
-
-            logger.info(
-                "OMS: Created payment %s for %s (%d obligations, %s XAF)",
-                payment_result.payment_id, entity_code,
-                len(entity_obligations), entity_amount,
-            )
+                }
+                for ln in lines
+            ],
+            triggered_by=user_id,
+        )
 
         # 7b. Schedule async counter refresh AFTER transaction commits.
         # Obligations moved from pending/overdue → payment_pending, so overdue
@@ -1509,27 +1322,16 @@ class BundleWorkflowService:
         except Exception as e:
             logger.warning("Failed to schedule counter refresh: %s", e)
 
-        # 8. Update service_request with primary payment_id
+        # 8. Update service_request with the payment
         await conn.execute("""
             UPDATE service_requests
             SET payment_id = $1::uuid,
                 payment_status = 'processing',
                 status = 'PAYMENT_PROCESSING'
             WHERE id = $2
-        """, primary_payment_id, service_request_id)
+        """, payment_id, service_request_id)
 
-        # 9. (removed in P8.2-B1) We no longer re-publish PAYMENT_MANUAL_PENDING
-        # here. `manual_processor.initiate` (called by registry.initiate_payment
-        # above) already publishes the event once per split with the correct
-        # `target_entity_code` taken from PaymentContext.metadata. The previous
-        # second publish used the wrong key ("entity_code" instead of
-        # "target_entity_code"), which caused PaymentAssignmentHandler to fall
-        # back to DEFAULT_VALIDATOR_ENTITY_CODE="TESORO" and route AYUNTAMIENTO
-        # and CAMARA_COMERCIO splits to the Treasury queue — observed on
-        # 2026-04-15 as the assignment inversion where tesoreria.ge was handed
-        # the AYUNT/CAMARA splits while the TESORO split ended up unassigned.
-
-        # 10. Notify company owner if payment initiated by a third party
+        # 9. Notify company owner if payment initiated by a third party
         is_owner = await conn.fetchval(
             "SELECT 1 FROM user_company_roles WHERE company_id = $1 AND user_id = $2",
             license_row["company_id"], user_id,
@@ -1548,8 +1350,6 @@ class BundleWorkflowService:
                         "AUDIT: third-party payment — notifying owner %s for company %s",
                         owner_row["id"], license_row["company_id"],
                     )
-                    # Email will be sent via CommunicationService in Session 7C
-                    # For now, log the event for audit trail
                     await LicenseRepository.log_event(
                         conn, license_id, "payment_initiated",
                         event_data={
@@ -1563,25 +1363,21 @@ class BundleWorkflowService:
                 logger.warning("Failed to notify owner for third-party payment: %s", e)
 
         entities_summary = ", ".join(
-            f"{ec}({len(obs)})" for ec, obs in entity_groups.items()
+            f"{b['entity_code']}({b['count']})" for b in pay["beneficiaries"]
         )
         logger.info(
-            "OMS bundle payment initiated: license=%s, mode=%s, "
-            "method=%s, obligations=%d, amount=%s XAF, entities=[%s], payments=%d",
+            "OMS bundle payment initiated: license=%s, mode=%s, method=%s, "
+            "obligations=%d, amount=%s XAF, collector=%s, beneficiaries=[%s]",
             license_id, processing_mode, payment_method,
-            len(obligations), total_amount, entities_summary, len(all_payment_ids),
+            len(obligations), total_amount, collector, entities_summary,
         )
 
-        # 11. Notify citizen: publish PAYMENT_CASH_PENDING for bundle.
-        # manual_processor skips this event for bundles (P8.2-B1.2 assignment
-        # race fix), but the citizen notification is still needed. Without
-        # this, the citizen has ZERO confirmation after initiating a cash
-        # bundle payment. The handler sends payment_cash_pending email + SMS.
+        # 10. Notify citizen (cash/check): manual_processor skips this event
+        # for bundles (P8.2-B1.2 assignment race fix).
         if payment_method in ("cash", "check"):
             try:
                 from app.core.events import EventBus, EventType
 
-                # Fetch citizen contact info (best-effort, outside critical path)
                 citizen = await conn.fetchrow(
                     "SELECT email, phone_number, first_name, last_name "
                     "FROM users WHERE id = $1",
@@ -1589,8 +1385,8 @@ class BundleWorkflowService:
                 )
                 if citizen and citizen["email"]:
                     EventBus.publish_nowait(EventType.PAYMENT_CASH_PENDING, {
-                        "payment_id": primary_payment_id,
-                        "payment_reference": primary_payment_id,
+                        "payment_id": payment_id,
+                        "payment_reference": pay["payment_reference"],
                         "service_request_id": str(service_request_id),
                         "amount": float(total_amount),
                         "method": payment_method,
@@ -1610,51 +1406,55 @@ class BundleWorkflowService:
                         "obligations_count": len(obligations),
                         "entities": entities_summary,
                     })
-                    logger.info(
-                        "PAYMENT_CASH_PENDING event published for bundle "
-                        "payment %s (citizen=%s)",
-                        primary_payment_id, citizen["email"],
-                    )
             except Exception as e:
                 # Non-fatal: log and continue. The payment is already created.
                 logger.warning(
                     "Failed to publish PAYMENT_CASH_PENDING for bundle: %s", e
                 )
 
-        # Build trilingual messages for the response
-        if payment_method in ("cash", "check"):
-            msg_es = "Su solicitud de pago ha sido registrada. Cada entidad validará su parte."
-            msg_fr = "Votre demande de paiement a été enregistrée. Chaque entité validera sa part."
-            msg_en = "Your payment request has been registered. Each entity will validate their portion."
-        else:
-            msg_es = "Pago iniciado correctamente."
-            msg_fr = "Paiement initié avec succès."
-            msg_en = "Payment initiated successfully."
-
-        return {
-            "success": True,
-            "service_request_id": str(service_request_id),
-            "payment_id": primary_payment_id,
-            "payment_ids": all_payment_ids,
-            "payment_reference": primary_payment_id,
-            "redirect_url": None,  # Cash/check: no redirect; BANGE: handled per-payment
-            "requires_action": payment_method in ("cash", "check"),
-            "action_type": "agent_validation" if payment_method in ("cash", "check") else None,
-            "total_amount": float(total_amount),
-            "obligations_count": len(obligations),
-            "processing_mode": processing_mode,
-            "entity_payments": {
-                ec: {"count": len(obs), "amount": float(sum(o["amount"] + o["penalty_amount"] for o in obs))}
-                for ec, obs in entity_groups.items()
-            },
-            "message_es": msg_es,
-            "message_fr": msg_fr,
-            "message_en": msg_en,
-        }
+        return LicencePaymentService.payment_response(
+            pay, service_request_id=service_request_id,
+            payment_method=payment_method, processing_mode=processing_mode,
+            obligations_count=len(obligations),
+        )
 
     # ================================================================
     # Document Persistence (Firebase)
     # ================================================================
+
+    @staticmethod
+    async def locked_processing_mode(conn, license_row) -> Optional[str]:
+        """Return the licence's locked processing mode, or None if still free.
+
+        The mode is chosen at the first payment of the fiscal year and then
+        locked: once any obligation is in flight or settled, switching mode
+        would re-route already-paid TESORO lines differently from the rest
+        of the dossier.
+        """
+        if not license_row or not license_row["processing_mode"]:
+            return None
+        engaged = await conn.fetchval(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM license_obligations
+                WHERE license_id = $1
+                  AND status IN ('payment_pending', 'paid', 'processing', 'completed')
+            )
+            """,
+            license_row["id"],
+        )
+        return license_row["processing_mode"] if engaged else None
+
+    @staticmethod
+    async def assert_processing_mode_allowed(
+        conn, license_row, processing_mode: str
+    ) -> None:
+        """Raise PROCESSING_MODE_LOCKED when the requested mode differs."""
+        locked = await BundleWorkflowService.locked_processing_mode(
+            conn, license_row
+        )
+        if locked and locked != processing_mode:
+            raise ValueError(f"PROCESSING_MODE_LOCKED:{locked}")
 
     @staticmethod
     async def _persist_session_documents(

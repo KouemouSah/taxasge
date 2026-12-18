@@ -21,7 +21,11 @@ import type {
   BundlePaymentResult,
   ObligationItem,
   ClassifyPreviewResponse,
+  InstallmentPlan,
+  LicencePaymentOptions,
 } from '../types'
+import type { PaymentSchedule } from '../components/InstallmentPlanPicker'
+import { canSubmitMethod } from '../components/PaymentMethodSelector'
 import { BundleStep } from '../types'
 import type { ProcessingMode } from '@/types/service-bundle'
 import type { DocumentPreview } from '@/modules/service-requests/types/wizard-session'
@@ -107,6 +111,18 @@ export interface UseBundleWizardReturn {
   loadObligations: () => Promise<void>
 
   // Step 3: Payment
+  /** Remaining due per obligation, instalment eligibility, active plan (L3). */
+  paymentOptions: LicencePaymentOptions | null
+  /** true when payment options could not be loaded (instalments hidden). */
+  paymentOptionsUnavailable: boolean
+  /** Active instalment plan of the licence: the payment step pays its next tranche. */
+  activePlan: InstallmentPlan | null
+  paymentSchedule: PaymentSchedule
+  installmentsCount: number | null
+  setPaymentSchedule: (schedule: PaymentSchedule) => void
+  setInstallmentsCount: (count: number) => void
+  /** Remaining due of the selected obligations (falls back to obligation totals). */
+  selectedRemaining: number
   paymentMethod: string | null
   phoneNumber: string
   isPaymentProcessing: boolean
@@ -160,6 +176,11 @@ export function useBundleWizard(): UseBundleWizardReturn {
   const [paymentMethod, setPaymentMethod] = useState<string | null>(null)
   const [phoneNumber, setPhoneNumber] = useState('')
   const [isPaymentProcessing, setIsPaymentProcessing] = useState(false)
+  const [paymentOptions, setPaymentOptions] = useState<LicencePaymentOptions | null>(null)
+  const [paymentOptionsUnavailable, setPaymentOptionsUnavailable] = useState(false)
+  const [activePlan, setActivePlan] = useState<InstallmentPlan | null>(null)
+  const [paymentSchedule, setPaymentScheduleState] = useState<PaymentSchedule>('full')
+  const [installmentsCount, setInstallmentsCount] = useState<number | null>(null)
 
   // -- Step 4: Confirmation --
   const [paymentResult, setPaymentResult] = useState<BundlePaymentResult | null>(null)
@@ -360,6 +381,29 @@ export function useBundleWizard(): UseBundleWizardReturn {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedZoneId])
 
+  // ── Payment options (remaining due, instalments, active plan) ──
+  const loadPaymentOptions = useCallback(async (licenseId: string) => {
+    try {
+      const opts = await bundleWorkflowApi.getPaymentOptions(licenseId)
+      setPaymentOptions(opts)
+      setActivePlan(opts.activePlan)
+      setPaymentOptionsUnavailable(false)
+    } catch (e) {
+      // Not blocking: paying now still works; the plan option is hidden and
+      // the step says so (paymentOptionsUnavailable).
+      console.warn('[BundleWizard] payment options unavailable:', e)
+      setPaymentOptions(null)
+      setPaymentOptionsUnavailable(true)
+    }
+  }, [])
+
+  const setPaymentSchedule = useCallback((schedule: PaymentSchedule) => {
+    setPaymentScheduleState(schedule)
+    if (schedule === 'installments') {
+      setInstallmentsCount(prev => prev ?? paymentOptions?.installments.allowedCounts[0] ?? null)
+    }
+  }, [paymentOptions])
+
   // ── Step: Load obligations (initiate workflow) ────────────────
   const loadObligations = useCallback(async () => {
     setIsInitiating(true)
@@ -400,6 +444,12 @@ export function useBundleWizard(): UseBundleWizardReturn {
       }
 
       setLicenseData(result)
+      void loadPaymentOptions(result.licenseId)
+      // A mode locked by an earlier payment of the year is the only one the
+      // backend accepts (PROCESSING_MODE_LOCKED otherwise).
+      if (result.processingModeLocked) {
+        setSelectedMode(result.processingModeLocked)
+      }
 
       // Auto-select all payable obligations
       const payableIds = result.obligations
@@ -417,7 +467,7 @@ export function useBundleWizard(): UseBundleWizardReturn {
     } finally {
       setIsInitiating(false)
     }
-  }, [companyExists, selectedCompany, documentPreview, classificationPreview, selectedZoneId, selectedCommerceType, editedFields, reportError])
+  }, [companyExists, selectedCompany, documentPreview, classificationPreview, selectedZoneId, selectedCommerceType, editedFields, reportError, loadPaymentOptions])
 
   // ── Step 2: Obligation selection ────────────────────────────
 
@@ -465,15 +515,38 @@ export function useBundleWizard(): UseBundleWizardReturn {
     setError(null)
     setApiError(null)
 
+    const phone = paymentMethod === 'mobile_money' ? phoneNumber : undefined
     try {
-      const result = await bundleWorkflowApi.initiatePayment({
-        licenseId: licenseData.licenseId,
-        processingMode: selectedMode,
-        paymentMethod,
-        selectedObligationIds: Array.from(selectedObligationIds),
-        phoneNumber: paymentMethod === 'mobile_money' ? phoneNumber : undefined,
-        wizardSessionId: wizardSession.session?.sessionId,
-      })
+      let result: BundlePaymentResult
+      let plan = activePlan
+      if (!plan && paymentSchedule === 'installments' && installmentsCount) {
+        // Option 1: create the plan, then pay its first tranche. The plan is
+        // kept in state so a failed first payment is retried as a tranche
+        // payment (a second create would be refused: PLAN_ALREADY_ACTIVE).
+        plan = await bundleWorkflowApi.createPaymentPlan(licenseData.licenseId, {
+          installmentsCount,
+          processingMode: selectedMode,
+          obligationIds: Array.from(selectedObligationIds),
+        })
+        setActivePlan(plan)
+      }
+      if (plan) {
+        const seq = plan.nextInstallmentSeq
+        if (!seq) throw new Error('INSTALLMENT_NOT_PAYABLE')
+        result = await bundleWorkflowApi.payInstallment(licenseData.licenseId, plan.id, seq, {
+          paymentMethod, phoneNumber: phone,
+        })
+      } else {
+        // Option 2 (or pay all): one payment fully settles the selection.
+        result = await bundleWorkflowApi.initiatePayment({
+          licenseId: licenseData.licenseId,
+          processingMode: selectedMode,
+          paymentMethod,
+          selectedObligationIds: Array.from(selectedObligationIds),
+          phoneNumber: phone,
+          wizardSessionId: wizardSession.session?.sessionId,
+        })
+      }
 
       setPaymentResult(result)
 
@@ -496,6 +569,7 @@ export function useBundleWizard(): UseBundleWizardReturn {
   }, [
     licenseData, paymentMethod, selectedMode,
     selectedObligationIds, phoneNumber, wizardSession.session,
+    activePlan, paymentSchedule, installmentsCount,
     reportError,
   ])
 
@@ -531,12 +605,15 @@ export function useBundleWizard(): UseBundleWizardReturn {
           && !!editedFields.localidad
           && !!selectedZoneId && !!selectedCommerceType
       case BundleStep.OBLIGATIONS_REVIEW:
+        // An active plan's obligations are locked in the plan (not payable):
+        // the next step pays its next tranche instead.
         return licenseData !== null &&
           !licenseData.alreadyComplete &&
-          selectedObligationIds.size > 0
+          (selectedObligationIds.size > 0 || !!activePlan?.nextInstallmentSeq)
       case BundleStep.PAYMENT:
-        return paymentMethod !== null &&
-          (paymentMethod !== 'mobile_money' || phoneNumber.length >= 9)
+        if (!canSubmitMethod(paymentMethod, phoneNumber)) return false
+        if (activePlan) return !!activePlan.nextInstallmentSeq
+        return paymentSchedule === 'full' || installmentsCount !== null
       default:
         return false
     }
@@ -582,6 +659,16 @@ export function useBundleWizard(): UseBundleWizardReturn {
     setError(null)
     setApiError(null)
   }, [])
+
+  const selectedRemaining = (() => {
+    if (!licenseData) return 0
+    const remainingById = new Map(
+      (paymentOptions?.payableObligations ?? []).map(o => [o.id, o.remaining]),
+    )
+    return licenseData.obligations
+      .filter(o => selectedObligationIds.has(o.id))
+      .reduce((sum, o) => sum + (remainingById.get(o.id) ?? o.total), 0)
+  })()
 
   // ── Return ──────────────────────────────────────────────────
 
@@ -634,6 +721,14 @@ export function useBundleWizard(): UseBundleWizardReturn {
     loadClassification,
     loadObligations,
 
+    paymentOptions,
+    paymentOptionsUnavailable,
+    activePlan,
+    paymentSchedule,
+    installmentsCount,
+    setPaymentSchedule,
+    setInstallmentsCount,
+    selectedRemaining,
     paymentMethod,
     phoneNumber,
     isPaymentProcessing,

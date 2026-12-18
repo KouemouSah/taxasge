@@ -19,6 +19,7 @@ from app.modules.fiscal_services.repositories.license_repository import (
 from app.modules.fiscal_services.repositories.bundle_repository import (
     BundleRepository,
 )
+from app.modules.fiscal_services.models.licenses import SETTLED_LICENSE_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -284,6 +285,7 @@ class LicenseService:
         admin_transitions = {
             "open": ["suspended", "closed"],
             "partial": ["suspended", "closed"],
+            "paid": ["closed"],
             "complete": ["closed"],
             "overdue": ["suspended", "closed"],
             "suspended": ["open"],  # reactivate
@@ -338,17 +340,34 @@ class LicenseService:
         row = await conn.fetchrow("""
             SELECT
                 COUNT(*) FILTER (WHERE status IN ('paid','processing','completed')) as paid,
+                COUNT(*) FILTER (
+                    WHERE status IN ('paid','processing','completed','waived')
+                ) as settled,
+                COUNT(*) FILTER (WHERE status IN ('completed','waived')) as delivered,
+                COUNT(*) FILTER (WHERE status <> 'cancelled') as active,
                 COUNT(*) FILTER (WHERE status = 'overdue') as overdue,
-                COALESCE(SUM(amount) FILTER (WHERE status IN ('paid','processing','completed')), 0) as amount_paid,
-                COALESCE(SUM(penalty_amount), 0) as penalty_total
+                -- Money actually received (phase L2: allocations add to
+                -- license_obligations.amount_paid, instalments included).
+                COALESCE(SUM(amount_paid), 0) as amount_paid,
+                COALESCE(SUM(penalty_amount), 0) as penalty_total,
+                (
+                    SELECT COUNT(*) FROM license_payment_installments i
+                    JOIN license_payment_plans p ON p.id = i.plan_id
+                    WHERE p.license_id = $1 AND p.status = 'active'
+                      AND i.status = 'overdue'
+                ) as overdue_installments
             FROM license_obligations
             WHERE license_id = $1
         """, license_id)
 
         paid = row["paid"]
+        settled = row["settled"]
+        delivered = row["delivered"]
+        active = row["active"]
         overdue = row["overdue"]
         amount_paid = row["amount_paid"]
         penalty_total = row["penalty_total"]
+        overdue_installments = row["overdue_installments"]
 
         license_row = await LicenseRepository.get_license(conn, license_id)
         if not license_row:
@@ -357,11 +376,19 @@ class LicenseService:
         old_status = license_row["status"]
         total = license_row["obligations_total"]
 
-        # Keep suspended/closed (admin-controlled, not auto)
+        # Keep suspended/closed (admin-controlled, not auto).
+        # paid     = every obligation settled → payment attestation only;
+        # complete = every obligation processed by its ministry → certificate.
+        # Payment alone never delivers the licence (decision 2026-12-18).
         if old_status in ("suspended", "closed"):
             new_status = old_status
-        elif paid >= total and total > 0:
+        elif active > 0 and delivered >= active:
             new_status = "complete"
+        elif active > 0 and settled >= active:
+            new_status = "paid"
+        elif overdue_installments > 0:
+            # A missed instalment (phase L3) outweighs partial payments.
+            new_status = "overdue"
         elif paid > 0:
             new_status = "partial"
         elif overdue > 0:
@@ -389,6 +416,8 @@ class LicenseService:
         if new_status != old_status:
             if new_status == "complete":
                 event_type = "license_completed"
+            elif new_status == "paid":
+                event_type = "license_paid"
             elif new_status == "overdue":
                 event_type = "overdue_flagged"
             else:
@@ -400,10 +429,25 @@ class LicenseService:
                     "old_status": old_status,
                     "new_status": new_status,
                     "paid": paid,
+                    "settled": settled,
+                    "delivered": delivered,
                     "total": total,
                 },
                 triggered_by=user_id,
             )
+
+            # First time the dossier is fully paid (straight to complete
+            # included): issue the payment attestation post-commit.
+            if (
+                new_status in SETTLED_LICENSE_STATUSES
+                and old_status not in SETTLED_LICENSE_STATUSES
+            ):
+                LicenseService._publish_license_event(
+                    "LICENSE_PAID", license_id, license_row, amount_paid,
+                    owner=await LicenseService._license_owner(
+                        conn, license_row.get("company_id")
+                    ),
+                )
 
             # When license completes, also complete the linked service_request
             if new_status == "complete" and license_row.get("service_request_id"):
@@ -422,55 +466,262 @@ class LicenseService:
                     sr_id,
                 )
 
-            # When license completes, trigger PDF generation + email notification
-            # Runs AFTER the transaction commits (deferred via event).
+            # When license completes, trigger certificate PDF + email
+            # (deferred via event, runs AFTER the transaction commits).
             if new_status == "complete":
-                try:
-                    from app.core.events import EventBus, EventType
-                    company_id = license_row.get("company_id")
-                    owner = await conn.fetchrow("""
-                        SELECT u.id, u.email, u.first_name, u.last_name
-                        FROM users u
-                        JOIN user_company_roles ucr ON ucr.user_id = u.id
-                        WHERE ucr.company_id = $1
-                        ORDER BY ucr.assigned_at ASC LIMIT 1
-                    """, company_id) if company_id else None
-
-                    owner_name = (
-                        f"{owner['first_name'] or ''} "
-                        f"{owner['last_name'] or ''}".strip()
-                    ) if owner else None
-
-                    EventBus.publish_nowait(EventType.LICENSE_COMPLETED, {
-                        "license_id": str(license_id),
-                        "company_id": str(company_id) if company_id else None,
-                        "service_request_id": str(
-                            license_row.get("service_request_id") or ""
-                        ),
-                        # Standard keys for notification_handler (user_email, user_name)
-                        "user_email": owner["email"] if owner else None,
-                        "user_name": owner_name,
-                        "owner_email": owner["email"] if owner else None,
-                        "owner_name": owner_name,
-                        "total_amount": float(amount_paid),
-                        "fiscal_year": license_row.get("fiscal_year"),
-                        # Template variables for LICENSE_GENERATED
-                        "company_name": license_row.get("company_name", ""),
-                        "license_ref": f"LIC-{license_row.get('fiscal_year')}-{str(license_id)[:8].upper()}",
-                        "status": "Completada",
-                    })
-                    logger.info(
-                        "LICENSE_COMPLETED event published for license %s "
-                        "(PDF + email deferred)",
-                        license_id,
-                    )
-                except Exception as e:
-                    logger.warning(
-                        "Failed to publish LICENSE_COMPLETED event for %s: %s",
-                        license_id, e,
-                    )
+                LicenseService._publish_license_event(
+                    "LICENSE_COMPLETED", license_id, license_row, amount_paid,
+                    owner=await LicenseService._license_owner(
+                        conn, license_row.get("company_id")
+                    ),
+                )
 
         return updated
+
+    @staticmethod
+    async def _license_owner(conn, company_id) -> Optional[Dict]:
+        if not company_id:
+            return None
+        row = await conn.fetchrow("""
+            SELECT u.id, u.email, u.first_name, u.last_name
+            FROM users u
+            JOIN user_company_roles ucr ON ucr.user_id = u.id
+            WHERE ucr.company_id = $1
+            ORDER BY ucr.assigned_at ASC LIMIT 1
+        """, company_id)
+        return dict(row) if row else None
+
+    @staticmethod
+    def _publish_license_event(
+        event_name: str, license_id: UUID, license_row: Dict,
+        amount_paid, owner: Optional[Dict],
+    ) -> None:
+        """Publish LICENSE_PAID / LICENSE_COMPLETED (best-effort, post-commit)."""
+        try:
+            from app.core.events import EventBus, EventType
+            company_id = license_row.get("company_id")
+            owner_name = (
+                f"{owner['first_name'] or ''} {owner['last_name'] or ''}".strip()
+                if owner else None
+            )
+            EventBus.publish_nowait(getattr(EventType, event_name), {
+                "license_id": str(license_id),
+                "company_id": str(company_id) if company_id else None,
+                "service_request_id": str(
+                    license_row.get("service_request_id") or ""
+                ),
+                # Standard keys for notification_handler (user_email, user_name)
+                "user_email": owner["email"] if owner else None,
+                "user_name": owner_name,
+                "owner_email": owner["email"] if owner else None,
+                "owner_name": owner_name,
+                "total_amount": float(amount_paid),
+                "fiscal_year": license_row.get("fiscal_year"),
+                "company_name": license_row.get("company_name", ""),
+                "license_ref": (
+                    f"LIC-{license_row.get('fiscal_year')}-"
+                    f"{str(license_id)[:8].upper()}"
+                ),
+                "status": (
+                    "Completada" if event_name == "LICENSE_COMPLETED" else "Pagada"
+                ),
+            })
+            logger.info("%s event published for license %s", event_name, license_id)
+        except Exception as e:
+            logger.warning(
+                "Failed to publish %s for %s: %s", event_name, license_id, e,
+            )
+
+    # ==================================================================
+    # Payment failure — release obligations (L1)
+    # ==================================================================
+
+    # Split payments that are still alive (may yet be validated or paid).
+    _LIVE_SPLIT_SQL = """
+        sp.status IN ('pending', 'processing')
+        AND sp.workflow_status::text NOT IN (
+            'rejected_by_agent', 'cancelled_by_user', 'cancelled_by_agent',
+            'expired', 'completed'
+        )
+    """
+
+    @staticmethod
+    async def release_payment_obligations(
+        conn, payment_ids, reason: str, user_id: Optional[UUID] = None,
+    ) -> int:
+        """Give back the obligations of failed/rejected/expired/cancelled payments.
+
+        An obligation linked to a payment that will never complete must become
+        payable again — otherwise the licence is stuck in payment_pending
+        forever (16 such obligations found on 2026-12-18).
+
+        Idempotent (only rows still payment_pending AND linked to the payment
+        move), runs in the caller's transaction (savepoint), follows the
+        canonical lock order: commercial_licenses FOR UPDATE first, then
+        license_obligations, then service_requests.
+
+        Instalment-aware (phase L3): a tranche paid by the failed payment goes
+        back to pending/overdue (its plan obligations stay "selected").
+
+        Returns the number of obligations + instalment tranches released.
+        """
+        if isinstance(payment_ids, (str, UUID)):
+            payment_ids = [payment_ids]
+        payment_ids = [UUID(str(p)) for p in payment_ids if p]
+        if not payment_ids:
+            return 0
+
+        from app.modules.fiscal_services.services.licence_payment_service import (
+            LicencePaymentService,
+        )
+
+        async with conn.transaction():
+            # Licences touched: obligations still waiting for the payment,
+            # or a tranche of an instalment plan paid by it (phase L3 — plan
+            # obligations are 'selected' and carry no payment_id).
+            license_ids = [
+                r["license_id"] for r in await conn.fetch("""
+                    SELECT DISTINCT license_id FROM (
+                        SELECT license_id FROM license_obligations
+                        WHERE payment_id = ANY($1::uuid[])
+                          AND status = 'payment_pending'
+                        UNION ALL
+                        SELECT p.license_id
+                        FROM license_payment_installments i
+                        JOIN license_payment_plans p ON p.id = i.plan_id
+                        WHERE i.payment_id = ANY($1::uuid[])
+                          AND i.status = 'payment_pending'
+                    ) touched
+                    ORDER BY license_id
+                """, payment_ids)
+            ]
+            if license_ids:
+                await conn.fetch("""
+                    SELECT id FROM commercial_licenses
+                    WHERE id = ANY($1::uuid[])
+                    ORDER BY id
+                    FOR UPDATE
+                """, license_ids)
+
+            released = await conn.fetch("""
+                UPDATE license_obligations
+                SET status = CASE
+                        WHEN due_date IS NOT NULL AND due_date < CURRENT_DATE
+                        THEN 'overdue' ELSE 'pending' END,
+                    payment_id = NULL,
+                    updated_at = NOW()
+                WHERE payment_id = ANY($1::uuid[])
+                  AND status = 'payment_pending'
+                RETURNING id, license_id, status, fee_type, amount
+            """, payment_ids)
+
+            tranches = await LicencePaymentService.release_installments(
+                conn, payment_ids,
+            )
+            if tranches:
+                plan_license = {
+                    r["id"]: r["license_id"] for r in await conn.fetch(
+                        "SELECT id, license_id FROM license_payment_plans "
+                        "WHERE id = ANY($1::uuid[])",
+                        list({t["plan_id"] for t in tranches}),
+                    )
+                }
+                for t in tranches:
+                    await LicenseRepository.log_event(
+                        conn, plan_license[t["plan_id"]], "payment_released",
+                        event_data={
+                            "payment_ids": [str(p) for p in payment_ids],
+                            "reason": reason,
+                            "plan_id": str(t["plan_id"]),
+                            "installment_seq": t["seq"],
+                            "new_status": t["status"],
+                        },
+                        triggered_by=user_id,
+                    )
+
+            by_license: Dict[UUID, List[Dict]] = defaultdict(list)
+            for r in released:
+                by_license[r["license_id"]].append(dict(r))
+            for lic_id in license_ids:
+                obls = by_license.get(lic_id, [])
+                if not obls:
+                    await LicenseService.update_license_counters(conn, lic_id, user_id)
+                    continue
+                await LicenseRepository.log_events_batch(
+                    conn, lic_id, "payment_released",
+                    [
+                        {
+                            "obligation_id": o["id"],
+                            "event_data": {
+                                "payment_ids": [str(p) for p in payment_ids],
+                                "reason": reason,
+                                "new_status": o["status"],
+                                "fee_type": o["fee_type"],
+                                "amount": float(o["amount"]),
+                            },
+                        }
+                        for o in obls
+                    ],
+                    triggered_by=user_id,
+                )
+                await LicenseService.update_license_counters(conn, lic_id, user_id)
+
+            await LicenseService._settle_bundle_requests(conn, payment_ids)
+
+        if released or tranches:
+            logger.info(
+                "Released %d obligation(s) and %d tranche(s) from payment(s) %s (%s)",
+                len(released), len(tranches), [str(p) for p in payment_ids], reason,
+            )
+        return len(released) + len(tranches)
+
+    @staticmethod
+    async def _settle_bundle_requests(conn, payment_ids: List[UUID]) -> None:
+        """Close a bundle request once none of its splits can still complete.
+
+        The partial unique index idx_sr_commercial_license_unique only lets a
+        new bundle request exist when the previous one is terminal. A request
+        whose splits all failed (or were partly validated) must therefore
+        leave the in-flight state, or the citizen could never pay again.
+        - at least one split validated → PAID (money received, kept)
+        - none validated             → PAYMENT_FAILED
+        """
+        rows = await conn.fetch(f"""
+            SELECT sr.id,
+                   COUNT(sp.*) FILTER (WHERE {LicenseService._LIVE_SPLIT_SQL})
+                       AS live,
+                   COUNT(sp.*) FILTER (WHERE sp.workflow_status = 'completed')
+                       AS done,
+                   MAX(sp.paid_at) AS last_paid_at
+            FROM service_requests sr
+            JOIN service_payments sp ON sp.service_request_id = sr.id
+            WHERE sr.id IN (
+                SELECT service_request_id FROM service_payments
+                WHERE id = ANY($1::uuid[])
+            )
+              AND sr.workflow_code = 'BUNDLE_PAYMENT'
+            GROUP BY sr.id
+        """, payment_ids)
+        for r in rows:
+            if r["live"]:
+                continue
+            if r["done"]:
+                await conn.execute("""
+                    UPDATE service_requests
+                    SET status = 'PAID',
+                        paid_at = COALESCE(paid_at, $2, NOW()),
+                        updated_at = NOW()
+                    WHERE id = $1
+                      AND status NOT IN ('PAID', 'COMPLETED')
+                """, r["id"], r["last_paid_at"])
+            else:
+                await conn.execute("""
+                    UPDATE service_requests
+                    SET status = 'PAYMENT_FAILED', updated_at = NOW()
+                    WHERE id = $1
+                      AND status IN ('SUBMITTED', 'PAYMENT_PENDING',
+                                     'PAYMENT_PROCESSING')
+                """, r["id"])
 
     # ==================================================================
     # Obligations — Read
@@ -993,7 +1244,7 @@ class LicenseService:
                 ON ucr.company_id = c.id AND ucr.role = 'company_owner'
             LEFT JOIN users u ON u.id = ucr.user_id
             WHERE cl.fiscal_year = $1
-              AND cl.status = 'complete'
+              AND cl.status IN ('paid', 'complete')
               AND NOT EXISTS (
                   SELECT 1 FROM commercial_licenses cl2
                   WHERE cl2.company_id = cl.company_id
@@ -1075,46 +1326,68 @@ class LicenseService:
     ) -> int:
         """Hook called when a service_payment reaches workflow_status='completed'.
 
-        1. Check if payment has fee_type (OMS payment) — if not, return 0
-        2. Atomically UPDATE payment_pending → paid (RETURNING affected rows)
-        3. Batch-fetch all affected licenses in 1 query (no N+1)
-        4. Route: tesoro → processing, municipal/chamber → completed
-        5. Recalculate license counters
+        Allocation-driven (phase L2/L3) when the payment has allocations:
+          1. Each allocation adds to license_obligations.amount_paid (once —
+             payment_allocations.applied_at makes it idempotent)
+          2. Only obligations FULLY covered become 'paid', then are routed
+             (tesoro → processing, municipal/chamber → completed)
+          3. Instalment tranche → paid, plan completed when every tranche is
+          4. Counters + licence status (L6) recomputed for every touched licence
 
-        Idempotent: uses UPDATE...WHERE status='payment_pending' RETURNING —
-        concurrent calls on the same payment_id will affect 0 rows on retry.
+        Legacy path (payment without allocation, created before migration
+        347): UPDATE payment_pending → paid by payment_id.
 
-        Returns: number of obligations processed
+        Returns: number of obligations routed
         """
         from app.modules.fiscal_services.services.obligation_routing_service import (
             ObligationRoutingService,
         )
+        from app.modules.fiscal_services.services.licence_payment_service import (
+            LicencePaymentService,
+        )
 
         # 1. Check if this is an OMS payment
         payment_row = await conn.fetchrow(
-            "SELECT id, fee_type FROM service_payments WHERE id = $1",
-            payment_id,
+            "SELECT id, fee_type, paid_at FROM service_payments WHERE id = $1",
+            UUID(str(payment_id)),
         )
         if not payment_row or not payment_row["fee_type"]:
             return 0
 
-        # 2. Atomic UPDATE with RETURNING — only rows actually transitioned
-        #    are returned. Concurrent retries get 0 rows = idempotent.
-        paid_at = datetime.now(timezone.utc)
-        updated_rows = await conn.fetch("""
-            UPDATE license_obligations
-            SET status = 'paid', paid_at = $2, updated_at = NOW()
-            WHERE payment_id = $1
-              AND status = 'payment_pending'
-            RETURNING id, license_id, bundle_item_id, fiscal_service_id,
-                      ministry_id, fee_type, amount, penalty_amount,
-                      due_date, payment_id
-        """, payment_id, paid_at)
+        paid_at = payment_row["paid_at"] or datetime.now(timezone.utc)
+        applied = await LicencePaymentService.apply_completed_payment(
+            conn, payment_row["id"], paid_at=paid_at, user_id=user_id,
+        )
+        refresh_only: List[UUID] = []
+        if applied is not None:
+            obligations = applied["paid_obligations"]
+            routed_licences = {o["license_id"] for o in obligations}
+            refresh_only = [
+                lic for lic in applied["license_ids"] if lic not in routed_licences
+            ]
+            for lic_id in refresh_only:
+                await LicenseService.update_license_counters(conn, lic_id, user_id)
+            if not obligations:
+                return 0
+        else:
+            # 2. Legacy: atomic UPDATE with RETURNING — concurrent retries
+            #    get 0 rows = idempotent.
+            updated_rows = await conn.fetch("""
+                UPDATE license_obligations
+                SET status = 'paid', paid_at = $2,
+                    amount_paid = amount + penalty_amount,
+                    updated_at = NOW()
+                WHERE payment_id = $1
+                  AND status = 'payment_pending'
+                RETURNING id, license_id, bundle_item_id, fiscal_service_id,
+                          ministry_id, fee_type, amount, penalty_amount,
+                          due_date, payment_id
+            """, payment_row["id"], paid_at)
 
-        if not updated_rows:
-            return 0
+            if not updated_rows:
+                return 0
 
-        obligations = [dict(r) for r in updated_rows]
+            obligations = [dict(r) for r in updated_rows]
 
         # 3. Batch-fetch ALL affected licenses in 1 query (no N+1)
         license_ids = list({o["license_id"] for o in obligations})
