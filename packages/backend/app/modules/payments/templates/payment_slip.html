@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="{{ language }}">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ texts.title }} - {{ payment_reference }}</title>
+    <style>
+        @page { size: 80mm 200mm; margin: 3mm; }
+        body { font-family: Arial, Helvetica, sans-serif; font-size: 8pt; line-height: 1.3; color: #222; margin: 0; width: 74mm; }
+        .header { text-align: center; padding-bottom: 3px; }
+        .header img { width: 30mm; height: auto; }
+        .title { border: 2px dashed #000; text-align: center; padding: 5px 0; margin: 4px 0; font-size: 9pt; font-weight: bold; }
+        .reference { text-align: center; font-family: 'Courier New', monospace; font-size: 10pt; font-weight: bold; margin: 3px 0; }
+        .sep { border-bottom: 1px solid #ccc; margin: 4px 0; }
+        table { width: 100%; border-collapse: collapse; }
+        td { padding: 1px 0; vertical-align: top; }
+        td.label { color: #555; width: 40%; }
+        td.value { font-weight: bold; }
+        .amount { font-size: 11pt; }
+        .notice { border: 1px solid #000; padding: 4px; margin: 5px 0; font-weight: bold; text-align: center; }
+        .instructions { font-size: 7pt; color: #444; text-align: center; margin: 3px 0; }
+        .qr { text-align: center; margin-top: 4px; }
+        .qr img { width: 32mm; height: 32mm; }
+        .footer { text-align: center; font-size: 6.5pt; color: #666; margin-top: 3px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        {% if logo_base64 %}<img src="data:image/png;base64,{{ logo_base64 }}" alt="Facil">{% endif %}
+    </div>
+    <div class="title">{{ texts.title }}</div>
+    <div class="reference">{{ payment_reference }}</div>
+    <div class="sep"></div>
+    <table>
+        <tr><td class="label">{{ texts.amount }}</td><td class="value amount">{{ amount }}</td></tr>
+        <tr><td class="label">{{ texts.method }}</td><td class="value">{{ method }}</td></tr>
+        {% if request_reference %}<tr><td class="label">{{ texts.request }}</td><td class="value">{{ request_reference }}</td></tr>{% endif %}
+        {% if workflow_name %}<tr><td class="label">{{ texts.service }}</td><td class="value">{{ workflow_name }}</td></tr>{% endif %}
+        {% if payer %}<tr><td class="label">{{ texts.payer }}</td><td class="value">{{ payer }}</td></tr>{% endif %}
+        <tr><td class="label">{{ texts.where }}</td><td class="value">{{ where }}</td></tr>
+        <tr><td class="label">{{ texts.issued }}</td><td class="value">{{ issued_at }}</td></tr>
+    </table>
+    <div class="notice">{{ texts.notice }}</div>
+    <div class="instructions">{{ texts.instructions }}</div>
+    {% if qr_code_base64 %}
+    <div class="qr"><img src="data:image/png;base64,{{ qr_code_base64 }}" alt="QR"></div>
+    {% endif %}
+    <div class="footer">{{ payment_reference }}</div>
+</body>
+</html>

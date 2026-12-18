@@ -7434,7 +7434,11 @@
     "time": "Hora",
     "location": "Emplacement",
     "location_placeholder": "Ex : CNEDOGE Malabo - Bureau 3",
-    "schedule": "Planifier"
+    "schedule": "Planifier",
+    "paymentSlip": {
+      "download": "Télécharger le justificatif de paiement",
+      "error": "Impossible de télécharger le justificatif. Réessayez."
+    }
   },
   "treasury": {
     "pageTitle": "Tableau de Bord Tresorerie",
@@ -11257,6 +11261,8 @@
       "validating": "Validation...",
       "validated": "Versement validé",
       "routedDesc": "{count} obligation(s) routée(s).",
+      "receiptIssued": "Reçu officiel {number}",
+      "receiptPending": "Reçu officiel en préparation",
       "batchValidate": "Valider la sélection",
       "batchSelectAll": "Tout sélectionner",
       "batchDeselectAll": "Tout désélectionner",
@@ -11929,5 +11935,54 @@
     "viewDetail": "Voir détail",
     "back": "Retour",
     "fiscalYear": "Année Fiscale"
+  },
+  "documentVerify": {
+    "loading": "Vérification du document…",
+    "errorTitle": "Vérification impossible",
+    "errorBody": "Le lien est incomplet ou le service ne répond pas. Scannez à nouveau le code QR.",
+    "validTitle": "Document authentique",
+    "validBody": "Ce document a été émis par la plateforme Facil.",
+    "invalidTitle": "Document non valide",
+    "invalidBody": "Code inconnu ou document possiblement falsifié.",
+    "revokedBody": "Ce document a été annulé par l'administration émettrice.",
+    "privacyNote": "Seules des données publiques sont affichées. Comparez le code avec celui imprimé sur le document.",
+    "docType": {
+      "inspection_report": "Rapport d'inspection",
+      "mise_en_demeure": "Mise en demeure",
+      "seal": "Procès-verbal de scellé",
+      "mission_report": "Rapport de mission",
+      "inspection_export": "Rapport d'inspections (export)"
+    },
+    "state": {
+      "conforme": "Conforme",
+      "non_conforme": "Non conforme",
+      "pending": "En attente",
+      "settled": "Régularisée",
+      "overdue": "Délai dépassé",
+      "proposed": "Proposé",
+      "approved": "Approuvé",
+      "rejected": "Rejeté",
+      "closed": "Clôturé",
+      "planned": "Planifiée",
+      "in_progress": "En cours",
+      "completed": "Terminée",
+      "cancelled": "Annulée"
+    },
+    "field": {
+      "code": "Code",
+      "type": "Document",
+      "entity": "Entité émettrice",
+      "company": "Entreprise",
+      "documentDate": "Date",
+      "state": "État actuel",
+      "deadline": "Échéance",
+      "decidedAt": "Décision",
+      "period": "Période",
+      "inspections": "Inspections",
+      "conforme": "Conformes",
+      "nonConforme": "Non conformes",
+      "collected": "Encaissé",
+      "issuedAt": "Enregistré le"
+    }
   }
 }

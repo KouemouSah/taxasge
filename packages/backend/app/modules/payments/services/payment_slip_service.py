@@ -1,0 +1,204 @@
+"""
+Manual payment slip ("comprobante de pago") — phase C, item C5 (2026-12-18).
+
+A citizen who chooses cash or check is told to present a proof at the
+treasury office; until now no such document existed. This module issues it:
+
+- a PDF the PAYER downloads while the payment waits for agent validation
+  (workflow_status = 'pending_agent_review'). It is NOT a receipt: the
+  official REC receipt is only issued when the agent validates.
+- a QR that is NOT a public URL: `FACILPAY|<payment_reference>|<token>`,
+  read by the agent's scanner (phase D lookup). The token is an HMAC of the
+  reference under the receipt verification secret with its own domain
+  string, so a receipt token can never be replayed as a slip token and a
+  reference typed by hand cannot be turned into a valid QR.
+"""
+
+import hashlib
+import hmac
+from datetime import datetime, timezone
+from io import BytesIO
+from typing import Any, Dict, Optional
+
+from loguru import logger
+
+from app.core.pdf_safety import safe_link_callback
+
+QR_PREFIX = "FACILPAY"
+_DOMAIN = "facil-payslip|v1|"
+_TOKEN_LEN = 24  # hex chars = 96 bits
+_MAX_REFERENCE_LEN = 64
+
+SLIP_TRANSLATIONS: Dict[str, Dict[str, str]] = {
+    "es": {
+        "title": "COMPROBANTE DE PAGO A PRESENTAR",
+        "reference": "Referencia de pago",
+        "amount": "Importe a pagar",
+        "method": "Modalidad",
+        "request": "Solicitud",
+        "service": "Servicio",
+        "payer": "Pagador",
+        "issued": "Emitido el",
+        "where": "Lugar de pago",
+        "where_default": "Oficina del Tesoro",
+        "notice": (
+            "Este documento NO es un recibo. El recibo oficial se emite "
+            "después de la validación del pago por el agente."
+        ),
+        "instructions": (
+            "Presente este comprobante y el importe exacto al agente. "
+            "El agente escaneará el código QR."
+        ),
+        "method_cash": "Efectivo",
+        "method_check": "Cheque",
+    },
+    "fr": {
+        "title": "JUSTIFICATIF DE PAIEMENT À PRÉSENTER",
+        "reference": "Référence de paiement",
+        "amount": "Montant à payer",
+        "method": "Mode",
+        "request": "Demande",
+        "service": "Service",
+        "payer": "Payeur",
+        "issued": "Émis le",
+        "where": "Lieu de paiement",
+        "where_default": "Bureau du Trésor",
+        "notice": (
+            "Ce document n'est pas un reçu ; le reçu officiel est émis "
+            "après validation par l'agent."
+        ),
+        "instructions": (
+            "Présentez ce justificatif et le montant exact à l'agent. "
+            "L'agent scannera le code QR."
+        ),
+        "method_cash": "Espèces",
+        "method_check": "Chèque",
+    },
+    "en": {
+        "title": "PAYMENT SLIP TO PRESENT",
+        "reference": "Payment reference",
+        "amount": "Amount to pay",
+        "method": "Method",
+        "request": "Request",
+        "service": "Service",
+        "payer": "Payer",
+        "issued": "Issued on",
+        "where": "Where to pay",
+        "where_default": "Treasury office",
+        "notice": (
+            "This document is NOT a receipt. The official receipt is issued "
+            "once the agent validates the payment."
+        ),
+        "instructions": (
+            "Present this slip and the exact amount to the agent. "
+            "The agent will scan the QR code."
+        ),
+        "method_cash": "Cash",
+        "method_check": "Check",
+    },
+}
+
+
+def _get_verification_secret() -> str:
+    from app.core.secrets import get_receipt_verification_secret
+    secret = get_receipt_verification_secret()
+    if not secret:
+        raise RuntimeError("Receipt verification secret is not configured")
+    return secret
+
+
+def slip_token(payment_reference: str) -> str:
+    """HMAC token binding a payment reference to the slip domain."""
+    msg = f"{_DOMAIN}{payment_reference}".encode()
+    return hmac.new(_get_verification_secret().encode(), msg, hashlib.sha256).hexdigest()[:_TOKEN_LEN]
+
+
+def slip_qr_payload(payment_reference: str) -> str:
+    """QR content: `FACILPAY|<reference>|<token>` (not a URL)."""
+    return f"{QR_PREFIX}|{payment_reference}|{slip_token(payment_reference)}"
+
+
+def parse_slip_qr(payload: Any) -> Optional[str]:
+    """The payment reference if `payload` is an authentic slip QR, else None.
+
+    Never raises: garbage, tampered references or tokens, and a missing
+    secret all answer None.
+    """
+    try:
+        if not isinstance(payload, str) or len(payload) > 200:
+            return None
+        parts = payload.strip().split("|")
+        if len(parts) != 3 or parts[0] != QR_PREFIX:
+            return None
+        reference, token = parts[1], parts[2]
+        if not reference or len(reference) > _MAX_REFERENCE_LEN or len(token) != _TOKEN_LEN:
+            return None
+        if not hmac.compare_digest(slip_token(reference), token.lower()):
+            return None
+        return reference
+    except Exception:  # noqa: BLE001 — a scanner input must never crash the caller
+        return None
+
+
+def _language(value: Any) -> str:
+    lang = str(value or "es").lower()[:2]
+    return lang if lang in SLIP_TRANSLATIONS else "es"
+
+
+async def load_slip_data(db, payment_id: str) -> Optional[Dict[str, Any]]:
+    """Payment + payer + request + payment place, or None if unknown id."""
+    return await db.fetchrow(
+        """
+        SELECT sp.id, sp.user_id, sp.payment_reference, sp.total_amount, sp.currency,
+               sp.payment_method::text AS payment_method,
+               sp.workflow_status::text AS workflow_status, sp.created_at,
+               u.first_name, u.last_name, u.preferred_language,
+               sr.reference AS request_reference, sr.workflow_code,
+               w.name_es AS workflow_name,
+               el.location_name, el.location_address, el.city
+        FROM service_payments sp
+        JOIN users u ON u.id = sp.user_id
+        LEFT JOIN service_requests sr ON sr.id = sp.service_request_id
+        LEFT JOIN workflows w ON w.code = sr.workflow_code
+        LEFT JOIN entity_locations el ON el.id = sr.entity_location_id
+        WHERE sp.id = $1::uuid
+        """,
+        payment_id,
+    )
+
+
+def generate_slip_pdf(data: Dict[str, Any]) -> bytes:
+    """Render the slip PDF from `load_slip_data` output."""
+    from xhtml2pdf import pisa  # same PDF stack as the receipts
+
+    from app.modules.payments.services.receipt_service import receipt_service
+
+    language = _language(data.get("preferred_language"))
+    texts = SLIP_TRANSLATIONS[language]
+    method = data.get("payment_method") or ""
+    method_label = texts.get(f"method_{method}", method.replace("_", " ").title())
+    where_parts = [p for p in (data.get("location_name"), data.get("location_address"), data.get("city")) if p]
+    payer = f"{data.get('first_name') or ''} {data.get('last_name') or ''}".strip()
+    reference = data["payment_reference"]
+
+    template = receipt_service.env.get_template("payment_slip.html")
+    html = template.render(
+        language=language,
+        texts=texts,
+        logo_base64=receipt_service._get_logo_base64(),
+        payment_reference=reference,
+        amount=receipt_service._format_amount(data.get("total_amount"), data.get("currency") or "XAF"),
+        method=method_label,
+        request_reference=data.get("request_reference"),
+        workflow_name=data.get("workflow_name") or data.get("workflow_code"),
+        payer=payer,
+        issued_at=datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC"),
+        where=", ".join(where_parts) if where_parts else texts["where_default"],
+        qr_code_base64=receipt_service._generate_qr_code(slip_qr_payload(reference)),
+    )
+    buf = BytesIO()
+    status = pisa.CreatePDF(src=html, dest=buf, encoding="utf-8", link_callback=safe_link_callback)
+    if status.err:
+        logger.error(f"Payment slip PDF generation error: {status.err}")
+        raise RuntimeError("Failed to generate payment slip PDF")
+    return buf.getvalue()

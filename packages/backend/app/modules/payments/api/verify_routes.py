@@ -9,7 +9,6 @@ No authentication required.
 from fastapi import APIRouter, HTTPException, status, Query, Path
 from pydantic import BaseModel
 from typing import Optional, Literal
-from datetime import datetime
 import hmac as hmac_lib
 import hashlib
 from loguru import logger
@@ -610,3 +609,64 @@ async def verify_certificate(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Error de verificacion / Verification error"
             )
+
+
+# =============================================================================
+# DOCUMENT VERIFICATION (inspection report, mise en demeure, seal, mission
+# report, inspection export) — registry of migration 344
+# =============================================================================
+
+class DocumentVerificationResponse(BaseModel):
+    """Public verification of a registered document. Whitelisted fields only."""
+    valid: bool
+    code: str
+    message: str
+    verification_type: Literal["document"] = "document"
+    doc_type: Optional[str] = None
+    issued_at: Optional[str] = None
+    entity_name: Optional[str] = None
+    company_name: Optional[str] = None
+    document_date: Optional[str] = None
+    state: Optional[str] = None
+    deadline: Optional[str] = None
+    decided_at: Optional[str] = None
+    summary: Optional[dict] = None
+
+
+@router.get(
+    "/document/{code}",
+    response_model=DocumentVerificationResponse,
+    summary="Verify an inspection document (public)",
+)
+async def verify_document(
+    code: str = Path(..., min_length=12, max_length=16),
+    t: str = Query(..., min_length=1, max_length=64, description="Verification token (from QR code)"),
+):
+    """Verify an inspection report, formal notice, seal notice, mission report
+    or inspection export. Unknown code and wrong token get the same answer."""
+    from app.modules.shared.services.document_registry import public_view
+
+    async with db_manager.get_connection() as db:
+        try:
+            view = await public_view(db, code, t)
+        except Exception as e:
+            logger.error(f"Document verification error: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Error de verificacion / Verification error",
+            )
+
+    if view is None:
+        return DocumentVerificationResponse(
+            valid=False, code=code.upper(), message=_INVALID_DOCUMENT_MESSAGE,
+        )
+    if view.pop("revoked"):
+        return DocumentVerificationResponse(
+            valid=False, code=view["code"], doc_type=view["doc_type"],
+            message="Documento anulado / Document revoked",
+        )
+    return DocumentVerificationResponse(
+        valid=True,
+        message="Documento autentico / Authentic document",
+        **view,
+    )

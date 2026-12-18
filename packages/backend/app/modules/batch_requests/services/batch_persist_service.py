@@ -862,16 +862,16 @@ class BatchPersistService:
             message = (
                 f"Pago en efectivo registrado para lote {batch_reference} "
                 f"({items_count} solicitudes). "
-                f"Presente este comprobante en la oficina del Tesoro "
-                f"junto con el monto de {total_amount:,.0f} {currency}."
+                f"Presente la referencia de lote {batch_reference} en la oficina del Tesoro "
+                f"junto con el importe de {total_amount:,.0f} {currency}."
             )
             action_type = "agent_validation_cash"
         else:
             message = (
                 f"Pago con cheque registrado para lote {batch_reference} "
                 f"({items_count} solicitudes). "
-                f"Presente el cheque por {total_amount:,.0f} {currency} "
-                f"en la oficina del Tesoro."
+                f"Presente la referencia de lote {batch_reference} y el cheque por "
+                f"{total_amount:,.0f} {currency} en la oficina del Tesoro."
             )
             action_type = "agent_validation_check"
 

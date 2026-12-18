@@ -178,7 +178,13 @@ export const inspectionApi = {
 
   validateFieldReconciliation: (paymentId: string) =>
     apiClient
-      .post<{ payment_id: string; status: string; routed_obligations: number }>(
+      .post<{
+        payment_id: string
+        status: string
+        routed_obligations: number
+        receipt_number: string | null
+        receipt_url: string | null
+      }>(
         `/inspections/reconcile/supervisor/${paymentId}/validate`
       )
       .then(r => r.data),

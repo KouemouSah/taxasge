@@ -258,6 +258,7 @@ async def export_inspections_pdf(
             db, ctx["entity_id"], filters, ctx["entity_code"],
             supervisor_name=supervisor_name,
             supervisor_signature=supervisor_sig,
+            issued_by=current_user.id,
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))

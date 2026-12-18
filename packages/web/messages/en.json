@@ -7434,7 +7434,11 @@
     "time": "Hora",
     "location": "Location",
     "location_placeholder": "E.g.: CNEDOGE Malabo - Office 3",
-    "schedule": "Schedule"
+    "schedule": "Schedule",
+    "paymentSlip": {
+      "download": "Download payment slip",
+      "error": "Could not download the payment slip. Please try again."
+    }
   },
   "treasury": {
     "pageTitle": "Treasury Dashboard",
@@ -11257,6 +11261,8 @@
       "validating": "Validating...",
       "validated": "Payment validated",
       "routedDesc": "{count} obligation(s) routed.",
+      "receiptIssued": "Official receipt {number}",
+      "receiptPending": "Official receipt being prepared",
       "batchValidate": "Validate selection",
       "batchSelectAll": "Select all",
       "batchDeselectAll": "Deselect all",
@@ -11929,5 +11935,54 @@
     "viewDetail": "View detail",
     "back": "Back",
     "fiscalYear": "Fiscal Year"
+  },
+  "documentVerify": {
+    "loading": "Verifying the document…",
+    "errorTitle": "Verification unavailable",
+    "errorBody": "The link is incomplete or the service is not responding. Scan the QR code again.",
+    "validTitle": "Authentic document",
+    "validBody": "This document was issued by the Facil platform.",
+    "invalidTitle": "Invalid document",
+    "invalidBody": "Unknown code or possibly forged document.",
+    "revokedBody": "This document was revoked by the issuing administration.",
+    "privacyNote": "Only public data is shown. Compare the code with the one printed on the document.",
+    "docType": {
+      "inspection_report": "Inspection report",
+      "mise_en_demeure": "Formal notice",
+      "seal": "Seal notice",
+      "mission_report": "Mission report",
+      "inspection_export": "Inspections report (export)"
+    },
+    "state": {
+      "conforme": "Compliant",
+      "non_conforme": "Non-compliant",
+      "pending": "Pending",
+      "settled": "Settled",
+      "overdue": "Deadline passed",
+      "proposed": "Proposed",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "closed": "Closed",
+      "planned": "Planned",
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    },
+    "field": {
+      "code": "Code",
+      "type": "Document",
+      "entity": "Issuing entity",
+      "company": "Company",
+      "documentDate": "Date",
+      "state": "Current status",
+      "deadline": "Deadline",
+      "decidedAt": "Decision",
+      "period": "Period",
+      "inspections": "Inspections",
+      "conforme": "Compliant",
+      "nonConforme": "Non-compliant",
+      "collected": "Collected",
+      "issuedAt": "Registered on"
+    }
   }
 }

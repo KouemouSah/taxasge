@@ -31,13 +31,6 @@ from .base import (
 )
 
 
-def _receipt_language(user_data) -> str:
-    """Receipt language = payer's preferred language when supported."""
-    lang = (user_data.get("preferred_language") if user_data else None) or "es"
-    lang = str(lang).lower()[:2]
-    return lang if lang in ("es", "fr", "en") else "es"
-
-
 class ManualValidationProcessor(PaymentProcessorBase):
     """
     Payment processor for manual validation (Cash, Check).
@@ -93,16 +86,18 @@ class ManualValidationProcessor(PaymentProcessorBase):
             if context.payment_method == PaymentMethod.CASH:
                 message = (
                     f"Pago en efectivo registrado. "
-                    f"Presente este comprobante en la oficina del Tesoro "
-                    f"junto con el monto de {context.amount:,.0f} {context.currency}. "
+                    f"Descargue su comprobante de pago (con código QR) desde su solicitud "
+                    f"y preséntelo en la oficina del Tesoro junto con el importe de "
+                    f"{context.amount:,.0f} {context.currency}. "
                     f"Referencia: {payment_reference}"
                 )
                 action_type = "agent_validation_cash"
             else:  # CHECK
                 message = (
                     f"Pago con cheque registrado. "
-                    f"Presente el cheque por {context.amount:,.0f} {context.currency} "
-                    f"en la oficina del Tesoro. "
+                    f"Descargue su comprobante de pago (con código QR) desde su solicitud "
+                    f"y preséntelo en la oficina del Tesoro junto con el cheque por "
+                    f"{context.amount:,.0f} {context.currency}. "
                     f"Referencia: {payment_reference}"
                 )
                 action_type = "agent_validation_check"
@@ -284,54 +279,7 @@ class ManualValidationProcessor(PaymentProcessorBase):
                     error=f"Payment is not pending validation (status: {payment['workflow_status']})"
                 )
 
-            # 3. Get user data for receipt and notifications
-            user_query = """
-                SELECT id, email, phone_number as phone, first_name, last_name, document_number, document_type, preferred_language
-                FROM users WHERE id = $1
-            """
-            user_data = await db.fetchrow(user_query, payment["user_id"])
-            if not user_data:
-                user_data = {"email": "N/A", "first_name": "", "last_name": ""}
-
-            # 4. Get service request data for receipt (workflow_code, entity_code, solicitud_type, location)
-            service_query = """
-                SELECT sr.id, sr.reference, sr.workflow_code, sr.solicitud_type, sr.entity_code,
-                       el.location_name, el.city, el.location_address
-                FROM service_requests sr
-                LEFT JOIN entity_locations el ON el.id = sr.entity_location_id
-                WHERE sr.id = $1
-            """
-            service_data = await db.fetchrow(service_query, payment["service_request_id"])
-
-            # 5. Get agent data + entity name + treasury location for receipt
-            agent_query = """
-                SELECT u.first_name, u.last_name,
-                       el.location_name AS treasury_location_name,
-                       el.location_address AS treasury_location_address,
-                       el.city AS treasury_city,
-                       el.phone AS treasury_phone,
-                       e.name AS entity_name
-                FROM agent_profiles ap
-                JOIN users u ON u.id = ap.user_id
-                LEFT JOIN entity_locations el ON el.id = ap.entity_location_id
-                LEFT JOIN entities e ON e.id = ap.entity_id
-                WHERE ap.id = $1::uuid
-            """
-            agent_data = await db.fetchrow(agent_query, agent_profile_id)
-            agent_name = None
-            agent_location = None
-            if agent_data:
-                agent_name = f"{agent_data['first_name'] or ''} {agent_data['last_name'] or ''}".strip()
-                if agent_data.get("treasury_location_name"):
-                    agent_location = {
-                        "location_name": agent_data["treasury_location_name"],
-                        "location_address": agent_data.get("treasury_location_address"),
-                        "city": agent_data.get("treasury_city"),
-                        "phone": agent_data.get("treasury_phone"),
-                        "entity_name": agent_data.get("entity_name"),
-                    }
-
-            # 6. Update payment status. validated_by_agent_id stores agent_profiles.id
+            # 3. Update payment status. validated_by_agent_id stores agent_profiles.id
             # (FK to agent_profiles — enforced by
             # service_payments_validated_by_agent_profile_id_fkey).
             #
@@ -374,40 +322,19 @@ class ManualValidationProcessor(PaymentProcessorBase):
                     db, payment, paid_at, agent_profile_id
                 )
 
-            # 7. Generate and store receipt PDF (after commit: slow I/O must
-            # not hold row locks; the payment is already durably validated).
-            receipt_number = None
-            receipt_url = None
-            receipt_pdf_bytes = None
+            # 4. Official REC receipt (after commit: slow I/O must not hold row
+            # locks; the payment is already durably validated). Shared with the
+            # field-cash reconciliation path; never raises for a PDF failure.
+            receipt_number = receipt_url = receipt_pdf_bytes = None
             try:
-                payment_data = dict(updated)
-                receipt_result = await receipt_service.generate_and_store_receipt(
-                    db=db,
-                    payment_id=payment_id,
-                    user_id=str(payment["user_id"]),
-                    payment_data=payment_data,
-                    user_data=dict(user_data) if user_data else {},
-                    service_data=dict(service_data) if service_data else None,
-                    validated_by=agent_user_id,
-                    validated_by_name=agent_name,
-                    validated_at=paid_at,
-                    language=_receipt_language(user_data),
-                    agent_location=agent_location,
+                receipt = await receipt_service.issue_receipt_for_validated_payment(
+                    db, payment_id, agent_profile_id, paid_at,
                 )
-                receipt_number = receipt_result["receipt_number"]
-                receipt_url = receipt_result["receipt_url"]
-                receipt_pdf_bytes = receipt_result.get("pdf_bytes")
-                logger.info(f"Receipt generated: {receipt_number}")
+                receipt_number = receipt["receipt_number"]
+                receipt_url = receipt["receipt_url"]
+                receipt_pdf_bytes = receipt["pdf_bytes"]
             except Exception as e:
-                # The payment is validated; a missing PDF must not undo it.
-                # Still allocate a unique official number from the shared
-                # counter so the payment is never left without one.
-                logger.error(f"Failed to generate receipt for payment {payment_id}: {e}")
-                receipt_number = await receipt_service.generate_receipt_number_from_db(db)
-                await db.execute(
-                    "UPDATE service_payments SET receipt_number = $1 WHERE id = $2::uuid",
-                    receipt_number, payment_id
-                )
+                logger.error(f"Receipt issuance failed for validated payment {payment_id}: {e}")
 
             # Note: notification event is published by admin_routes.validate_payment()
             # (PAYMENT_CASH_VALIDATED) — do NOT publish here to avoid duplicate emails.
@@ -513,7 +440,7 @@ class ManualValidationProcessor(PaymentProcessorBase):
         receipt_pdf_bytes: Optional[bytes],
     ) -> PaymentStatusResult:
         """Post-commit side effects of a validation, then the result."""
-        # 8. OMS hook: if this payment has fee_type, route linked obligations
+        # 5. OMS hook: if this payment has fee_type, route linked obligations
         try:
             from app.modules.fiscal_services.services.license_service import (
                 LicenseService,

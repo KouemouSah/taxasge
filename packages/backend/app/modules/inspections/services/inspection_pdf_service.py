@@ -6,14 +6,11 @@ Follows the same architecture as license_pdf_service.py and receipt_service.py.
 
 from app.core.pdf_safety import safe_link_callback
 import base64
-import hashlib
-import hmac as hmac_mod
 import io
 import logging
 from datetime import datetime, timezone
-from decimal import Decimal
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Optional
 from uuid import UUID
 
 logger = logging.getLogger(__name__)
@@ -39,30 +36,6 @@ try:
     QRCODE_AVAILABLE = True
 except ImportError:
     QRCODE_AVAILABLE = False
-
-
-def _get_verification_secret() -> str:
-    """HMAC secret for inspection QR tokens — the shared, mandatory receipt key.
-
-    The former VERIFICATION_SECRET never existed in Secret Manager, so outside
-    ENVIRONMENT=production every inspection QR was signed with a constant
-    published in this repository.
-    """
-    from app.core.secrets import get_receipt_verification_secret
-    return get_receipt_verification_secret()
-
-
-def _get_base_url() -> str:
-    """Get base URL from Settings — NEVER hardcoded.
-
-    FRONTEND_URL is a required Pydantic Setting, loaded from:
-    1. Environment variable FRONTEND_URL
-    2. .env file
-    3. Pydantic default (set in config.py)
-    """
-    from app.config import get_settings
-    settings = get_settings()
-    return settings.FRONTEND_URL
 
 
 # ============================================================
@@ -349,10 +322,18 @@ class InspectionPDFService:
         return buf.getvalue()
 
     @staticmethod
-    def _generate_verification_token(doc_type: str, doc_id: str) -> str:
-        secret = _get_verification_secret()
-        msg = f"inspect-verify|{doc_type}|{doc_id}"
-        return hmac_mod.new(secret.encode(), msg.encode(), hashlib.sha256).hexdigest()[:16]
+    async def _verification(db, doc_type: str, source_id: str, entity_id) -> tuple:
+        """(QR url, printed code) from the document registry (migration 344).
+
+        Replaces the former links carrying 8 characters of the id, which no
+        endpoint served and which could not identify a document anyway.
+        """
+        from app.modules.shared.services.document_registry import (
+            ensure_document_code,
+            verification_url,
+        )
+        code = await ensure_document_code(db, doc_type, source_id, entity_id)
+        return verification_url(code), code
 
     # ============================================================
     # INSPECTION REPORT PDF
@@ -394,8 +375,8 @@ class InspectionPDFService:
             if o["status"] in ("pending", "overdue")
         )
 
-        token = self._generate_verification_token("inspection", inspection_id)
-        qr_url = f"{_get_base_url()}/verify/inspection/{inspection_id[:8]}?t={token}"
+        qr_url, verification_code = await self._verification(
+            db, "inspection_report", inspection_id, inspection.get("entity_id"))
 
         template = self._get_template("inspection_report.html")
         html = template.render(
@@ -423,6 +404,7 @@ class InspectionPDFService:
                 inspection.get("agent_signature")
             ),
             qr_base64=self._generate_qr(qr_url),
+            verification_code=verification_code,
             generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         )
 
@@ -485,8 +467,8 @@ class InspectionPDFService:
         deadline_dt = inspection.get("mise_en_demeure_deadline")
         deadline_str = deadline_dt.strftime("%d/%m/%Y %H:%M") if deadline_dt else "N/A"
 
-        token = self._generate_verification_token("med", inspection_id)
-        qr_url = f"{_get_base_url()}/verify/med/{inspection_id[:8]}?t={token}"
+        qr_url, verification_code = await self._verification(
+            db, "mise_en_demeure", inspection_id, inspection.get("entity_id"))
 
         template = self._get_template("mise_en_demeure.html")
         html = template.render(
@@ -505,6 +487,7 @@ class InspectionPDFService:
             total_amount=total_amount,
             deadline_date=deadline_str,
             qr_base64=self._generate_qr(qr_url),
+            verification_code=verification_code,
             generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         )
 
@@ -566,8 +549,8 @@ class InspectionPDFService:
         reason_labels = SEAL_REASON_LABELS.get(language, SEAL_REASON_LABELS["es"])
         total_unpaid = sum((o["amount"] or 0) + (o["penalty_amount"] or 0) for o in obligations)
 
-        token = self._generate_verification_token("seal", inspection_id)
-        qr_url = f"{_get_base_url()}/verify/seal/{inspection_id[:8]}?t={token}"
+        qr_url, verification_code = await self._verification(
+            db, "seal", inspection_id, inspection.get("entity_id"))
 
         template = self._get_template("seal_report.html")
         html = template.render(
@@ -591,6 +574,7 @@ class InspectionPDFService:
             obligations=[dict(o) for o in obligations],
             total_unpaid=total_unpaid,
             qr_base64=self._generate_qr(qr_url),
+            verification_code=verification_code,
             generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         )
 
@@ -657,8 +641,8 @@ class InspectionPDFService:
         completion_pct = round(actual_total / target_total * 100) if target_total > 0 else 0
         conformity_rate = round(conforme / len(inspections) * 100) if inspections else 0
 
-        token = self._generate_verification_token("mission", mission_id)
-        qr_url = f"{_get_base_url()}/verify/mission/{mission_id[:8]}?t={token}"
+        qr_url, verification_code = await self._verification(
+            db, "mission_report", mission_id, mission.get("entity_id"))
 
         texts = TRANSLATIONS.get(language, TRANSLATIONS["es"])
 
@@ -688,6 +672,7 @@ class InspectionPDFService:
             completed_at=str(mission.get("completed_at") or ""),
             notes=mission.get("notes", ""),
             qr_base64=self._generate_qr(qr_url),
+            verification_code=verification_code,
             generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         )
 

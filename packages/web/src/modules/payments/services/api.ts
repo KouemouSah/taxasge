@@ -8,9 +8,11 @@
  * Routes: /api/v1/payments (from app/modules/payments/api/payment_routes.py)
  * - GET    /api/v1/payments                    → list_payments
  * - GET    /api/v1/payments/{id}               → get_payment
+ * - GET    /api/v1/payments/{id}/slip          → download_payment_slip (PDF)
  */
 
 import { fetchClient } from '@/core/api'
+import apiClient from '@/core/api/client'
 import type { PaymentResponse, PaymentListResponse, PaymentListParams } from '@/types/payment'
 
 // =============================================================================
@@ -132,6 +134,24 @@ export const paymentsApi = {
     return fetchClient.get<Record<string, unknown>>(
       `${PAYMENTS_BASE}/plans/${planId}`
     )
+  },
+
+  /**
+   * Download the manual payment slip (cash/check awaiting the agent)
+   * BACKEND: GET /api/v1/payments/{id}/slip — payer only, PDF
+   */
+  downloadPaymentSlip: async (paymentId: string, reference?: string | null): Promise<void> => {
+    const response = await apiClient.get(`${PAYMENTS_BASE}/${paymentId}/slip`, {
+      responseType: 'blob',
+    })
+    const url = URL.createObjectURL(response.data as Blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `comprobante-${reference || paymentId}.pdf`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
   },
 }
 

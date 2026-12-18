@@ -57,8 +57,9 @@ def test_receipt_secret_required(monkeypatch):
     [
         "app.modules.fiscal_services.services.license_pdf_service",
         "app.modules.payments.api.verify_routes",
-        "app.modules.inspections.services.export_service",
-        "app.modules.inspections.services.inspection_pdf_service",
+        # Inspection documents and exports sign through the registry (phase C).
+        "app.modules.shared.services.document_registry",
+        "app.modules.payments.services.payment_slip_service",
     ],
 )
 def test_every_qr_signer_uses_the_mandatory_key(monkeypatch, module):

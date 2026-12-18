@@ -173,7 +173,13 @@ export const inspectionsApi = {
 
   /** Supervisor: validate a field cash collection (double-validation) */
   validateReconciliation: (paymentId: string) =>
-    apiPost<{ payment_id: string; status: string; routed_obligations: number }>(
+    apiPost<{
+      payment_id: string;
+      status: string;
+      routed_obligations: number;
+      receipt_number: string | null;
+      receipt_url: string | null;
+    }>(
       API_ENDPOINTS.supervisor.reconcileValidate(paymentId),
       {},
     ),

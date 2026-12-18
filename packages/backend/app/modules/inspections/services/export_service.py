@@ -8,12 +8,9 @@ PDF uses xhtml2pdf (pisa) with inline HTML.
 from app.core.pdf_safety import safe_link_callback
 import base64
 import csv
-import hashlib
-import hmac as hmac_mod
 import io
 import logging
 from datetime import date, datetime
-from decimal import Decimal
 from html import escape as html_escape
 from typing import Dict, List, Optional
 from uuid import UUID
@@ -289,6 +286,7 @@ class InspectionExportService:
         entity_code: str,
         supervisor_name: str = "",
         supervisor_signature: Optional[str] = None,
+        issued_by: Optional[str] = None,
     ) -> bytes:
         """Export inspections as a formatted PDF report.
 
@@ -300,6 +298,7 @@ class InspectionExportService:
             supervisor_name: Name of the supervisor generating the report
             supervisor_signature: Base64 data URL of supervisor's digital signature
                 (from their most recent field_inspection.agent_signature)
+            issued_by: users.id of the requester, stored with the snapshot
 
         Returns:
             PDF file bytes
@@ -412,14 +411,23 @@ class InspectionExportService:
         else:
             date_range_label = "Todas las fechas"
 
-        # -- Generate QR verification code (same pattern as InspectionPdfService) --
-        report_fingerprint = hashlib.sha256(
-            f"export|{entity_id}|{date_range_label}|{total}".encode()
-        ).hexdigest()[:12]
-        qr_base64 = _generate_verification_qr(
-            doc_type="export_report",
-            doc_id=report_fingerprint,
+        # -- Verification: the figures printed on this PDF are stored as a
+        # snapshot (migration 344) so the public page can confirm them. The
+        # former QR signed a fingerprint that was never stored: unverifiable.
+        from app.modules.shared.services.document_registry import register_snapshot
+        verification_code = await register_snapshot(
+            conn, "inspection_export", entity_id, issued_by,
+            {
+                "entity_code": entity_code,
+                "period": date_range_label,
+                "inspections": total,
+                "conforme": conforme,
+                "non_conforme": non_conforme,
+                "total_collected": round(total_collected, 2),
+                "currency": "XAF",
+            },
         )
+        qr_base64 = _generate_verification_qr(verification_code)
 
         # -- Extract supervisor signature base64 (same as InspectionPdfService) --
         sig_base64 = ""
@@ -440,6 +448,7 @@ class InspectionExportService:
             total_collected=total_collected,
             rows=rows,
             qr_base64=qr_base64,
+            verification_code=verification_code,
             supervisor_name=supervisor_name,
             supervisor_signature_base64=sig_base64,
         )
@@ -455,50 +464,20 @@ class InspectionExportService:
 
 
 # ================================================================
-# QR code verification — same HMAC pattern as InspectionPdfService
+# QR code verification — document registry (migration 344)
 # ================================================================
 
-def _get_verification_secret() -> str:
-    """HMAC secret for inspection QR tokens — the shared, mandatory receipt key.
-
-    The former VERIFICATION_SECRET never existed in Secret Manager, so outside
-    ENVIRONMENT=production every inspection QR was signed with a constant
-    published in this repository.
-    """
-    from app.core.secrets import get_receipt_verification_secret
-    return get_receipt_verification_secret()
-
-
-def _generate_verification_qr(doc_type: str, doc_id: str) -> str:
-    """Generate QR code with HMAC-signed verification URL.
-
-    Same algorithm as InspectionPdfService._generate_verification_token
-    so both individual and batch reports are verifiable through the same
-    /verify endpoint family.
-    """
+def _generate_verification_qr(verification_code: str) -> str:
+    """QR image (base64 PNG) of the public verification URL of a snapshot."""
     if not QRCODE_AVAILABLE:
         return ""
+    from app.modules.shared.services.document_registry import verification_url
     try:
-        # HMAC token (same as inspection_pdf_service.py)
-        secret = _get_verification_secret()
-        msg = f"inspect-verify|{doc_type}|{doc_id}"
-        token = hmac_mod.new(
-            secret.encode(), msg.encode(), hashlib.sha256
-        ).hexdigest()[:16]
-
-        # Build verification URL — NEVER hardcode base URL
-        from app.config import get_settings
-        settings = get_settings()
-        base_url = settings.FRONTEND_URL
-
-        qr_url = f"{base_url}/verify/{doc_type}/{doc_id}?t={token}"
-
-        # Generate QR image → base64
         qr = qrcode.QRCode(
             version=1, error_correction=ERROR_CORRECT_H,
             box_size=5, border=2,
         )
-        qr.add_data(qr_url)
+        qr.add_data(verification_url(verification_code))
         qr.make(fit=True)
         img = qr.make_image(fill_color="black", back_color="white")
         buf = io.BytesIO()
@@ -537,6 +516,7 @@ def _build_inspections_pdf_html(
     qr_base64: str = "",
     supervisor_name: str = "",
     supervisor_signature_base64: str = "",
+    verification_code: str = "",
 ) -> str:
     """Build the HTML string for the inspections PDF report."""
 
@@ -635,6 +615,7 @@ def _build_inspections_pdf_html(
         qr_cell = f"""
             <td style="width:80px; text-align:left; vertical-align:top; border:none; padding-right:10px;">
                 <img src="data:image/png;base64,{qr_base64}" width="70" height="70">
+                <br><span style="font-size:7pt; font-family:monospace;">{html_escape(verification_code)}</span>
             </td>"""
 
     return f"""

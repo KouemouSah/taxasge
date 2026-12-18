@@ -177,7 +177,7 @@ Ref: MISSION-{{ mission_id[:8]|upper }} | Generado: {{ generated_at }}
 Facil - Plataforma de Servicios Fiscales de Guinea Ecuatorial
 </td>
 <td style="border:none;text-align:right;vertical-align:middle">
-{% if qr_base64 %}<img src="data:image/png;base64,{{ qr_base64 }}" class="qr"/>{% endif %}
+{% if qr_base64 %}<img src="data:image/png;base64,{{ qr_base64 }}" class="qr"/>{% if verification_code %}<br><span style="font-size:7pt;font-family:monospace;">{{ verification_code }}</span>{% endif %}{% endif %}
 </td>
 </tr>
 </table>

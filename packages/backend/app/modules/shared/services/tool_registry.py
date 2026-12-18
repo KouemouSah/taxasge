@@ -537,7 +537,7 @@ def _register_batch_classifier(registry: ToolRegistry) -> None:
 def _register_enrichment(registry: ToolRegistry) -> None:
     """Register enrichment agent (service description generation)."""
     try:
-        from app.modules.enrichment.services.enrichment_service import enrichment_service
+        from app.modules.enrichment.services.enrichment_service import EnrichmentService  # noqa: F401 — availability check
 
         async def _process(question: str = "", context: dict = None, **kwargs) -> dict:
             return {"info": "Enrichment service processes batches via /enrichment/admin/ API."}

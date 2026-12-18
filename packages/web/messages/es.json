@@ -7434,6 +7434,10 @@
       "payment_confirmed": "Payment confirmed",
       "appointment_scheduled": "Appointment scheduled",
       "error_occurred": "Ha ocurrido un error"
+    },
+    "paymentSlip": {
+      "download": "Descargar comprobante de pago",
+      "error": "No se pudo descargar el comprobante. Inténtelo de nuevo."
     }
   },
   "treasury": {
@@ -11255,8 +11259,10 @@
       "confirmAction3": "Iniciar la emisión de documentos oficiales",
       "confirmValidation": "Confirmer le versement",
       "validating": "Validando...",
-      "validated": "Versement validado",
-      "routedDesc": "{count} obligación(es) routée(s).",
+      "validated": "Ingreso validado",
+      "routedDesc": "{count} obligación(es) enviada(s) a las entidades.",
+      "receiptIssued": "Recibo oficial {number}",
+      "receiptPending": "Recibo oficial en preparación",
       "batchValidate": "Validar selección",
       "batchSelectAll": "Seleccionar todo",
       "batchDeselectAll": "Deseleccionar todo",
@@ -11929,5 +11935,54 @@
     "viewDetail": "Ver detalle",
     "back": "Volver",
     "fiscalYear": "Año Fiscal"
+  },
+  "documentVerify": {
+    "loading": "Verificando el documento…",
+    "errorTitle": "No se pudo verificar",
+    "errorBody": "El enlace está incompleto o el servicio no responde. Escanee de nuevo el código QR.",
+    "validTitle": "Documento auténtico",
+    "validBody": "Este documento fue emitido por la plataforma Facil.",
+    "invalidTitle": "Documento no válido",
+    "invalidBody": "Código desconocido o documento posiblemente falsificado.",
+    "revokedBody": "Este documento fue anulado por la administración emisora.",
+    "privacyNote": "Solo se muestran datos públicos. Compare el código con el impreso en el documento.",
+    "docType": {
+      "inspection_report": "Informe de inspección",
+      "mise_en_demeure": "Requerimiento de pago",
+      "seal": "Acta de precinto",
+      "mission_report": "Informe de misión",
+      "inspection_export": "Informe de inspecciones (exportación)"
+    },
+    "state": {
+      "conforme": "Conforme",
+      "non_conforme": "No conforme",
+      "pending": "Pendiente",
+      "settled": "Regularizado",
+      "overdue": "Plazo vencido",
+      "proposed": "Propuesto",
+      "approved": "Aprobado",
+      "rejected": "Rechazado",
+      "closed": "Cerrado",
+      "planned": "Planificada",
+      "in_progress": "En curso",
+      "completed": "Completada",
+      "cancelled": "Cancelada"
+    },
+    "field": {
+      "code": "Código",
+      "type": "Documento",
+      "entity": "Entidad emisora",
+      "company": "Empresa",
+      "documentDate": "Fecha",
+      "state": "Estado actual",
+      "deadline": "Plazo",
+      "decidedAt": "Decisión",
+      "period": "Periodo",
+      "inspections": "Inspecciones",
+      "conforme": "Conformes",
+      "nonConforme": "No conformes",
+      "collected": "Recaudado",
+      "issuedAt": "Registrado el"
+    }
   }
 }
