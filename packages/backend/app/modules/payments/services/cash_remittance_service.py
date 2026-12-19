@@ -745,8 +745,10 @@ class CashRemittanceService:
 
     @staticmethod
     async def publish(conn, event_name: str, session_id: UUID,
-                      targets: List[str]) -> int:
-        """Publish one event per recipient (after commit). Never raises."""
+                      targets: List[str],
+                      extra: Optional[Dict[str, Any]] = None) -> int:
+        """Publish one event per recipient (after commit). Never raises.
+        `extra` adds template variables (e.g. hours_late for the E5 job)."""
         try:
             from app.core.events import EventBus, EventType
 
@@ -772,6 +774,7 @@ class CashRemittanceService:
                 "cash_variance": float(s["variance"] or 0),
                 "payments_count": s["payments_count"],
                 "kind": s["kind"],
+                **(extra or {}),
             }
             sent = 0
             seen = set()

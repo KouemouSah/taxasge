@@ -22,6 +22,7 @@ at the counter or collected in the field (same transaction as the payment).
 """
 
 import logging
+from datetime import date
 from decimal import Decimal
 from typing import Dict, List, Literal, Optional
 from uuid import UUID
@@ -39,6 +40,11 @@ from app.modules.payments.services.cash_remittance_service import (
 from app.modules.payments.services.cash_session_service import (
     CashSessionService,
     serialize,
+)
+from app.modules.payments.services.cash_stats_service import (
+    CashStatsService,
+    no_scope,
+    supervisor_scope,
 )
 from app.modules.permissions.middleware.permission_middleware import (
     permission_required,
@@ -366,3 +372,47 @@ async def arqueo_pdf(
             "Cache-Control": "private, no-store",
         },
     )
+
+
+# ---------------------------------------------------------------- stats (E5)
+
+async def _has_global_cash_view(current_user, permission_service, db) -> bool:
+    """Global figures: admin/super_admin, or treasury.view_all holders."""
+    if await CashRemittanceService.is_global(db, UUID(str(current_user.id))):
+        return True
+    try:
+        return bool(await permission_service.has_permission(
+            str(current_user.id), "treasury.view_all", user=current_user,
+        ))
+    except Exception as e:  # fail closed → supervisor scope
+        logger.warning("Permission check treasury.view_all failed: %s", e)
+        return False
+
+
+@router.get("/stats")
+async def cash_stats(
+    date_from: Optional[date] = Query(None),
+    date_to: Optional[date] = Query(None),
+    site_id: Optional[UUID] = Query(None),
+    entity_code: Optional[str] = Query(None, max_length=50),
+    kind: Optional[Kind] = Query(None),
+    db=Depends(get_database),
+    current_user: UserResponse = Depends(get_current_user),
+    permission_service=Depends(get_permission_service),
+    _: None = Depends(permission_required("cash_report.view")),
+):
+    """Cash module statistics: period figures (business_date in [from, to],
+    default last 30 days) + live risk (unremitted cash, blocked agents).
+    Scope: global for admins / treasury.view_all, otherwise the sessions of
+    the supervisor's entity and site (same rule as the remittance queue)."""
+    scope_fn = (
+        no_scope if await _has_global_cash_view(current_user, permission_service, db)
+        else supervisor_scope(UUID(str(current_user.id)))
+    )
+    try:
+        return await CashStatsService.stats(
+            db, scope_fn=scope_fn, date_from=date_from, date_to=date_to,
+            site_id=site_id, entity_code=entity_code, kind=kind,
+        )
+    except ValueError as e:
+        raise to_http(e, user_lang(current_user))

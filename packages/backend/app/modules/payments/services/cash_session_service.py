@@ -102,6 +102,11 @@ CASH_ERROR_MESSAGES: Dict[str, tuple] = {
         "Cet agent n'est pas bloqué.",
         "This agent is not blocked.",
     ),
+    "CASH_INVALID_PERIOD": (
+        "Periodo inválido: la fecha de inicio debe ser anterior a la de fin (máximo 366 días).",
+        "Période invalide : la date de début doit précéder la date de fin (366 jours au plus).",
+        "Invalid period: the start date must precede the end date (366 days at most).",
+    ),
     "CASH_PAYMENT_NOT_IN_SESSION": (
         "Este pago no figura en ninguna caja.",
         "Ce paiement ne figure dans aucune caisse.",
@@ -178,6 +183,9 @@ class CashSessionService:
             "max_held": _num(raw.get("CASH_MAX_HELD_XAF"), 0),
             "lift_hours": _num(raw.get("CASH_BLOCK_LIFT_HOURS"), 4),
             "denominations": js("CASH_DENOMINATIONS_XAF", {"notes": [], "coins": []}),
+            # Phase E5 monitoring (migration 353).
+            "discrepancy_escalation_hours": _num(raw.get("CASH_DISCREPANCY_ESCALATION_HOURS"), 24),
+            "stale_empty_hours": _num(raw.get("CASH_STALE_EMPTY_SESSION_HOURS"), 24),
         }
 
     @staticmethod

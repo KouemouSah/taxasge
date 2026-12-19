@@ -169,6 +169,10 @@ def _register_treasury(registry: ToolRegistry) -> None:
             _FUNC_DECLS as TREASURY_FUNC_DECLS,
             SYSTEM_PROMPT_TEMPLATE as TREASURY_PROMPT_TEMPLATE,
         )
+        # E5: the Treasury runs counters — cash session tools are core.
+        from app.modules.shared.services.supervisor_cash_tools import (
+            CASH_FUNCTION_MAP, CASH_FUNC_DECLS, CASH_PROMPT_FRAGMENT,
+        )
         from datetime import datetime, timezone
 
         def treasury_prompt_fn(_ctx: dict) -> str:
@@ -178,7 +182,7 @@ def _register_treasury(registry: ToolRegistry) -> None:
             return TREASURY_PROMPT_TEMPLATE.format(
                 current_date=now.strftime("%Y-%m-%d"),
                 day_of_week=DAYS_ES[now.weekday()],
-            )
+            ) + CASH_PROMPT_FRAGMENT
 
         # Import artifacts builder — use unbound method to avoid creating orphan instance
         artifacts_builder = None
@@ -193,8 +197,8 @@ def _register_treasury(registry: ToolRegistry) -> None:
             pass
 
         registry.register("treasury", ToolSet(
-            function_declarations=TREASURY_FUNC_DECLS,
-            function_map=TREASURY_FUNCTION_MAP,
+            function_declarations=list(TREASURY_FUNC_DECLS) + list(CASH_FUNC_DECLS),
+            function_map={**TREASURY_FUNCTION_MAP, **CASH_FUNCTION_MAP},
             prompt_fn=treasury_prompt_fn,
             artifacts_builder=artifacts_builder,
             max_tool_rounds=3,
@@ -259,6 +263,10 @@ def supervisor_tool_groups(ctx: dict) -> Set[str]:
     # treasury.validate_payment — resolved from the DB by analyst_routes).
     if (ctx or {}).get("collects_payments"):
         groups.add("collection")
+    # E5: cash sessions — counter cash of entities collecting themselves,
+    # field cash of entities running inspection missions.
+    if "collection" in groups or "inspection" in groups:
+        groups.add("cash")
     return groups
 
 
@@ -288,6 +296,9 @@ def _register_supervisor(registry: ToolRegistry) -> None:
         from app.modules.shared.services.supervisor_collection_tools import (
             COLLECTION_FUNCTION_MAP, COLLECTION_FUNC_DECLS, COLLECTION_PROMPT_FRAGMENT,
         )
+        from app.modules.shared.services.supervisor_cash_tools import (
+            CASH_FUNCTION_MAP, CASH_FUNC_DECLS, CASH_PROMPT_FRAGMENT,
+        )
 
         # Base tools for every supervisor; domain groups only for the
         # entities whose workflows need them (see supervisor_tool_groups).
@@ -298,6 +309,7 @@ def _register_supervisor(registry: ToolRegistry) -> None:
             "license": (list(LICENSE_FUNC_DECLS), dict(LICENSE_FUNCTION_MAP)),
             "appointment": (list(APPOINTMENT_FUNC_DECLS), dict(APPOINTMENT_FUNCTION_MAP)),
             "collection": (list(COLLECTION_FUNC_DECLS), dict(COLLECTION_FUNCTION_MAP)),
+            "cash": (list(CASH_FUNC_DECLS), dict(CASH_FUNCTION_MAP)),
         }
 
         def composable_prompt_fn(ctx: dict) -> str:
@@ -324,6 +336,8 @@ def _register_supervisor(registry: ToolRegistry) -> None:
                 prompt += APPOINTMENT_PROMPT_FRAGMENT
             if "collection" in groups:
                 prompt += COLLECTION_PROMPT_FRAGMENT
+            if "cash" in groups:
+                prompt += CASH_PROMPT_FRAGMENT
 
             return prompt
 
@@ -355,7 +369,7 @@ def _register_supervisor(registry: ToolRegistry) -> None:
             f"ToolRegistry: supervisor registered with {len(all_func_decls)} base tools "
             f"(+ groups: {len(INSPECTION_FUNC_DECLS)} inspection, "
             f"{len(LICENSE_FUNC_DECLS)} license, {len(APPOINTMENT_FUNC_DECLS)} appointment, "
-            f"{len(COLLECTION_FUNC_DECLS)} collection)"
+            f"{len(COLLECTION_FUNC_DECLS)} collection, {len(CASH_FUNC_DECLS)} cash)"
         )
     except ImportError as e:
         logger.warning(f"ToolRegistry: supervisor registration failed: {e}")

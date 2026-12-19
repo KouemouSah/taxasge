@@ -7019,7 +7019,8 @@ async def get_supervisor_overview(
     cache = get_cache()
     loc_suffix = f":{effective_location_id}" if effective_location_id else ""
     # v2 (2026-05-06): bumped after Bug 1 fix to invalidate stale cross-entity cache
-    cache_key = f"treasury:supervisor_overview:v2:{days}{loc_suffix}"
+    # v3 (2026-12-19): additive "cash" block (phase E5)
+    cache_key = f"treasury:supervisor_overview:v3:{days}{loc_suffix}"
     cached = await cache.get(cache_key)
     if cached:
         # Inject is_main_office flag for frontend to know whether to show filter
@@ -7242,8 +7243,23 @@ async def get_supervisor_overview(
                 "currently_pending": row["currently_pending"] or 0,
             }
 
-    # Execute all 7 queries in parallel — each with its own pooled connection
-    payment_flow, agent_load, sla_alerts, method_dist, top_services, recent, sla_compliance = await asyncio.gather(
+    async def q_cash():
+        """Cash module block (phase E5): unremitted / to count / variances /
+        blocked agents, on the effective site. Absent tables (migration 351
+        not applied yet) → None, the rest of the overview is unaffected."""
+        from app.modules.payments.services.cash_stats_service import CashStatsService
+        try:
+            async with db_manager.get_connection() as conn:
+                return await CashStatsService.compact(
+                    conn, site_id=effective_location_id, days=days,
+                )
+        except Exception as e:
+            logger.warning(f"Supervisor overview cash block unavailable: {e}")
+            return None
+
+    # Execute all 8 queries in parallel — each with its own pooled connection
+    (payment_flow, agent_load, sla_alerts, method_dist, top_services, recent,
+     sla_compliance, cash_block) = await asyncio.gather(
         q_payment_flow(),
         q_agent_load(),
         q_sla_alerts(),
@@ -7251,6 +7267,7 @@ async def get_supervisor_overview(
         q_top_services(),
         q_recent_activity(),
         q_sla_compliance(),
+        q_cash(),
     )
 
     result = {
@@ -7262,6 +7279,7 @@ async def get_supervisor_overview(
         "method_distribution": method_dist,
         "top_services": top_services,
         "recent_activity": recent,
+        "cash": cash_block,
         "period_days": days,
         "is_main_office": is_main_office,
         "generated_at": now.isoformat(),
