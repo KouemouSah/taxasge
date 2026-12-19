@@ -4990,6 +4990,11 @@ window.__I18N__.es = {
       "next": "Siguiente: Supervisor Tesoro →"
     },
     "page72": {
+    "s12": {
+      "title": "12. Cuentas de cobro, proveedores de pago y pagos a revisar",
+      "body": "<em>Tesoro › Configuración › Cuentas de cobro</em> lista las cuentas bancarias de cada entidad (números enmascarados). Una cuenta con la insignia <strong>FICTICIA</strong> (número <code>MOCK-…</code>) es provisional: nunca se imprime en un documento del ciudadano y queda desactivada automáticamente en producción. Una alerta señala las entidades sin cuenta real. La matriz <em>¿Quién cobra?</em> decide, por entidad y canal (ventanilla, transferencia, electrónico), si cobra el Tesoro (por defecto, con reversión posterior) o la propia entidad, lo que exige una cuenta de cobro activa. La licencia se paga siempre en un único pago al cobrador configurado. La cuenta beneficiaria queda fijada en cada pago.",
+      "body2": "<em>Configuración › Proveedores de pago</em> indica qué pasarelas están disponibles en este entorno y qué les falta (especificación, activación, secretos, notificaciones); los valores secretos nunca se muestran. El ciudadano solo ve los medios de pago de un proveedor <em>Disponible</em>. <em>Pagos a revisar</em> (también accesible desde el panel y la conciliación, con el número de casos abiertos) reúne los eventos de pasarela que el sistema no aplicó solo: importe o moneda distintos, pago tardío, referencia desconocida. Decida — aplicar (solo pago tardío), reembolso necesario (el abono pasa <em>En litigio</em>, filtro disponible en la conciliación) o vincular a un pago completado — siempre con una justificación de 10 caracteres como mínimo."
+    },
     "s11": {
       "title": "11. Entregas de caja e informes de caja",
       "body": "<em>Tesoro › Entregas a contar</em> lista las cajas entregadas (filtros: estado, ventanilla/terreno, sede). Escanee o pegue el QR de entrega y cuente con el billetaje: la diferencia se muestra en directo. Sin diferencia (tolerancia 0 XAF) la caja se contabiliza; con diferencia, recuente o acéptela con una justificación, que debe dar una persona distinta del último contador. Nadie puede contar una caja que cobró. Desde la misma pantalla puede levantar temporalmente el bloqueo de un agente (motivo obligatorio) y descargar el acta de arqueo.",

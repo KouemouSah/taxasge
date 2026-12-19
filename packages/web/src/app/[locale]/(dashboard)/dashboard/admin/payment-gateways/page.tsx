@@ -58,6 +58,7 @@ import {
   useUpdateBankConfiguration,
 } from '@/modules/treasury/hooks';
 import type { BankConfiguration } from '@/modules/treasury/types';
+import { usePaymentProviders } from '@/modules/treasury/hooks/useCollection';
 
 const PAYMENT_METHODS = ['mobile_money', 'card', 'bank_transfer'] as const;
 
@@ -103,6 +104,13 @@ export default function PaymentGatewaysPage() {
   const [formData, setFormData] = useState<GatewayFormData>(defaultFormData);
 
   const { data: configurations, isLoading, error, refetch } = useBankConfigurations(false);
+  // Webhook secret status per bank (Secret Manager, phase F1/F6) — present or missing, never the value.
+  const { data: providers } = usePaymentProviders();
+  const tCollection = useTranslations('treasuryCollection');
+  const webhookReady = (bankCode: string): boolean | undefined => {
+    const p = providers?.find((x) => x.code === bankCode);
+    return p ? p.webhook_configured : undefined;
+  };
   const createMutation = useCreateBankConfiguration();
   const updateMutation = useUpdateBankConfiguration();
 
@@ -321,6 +329,16 @@ export default function PaymentGatewaysPage() {
                           </Badge>
                         ) : (
                           <span className="text-muted-foreground text-xs">-</span>
+                        )}
+                        {config.supportsWebhooks && webhookReady(String(config.bankCode)) !== undefined && (
+                          <Badge
+                            variant={webhookReady(String(config.bankCode)) ? 'outline' : 'destructive'}
+                            className="ml-1 text-xs"
+                          >
+                            {webhookReady(String(config.bankCode))
+                              ? tCollection('providers.webhookOk')
+                              : tCollection('providers.webhookMissing')}
+                          </Badge>
                         )}
                       </TableCell>
                       <TableCell>

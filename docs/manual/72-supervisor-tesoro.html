@@ -334,6 +334,12 @@
           <p data-i18n-html="page72.s11.body2"><em>Tesoro › Informes de caja</em> muestra el efectivo no entregado, lo entregado por contar, el efectivo y los cheques contabilizados, las diferencias, el porcentaje de cajas sin diferencia, el plazo medio de entrega, los agentes bloqueados, los riesgos por agente, el reparto por entidad beneficiaria y por sede, y un gráfico diario. El botón <em>Diario de caja</em> genera la exportación <code>cash_journal</code> (PDF, Excel, CSV o JSON), también disponible en Exportaciones.</p>
         </section>
 
+        <section>
+          <h2 data-i18n="page72.s12.title">12. Cuentas de cobro, proveedores de pago y pagos a revisar</h2>
+          <p data-i18n-html="page72.s12.body"><em>Tesoro › Configuración › Cuentas de cobro</em> lista las cuentas bancarias de cada entidad (números enmascarados). Una cuenta con la insignia <strong>FICTICIA</strong> (número <code>MOCK-…</code>) es provisional: nunca se imprime en un documento del ciudadano y queda desactivada automáticamente en producción. Una alerta señala las entidades sin cuenta real. La matriz <em>¿Quién cobra?</em> decide, por entidad y canal (ventanilla, transferencia, electrónico), si cobra el Tesoro (por defecto, con reversión posterior) o la propia entidad, lo que exige una cuenta de cobro activa. La licencia se paga siempre en un único pago al cobrador configurado. La cuenta beneficiaria queda fijada en cada pago.</p>
+          <p data-i18n-html="page72.s12.body2"><em>Configuración › Proveedores de pago</em> indica qué pasarelas están disponibles en este entorno y qué les falta (especificación, activación, secretos, notificaciones); los valores secretos nunca se muestran. El ciudadano solo ve los medios de pago de un proveedor <em>Disponible</em>. <em>Pagos a revisar</em> (también accesible desde el panel y la conciliación, con el número de casos abiertos) reúne los eventos de pasarela que el sistema no aplicó solo: importe o moneda distintos, pago tardío, referencia desconocida. Decida — aplicar (solo pago tardío), reembolso necesario (el abono pasa <em>En litigio</em>, filtro disponible en la conciliación) o vincular a un pago completado — siempre con una justificación de 10 caracteres como mínimo.</p>
+        </section>
+
       </div>
 
       <nav class="pagination">

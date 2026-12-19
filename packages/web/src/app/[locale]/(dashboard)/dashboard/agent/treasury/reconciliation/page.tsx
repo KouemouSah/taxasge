@@ -70,8 +70,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useUnreconciledTransactions, useReconcileTransaction, useReconciliationSuggestions, useAutoMatch, usePendingPayments } from '@/modules/treasury/hooks';
 import { useTreasuryStats } from '@/modules/treasury/hooks/useTreasuryStats';
 import { treasuryApi } from '@/modules/treasury/services/api';
-import type { BankTransaction, BankTransactionParams, ReconciliationSuggestion, SearchPaymentResult, PendingPayment } from '@/modules/treasury/types';
+import type { BankTransaction, BankTransactionParams, TransactionStatus, ReconciliationSuggestion, SearchPaymentResult, PendingPayment } from '@/modules/treasury/types';
 import { cn } from '@/lib/utils';
+import { GatewayReviewLink } from '@/modules/treasury/components/GatewayReviewLink';
+
+// Bank movement statuses (webhooks.models.TransactionStatus) + "all".
+// 'disputed' = credit flagged "refund required" from the gateway review queue.
+const BANK_TX_STATUS_FILTERS: ReadonlyArray<TransactionStatus | 'all'> = ['unreconciled', 'reconciled', 'disputed', 'all'];
 
 const PAGE_SIZE = 20;
 const SP_PAGE_SIZE = 10;
@@ -210,6 +215,8 @@ export default function TreasuryReconciliationPage() {
         return <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">{t('reconciliationPage.status.reconciled')}</Badge>;
       case 'failed':
         return <Badge variant="destructive">{t('reconciliationPage.status.failed')}</Badge>;
+      case 'disputed':
+        return <Badge variant="destructive">{t('reconciliationPage.status.disputed')}</Badge>;
       default:
         return <Badge variant="secondary">{status}</Badge>;
     }
@@ -257,10 +264,13 @@ export default function TreasuryReconciliationPage() {
             {t('reconciliation.description')}
           </p>
         </div>
-        <Button onClick={() => refetch()} disabled={isLoading}>
-          <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-          {t('common.refresh')}
-        </Button>
+        <div className="flex items-center gap-2">
+          <GatewayReviewLink />
+          <Button onClick={() => refetch()} disabled={isLoading}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+            {t('common.refresh')}
+          </Button>
+        </div>
       </div>
 
       {/* Enriched KPIs — 6 cards (3x2 desktop, 2x3 mobile) */}
@@ -488,9 +498,11 @@ export default function TreasuryReconciliationPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="unreconciled">{t('reconciliationPage.statusFilter.unreconciled')}</SelectItem>
-                  <SelectItem value="reconciled">{t('reconciliationPage.statusFilter.reconciled')}</SelectItem>
-                  <SelectItem value="all">{t('reconciliationPage.statusFilter.all')}</SelectItem>
+                  {BANK_TX_STATUS_FILTERS.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {t(`reconciliationPage.statusFilter.${status}`)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               <div className="relative">

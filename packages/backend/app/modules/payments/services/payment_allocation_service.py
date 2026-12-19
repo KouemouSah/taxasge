@@ -89,7 +89,7 @@ async def beneficiary_totals(
     rows = await db.fetch("""
         SELECT pa.beneficiary_entity_code AS beneficiary,
                COALESCE(e.name, pa.beneficiary_entity_code) AS beneficiary_name,
-               sp.entity_code AS collector,
+               COALESCE(sp.collector_entity_code, sp.entity_code) AS collector,
                COUNT(DISTINCT sp.id) FILTER (WHERE pa.applied_at IS NOT NULL) AS payments_received,
                COALESCE(SUM(pa.amount) FILTER (WHERE pa.applied_at IS NOT NULL), 0) AS principal_received,
                COALESCE(SUM(pa.penalty_amount) FILTER (WHERE pa.applied_at IS NOT NULL), 0) AS penalty_received,
@@ -139,7 +139,9 @@ async def reversement_basis(
     db, *, start: datetime, end: datetime, beneficiary: Optional[str], period: str,
 ) -> List[Dict[str, Any]]:
     """Amounts to transfer per beneficiary per period: allocations of completed
-    payments, net of what the beneficiary collected itself (collector = beneficiary)."""
+    payments, net of what the beneficiary collected itself (collector = beneficiary).
+    Collector = the frozen service_payments.collector_entity_code (F2), else
+    entity_code for rows older than migration 356."""
     if period not in PERIODS:
         raise ValueError("INVALID_PERIOD")
     rows = await db.fetch("""
@@ -152,12 +154,12 @@ async def reversement_basis(
                COALESCE(SUM(pa.penalty_amount), 0) AS penalty,
                COALESCE(SUM(pa.amount + pa.penalty_amount), 0) AS total,
                COALESCE(SUM(pa.amount + pa.penalty_amount)
-                        FILTER (WHERE sp.entity_code = pa.beneficiary_entity_code), 0)
+                        FILTER (WHERE COALESCE(sp.collector_entity_code, sp.entity_code) = pa.beneficiary_entity_code), 0)
                    AS collected_directly,
                COALESCE(SUM(pa.amount + pa.penalty_amount)
-                        FILTER (WHERE sp.entity_code <> pa.beneficiary_entity_code), 0)
+                        FILTER (WHERE COALESCE(sp.collector_entity_code, sp.entity_code) <> pa.beneficiary_entity_code), 0)
                    AS to_transfer,
-               array_agg(DISTINCT sp.entity_code) AS collectors
+               array_agg(DISTINCT COALESCE(sp.collector_entity_code, sp.entity_code)) AS collectors
         FROM payment_allocations pa
         JOIN service_payments sp ON sp.id = pa.payment_id
         LEFT JOIN entities e ON e.code = pa.beneficiary_entity_code

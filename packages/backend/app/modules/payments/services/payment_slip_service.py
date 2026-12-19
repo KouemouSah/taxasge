@@ -41,6 +41,7 @@ SLIP_TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "issued": "Emitido el",
         "where": "Lugar de pago",
         "where_default": "Oficina del Tesoro",
+        "account": "Cuenta de ingreso",
         "notice": (
             "Este documento NO es un recibo. El recibo oficial se emite "
             "después de la validación del pago por el agente."
@@ -73,6 +74,7 @@ SLIP_TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "issued": "Émis le",
         "where": "Lieu de paiement",
         "where_default": "Bureau du Trésor",
+        "account": "Compte de versement",
         "notice": (
             "Ce document n'est pas un reçu ; le reçu officiel est émis "
             "après validation par l'agent."
@@ -105,6 +107,7 @@ SLIP_TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "issued": "Issued on",
         "where": "Where to pay",
         "where_default": "Treasury office",
+        "account": "Deposit account",
         "notice": (
             "This document is NOT a receipt. The official receipt is issued "
             "once the agent validates the payment."
@@ -205,6 +208,12 @@ async def load_slip_data(db, payment_id: str) -> Optional[Dict[str, Any]]:
         return None
     data = dict(row)
     data["allocations"] = await load_slip_allocations(db, payment_id)
+    # Deposit account (F2): only for a bank transfer, only a real account —
+    # the single resolver never returns a MOCK placeholder.
+    data["collection_account"] = None
+    if data.get("payment_method") == "bank_transfer":
+        from app.modules.payments.services.bank_account_service import BankAccountService
+        data["collection_account"] = await BankAccountService.document_account(db, payment_id)
     return data
 
 
@@ -264,6 +273,7 @@ def generate_slip_pdf(data: Dict[str, Any]) -> bytes:
         payer=payer,
         issued_at=datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC"),
         where=", ".join(where_parts) if where_parts else texts["where_default"],
+        collection_account=data.get("collection_account"),
         qr_code_base64=receipt_service._generate_qr_code(slip_qr_payload(reference)),
         allocations=[
             {

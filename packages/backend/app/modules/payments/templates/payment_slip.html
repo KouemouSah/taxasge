@@ -41,6 +41,7 @@
         {% if workflow_name %}<tr><td class="label">{{ texts.service }}</td><td class="value">{{ workflow_name }}</td></tr>{% endif %}
         {% if payer %}<tr><td class="label">{{ texts.payer }}</td><td class="value">{{ payer }}</td></tr>{% endif %}
         <tr><td class="label">{{ texts.where }}</td><td class="value">{{ where }}</td></tr>
+        {% if collection_account %}<tr><td class="label">{{ texts.account }}</td><td class="value">{{ collection_account.holder }} — {{ collection_account.bank_name }} — {{ collection_account.account_number }}{% if collection_account.iban %} (IBAN {{ collection_account.iban }}){% endif %}</td></tr>{% endif %}
         <tr><td class="label">{{ texts.issued }}</td><td class="value">{{ issued_at }}</td></tr>
     </table>
     {% if allocations %}

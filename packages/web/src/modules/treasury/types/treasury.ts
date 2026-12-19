@@ -51,7 +51,8 @@ export type BankCode =
 export type TransactionStatus =
   | 'unreconciled'
   | 'reconciled'
-  | 'failed';
+  | 'failed'
+  | 'disputed';
 
 // =============================================================================
 // SERVICE PAYMENT (from service_payments table)
