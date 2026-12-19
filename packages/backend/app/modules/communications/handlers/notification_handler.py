@@ -1012,10 +1012,14 @@ class NotificationEventHandler:
                 except (ValueError, TypeError):
                     pass
 
-            # Substitute {{var}} with context values
-            for key, value in render_context.items():
-                if value is not None and not isinstance(value, (list, dict, tuple, bytes)):
-                    html = html.replace("{{" + key + "}}", str(value))
+            # Substitute {{var}} with context values, HTML-escaped (names,
+            # reasons and messages are user-controlled; same rule as
+            # EmailService: only *_html variables stay raw).
+            from app.modules.communications.services.email_service import EmailService
+            html = EmailService.render_html_variables(html, {
+                k: v for k, v in render_context.items()
+                if v is not None and not isinstance(v, (list, dict, tuple, bytes))
+            })
 
             # Clean any unreplaced {{variables}}
             html = re.sub(r'\{\{[a-zA-Z_]+\}\}', '', html)

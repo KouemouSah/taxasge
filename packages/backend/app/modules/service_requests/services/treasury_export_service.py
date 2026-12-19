@@ -1503,8 +1503,12 @@ class TreasuryExportService:
 
         buffer = BytesIO()
 
-        # Create DataFrame
-        df = pd.DataFrame(data)
+        # Create DataFrame. Text cells are neutralised: openpyxl writes any
+        # string starting with "=" as a live formula (CSV/formula injection).
+        df = pd.DataFrame([
+            {k: neutralize_formula(v) if isinstance(v, str) else v for k, v in row.items()}
+            for row in data
+        ])
 
         # Write to Excel buffer
         df.to_excel(buffer, index=False, engine="openpyxl")
@@ -2178,7 +2182,21 @@ class TreasuryExportService:
             return value.isoformat()
         if isinstance(value, Decimal):
             return str(value)
+        if isinstance(value, str):
+            return neutralize_formula(value)
         return str(value)
+
+
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def neutralize_formula(text: str) -> str:
+    """Prefix a quote to text that a spreadsheet would run as a formula
+    (OWASP CSV injection). Numbers are never passed here, so negative
+    amounts stay numeric."""
+    if text and text.startswith(_FORMULA_PREFIXES):
+        return "'" + text
+    return text
 
 
 # Singleton instance
