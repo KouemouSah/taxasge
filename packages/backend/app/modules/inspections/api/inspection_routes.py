@@ -13,7 +13,6 @@ from datetime import date, timezone
 from fastapi import APIRouter, HTTPException, Depends, Query, Request, UploadFile, File
 from fastapi.responses import JSONResponse
 
-from app.core.ids import same_id
 from app.core.idempotency import (
     IDEMPOTENCY_HEADER,
     _validate_idempotency_key,
@@ -296,149 +295,30 @@ async def get_supervisor_reconciliation(
     }
 
 
-@router.post("/reconcile/supervisor/{payment_id}/validate")
+@router.post(
+    "/reconcile/supervisor/{payment_id}/validate",
+    status_code=410,
+    deprecated=True,
+)
 async def validate_field_reconciliation(
     payment_id: UUID,
-    db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("inspection.reconcile_validate")),
 ):
-    """Supervisor validates a field cash collection (double validation).
+    """Superseded by the cash module (phase E3, decisions 2026-12-19).
 
-    Confirms the agent has reversed the cash to the treasury.
-    Transitions: field_collected → completed → on_payment_completed → routing.
+    Field cash is no longer certified one payment at a time without a
+    count: the inspector hands the whole field drawer over
+    (POST /treasury/cash/sessions/{id}/remit, QR) and the site supervisor
+    counts it (POST /treasury/cash/sessions/{id}/count). Booking the drawer
+    completes its field payments (obligations routed, REC receipts).
+    Answers 410 Gone with the coded, translated reason.
     """
-    try:
-        ctx = await InspectionService.resolve_inspector_context(
-            db, UUID(current_user.id)
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=403, detail=str(e))
-
-    if not ctx["is_supervisor"]:
-        raise HTTPException(status_code=403, detail="Supervisor only")
-
-    # Double validation: field_collected → completed
-    # Then trigger the SAME post-payment pipeline as normal
-    try:
-        async with db.transaction():
-            # Lock payment row — NOWAIT prevents 2 supervisors validating simultaneously.
-            # If another transaction holds the lock, raises asyncpg.LockNotAvailableError
-            # immediately instead of waiting (OWASP A04: race condition prevention).
-            payment = await db.fetchrow("""
-                SELECT sp.id, sp.workflow_status, sp.entity_code, sp.collection_type,
-                       sp.collected_by, fi.entity_id AS fi_entity_id,
-                       fi.entity_location_id AS fi_location_id
-                FROM service_payments sp
-                LEFT JOIN field_inspections fi ON fi.id = sp.field_inspection_id
-                WHERE sp.id = $1
-                FOR UPDATE OF sp NOWAIT
-            """, payment_id)
-
-            if not payment:
-                raise HTTPException(status_code=404, detail="Payment not found")
-            if payment["workflow_status"] != "field_collected":
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"Payment is not in 'field_collected' status (current: {payment['workflow_status']})"
-                )
-            if payment["entity_code"] != ctx["entity_code"]:
-                raise HTTPException(status_code=403, detail="Payment belongs to another entity")
-            # Site scope: a supervisor of Bata never certifies cash handed
-            # over in Malabo (city-scoped entities, non-main-office sites).
-            if payment["fi_entity_id"] is not None:
-                try:
-                    ensure_in_scope(ctx, payment["fi_entity_id"], payment["fi_location_id"])
-                except FieldError as e:
-                    raise to_http(e, user_lang(current_user))
-            # Segregation of duties: the person who collected the cash can
-            # never be the one who certifies it was handed over.
-            if same_id(payment["collected_by"], current_user.id):
-                raise HTTPException(
-                    status_code=403,
-                    detail="A collector cannot validate their own collection",
-                )
-
-            # 1. Update payment to completed
-            await db.execute("""
-                UPDATE service_payments
-                SET workflow_status = 'completed',
-                    status = 'completed',
-                    validated_by_agent_id = $1,
-                    validated_at = NOW(),
-                    paid_at = NOW(),
-                    -- Cash module (E2): this per-payment confirmation is the
-                    -- supervisor's count of that cash → booked. The session
-                    -- remittance flow (E3) supersedes this route.
-                    accounting_status = CASE
-                        WHEN accounting_status IN ('pending_remittance', 'remitted')
-                             OR accounting_status IS NULL
-                        THEN 'booked' ELSE accounting_status END,
-                    booked_at = CASE
-                        WHEN accounting_status = 'reversed' THEN booked_at
-                        ELSE NOW() END,
-                    updated_at = NOW()
-                WHERE id = $2 AND workflow_status = 'field_collected'
-            """, ctx["agent_profile_id"], payment_id)
-
-            # 2. Trigger obligation routing (SAME as treasury validation)
-            from app.modules.fiscal_services.services.license_service import (
-                LicenseService,
-            )
-            routed = await LicenseService.on_payment_completed(db, str(payment_id))
-
-            # 3. Audit trail
-            from app.modules.inspections.services.inspection_service import _log_audit
-            await _log_audit(
-                db, UUID(current_user.id),
-                "FIELD_RECONCILIATION_VALIDATED",
-                "service_payment", str(payment_id),
-                {"entity_code": ctx["entity_code"], "routed_obligations": routed},
-            )
-
-            logger.info(
-                f"Field reconciliation validated: payment {payment_id} "
-                f"by supervisor {current_user.id}, {routed} obligations routed"
-            )
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        err_str = str(e).lower()
-        if "lock" in err_str and ("not available" in err_str or "nowait" in err_str):
-            raise HTTPException(
-                status_code=409,
-                detail="This payment is being validated by another supervisor. Please try again."
-            )
-        logger.error(f"Field reconciliation failed: {e}")
-        raise HTTPException(status_code=500, detail="Reconciliation validation failed")
-
-    # Official REC receipt — AFTER the commit (slow PDF/storage I/O must not
-    # hold the payment row lock), from the committed row, so the public
-    # verification (amount + paid_at) matches. Same issuance path as a
-    # treasury-validated manual payment. A receipt failure never undoes the
-    # validation (the cash is already reconciled).
-    receipt_number = None
-    receipt_url = None
-    try:
-        from app.modules.payments.services.receipt_service import receipt_service
-        receipt = await receipt_service.issue_receipt_for_validated_payment(
-            db, str(payment_id), str(ctx["agent_profile_id"]),
-        )
-        receipt_number = receipt["receipt_number"]
-        receipt_url = receipt["receipt_url"]
-    except Exception as e:
-        logger.error(f"Receipt issuance failed for field payment {payment_id}: {e}")
-
-    return {
-        "payment_id": str(payment_id),
-        "status": "completed",
-        "routed_obligations": routed,
-        "validated_by": current_user.id,
-        "validated_by_agent_profile_id": str(ctx["agent_profile_id"]),
-        "receipt_number": receipt_number,
-        "receipt_url": receipt_url,
-    }
+    from app.modules.inspections.services.field_scope import error_detail
+    raise HTTPException(
+        status_code=410,
+        detail=error_detail("CASH_FIELD_RECONCILE_MOVED", lang=user_lang(current_user)),
+    )
 
 
 @router.get("/verify")

@@ -11993,7 +11993,8 @@
       "seal": "Procès-verbal de scellé",
       "mission_report": "Rapport de mission",
       "inspection_export": "Rapport d'inspections (export)",
-      "payment_attestation": "Attestation de paiement de licence"
+      "payment_attestation": "Attestation de paiement de licence",
+      "cash_arqueo": "Procès-verbal d'arqueo de caisse"
     },
     "state": {
       "conforme": "Conforme",
@@ -12010,7 +12011,8 @@
       "completed": "Terminée",
       "cancelled": "Annulée",
       "paid": "Payée — en traitement par les ministères",
-      "complete": "Licence délivrée"
+      "complete": "Licence délivrée",
+      "booked": "Caisse comptée et comptabilisée"
     },
     "field": {
       "code": "Code",
@@ -12029,7 +12031,12 @@
       "issuedAt": "Enregistré le",
       "fiscalYear": "Année fiscale",
       "progress": "Traitement ministériel",
-      "amountPaid": "Montant payé"
+      "amountPaid": "Montant payé",
+      "site": "Site",
+      "payments": "Encaissements",
+      "expected": "Attendu",
+      "counted": "Compté",
+      "variance": "Écart"
     },
     "progressValue": "{processed} sur {total} obligations traitées",
     "attestationNote": "Une attestation de paiement prouve le paiement, pas la licence : celle-ci est délivrée quand tous les ministères ont traité leur part."

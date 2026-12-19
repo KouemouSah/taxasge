@@ -357,10 +357,12 @@ def test_mission_completion_blocked_by_unremitted_cash_even_forced():
     assert "accounting_status IN ('pending_remittance', 'remitted')" in sql
 
 
-def test_legacy_field_reconciliation_books_the_payment():
-    from app.modules.inspections.api import inspection_routes
-    src = inspect.getsource(inspection_routes.validate_field_reconciliation)
-    assert "accounting_status = CASE" in src and "'booked'" in src
+def test_field_cash_is_booked_by_the_session_count():
+    # E3: the per-payment field reconciliation is replaced by the drawer
+    # count; booking the drawer books its payments.
+    from app.modules.payments.services.cash_remittance_service import CashRemittanceService
+    src = inspect.getsource(CashRemittanceService._book)
+    assert "accounting_status = 'booked'" in src and "_complete_field_payments" in src
 
 
 # ------------------------------------------------------------ API + i18n
@@ -372,12 +374,14 @@ def test_routes_permissions():
         names = [getattr(c, "__qualname__", "") for c in deps]
         perms[route.path] = names
     src = inspect.getsource(cash_routes)
-    assert src.count('permission_required("cash_session.manage")') == 3
-    assert src.count('permission_required("cash_remittance.validate")') == 1
-    assert set(perms) == {
+    # E1/E2: current/open/close; E3: remit + remit-qr
+    assert src.count('permission_required("cash_session.manage")') == 5
+    # E1/E2: lift; E3: queue, lookup, count, resolve
+    assert src.count('permission_required("cash_remittance.validate")') == 5
+    assert {
         "/treasury/cash/sessions/current", "/treasury/cash/sessions/open",
         "/treasury/cash/sessions/close", "/treasury/cash/blocks/{agent_id}/lift",
-    }
+    } <= set(perms)
 
 
 def test_request_models_reject_bad_input():

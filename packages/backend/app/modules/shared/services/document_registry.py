@@ -34,6 +34,9 @@ DOC_TYPES = frozenset({
     # Licence payment attestation (migration 346): proves the payment, NOT
     # the licence — its QR shows the live ministry processing progress.
     "payment_attestation",
+    # Cash count report of a booked drawer (phase E4, migration 351):
+    # aggregated amounts only, no personal data.
+    "cash_arqueo",
 })
 SNAPSHOT_TYPES = frozenset({"inspection_export"})
 
@@ -298,6 +301,28 @@ async def public_view(db: asyncpg.Connection, code: str, token: Optional[str]) -
         if detail is None:
             return None
         view.update(detail)
+        return view
+    if doc_type == "cash_arqueo":
+        row = await db.fetchrow(
+            """
+            SELECT cs.kind, cs.status, cs.business_date, cs.opening_float,
+                   cs.expected_cash, cs.expected_check, cs.counted_cash,
+                   cs.counted_check, cs.variance, cs.payments_count,
+                   el.location_name
+            FROM cash_sessions cs
+            LEFT JOIN entity_locations el ON el.id = cs.treasury_location_id
+            WHERE cs.id = $1
+            """,
+            reg["source_id"],
+        )
+        if not row or row["status"] != "booked":
+            return None
+        from app.modules.payments.services.cash_arqueo_service import arqueo_public_summary
+        view.update({
+            "document_date": _iso(row["business_date"]),
+            "state": "booked",
+            "summary": arqueo_public_summary(dict(row), row["location_name"]),
+        })
         return view
     if doc_type == "mission_report":
         row = await db.fetchrow(

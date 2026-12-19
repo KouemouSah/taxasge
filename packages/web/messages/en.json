@@ -11993,7 +11993,8 @@
       "seal": "Seal notice",
       "mission_report": "Mission report",
       "inspection_export": "Inspections report (export)",
-      "payment_attestation": "License payment attestation"
+      "payment_attestation": "License payment attestation",
+      "cash_arqueo": "Cash count report (arqueo)"
     },
     "state": {
       "conforme": "Compliant",
@@ -12010,7 +12011,8 @@
       "completed": "Completed",
       "cancelled": "Cancelled",
       "paid": "Paid — being processed by the ministries",
-      "complete": "License issued"
+      "complete": "License issued",
+      "booked": "Cash counted and booked"
     },
     "field": {
       "code": "Code",
@@ -12029,7 +12031,12 @@
       "issuedAt": "Registered on",
       "fiscalYear": "Fiscal year",
       "progress": "Ministry processing",
-      "amountPaid": "Amount paid"
+      "amountPaid": "Amount paid",
+      "site": "Site",
+      "payments": "Collections",
+      "expected": "Expected",
+      "counted": "Counted",
+      "variance": "Variance"
     },
     "progressValue": "{processed} of {total} obligations processed",
     "attestationNote": "A payment attestation proves the payment, not the license: the license is issued once every ministry has processed its part."

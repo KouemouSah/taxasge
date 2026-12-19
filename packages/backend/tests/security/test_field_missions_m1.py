@@ -572,8 +572,12 @@ class TestSupervisorViews:
     def test_reconcile_list_and_validation_are_site_scoped(self):
         lst = _fn("modules/inspections/api/inspection_routes.py", "get_supervisor_reconciliation")
         assert "location_filter(ctx)" in lst
+        # E3: per-payment validation is gone (410); field cash is counted
+        # per drawer by a supervisor of the session's site.
         val = _fn("modules/inspections/api/inspection_routes.py", "validate_field_reconciliation")
-        assert "ensure_in_scope(ctx, payment['fi_entity_id'], payment['fi_location_id'])" in val
+        assert "CASH_FIELD_RECONCILE_MOVED" in val
+        from app.modules.payments.services.cash_remittance_service import CashRemittanceService
+        assert "sup.entity_location_id = cs.treasury_location_id" in CashRemittanceService.scope_sql("$2")
 
     def test_dashboard_lists_are_site_scoped(self):
         src = _fn(SVC, "get_supervisor_dashboard")

@@ -8559,6 +8559,7 @@ class ExportType(str, Enum):
     BANK_CENTRAL = "bank_central"
     AUDIT_REPORT = "audit_report"
     RECONCILIATION = "reconciliation"
+    CASH_JOURNAL = "cash_journal"
     CUSTOM = "custom"
 
 
@@ -8915,6 +8916,7 @@ async def generate_treasury_export(
         "bank_central":    ["xml", "xlsx"],
         "audit_report":    ["xlsx", "csv"],
         "reconciliation":  ["xlsx", "csv"],
+        "cash_journal":    ["pdf", "xlsx", "csv", "json"],
         "custom":          ["csv", "xlsx", "pdf", "json"],
     }
     allowed = SUPPORTED_FORMATS.get(request.export_type.value, ["csv", "xlsx"])

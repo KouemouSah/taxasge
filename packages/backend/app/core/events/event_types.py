@@ -320,6 +320,22 @@ class EventType(str, Enum):
     the company owner is notified (M2)"""
 
     # ==========================================================================
+    # CASH MODULE EVENTS (phase E3)
+    # ==========================================================================
+
+    CASH_SESSION_REMITTED = "cash.session.remitted"
+    """An agent handed a cash drawer over — the site supervisors must count it"""
+
+    CASH_VARIANCE_DETECTED = "cash.variance.detected"
+    """A count does not match the expected amount — agent + next level"""
+
+    CASH_SESSION_BOOKED = "cash.session.booked"
+    """A drawer was counted and booked (arqueo available) — the agent"""
+
+    CASH_REMITTANCE_LATE = "cash.remittance.late"
+    """A drawer was not handed over in time (job, phase E5)"""
+
+    # ==========================================================================
     # FIELD MISSION EVENTS
     # ==========================================================================
 
