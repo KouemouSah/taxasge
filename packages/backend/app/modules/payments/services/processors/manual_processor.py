@@ -21,6 +21,10 @@ from loguru import logger
 from app.modules.payments.models.payment import PaymentMethod, PaymentStatus
 from app.core.events import EventBus, EventType
 
+from app.modules.payments.services.cash_session_service import (
+    CashError,
+    CashSessionService,
+)
 from .base import (
     PaymentProcessorBase,
     ProcessorType,
@@ -315,8 +319,23 @@ class ManualValidationProcessor(PaymentProcessorBase):
                   AND workflow_status::text = ANY($5::text[])
                 RETURNING *
             """
+            raw_method = payment.get("payment_method")
+            method = str(getattr(raw_method, "value", raw_method) or "")
+            is_cash = method in ("cash", "check")
             async with db.transaction():
                 await db.execute("SET LOCAL lock_timeout = '5s'")
+                # Cash module (E2): the validating agent's drawer, locked
+                # BEFORE the payment row (lock order session → payment).
+                # Refused (423) when the agent must hand over their cash.
+                session = None
+                if is_cash:
+                    session = await CashSessionService.acquire_session(
+                        db, UUID(agent_user_id), "counter",
+                        method=method,
+                        entity_code=payment.get("entity_code"),
+                        location_id=payment.get("treasury_location_id"),
+                        agent_profile_id=UUID(str(agent_profile_id)),
+                    )
                 updated = await db.fetchrow(
                     update_query,
                     payment_id,
@@ -331,6 +350,11 @@ class ManualValidationProcessor(PaymentProcessorBase):
                         status=PaymentStatus.PENDING,
                         error="Payment was already processed by another action",
                         error_code=ALREADY_PROCESSED,
+                    )
+                if session is not None:
+                    await CashSessionService.attach_payment(
+                        db, session, updated["id"], method,
+                        updated["total_amount"], UUID(agent_user_id),
                     )
                 await self._sync_request_after_validation(
                     db, payment, paid_at, agent_profile_id
@@ -365,6 +389,14 @@ class ManualValidationProcessor(PaymentProcessorBase):
                 receipt_number, receipt_url, receipt_pdf_bytes,
             )
 
+        except CashError as e:
+            # Coded refusal (blocked drawer…): nothing was written.
+            return PaymentStatusResult(
+                payment_id=payment_id,
+                status=PaymentStatus.PENDING,
+                error=str(e),
+                error_code=e.code,
+            )
         except Exception as e:
             logger.error(f"Error validating manual payment: {e}")
             return PaymentStatusResult(

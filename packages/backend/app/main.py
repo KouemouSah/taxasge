@@ -1609,6 +1609,16 @@ except Exception as e:
     logger.error(f"❌ Licence payment plans router failed: {e}")
     logger.error(traceback.format_exc())
 
+# Cash sessions — the agent's drawer (phase E2)
+try:
+    from app.modules.payments.api.cash_routes import router as cash_router
+    app.include_router(cash_router, prefix="/api/v1", tags=["treasury-cash"])
+    routers_loaded.append("treasury_cash")
+    logger.info("✅ Treasury cash router loaded (phase E2)")
+except Exception as e:
+    logger.error(f"❌ Treasury cash router failed: {e}")
+    logger.error(traceback.format_exc())
+
 # Try to load OMS agent processing router (Module - OMS Post-Payment)
 try:
     from app.modules.fiscal_services.api.oms_agent_routes import router as oms_agent_router

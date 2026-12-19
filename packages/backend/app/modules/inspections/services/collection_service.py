@@ -52,6 +52,7 @@ from app.modules.fiscal_services.services.oms_agent_service import OmsAgentServi
 from app.modules.inspections.repositories.inspection_repository import (
     InspectionRepository,
 )
+from app.modules.payments.services.cash_session_service import CashSessionService
 from app.modules.inspections.services.field_scope import (
     FieldConflictError,
     FieldError,
@@ -322,6 +323,17 @@ class CollectionService:
             if locked["payment_collected"]:
                 raise FieldConflictError("PAYMENT_ALREADY_COLLECTED")
 
+            # ── Lock 3: the inspector's field cash session (E2) ────────
+            # Auto-opened at the first collection; refused (423) when the
+            # inspector must hand over their cash first. Taken before the
+            # payment row (lock order session → payment).
+            cash_session = await CashSessionService.acquire_session(
+                conn, user_id, "field",
+                method=method,
+                entity_code=inspection.get("entity_code"),
+                mission_id=inspection.get("mission_id"),
+            )
+
             # ── Obligations re-read under the locks ────────────────────
             obls = await conn.fetch(
                 """
@@ -493,6 +505,9 @@ class CollectionService:
                 raise FieldConflictError("PAYMENT_ALREADY_COLLECTED") from exc
 
             await LicencePaymentService.insert_allocations(conn, payment_id, lines)
+            await CashSessionService.attach_payment(
+                conn, cash_session, payment_id, method, received, user_id,
+            )
 
             # ── Obligations → payment_pending (D2) ─────────────────────
             # Every obligation must move: a smaller row count means another

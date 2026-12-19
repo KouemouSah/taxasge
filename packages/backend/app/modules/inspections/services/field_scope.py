@@ -178,6 +178,14 @@ FIELD_ERROR_MESSAGES: Dict[str, tuple] = {
         "The formal notice is not settled: give the justification to lift the "
         "seal (at least 10 characters).",
     ),
+    "MISSION_FIELD_CASH_UNREMITTED": (
+        "Hay efectivo cobrado en esta misión que aún no se entregó. Los "
+        "inspectores deben remitir su caja antes del cierre.",
+        "Des espèces encaissées pendant cette mission n'ont pas encore été "
+        "remises. Les inspecteurs doivent remettre leur caisse avant la clôture.",
+        "Cash collected during this mission has not been handed over yet. "
+        "Inspectors must remit their cash before completion.",
+    ),
     "MED_SETTLED": (
         "El requerimiento ya fue saldado por el pago de la empresa.",
         "La mise en demeure a déjà été soldée par le paiement de l'entreprise.",

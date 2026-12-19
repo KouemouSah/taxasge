@@ -3094,7 +3094,19 @@ def _raise_if_concurrent(result) -> None:
     ManualValidationProcessor). Prevents double validation / validate+reject."""
     from app.modules.payments.services.processors.base import ALREADY_PROCESSED
 
-    if getattr(result, "error_code", None) == ALREADY_PROCESSED:
+    code = getattr(result, "error_code", None)
+    if code and str(code).startswith("CASH_"):
+        # Cash module (E2): the agent's drawer refuses the payment (e.g. 423
+        # cash not handed over) — coded, translated answer.
+        from app.modules.payments.services.cash_session_service import (
+            CashBlockedError,
+            CashError,
+        )
+        from app.modules.inspections.services.field_scope import to_http
+
+        cls = CashBlockedError if code.startswith("CASH_BLOCKED") else CashError
+        raise to_http(cls(code))
+    if code == ALREADY_PROCESSED:
         raise TreasuryError(
             error_code=TreasuryErrorCode.ALREADY_VALIDATED,
             status_code=status.HTTP_409_CONFLICT,

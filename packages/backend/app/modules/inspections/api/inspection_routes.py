@@ -367,6 +367,16 @@ async def validate_field_reconciliation(
                     validated_by_agent_id = $1,
                     validated_at = NOW(),
                     paid_at = NOW(),
+                    -- Cash module (E2): this per-payment confirmation is the
+                    -- supervisor's count of that cash → booked. The session
+                    -- remittance flow (E3) supersedes this route.
+                    accounting_status = CASE
+                        WHEN accounting_status IN ('pending_remittance', 'remitted')
+                             OR accounting_status IS NULL
+                        THEN 'booked' ELSE accounting_status END,
+                    booked_at = CASE
+                        WHEN accounting_status = 'reversed' THEN booked_at
+                        ELSE NOW() END,
                     updated_at = NOW()
                 WHERE id = $2 AND workflow_status = 'field_collected'
             """, ctx["agent_profile_id"], payment_id)
