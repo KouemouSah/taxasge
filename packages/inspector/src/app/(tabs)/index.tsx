@@ -33,6 +33,7 @@ import { SkeletonStatsGrid, SkeletonListItem } from '@components/ui/skeleton';
 import { AnimatedSection } from '@components/ui/animated-section';
 import { QueryError } from '@components/ui/query-error';
 import { MyMissionCard } from '@modules/inspections/components/my-mission-card';
+import { FieldCashCard } from '@modules/cash/components/field-cash-card';
 
 export default function DashboardScreen() {
   const { t } = useTranslation();
@@ -122,6 +123,13 @@ export default function DashboardScreen() {
         {!isSupervisor && (
           <AnimatedSection delay={0}>
             <MyMissionCard />
+          </AnimatedSection>
+        )}
+
+        {/* Agent: field cash held / to hand over (phase E) */}
+        {!isSupervisor && (
+          <AnimatedSection delay={0}>
+            <FieldCashCard />
           </AnimatedSection>
         )}
 

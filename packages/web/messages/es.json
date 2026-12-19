@@ -7488,7 +7488,11 @@
       "banks": "Bancos",
       "paymentMethods": "Metodos de Pago",
       "analytics": "Analisis",
-      "stats": "KPIs"
+      "stats": "KPIs",
+      "cash": "Caja",
+      "myCash": "Mi caja",
+      "cashRemittances": "Remesas por contar",
+      "cashReports": "Informes de caja"
     },
     "stats": {
       "pendingValidation": "Pendientes Validacion",
@@ -8183,7 +8187,8 @@
         "bank_central": "BEAC",
         "audit_report": "Auditoria",
         "reconciliation": "Reconciliacion",
-        "custom": "Personalizado"
+        "custom": "Personalizado",
+        "cash_journal": "Diario de caja"
       },
       "typeDescriptions": {
         "sage_x3": "Export para integracion contable",
@@ -8191,7 +8196,8 @@
         "bank_central": "Formato Banco Central",
         "audit_report": "Reporte de auditoria interna",
         "reconciliation": "Export de reconciliacion bancaria",
-        "custom": "Export personalizado"
+        "custom": "Export personalizado",
+        "cash_journal": "Cajas, diferencias y reparto por entidad beneficiaria"
       },
       "formats": {
         "label": "Formato",
@@ -11275,7 +11281,9 @@
       "batchSelected": "{count} seleccionado(s)",
       "batchConfirmTitle": "Validación por lotes",
       "batchConfirmDesc": "¿Confirma la validación de {count} versement(s) por un total de {amount}?",
-      "batchValidating": "Validando {current}/{total}..."
+      "batchValidating": "Validando {current}/{total}...",
+      "movedToCash": "El efectivo de terreno ya no se valida pago por pago: el supervisor cuenta la caja que entrega el inspector y así contabiliza estos pagos.",
+      "openRemittances": "Contar las entregas"
     },
     "mission": {
       "planned": "Planificada",
@@ -12097,6 +12105,190 @@
       "lookupFailed": "La búsqueda falló.",
       "claimFailed": "No se pudo reservar el pago.",
       "renewFailed": "No se pudo prolongar la reserva."
+    }
+  },
+  "treasuryCash": {
+    "common": {
+      "loading": "Cargando…",
+      "loadError": "No se pudieron cargar los datos",
+      "retry": "Reintentar",
+      "more": "Cargar más",
+      "arqueo": "Acta de arqueo (PDF)",
+      "forbidden": "Su rol no tiene acceso a esta pantalla de caja."
+    },
+    "errors": {
+      "title": "Operación de caja rechazada",
+      "network": "Sin conexión con el servidor"
+    },
+    "pages": {
+      "nav": "Navegación de caja",
+      "drawer": {
+        "tab": "Mi caja",
+        "title": "Mi caja",
+        "subtitle": "Abra, cierre y entregue su caja al supervisor"
+      },
+      "remittances": {
+        "tab": "Entregas a contar",
+        "title": "Entregas a contar",
+        "subtitle": "Cuente las cajas entregadas por los agentes y contabilícelas"
+      },
+      "reports": {
+        "tab": "Informes de caja",
+        "title": "Informes de caja",
+        "subtitle": "Efectivo no entregado, diferencias, plazos y diario de caja"
+      }
+    },
+    "kind": {
+      "counter": "Ventanilla",
+      "field": "Terreno"
+    },
+    "status": {
+      "open": "Abierta",
+      "closed": "Cerrada, por entregar",
+      "remitted": "Entregada",
+      "counted": "Contada",
+      "booked": "Contabilizada",
+      "discrepancy": "Diferencia",
+      "cancelled": "Anulada"
+    },
+    "method": {
+      "cash": "Efectivo",
+      "check": "Cheque"
+    },
+    "countRole": {
+      "declared": "Declarado por el agente (n.º {n})",
+      "counted": "Conteo n.º {n}"
+    },
+    "fields": {
+      "float": "Fondo de caja",
+      "cash": "Efectivo cobrado",
+      "checks": "Cheques",
+      "payments": "Pagos",
+      "expected": "Efectivo esperado",
+      "declared": "Declarado",
+      "variance": "Diferencia"
+    },
+    "billetage": {
+      "notes": "Billetes",
+      "coins": "Monedas",
+      "none": "Ninguna denominación configurada",
+      "piecesOf": "Número de piezas de {amount}",
+      "checks": "Cheques",
+      "checkCount": "Número de cheques (esperados: {expected})",
+      "checkTotal": "Importe de cheques (esperado: {expected})",
+      "total": "Total efectivo",
+      "expected": "Esperado",
+      "gap": "Diferencia",
+      "checkGap": "Diferencia en cheques: {amount}"
+    },
+    "block": {
+      "unremitted": "Caja bloqueada: entrega pendiente",
+      "ceiling": "Caja bloqueada: tope de efectivo alcanzado",
+      "unremittedDetail": "Una caja no entregada supera {hours} h ({days} d {rest} h). No puede cobrar efectivo.",
+      "ceilingDetail": "Efectivo en su poder: {held} (tope {max}).",
+      "contact": "Entregue su caja o contacte con su supervisor.",
+      "lifted": "Bloqueo levantado por el supervisor hasta el {until}."
+    },
+    "agent": {
+      "drawers": "Mis cajas",
+      "kind": "Tipo de caja",
+      "noDrawer": "Ninguna caja en curso. Se abre automáticamente con el primer cobro en efectivo.",
+      "openingFloat": "Fondo de caja inicial (opcional, XAF)",
+      "open": "Abrir la caja",
+      "autoOpenHint": "Sin fondo, la caja se abre sola con el primer pago validado.",
+      "drawerTitle": "Caja {number}",
+      "noSelection": "Seleccione una caja",
+      "closeHint": "Al final de la jornada, cierre la caja: ya no recibirá cobros y podrá entregarla.",
+      "closeNotes": "Observaciones (opcional)",
+      "close": "Cerrar la caja",
+      "remitHint": "Cuente sus billetes y monedas y declare lo que entrega al supervisor.",
+      "remit": "Entregar la caja",
+      "awaitingCount": "Caja entregada: en espera del conteo del supervisor.",
+      "inDiscrepancy": "El conteo muestra una diferencia: el supervisor recontará o justificará.",
+      "qrHint": "Muestre este código al supervisor para que cargue su caja.",
+      "qrAlt": "Código QR de entrega de caja",
+      "opened": "Caja abierta",
+      "closed": "Caja cerrada",
+      "remitted": "Caja entregada"
+    },
+    "ledger": {
+      "region": "Movimientos de la caja",
+      "title": "Movimientos ({count})",
+      "empty": "Sin movimientos",
+      "counts": "Declaraciones y conteos"
+    },
+    "filters": {
+      "status": "Estado",
+      "kind": "Tipo",
+      "site": "Sede",
+      "anyKind": "Todos los tipos",
+      "anySite": "Todas las sedes",
+      "toCount": "Por contar",
+      "remitted": "Entregadas",
+      "discrepancy": "Con diferencia",
+      "closed": "No entregadas",
+      "booked": "Contabilizadas"
+    },
+    "supervisor": {
+      "queue": "Cajas",
+      "scanLabel": "Escanear o pegar el QR de entrega",
+      "scanPlaceholder": "FACILCASH|…",
+      "scan": "Buscar la caja",
+      "qrInvalid": "Este código no es un QR de entrega de caja",
+      "empty": "Ninguna caja en esta vista",
+      "selectHint": "Seleccione una caja o escanee su QR",
+      "count": "Conteo",
+      "recount": "Reconteo",
+      "countNote": "Observación (opcional)",
+      "segregation": "No puede contar una caja que usted mismo haya cobrado o validado.",
+      "submitCount": "Registrar el conteo",
+      "resolveTitle": "Aceptar la diferencia",
+      "resolveHint": "Justificación obligatoria (10 caracteres mín.). Debe hacerlo otra persona distinta de quien hizo el último conteo.",
+      "resolve": "Contabilizar con la diferencia",
+      "liftTitle": "Levantar el bloqueo del agente",
+      "liftHint": "Motivo obligatorio (10 caracteres mín.). El levantamiento es temporal y queda registrado.",
+      "lift": "Levantar el bloqueo",
+      "booked": "Caja contabilizada",
+      "discrepancy": "Diferencia detectada: recuento o justificación necesarios",
+      "lifted": "Bloqueo levantado",
+      "liftReason": "Motivo del levantamiento"
+    },
+    "kpi": {
+      "unremitted": "No entregado",
+      "toCount": "Entregado por contar ({count} cajas)",
+      "booked": "Efectivo contabilizado",
+      "checks": "Cheques contabilizados",
+      "variance": "Diferencias",
+      "cleanRate": "Cajas sin diferencia",
+      "delay": "Plazo medio de entrega",
+      "blocked": "Agentes bloqueados"
+    },
+    "reports": {
+      "filters": "Filtros del informe",
+      "from": "Desde",
+      "to": "Hasta",
+      "format": "Formato",
+      "formats": {
+        "pdf": "PDF",
+        "xlsx": "Excel",
+        "csv": "CSV",
+        "json": "JSON"
+      },
+      "journal": "Diario de caja",
+      "byAgent": "Riesgos por agente",
+      "agent": "Agente",
+      "kind": "Tipo",
+      "oldest": "Más antiguo",
+      "sessions": "Cajas contabilizadas",
+      "blocked": "Bloqueado",
+      "byBeneficiary": "Por entidad beneficiaria",
+      "bySite": "Por sede",
+      "daily": "Efectivo contabilizado por día",
+      "empty": "Sin datos en el periodo",
+      "duration": "{days} d {hours} h"
+    },
+    "form": {
+      "reasonMin": "Mínimo {min} caracteres"
     }
   }
 }

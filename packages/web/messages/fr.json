@@ -7488,7 +7488,11 @@
       "banks": "Banques",
       "paymentMethods": "Modes de Paiement",
       "analytics": "Analyse",
-      "stats": "KPIs"
+      "stats": "KPIs",
+      "cash": "Caisse",
+      "myCash": "Ma caisse",
+      "cashRemittances": "Remises à compter",
+      "cashReports": "Rapports caisse"
     },
     "stats": {
       "pendingValidation": "En Attente Validation",
@@ -8183,7 +8187,8 @@
         "bank_central": "BEAC",
         "audit_report": "Audit",
         "reconciliation": "Reconciliation",
-        "custom": "Personnalise"
+        "custom": "Personnalise",
+        "cash_journal": "Journal de caisse"
       },
       "typeDescriptions": {
         "sage_x3": "Export pour integration comptable",
@@ -8191,7 +8196,8 @@
         "bank_central": "Format Banque Centrale",
         "audit_report": "Rapport d audit interne",
         "reconciliation": "Export de reconciliation bancaire",
-        "custom": "Export personnalise"
+        "custom": "Export personnalise",
+        "cash_journal": "Caisses, écarts et répartition par entité bénéficiaire"
       },
       "formats": {
         "label": "Format",
@@ -11275,7 +11281,9 @@
       "batchSelected": "{count} sélectionné(s)",
       "batchConfirmTitle": "Validation par lots",
       "batchConfirmDesc": "Confirmez-vous la validation de {count} versement(s) pour un total de {amount} ?",
-      "batchValidating": "Validation {current}/{total}..."
+      "batchValidating": "Validation {current}/{total}...",
+      "movedToCash": "Les espèces terrain ne se valident plus paiement par paiement : le superviseur compte la caisse remise par l’inspecteur, ce qui comptabilise ces paiements.",
+      "openRemittances": "Compter les remises"
     },
     "mission": {
       "planned": "Planifiée",
@@ -12097,6 +12105,190 @@
       "lookupFailed": "La recherche a échoué.",
       "claimFailed": "Impossible de réserver le paiement.",
       "renewFailed": "Impossible de prolonger la réservation."
+    }
+  },
+  "treasuryCash": {
+    "common": {
+      "loading": "Chargement…",
+      "loadError": "Impossible de charger les données",
+      "retry": "Réessayer",
+      "more": "Charger plus",
+      "arqueo": "Procès-verbal d'arqueo (PDF)",
+      "forbidden": "Votre rôle n’a pas accès à cet écran de caisse."
+    },
+    "errors": {
+      "title": "Opération de caisse refusée",
+      "network": "Pas de connexion au serveur"
+    },
+    "pages": {
+      "nav": "Navigation caisse",
+      "drawer": {
+        "tab": "Ma caisse",
+        "title": "Ma caisse",
+        "subtitle": "Ouvrez, clôturez et remettez votre caisse au superviseur"
+      },
+      "remittances": {
+        "tab": "Remises à compter",
+        "title": "Remises à compter",
+        "subtitle": "Comptez les caisses remises par les agents et comptabilisez-les"
+      },
+      "reports": {
+        "tab": "Rapports caisse",
+        "title": "Rapports caisse",
+        "subtitle": "Espèces non remises, écarts, délais et journal de caisse"
+      }
+    },
+    "kind": {
+      "counter": "Guichet",
+      "field": "Terrain"
+    },
+    "status": {
+      "open": "Ouverte",
+      "closed": "Clôturée, à remettre",
+      "remitted": "Remise",
+      "counted": "Comptée",
+      "booked": "Comptabilisée",
+      "discrepancy": "Écart",
+      "cancelled": "Annulée"
+    },
+    "method": {
+      "cash": "Espèces",
+      "check": "Chèque"
+    },
+    "countRole": {
+      "declared": "Déclaré par l'agent (n° {n})",
+      "counted": "Comptage n° {n}"
+    },
+    "fields": {
+      "float": "Fonds de caisse",
+      "cash": "Espèces encaissées",
+      "checks": "Chèques",
+      "payments": "Paiements",
+      "expected": "Espèces attendues",
+      "declared": "Déclaré",
+      "variance": "Écart"
+    },
+    "billetage": {
+      "notes": "Billets",
+      "coins": "Pièces",
+      "none": "Aucune coupure configurée",
+      "piecesOf": "Nombre de pièces de {amount}",
+      "checks": "Chèques",
+      "checkCount": "Nombre de chèques (attendus : {expected})",
+      "checkTotal": "Montant des chèques (attendu : {expected})",
+      "total": "Total espèces",
+      "expected": "Attendu",
+      "gap": "Écart",
+      "checkGap": "Écart sur les chèques : {amount}"
+    },
+    "block": {
+      "unremitted": "Caisse bloquée : remise en retard",
+      "ceiling": "Caisse bloquée : plafond d’espèces atteint",
+      "unremittedDetail": "Une caisse non remise dépasse {hours} h ({days} j {rest} h). Vous ne pouvez plus encaisser d’espèces.",
+      "ceilingDetail": "Espèces détenues : {held} (plafond {max}).",
+      "contact": "Remettez votre caisse ou contactez votre superviseur.",
+      "lifted": "Blocage levé par le superviseur jusqu’au {until}."
+    },
+    "agent": {
+      "drawers": "Mes caisses",
+      "kind": "Type de caisse",
+      "noDrawer": "Aucune caisse en cours. Elle s’ouvre automatiquement au premier encaissement en espèces.",
+      "openingFloat": "Fonds de caisse initial (facultatif, XAF)",
+      "open": "Ouvrir la caisse",
+      "autoOpenHint": "Sans fonds, la caisse s’ouvre seule au premier paiement validé.",
+      "drawerTitle": "Caisse {number}",
+      "noSelection": "Sélectionnez une caisse",
+      "closeHint": "En fin de journée, clôturez la caisse : elle ne reçoit plus d’encaissements et peut être remise.",
+      "closeNotes": "Observations (facultatif)",
+      "close": "Clôturer la caisse",
+      "remitHint": "Comptez vos billets et pièces et déclarez ce que vous remettez au superviseur.",
+      "remit": "Remettre la caisse",
+      "awaitingCount": "Caisse remise : en attente du comptage du superviseur.",
+      "inDiscrepancy": "Le comptage montre un écart : le superviseur recompte ou justifie.",
+      "qrHint": "Présentez ce code au superviseur pour qu’il charge votre caisse.",
+      "qrAlt": "QR code de remise de caisse",
+      "opened": "Caisse ouverte",
+      "closed": "Caisse clôturée",
+      "remitted": "Caisse remise"
+    },
+    "ledger": {
+      "region": "Mouvements de la caisse",
+      "title": "Mouvements ({count})",
+      "empty": "Aucun mouvement",
+      "counts": "Déclarations et comptages"
+    },
+    "filters": {
+      "status": "Statut",
+      "kind": "Type",
+      "site": "Site",
+      "anyKind": "Tous les types",
+      "anySite": "Tous les sites",
+      "toCount": "À compter",
+      "remitted": "Remises",
+      "discrepancy": "En écart",
+      "closed": "Non remises",
+      "booked": "Comptabilisées"
+    },
+    "supervisor": {
+      "queue": "Caisses",
+      "scanLabel": "Scanner ou coller le QR de remise",
+      "scanPlaceholder": "FACILCASH|…",
+      "scan": "Rechercher la caisse",
+      "qrInvalid": "Ce code n’est pas un QR de remise de caisse",
+      "empty": "Aucune caisse dans cette vue",
+      "selectHint": "Sélectionnez une caisse ou scannez son QR",
+      "count": "Comptage",
+      "recount": "Recomptage",
+      "countNote": "Observation (facultatif)",
+      "segregation": "Vous ne pouvez pas compter une caisse que vous avez encaissée ou validée.",
+      "submitCount": "Enregistrer le comptage",
+      "resolveTitle": "Accepter l’écart",
+      "resolveHint": "Justification obligatoire (10 caractères min.). Doit être faite par une autre personne que l’auteur du dernier comptage.",
+      "resolve": "Comptabiliser avec l’écart",
+      "liftTitle": "Lever le blocage de l’agent",
+      "liftHint": "Motif obligatoire (10 caractères min.). La levée est temporaire et tracée.",
+      "lift": "Lever le blocage",
+      "booked": "Caisse comptabilisée",
+      "discrepancy": "Écart détecté : recomptage ou justification nécessaire",
+      "lifted": "Blocage levé",
+      "liftReason": "Motif de la levée"
+    },
+    "kpi": {
+      "unremitted": "Non remis",
+      "toCount": "Remis à compter ({count} caisses)",
+      "booked": "Espèces comptabilisées",
+      "checks": "Chèques comptabilisés",
+      "variance": "Écarts",
+      "cleanRate": "Caisses sans écart",
+      "delay": "Délai moyen de remise",
+      "blocked": "Agents bloqués"
+    },
+    "reports": {
+      "filters": "Filtres du rapport",
+      "from": "Du",
+      "to": "Au",
+      "format": "Format",
+      "formats": {
+        "pdf": "PDF",
+        "xlsx": "Excel",
+        "csv": "CSV",
+        "json": "JSON"
+      },
+      "journal": "Journal de caisse",
+      "byAgent": "Risques par agent",
+      "agent": "Agent",
+      "kind": "Type",
+      "oldest": "Plus ancien",
+      "sessions": "Caisses comptabilisées",
+      "blocked": "Bloqué",
+      "byBeneficiary": "Par entité bénéficiaire",
+      "bySite": "Par site",
+      "daily": "Espèces comptabilisées par jour",
+      "empty": "Aucune donnée sur la période",
+      "duration": "{days} j {hours} h"
+    },
+    "form": {
+      "reasonMin": "{min} caractères minimum"
     }
   }
 }

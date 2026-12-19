@@ -205,18 +205,10 @@ export const inspectionApi = {
       }>('/inspections/reconcile/supervisor')
       .then(r => r.data),
 
-  validateFieldReconciliation: (paymentId: string) =>
-    apiClient
-      .post<{
-        payment_id: string
-        status: string
-        routed_obligations: number
-        receipt_number: string | null
-        receipt_url: string | null
-      }>(
-        `/inspections/reconcile/supervisor/${paymentId}/validate`
-      )
-      .then(r => r.data),
+  // Field cash is no longer validated payment by payment: the supervisor
+  // counts the inspector's drawer (POST /treasury/cash/sessions/{id}/count,
+  // phase E). The old POST .../reconcile/supervisor/{id}/validate answers
+  // 410 CASH_FIELD_RECONCILE_MOVED.
 
   // ============================================================
   // PHOTO UPLOAD (Firebase Storage)

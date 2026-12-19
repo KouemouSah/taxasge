@@ -247,11 +247,41 @@ export function isFieldErrorCode(code: string | undefined): boolean {
   return !!code && (FIELD_ERROR_CODES as readonly string[]).includes(code);
 }
 
+/** Cash-drawer business codes (backend payments/services/cash_*). */
+export const CASH_ERROR_CODES = [
+  'CASH_BLOCKED_CEILING',
+  'CASH_BLOCKED_UNREMITTED',
+  'CASH_FIELD_CHECK_FORBIDDEN',
+  'CASH_FIELD_NO_CHECKS',
+  'CASH_FIELD_RECONCILE_MOVED',
+  'CASH_INVALID_DENOMINATION',
+  'CASH_INVALID_QR',
+  'CASH_NO_OPEN_SESSION',
+  'CASH_NOT_COUNTABLE',
+  'CASH_NOT_IN_DISCREPANCY',
+  'CASH_NOT_REMITTABLE',
+  'CASH_NOT_YOUR_SESSION',
+  'CASH_OUT_OF_SCOPE',
+  'CASH_RESOLVER_IS_COUNTER',
+  'CASH_SELF_COUNT',
+  'CASH_SESSION_BOOKED',
+  'CASH_SESSION_NOT_FOUND',
+  'CASH_SESSION_REMITTED',
+  'MISSION_FIELD_CASH_UNREMITTED',
+] as const;
+
+export function isCashErrorCode(code: string | undefined): boolean {
+  return !!code && (CASH_ERROR_CODES as readonly string[]).includes(code);
+}
+
 export function apiErrorMessage(error: unknown, t: Translate): string {
   const apiError = extractApiError(error);
   const code = apiError.code;
   if (isFieldErrorCode(code)) {
     return t(`fieldErrors.${code}`, { defaultValue: apiError.message });
+  }
+  if (isCashErrorCode(code)) {
+    return t(`cashErrors.${code}`, { defaultValue: apiError.message });
   }
   return apiError.message;
 }

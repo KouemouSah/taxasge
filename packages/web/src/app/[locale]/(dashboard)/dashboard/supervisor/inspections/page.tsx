@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { useToast } from '@/hooks/use-toast'
@@ -16,17 +16,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel,
-  AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
-  AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Progress } from '@/components/ui/progress'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Checkbox } from '@/components/ui/checkbox'
 import { inspectionApi } from '@/modules/inspections/services/api'
 import { INSPECTION_STATUS_CONFIG, fmtXAF } from '@/modules/inspections/utils/formatters'
 import { ExportButton } from '@/modules/inspections/components/ExportButton'
@@ -73,14 +66,8 @@ export default function SupervisorInspectionDashboard() {
   const [fieldPayments, setFieldPayments] = useState<FieldPayment[]>([])
   const [fieldTotal, setFieldTotal] = useState(0)
   const [loadingField, setLoadingField] = useState(false)
-  const [confirmPayment, setConfirmPayment] = useState<FieldPayment | null>(null)
-  const [validating, setValidating] = useState(false)
 
   // --- Batch selection ---
-  const [selectedPayments, setSelectedPayments] = useState<Set<string>>(new Set())
-  const [batchValidating, setBatchValidating] = useState(false)
-  const [batchProgress, setBatchProgress] = useState({ current: 0, total: 0 })
-  const [showBatchConfirm, setShowBatchConfirm] = useState(false)
 
   // --- Lazy-loaded tab data ---
   const [agentData, setAgentData] = useState<AgentPerformanceResponse | null>(null)
@@ -123,7 +110,6 @@ export default function SupervisorInspectionDashboard() {
       const result = await inspectionApi.getSupervisorReconciliation()
       setFieldPayments(result.items as FieldPayment[])
       setFieldTotal(result.total_amount)
-      setSelectedPayments(new Set())
     } catch {
       toast({ title: t('common.error'), variant: 'destructive' })
     } finally {
@@ -187,92 +173,6 @@ export default function SupervisorInspectionDashboard() {
     else if (tab === 'zones') fetchZones()
     else if (tab === 'missions') fetchMissions()
   }, [fetchFieldPayments, fetchAgents, fetchZones, fetchMissions])
-
-  // ============================================================
-  // Payment validation
-  // ============================================================
-
-  const handleValidatePayment = useCallback(async () => {
-    if (!confirmPayment) return
-    try {
-      setValidating(true)
-      const result = await inspectionApi.validateFieldReconciliation(confirmPayment.id)
-      setFieldPayments(prev => prev.filter(p => p.id !== confirmPayment.id))
-      setFieldTotal(prev => prev - (confirmPayment.total_amount || 0))
-      setSelectedPayments(prev => { const n = new Set(prev); n.delete(confirmPayment.id); return n })
-      setConfirmPayment(null)
-      toast({
-        title: t('payments.validated'),
-        description: [
-          result.receipt_number
-            ? t('payments.receiptIssued', { number: result.receipt_number })
-            : t('payments.receiptPending'),
-          t('payments.routedDesc', { count: result.routed_obligations || 0 }),
-        ].join(' · '),
-      })
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t('common.error')
-      toast({ title: t('common.error'), description: msg, variant: 'destructive' })
-    } finally {
-      setValidating(false)
-    }
-  }, [confirmPayment, toast, t])
-
-  // ============================================================
-  // Batch validation
-  // ============================================================
-
-  const selectedPaymentsList = useMemo(
-    () => fieldPayments.filter(p => selectedPayments.has(p.id)),
-    [fieldPayments, selectedPayments]
-  )
-  const selectedTotal = useMemo(
-    () => selectedPaymentsList.reduce((sum, p) => sum + (p.total_amount || 0), 0),
-    [selectedPaymentsList]
-  )
-
-  const togglePayment = useCallback((id: string) => {
-    setSelectedPayments(prev => {
-      const n = new Set(prev)
-      if (n.has(id)) n.delete(id); else n.add(id)
-      return n
-    })
-  }, [])
-
-  const toggleAllPayments = useCallback(() => {
-    setSelectedPayments(prev =>
-      prev.size === fieldPayments.length
-        ? new Set()
-        : new Set(fieldPayments.map(p => p.id))
-    )
-  }, [fieldPayments])
-
-  const handleBatchValidate = useCallback(async () => {
-    const ids = Array.from(selectedPayments)
-    if (ids.length === 0) return
-    setBatchValidating(true)
-    setBatchProgress({ current: 0, total: ids.length })
-    setShowBatchConfirm(false)
-    let successCount = 0
-    for (let i = 0; i < ids.length; i++) {
-      setBatchProgress({ current: i + 1, total: ids.length })
-      try {
-        await inspectionApi.validateFieldReconciliation(ids[i])
-        successCount++
-        setFieldPayments(prev => prev.filter(p => p.id !== ids[i]))
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : ids[i]
-        toast({ title: t('common.error'), description: msg, variant: 'destructive' })
-      }
-    }
-    setSelectedPayments(new Set())
-    setBatchValidating(false)
-    if (successCount > 0) {
-      toast({ title: t('payments.validated'), description: `${successCount}/${ids.length}` })
-      // Refresh total
-      fetchFieldPayments()
-    }
-  }, [selectedPayments, toast, t, fetchFieldPayments])
 
   // ============================================================
   // Mission week navigation
@@ -559,101 +459,33 @@ export default function SupervisorInspectionDashboard() {
                 </div>
               ) : (
                 <>
-                  {/* Batch selection header */}
-                  <div className="flex items-center justify-between mb-2 p-2 bg-muted/50 rounded-lg">
-                    <div className="flex items-center gap-3">
-                      <Checkbox
-                        checked={selectedPayments.size === fieldPayments.length && fieldPayments.length > 0}
-                        onCheckedChange={toggleAllPayments}
-                      />
-                      <span className="text-xs text-muted-foreground">
-                        {selectedPayments.size > 0
-                          ? t('payments.batchSelected', { count: selectedPayments.size })
-                          : t('payments.batchSelectAll')}
-                      </span>
-                    </div>
-                    {selectedPayments.size > 0 && (
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-medium tabular-nums">{fmtXAF(selectedTotal, locale)}</span>
-                        <Button
-                          size="sm" className="h-7 text-xs gap-1"
-                          onClick={() => setShowBatchConfirm(true)}
-                          disabled={batchValidating}
-                        >
-                          <CheckCircle2 className="h-3 w-3" />
-                          {t('payments.batchValidate')} ({selectedPayments.size})
-                        </Button>
-                      </div>
-                    )}
+                  {/* Field cash is now counted per drawer (phase E): the
+                      supervisor counts the inspector's remittance, which books
+                      these payments, routes the obligations and issues receipts. */}
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-info-subtle p-2 text-xs text-info-subtle-foreground">
+                    <span>{t('payments.movedToCash')}</span>
+                    <Button size="sm" className="h-7 text-xs gap-1"
+                      onClick={() => router.push(`/${locale}/dashboard/agent/treasury/cash/remittances`)}>
+                      <Wallet className="h-3 w-3" /> {t('payments.openRemittances')}
+                    </Button>
                   </div>
-
-                  {/* Batch confirm inline panel */}
-                  {showBatchConfirm && (
-                    <div className="mb-3 p-3 border border-amber-200 bg-amber-50 rounded-lg space-y-2">
-                      <p className="text-sm font-medium">{t('payments.batchConfirmTitle')}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {t('payments.batchConfirmDesc', {
-                          count: selectedPayments.size,
-                          amount: fmtXAF(selectedTotal, locale),
-                        })}
-                      </p>
-                      <div className="max-h-24 overflow-y-auto space-y-1">
-                        {selectedPaymentsList.slice(0, 5).map(p => (
-                          <div key={p.id} className="flex items-center justify-between text-xs">
-                            <span className="font-mono">{p.payment_reference}</span>
-                            <span className="font-medium tabular-nums">{fmtXAF(p.total_amount, locale)}</span>
-                          </div>
-                        ))}
-                        {selectedPaymentsList.length > 5 && (
-                          <p className="text-[10px] text-muted-foreground">+{selectedPaymentsList.length - 5} ...</p>
-                        )}
-                      </div>
-                      <div className="flex gap-2">
-                        <Button size="sm" className="h-7 text-xs" onClick={handleBatchValidate}>
-                          {t('payments.confirmValidation')}
-                        </Button>
-                        <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setShowBatchConfirm(false)}>
-                          {t('common.cancel')}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Batch progress */}
-                  {batchValidating && (
-                    <div className="mb-3 p-2 bg-blue-50 border border-blue-200 rounded-lg">
-                      <p className="text-xs text-blue-800 mb-1">
-                        {t('payments.batchValidating', { current: batchProgress.current, total: batchProgress.total })}
-                      </p>
-                      <Progress value={batchProgress.total > 0 ? (batchProgress.current / batchProgress.total) * 100 : 0} className="h-1.5" />
-                    </div>
-                  )}
 
                   {/* Payment table */}
                   <div className="overflow-x-auto">
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead className="w-8"></TableHead>
                           <TableHead className="text-xs">{t('payments.ref')}</TableHead>
                           <TableHead className="text-xs">{t('payments.agent')}</TableHead>
                           <TableHead className="text-xs">{t('payments.company')}</TableHead>
                           <TableHead className="text-xs">{t('payments.type')}</TableHead>
                           <TableHead className="text-xs text-right">{t('payments.amount')}</TableHead>
                           <TableHead className="text-xs">{t('payments.date')}</TableHead>
-                          <TableHead className="text-xs w-20"></TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {fieldPayments.map((p) => (
-                          <TableRow key={p.id} className={selectedPayments.has(p.id) ? 'bg-amber-50/50' : ''}>
-                            <TableCell className="pr-0">
-                              <Checkbox
-                                checked={selectedPayments.has(p.id)}
-                                onCheckedChange={() => togglePayment(p.id)}
-                                disabled={batchValidating}
-                              />
-                            </TableCell>
+                          <TableRow key={p.id}>
                             <TableCell className="font-mono text-[10px]">{p.payment_reference}</TableCell>
                             <TableCell className="text-xs font-medium">{p.agent_name}</TableCell>
                             <TableCell className="text-xs">
@@ -664,15 +496,6 @@ export default function SupervisorInspectionDashboard() {
                             <TableCell className="text-right font-bold text-xs tabular-nums">{fmtXAF(p.total_amount, locale)}</TableCell>
                             <TableCell className="text-[10px] text-muted-foreground tabular-nums">
                               {(p.inspection_date || p.created_at) && new Date(p.inspection_date || p.created_at).toLocaleDateString(locale)}
-                            </TableCell>
-                            <TableCell>
-                              <Button
-                                size="sm" className="h-7 text-xs gap-1"
-                                onClick={() => setConfirmPayment(p)}
-                                disabled={validating || batchValidating}
-                              >
-                                <CheckCircle2 className="h-3 w-3" /> {t('payments.validate')}
-                              </Button>
                             </TableCell>
                           </TableRow>
                         ))}
@@ -774,42 +597,6 @@ export default function SupervisorInspectionDashboard() {
         </TabsContent>
       </Tabs>
 
-      {/* ============ Confirm single validation dialog ============ */}
-      <AlertDialog open={!!confirmPayment} onOpenChange={() => setConfirmPayment(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              <Wallet className="h-5 w-5 text-amber-600" />
-              {t('payments.confirmTitle')}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirmPayment && t('payments.confirmDesc', { agent: confirmPayment.agent_name })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {confirmPayment && (
-            <div className="bg-amber-50 p-3 rounded text-sm space-y-1">
-              <p><strong>{t('payments.confirmRef')} :</strong> {confirmPayment.payment_reference}</p>
-              <p><strong>{t('payments.confirmCompany')} :</strong> {confirmPayment.company_name} ({confirmPayment.company_nif})</p>
-              <p><strong>{t('payments.confirmAmount')} :</strong> <span className="font-bold text-amber-700 tabular-nums">{fmtXAF(confirmPayment.total_amount, locale)}</span></p>
-              <p><strong>{t('payments.confirmType')} :</strong> {confirmPayment.fee_type}</p>
-            </div>
-          )}
-          <div className="bg-blue-50 border border-blue-200 rounded p-2 text-xs text-blue-800">
-            {t('payments.confirmInfo')}
-            <ul className="list-disc ml-4 mt-1">
-              <li>{t('payments.confirmAction1')}</li>
-              <li>{t('payments.confirmAction2')}</li>
-              <li>{t('payments.confirmAction3')}</li>
-            </ul>
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleValidatePayment} disabled={validating}>
-              {validating ? t('payments.validating') : t('payments.confirmValidation')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   )
 }

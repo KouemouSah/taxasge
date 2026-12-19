@@ -196,20 +196,5 @@ export const inspectionsApi = {
       ...(targetDate ? { target_date: targetDate } : {}),
     }),
 
-  /** Supervisor: list pending field collections for entity */
-  getSupervisorReconciliation: () =>
-    apiGet<ReconciliationResponse>(API_ENDPOINTS.supervisor.reconcileList),
 
-  /** Supervisor: validate a field cash collection (double-validation) */
-  validateReconciliation: (paymentId: string) =>
-    apiPost<{
-      payment_id: string;
-      status: string;
-      routed_obligations: number;
-      receipt_number: string | null;
-      receipt_url: string | null;
-    }>(
-      API_ENDPOINTS.supervisor.reconcileValidate(paymentId),
-      {},
-    ),
 };

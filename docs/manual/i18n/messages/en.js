@@ -4688,6 +4688,11 @@ window.__I18N__.en = {
     "next": "Next: Treasury agent →"
   },
   "page65": {
+    "s8": {
+      "title": "8. My cash drawer (counter cash)",
+      "body": "Every cash payment validated at the counter is recorded in your <strong>drawer of the day</strong> (opened automatically with the first payment, or manually with an optional opening float). The <em>Treasury › My drawer</em> screen shows the drawer, its entries and the cash and check totals. At the end of the day: <strong>Close the drawer</strong>, count notes, coins and checks in the billetage grid (live total and gap), then <strong>Hand over the drawer</strong> to the supervisor. Once counted and booked, the cash count report (PDF) can be downloaded.",
+      "body2": "If a drawer is not handed over within 24 h, or if the cash you hold exceeds the configured ceiling, a red banner appears and cash collection is blocked: hand over your drawer or ask your supervisor for a temporary lift (justified and logged)."
+    },
     "html_title": "Treasury Agent — Facil Manual",
     "title": "Treasury Agent: payment validation and BANGE reconciliation",
     "description": "Treasury agents are the final validators of all payments flowing through Facil. Unlike Town Hall or Chamber agents who validate specific fees, the Treasury centralises bank reconciliation: it confirms that the money has actually landed in the State's accounts via BANGE Mobile Money, bank transfer or cash deposit. Each validation generates the official signed Treasury receipt.",
@@ -5209,8 +5214,8 @@ window.__I18N__.en = {
       "body2": "<strong>Sensitive local storage</strong>: the inspector app uses <code>MMKV</code> with native encryption (not explicit AES-256) and a 32-character hexadecimal key generated randomly per device, stored in the OS hardware-backed keychain via <code>expo-secure-store</code> (see <code>packages/inspector/src/core/storage/mmkv.ts</code>). Authentication tokens are managed via <code>SecureStore</code> directly, not via MMKV."
     },
     "s6": {
-      "title": "6. Reconciliation on return: supervisor validation",
-      "body": "Once back at the office, the validation flow for the field collection <strong>mandatorily goes through the entity's supervisor</strong>. Every payment inserted with <code>collection_type='field'</code> and <code>workflow_status='field_collected'</code> shows up in the supervisor's reconciliation dashboard (page 73 for Ayuntamiento+Cámara, page 72 for Tesoro). The supervisor validates by calling <code>POST /inspections/reconcile/supervisor/{payment_id}/validate</code> (permission <code>inspection.reconcile_validate</code>); this endpoint then invokes <code>LicenseService.on_payment_completed()</code> to route the obligations to the agent of the matching <code>fee_type</code>, and triggers generation of the official receipt <code>REC-{year}-{6 digits}</code>. <strong>There is no automatic validation</strong> in the current version: the supervisor reviews each payment individually."
+      "title": "6. Handing over the cash on return",
+      "body": "On return, the <em>My field cash</em> card on the home screen shows what you collected today and what is still to hand over. Tap <strong>Hand over my cash</strong>, then <strong>Close the day</strong>, count notes and coins (live total and gap) and tap <strong>Declare and hand over</strong>. Show the QR to your site supervisor, who counts and books the drawer: only then are official receipts issued and obligations routed. A drawer not handed over for more than 48 h, or cash above the configured ceiling, <strong>blocks cash collection</strong> until hand-over or a temporary lift by the supervisor."
     },
     "s7": {
       "title": "7. Field best practices",
@@ -5297,6 +5302,11 @@ window.__I18N__.en = {
     "next": "Next: Treasury Supervisor →"
   },
   "page72": {
+    "s11": {
+      "title": "11. Cash remittances and cash reports",
+      "body": "<em>Treasury › Remittances to count</em> lists the handed-over drawers (filters: status, counter/field, site). Scan or paste the hand-over QR and count with the billetage grid: the gap is shown live. With no gap (0 XAF tolerance) the drawer is booked; with a gap, recount or accept it with a justification given by someone other than the last counter. Nobody can count a drawer they collected. From the same screen you can temporarily lift an agent’s block (reason required) and download the cash count report.",
+      "body2": "<em>Treasury › Cash reports</em> shows unremitted cash, cash handed over awaiting count, booked cash and checks, variances, the share of drawers without variance, the average hand-over delay, blocked agents, risks by agent, the split by beneficiary entity and by site, and a daily chart. The <em>Cash journal</em> button generates the <code>cash_journal</code> export (PDF, Excel, CSV or JSON), also available under Exports."
+    },
     "html_title": "Treasury Supervisor — Facil Manual",
     "title": "Treasury Supervisor: the densest back-office",
     "description": "The Treasury supervisor has the most complete back-office in Facil. Their role covers 7 main sections: executive dashboard, agent team management, BANGE bank reconciliation, reports and analytics (including a financial AI assistant), escalations, strategic view of companies by zone, and field inspection oversight. This page presents each section with its real screenshots.",
@@ -5660,7 +5670,7 @@ window.__I18N__.en = {
           "c2": "List field payment reconciliations awaiting validation"
         },
         "r5": {
-          "c2": "Validate (or reject) the reconciliation of a payment collected in cash in the field"
+          "c2": "Withdrawn (410): field cash is counted per drawer, see section 6"
         },
         "r6": {
           "c2": "Internal cron — escalates seal_proposed left undecided > 24h (main office + administrators), status unchanged",
@@ -5669,7 +5679,7 @@ window.__I18N__.en = {
       }
     },
     "s5": {
-      "l6": "<strong>Completing a mission</strong> — refused (409) while inspections are still in progress: the list is shown and you can open each one to close or cancel it, or <strong>force the completion</strong> with a reason (audited). Field cash not yet handed over does not block the completion but raises a warning. Every night a single job (advisory lock) cancels abandoned inspections with nothing at stake, flags the others, completes clean overdue missions (rule <code>FIELD_MISSION_STALE_GRACE_DAYS</code>) and e-mails you those that need your decision.",
+      "l6": "<strong>Completing a mission</strong> — refused (409) while inspections are still in progress: the list is shown and you can open each one to close or cancel it, or <strong>force the completion</strong> with a reason (audited). Field cash not yet handed over <strong>blocks the completion</strong>, even forced (<code>MISSION_FIELD_CASH_UNREMITTED</code>): count the agent's remittance first (§ cash remittances). Every night a single job (advisory lock) cancels abandoned inspections with nothing at stake, flags the others, completes clean overdue missions (rule <code>FIELD_MISSION_STALE_GRACE_DAYS</code>) and e-mails you those that need your decision.",
       "l5": "<strong>Lift the seal</strong> (after approval) — on the inspection record (web or app, seal review screen). No reason needed when the formal notice debt is settled; otherwise a justification is required (min. 10 characters). The licence gets back the status it had before the seal (unless another active seal keeps it suspended), the <code>license_reactivated</code> event is logged, the owner receives the <code>seal_lifted</code> e-mail and the public registry shows the seal as <em>closed</em>. Endpoint <code>POST /inspections/{id}/seal/lift</code> (permission <code>inspection.seal_approve</code>).",
       "title": "5. seal/approve decision: the supervisor's 4 alternatives",
       "intro": "When examining a <code>seal_proposed</code>, the supervisor has 4 concrete actions (implemented in <code>approve_seal</code>):",
@@ -5679,8 +5689,8 @@ window.__I18N__.en = {
       "l4": "<strong>Escalate to the director</strong> (informal, off-backend) — for complex cases (court decision, ministerial order), the supervisor consults the director before approving. Traceability is done via the inspection notes."
     },
     "s6": {
-      "title": "6. Validation of field payment reconciliation",
-      "body": "When an agent collects a cash payment in the field (<code>collect_field_payment</code>), the payment enters a reconciliation queue for supervisor validation. The <code>/reconcile/supervisor</code> screen lists pending payments, grouped by agent, with the declared amount vs the cash presented. The supervisor verifies the <strong>signed receipts</strong> from the merchant, recounts the cash in the presence of the agent, and validates or rejects. Traceability respects the canonical lock ordering (commercial_licenses FOR UPDATE → service_payments INSERT) implemented in <code>collection_service.py</code>."
+      "title": "6. Counting field cash drawers",
+      "body": "Field cash is no longer validated payment by payment: each inspector has a <strong>field drawer</strong> opened with their first collection. At the end of the day they close it, count notes and coins and <strong>hand it over</strong> by showing a QR. The supervisor of the entity’s site scans the QR (Inspector app › Cash remittances, or on the web <em>Remittances to count</em>), counts the cash and records the count (<code>POST /treasury/cash/sessions/{id}/count</code>, permission <code>cash_remittance.validate</code>). If it matches (0 XAF tolerance) the drawer is <strong>booked</strong>: payments complete, obligations are routed and receipts issued. Otherwise the drawer goes <strong>into discrepancy</strong>: it is recounted, or someone other than the last counter accepts the gap with a justification. Nobody counts a drawer they collected; checks are forbidden in the field. The old <code>/reconcile/supervisor/{payment_id}/validate</code> call answers 410."
     },
     "s7": {
       "title": "7. Screen capture protection on the agent mobile app",

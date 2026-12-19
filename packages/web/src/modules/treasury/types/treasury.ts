@@ -725,7 +725,8 @@ export type ExportType =
   | 'bank_central'
   | 'audit_report'
   | 'reconciliation'
-  | 'custom';
+  | 'custom'
+  | 'cash_journal';
 
 export type ExportFormat = 'csv' | 'xlsx' | 'pdf' | 'xml' | 'json';
 
