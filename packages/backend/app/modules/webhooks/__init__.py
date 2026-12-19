@@ -5,13 +5,12 @@ Module critique pour réception des callbacks BANGE:
 - Webhooks BANGE (confirmations paiements)
 - Réconciliation automatique transactions ↔ payments
 - Configuration multi-banques (BANGE, BGFI, ECOBANK, etc.)
-- Validation HMAC signature
-- Retry logic et dead letter queue
+- Validation HMAC signature (secrets Secret Manager)
 
 2 Tables DB:
 1. bank_configurations (config intégrations bancaires)
    - bank_code, bank_name (BANGE, BGFI, CCEIBANK, SGBGE, ECOBANK)
-   - api_endpoint, api_key_encrypted, webhook_secret
+   - api_endpoint, api_key_encrypted (webhook secrets: Secret Manager)
    - treasury_account_number (compte Trésor Public)
    - supports_webhooks, supports_direct_integration
    - is_active (enable/disable par banque)
@@ -29,23 +28,20 @@ Relations clés:
 - service_payments.bank_transaction_id → bank_transactions.id (bidirectionnelle)
 - bank_transactions.reconciled_by → users.id (qui a réconcilié)
 
-Endpoints: ~10
-- POST /webhooks/bange (callback BANGE - HMAC validation)
-- GET /bank-transactions (list non réconciliées)
-- POST /bank-transactions/{id}/reconcile (manual reconciliation)
-- GET /bank-configurations (list banques actives)
-- POST /bank-configurations (admin - add bank)
-- PUT /bank-configurations/{id} (admin - update config)
-- GET /reconciliation/pending (dashboard)
-- POST /reconciliation/auto (trigger auto-reconciliation)
+Endpoints:
+- POST /webhooks/bange, /webhooks/{bank_code} (signed bank callbacks)
+- GET  /webhooks/transactions/unreconciled, /transactions/{id}
+- GET  /webhooks/transactions/review (events awaiting a treasury decision)
+- POST /webhooks/transactions/review/{event_id}/resolve
+- POST /webhooks/transactions/reconcile (guarded link credit ↔ payment)
+- GET/POST/PUT /webhooks/bank-configurations
 
-Features:
-- HMAC signature validation (webhook_secret)
-- Idempotency (bank_code + bank_reference UNIQUE)
-- Auto-reconciliation (match bank_reference → service_payment.payment_reference)
-- Manual reconciliation (admin override)
-- Raw data JSONB (audit trail complet)
-- Multi-bank support (5 banques Guinée)
+Features (phase F1, migration 355):
+- Secrets from Secret Manager only (503 when missing), constant-time HMAC
+- Idempotency: payment_gateway_events UNIQUE (bank, reference, status)
+- Only a "succeeded" event completes a payment, amount + currency checked
+- Late / mismatched / unmatched money → review queue + supervisor alert
+- Raw data JSONB (audit trail)
 
 Priorité: 🔴 CRITIQUE P1 (Sans webhooks BANGE, revenus bloqués)
 """

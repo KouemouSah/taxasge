@@ -8457,7 +8457,7 @@
         "apiKeyEncrypted": "API Key (encrypted)",
         "apiKeyPlaceholder": "Stored securely",
         "webhookSecret": "Webhook Secret (HMAC)",
-        "webhookSecretPlaceholder": "Stored securely",
+        "webhookSecretManaged": "Managed in Google Secret Manager by the operations team — never entered here.",
         "bankActive": "Bank Active",
         "bankActiveDescription": "Enable this bank to process payments",
         "supportsWebhooks": "Supports Webhooks",

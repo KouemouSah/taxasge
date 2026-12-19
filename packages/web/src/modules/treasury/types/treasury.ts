@@ -395,7 +395,6 @@ export interface BankConfigurationCreate {
   apiEndpoint?: string;
   apiVersion?: string;
   apiKeyEncrypted?: string;
-  webhookSecret?: string;
   treasuryAccountNumber: string;
   isActive?: boolean;
   supportsWebhooks?: boolean;
@@ -410,7 +409,6 @@ export interface BankConfigurationUpdate {
   apiEndpoint?: string;
   apiVersion?: string;
   apiKeyEncrypted?: string;
-  webhookSecret?: string;
   treasuryAccountNumber?: string;
   isActive?: boolean;
   supportsWebhooks?: boolean;

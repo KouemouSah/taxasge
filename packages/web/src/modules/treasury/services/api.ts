@@ -543,7 +543,6 @@ export const treasuryApi = {
         api_endpoint: config.apiEndpoint,
         api_version: config.apiVersion,
         api_key_encrypted: config.apiKeyEncrypted,
-        webhook_secret: config.webhookSecret,
         treasury_account_number: config.treasuryAccountNumber,
         is_active: config.isActive ?? true,
         supports_webhooks: config.supportsWebhooks ?? false,
@@ -569,7 +568,6 @@ export const treasuryApi = {
     if (update.apiEndpoint !== undefined) payload.api_endpoint = update.apiEndpoint;
     if (update.apiVersion !== undefined) payload.api_version = update.apiVersion;
     if (update.apiKeyEncrypted !== undefined) payload.api_key_encrypted = update.apiKeyEncrypted;
-    if (update.webhookSecret !== undefined) payload.webhook_secret = update.webhookSecret;
     if (update.treasuryAccountNumber !== undefined) payload.treasury_account_number = update.treasuryAccountNumber;
     if (update.isActive !== undefined) payload.is_active = update.isActive;
     if (update.supportsWebhooks !== undefined) payload.supports_webhooks = update.supportsWebhooks;

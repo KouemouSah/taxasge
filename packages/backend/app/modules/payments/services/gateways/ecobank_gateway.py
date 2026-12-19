@@ -36,6 +36,7 @@ from loguru import logger
 from app.config import get_settings
 
 from .base import (
+    xaf_integer_amount,
     GatewayServiceBase,
     GatewayPaymentRequest,
     GatewayPaymentResponse,
@@ -259,7 +260,7 @@ class EcobankGateway(GatewayServiceBase):
                 "paymentDetails": {
                     "requestId": request.reference,
                     "productCode": "ENP",  # Ecobank Payment
-                    "amount": str(request.amount),
+                    "amount": str(xaf_integer_amount(request.amount)),
                     "currency": request.currency,
                     "locale": "es",
                     "orderInfo": request.description[:100],
@@ -459,7 +460,7 @@ class EcobankGateway(GatewayServiceBase):
             status=self._map_webhook_status(
                 payload.get("status", "unknown")
             ),
-            amount=Decimal(str(payload.get("amount", 0))),
+            amount=Decimal(str(payload["amount"])) if payload.get("amount") is not None else None,
             currency=payload.get("currency", "XAF"),
             transaction_date=transaction_date,
             account_number=payload.get("accountNumber"),
@@ -551,7 +552,7 @@ class EcobankGateway(GatewayServiceBase):
             "reversed": "refunded",
             "refunded": "refunded",
         }
-        return status_map.get(bank_status.lower(), "failed")
+        return status_map.get(str(bank_status or "").lower(), "unknown")
 
     # =========================================================================
     # PRIVATE HELPERS
@@ -686,9 +687,9 @@ class EcobankGateway(GatewayServiceBase):
             "rejected": "failed",
             "error": "failed",
             "expired": "failed",
-            "cancelled": "failed",
+            "cancelled": "cancelled",
             "pending": "pending",
             "processing": "pending",
             "initiated": "pending",
         }
-        return mapping.get(ecobank_status.lower(), "failed")
+        return mapping.get(str(ecobank_status or "").lower(), "unknown")

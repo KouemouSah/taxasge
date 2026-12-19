@@ -11,6 +11,21 @@ from datetime import datetime
 from decimal import Decimal
 from enum import Enum
 import json
+from uuid import UUID
+
+from app.core.egress import UnsafeOutboundRequestError, check_url_syntax
+
+
+def _safe_endpoint(v: Optional[str]) -> Optional[str]:
+    """Bank API URL: https, public host — never a metadata / internal
+    address (SSRF, incident 2026-12-14). Static check; the outbound call
+    re-validates resolved addresses (app.core.egress.validate_outbound_url)."""
+    if v is None or not str(v).strip():
+        return None
+    try:
+        return check_url_syntax(str(v))
+    except UnsafeOutboundRequestError as e:
+        raise ValueError(f"api_endpoint rejected: {e}")
 
 
 class BankCode(str, Enum):
@@ -26,7 +41,8 @@ class TransactionStatus(str, Enum):
     """Status de transaction bancaire"""
     UNRECONCILED = "unreconciled"  # Pas encore réconciliée
     RECONCILED = "reconciled"      # Réconciliée avec payment_id
-    DISPUTED = "disputed"          # En litige
+    DISPUTED = "disputed"          # En litige (remboursement à faire)
+    REVERSED = "reversed"          # Contre-passée
 
 
 # ========== BANK CONFIGURATIONS ==========
@@ -44,12 +60,19 @@ class BankConfigurationBase(BaseModel):
 
 
 class BankConfigurationCreate(BankConfigurationBase):
-    """Create bank configuration (admin only)"""
+    """Create bank configuration (admin only).
+
+    No webhook secret here: the only source is Secret Manager (phase F1).
+    """
     api_key_encrypted: Optional[str] = Field(None, description="Clé API chiffrée")
-    webhook_secret: Optional[str] = Field(None, description="Secret HMAC webhooks")
     gateway_type: Optional[str] = Field(None, description="Type gateway: bange, ecobank, null")
     supported_payment_methods: Optional[List[str]] = Field(default=[], description="Méthodes supportées")
     is_primary: bool = Field(default=False, description="Gateway principal pour ses méthodes")
+
+    @field_validator("api_endpoint")
+    @classmethod
+    def _endpoint(cls, v):
+        return _safe_endpoint(v)
 
 
 class BankConfigurationUpdate(BaseModel):
@@ -58,7 +81,6 @@ class BankConfigurationUpdate(BaseModel):
     api_endpoint: Optional[str] = None
     api_version: Optional[str] = None
     api_key_encrypted: Optional[str] = None
-    webhook_secret: Optional[str] = None
     treasury_account_number: Optional[str] = None
     is_active: Optional[bool] = None
     supports_webhooks: Optional[bool] = None
@@ -66,6 +88,11 @@ class BankConfigurationUpdate(BaseModel):
     gateway_type: Optional[str] = None
     supported_payment_methods: Optional[List[str]] = None
     is_primary: Optional[bool] = None
+
+    @field_validator("api_endpoint")
+    @classmethod
+    def _endpoint(cls, v):
+        return _safe_endpoint(v)
 
 
 class BankConfigurationResponse(BankConfigurationBase):
@@ -102,11 +129,6 @@ class BankTransactionBase(BaseModel):
     account_holder_name: Optional[str] = Field(None, description="Nom titulaire")
 
 
-class BankTransactionCreate(BankTransactionBase):
-    """Create bank transaction (from webhook)"""
-    raw_data: Dict[str, Any] = Field(..., description="Payload JSON complet (audit)")
-
-
 class BankTransactionResponse(BankTransactionBase):
     """Bank transaction response"""
     id: str
@@ -127,6 +149,18 @@ class BankTransactionResponse(BankTransactionBase):
     payment_reference: Optional[str] = Field(None, description="Référence payment lié")
     user_email: Optional[str] = Field(None, description="Email user du payment")
 
+    @field_validator("id", "service_payment_id", "reconciled_by", mode="before")
+    @classmethod
+    def _uuid_str(cls, v):
+        """asyncpg returns uuid.UUID — the API exposes strings."""
+        return str(v) if isinstance(v, UUID) else v
+
+    @field_validator("raw_data", mode="before")
+    @classmethod
+    def _raw_json(cls, v):
+        """asyncpg returns JSONB as a raw JSON string."""
+        return json.loads(v) if isinstance(v, str) else v
+
 
 class BankTransactionListResponse(BaseModel):
     """List of bank transactions"""
@@ -142,28 +176,3 @@ class ReconcileRequest(BaseModel):
     """Manual reconciliation request"""
     bank_transaction_id: str = Field(..., description="ID transaction bancaire")
     service_payment_id: str = Field(..., description="ID service_payment à réconcilier")
-
-
-# ========== BANGE WEBHOOK PAYLOAD ==========
-
-class BangeWebhookPayload(BaseModel):
-    """
-    BANGE webhook payload structure
-
-    À adapter selon la vraie structure BANGE API
-    """
-    event_type: str = Field(..., description="Type événement: payment.success, payment.failed")
-    bank_reference: str = Field(..., description="Référence unique BANGE")
-    transaction_date: str = Field(..., description="Date ISO 8601")
-    amount: Decimal = Field(..., ge=0)
-    currency: str = Field(default="XAF")
-    account_number: Optional[str] = None
-    account_holder: Optional[str] = None
-    status: str = Field(..., description="success, failed, pending")
-
-    # Metadata
-    merchant_reference: Optional[str] = Field(None, description="Notre référence (payment.bank_reference)")
-    customer_phone: Optional[str] = None
-
-    # HMAC signature (dans headers HTTP, pas body)
-    # signature: str = Field(..., description="HMAC-SHA256 signature")

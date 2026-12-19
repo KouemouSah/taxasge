@@ -486,6 +486,10 @@ class ManualValidationProcessor(PaymentProcessorBase):
             except Exception as e:
                 logger.error(f"Batch fan-out failed for {payment.get('batch_id')}: {e}")
 
+    # Public name: the gateway reconciliation (phase F1) completes electronic
+    # payments with exactly the same request / bundle / batch propagation.
+    sync_request_after_payment = _sync_request_after_validation
+
     async def _after_validation(
         self,
         db: asyncpg.Connection,

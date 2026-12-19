@@ -336,6 +336,14 @@ class EventType(str, Enum):
     """A drawer was not handed over in time (job, phase E5)"""
 
     # ==========================================================================
+    # ELECTRONIC PAYMENT RECONCILIATION (phase F1)
+    # ==========================================================================
+
+    PAYMENT_REVIEW_REQUIRED = "payment.gateway.review_required"
+    """A gateway event could not be applied automatically (amount/currency
+    mismatch, late payment, unknown reference) — treasury supervisors"""
+
+    # ==========================================================================
     # FIELD MISSION EVENTS
     # ==========================================================================
 

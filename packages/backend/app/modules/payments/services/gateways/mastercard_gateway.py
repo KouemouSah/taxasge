@@ -38,6 +38,7 @@ from loguru import logger
 from app.config import get_settings
 
 from .base import (
+    xaf_integer_amount,
     GatewayServiceBase,
     GatewayPaymentRequest,
     GatewayPaymentResponse,
@@ -166,7 +167,7 @@ class MastercardGateway(GatewayServiceBase):
                 },
                 "order": {
                     "id": order_id,
-                    "amount": str(request.amount),
+                    "amount": str(xaf_integer_amount(request.amount)),
                     "currency": request.currency,
                     "description": request.description[:127],
                     "reference": order_id,
@@ -412,7 +413,7 @@ class MastercardGateway(GatewayServiceBase):
             ),
             merchant_reference=order.get("id", order.get("reference", "")),
             status=webhook_status,
-            amount=Decimal(str(order.get("amount", 0))),
+            amount=Decimal(str(order["amount"])) if order.get("amount") is not None else None,
             currency=order.get("currency", "XAF"),
             transaction_date=transaction_date,
             raw_data=payload,
@@ -465,7 +466,7 @@ class MastercardGateway(GatewayServiceBase):
             "REFUNDED": "refunded",
             "PARTIALLY_REFUNDED": "refunded",
         }
-        return status_map.get(mpgs_status.upper(), "failed")
+        return status_map.get(str(mpgs_status or "").upper(), "unknown")
 
     # =========================================================================
     # PRIVATE HELPERS
@@ -555,10 +556,10 @@ class MastercardGateway(GatewayServiceBase):
 
     @staticmethod
     def _map_webhook_status(result: str, order_status: str) -> str:
-        """Map MPGS webhook result + order status to success/failed/pending."""
-        if result == "SUCCESS" and order_status in ("CAPTURED", "AUTHORIZED"):
-            return "success"
-        if order_status in ("CAPTURED",):
+        """Map MPGS webhook result + order status to success/failed/
+        cancelled/pending/unknown. Only a CAPTURED order is money received:
+        an AUTHORIZED one is a hold that may still be voided (F1)."""
+        if order_status == "CAPTURED":
             return "success"
         if order_status in (
             "FAILED", "DECLINED", "ERROR", "TIMED_OUT",
@@ -566,10 +567,10 @@ class MastercardGateway(GatewayServiceBase):
         ):
             return "failed"
         if order_status in ("CANCELLED", "VOIDED"):
-            return "failed"
+            return "cancelled"
         if order_status in (
             "INITIATED", "AUTHENTICATION_INITIATED",
             "AUTHENTICATION_SUCCESSFUL", "AUTHORIZED",
         ):
             return "pending"
-        return "failed"
+        return "unknown"
