@@ -7492,7 +7492,10 @@
       "cash": "Caisse",
       "myCash": "Ma caisse",
       "cashRemittances": "Remises à compter",
-      "cashReports": "Rapports caisse"
+      "cashReports": "Rapports caisse",
+      "gatewayReview": "Paiements à revoir",
+      "collectionAccounts": "Comptes d'encaissement",
+      "paymentProviders": "Prestataires de paiement"
     },
     "stats": {
       "pendingValidation": "En Attente Validation",
@@ -7822,7 +7825,8 @@
       "status": {
         "unreconciled": "Non reconcilie",
         "reconciled": "Reconcilie",
-        "failed": "Echoue"
+        "failed": "Echoue",
+        "disputed": "En litige"
       },
       "table": {
         "bankReference": "Reference Banque",
@@ -7876,7 +7880,8 @@
       "statusFilter": {
         "unreconciled": "Non reconciliées",
         "reconciled": "Reconciliées",
-        "all": "Toutes"
+        "all": "Toutes",
+        "disputed": "En litige (remboursement)"
       },
       "systemPayments": {
         "title": "Paiements du Système",
@@ -8457,7 +8462,7 @@
         "apiKeyEncrypted": "Cle API (chiffree)",
         "apiKeyPlaceholder": "Stockee de maniere securisee",
         "webhookSecret": "Secret Webhook (HMAC)",
-        "webhookSecretPlaceholder": "Stocke de maniere securisee",
+        "webhookSecretManaged": "Géré dans Google Secret Manager par l'équipe d'exploitation — jamais saisi ici.",
         "bankActive": "Banque Active",
         "bankActiveDescription": "Activer cette banque pour traiter les paiements",
         "supportsWebhooks": "Supporte les Webhooks",
@@ -12289,6 +12294,213 @@
     },
     "form": {
       "reasonMin": "{min} caractères minimum"
+    }
+  },
+  "treasuryCollection": {
+    "pages": {
+      "nav": "Sections encaissement",
+      "accounts": {
+        "tab": "Comptes",
+        "title": "Comptes d'encaissement et de reversement",
+        "subtitle": "Comptes bancaires par entité et qui encaisse chaque canal"
+      },
+      "providers": {
+        "tab": "Prestataires",
+        "title": "Prestataires de paiement",
+        "subtitle": "État des passerelles et ce qu'il manque pour les activer"
+      },
+      "review": {
+        "title": "Paiements à revoir",
+        "subtitle": "Événements de passerelle que le système n'a pas appliqués seul : décidez avec une justification",
+        "back": "Rapprochement"
+      }
+    },
+    "common": {
+      "loading": "Chargement…",
+      "refresh": "Actualiser",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "page": "Page {page} / {pages}"
+    },
+    "errors": {
+      "title": "Opération refusée",
+      "network": "Pas de connexion au serveur.",
+      "codes": {
+        "ENTITY_NOT_FOUND": "Entité introuvable ou inactive.",
+        "ACCOUNT_ALREADY_EXISTS": "Ce compte est déjà enregistré dans cette banque.",
+        "LAST_ACCOUNT_OF_SELF_COLLECTING_ENTITY": "C'est le dernier compte d'encaissement d'une entité qui encaisse elle-même : changez d'abord le mode d'encaissement.",
+        "MOCK_FORBIDDEN_IN_PRODUCTION": "Les comptes fictifs (MOCK-) sont interdits en production.",
+        "ENTITY_HAS_NO_COLLECTION_ACCOUNT": "L'entité n'a aucun compte d'encaissement actif.",
+        "COLLECTOR_ALWAYS_COLLECTS": "Le Trésor encaisse toujours directement.",
+        "INVALID_BANK": "Banque non valide.",
+        "INVALID_ACCOUNT_NUMBER": "Numéro de compte non valide.",
+        "PURPOSE_REQUIRED": "Choisissez au moins un usage : encaissement ou reversement.",
+        "PRIMARY_NEEDS_ACTIVE_PURPOSE": "Un compte principal doit être actif et accepter cet usage.",
+        "FIELD_NOT_EDITABLE": "Le numéro et la banque ne sont pas modifiables : créez un autre compte.",
+        "INVALID_RESOLUTION": "Décision non valide.",
+        "JUSTIFICATION_REQUIRED": "La justification est obligatoire (10 caractères minimum).",
+        "PAYMENT_REQUIRED": "Indiquez le paiement complété auquel rattacher le crédit.",
+        "REVIEW_ALREADY_RESOLVED": "Cet événement a déjà été traité.",
+        "APPLY_ONLY_FOR_LATE_PAYMENT": "« Appliquer » n'est possible que pour un paiement tardif.",
+        "PAYMENT_NOT_REOPENABLE": "Le paiement ne peut plus être rouvert.",
+        "AMOUNT_OR_CURRENCY_MISMATCH": "Le montant ou la devise ne correspondent pas au paiement.",
+        "LEGACY_PAYMENT_NOT_REAPPLICABLE": "Paiement ancien : il ne peut pas être réappliqué automatiquement.",
+        "OBLIGATIONS_PAID_OR_TAKEN_SINCE": "Les obligations ont été payées ou prises par un autre paiement entre-temps.",
+        "INSTALMENT_PAID_OR_TAKEN_SINCE": "La tranche a été payée ou prise par un autre paiement entre-temps.",
+        "REQUEST_PAID_OR_CLOSED_SINCE": "La demande a été payée ou clôturée entre-temps.",
+        "PAYMENT_BUSY": "Le paiement est en cours de traitement par quelqu'un d'autre : réessayez.",
+        "PAYMENT_NOT_FOUND": "Paiement introuvable.",
+        "NO_BANK_TRANSACTION": "Cet événement n'a pas de mouvement bancaire à rattacher.",
+        "BANK_TRANSACTION_NOT_FOUND": "Mouvement bancaire introuvable.",
+        "BANK_TRANSACTION_ALREADY_RECONCILED": "Le mouvement bancaire est déjà rapproché.",
+        "PAYMENT_NOT_COMPLETED": "Le paiement n'est pas encore complété.",
+        "PAYMENT_ALREADY_LINKED": "Le paiement est déjà rattaché à un autre mouvement bancaire.",
+        "CURRENCY_MISMATCH": "La devise du crédit ne correspond pas à celle du paiement.",
+        "AMOUNT_MISMATCH": "Le montant du crédit ne correspond pas à celui du paiement."
+      }
+    },
+    "toast": {
+      "accountCreated": "Compte créé",
+      "accountUpdated": "Compte mis à jour",
+      "routingUpdated": "Mode d'encaissement mis à jour",
+      "reviewResolved": "Décision enregistrée"
+    },
+    "banks": {
+      "BANGE": "BANGE",
+      "CCEIBANK": "CCEI Bank",
+      "SGBGE": "SGBGE",
+      "ECOBANK": "Ecobank",
+      "BGFI": "BGFIBank"
+    },
+    "channels": {
+      "counter": "Guichet",
+      "bank_transfer": "Virement",
+      "electronic": "Électronique"
+    },
+    "accounts": {
+      "title": "Comptes bancaires",
+      "add": "Ajouter un compte",
+      "addHint": "Le numéro ne sera affiché que masqué. Un numéro MOCK- marque un compte fictif (interdit en production).",
+      "empty": "Aucun compte enregistré.",
+      "mock": "FICTIF",
+      "inactive": "Inactif",
+      "collection": "Encaissement",
+      "reversement": "Reversement",
+      "primaryCollection": "Encaissement",
+      "primaryReversement": "Reversement",
+      "makePrimaryCollection": "Compte principal d'encaissement",
+      "makePrimaryReversement": "Compte principal de reversement",
+      "active": "Compte actif",
+      "missingReal": "Sans compte bancaire réel : {entities}. Les comptes fictifs ne sont jamais imprimés sur un document citoyen."
+    },
+    "routing": {
+      "title": "Qui encaisse ?",
+      "subtitle": "Par défaut {collector} (Trésor) encaisse et reverse sa part à chaque entité.",
+      "entity": "Entité",
+      "empty": "Aucune entité à configurer.",
+      "entityCollects": "L'entité",
+      "treasuryCollects": "Le Trésor",
+      "switchLabel": "{entity} encaisse elle-même — {channel}",
+      "licenceNote": "La licence se paie toujours en un seul paiement au collecteur configuré ; le mode « l'entité » s'applique à ses propres services."
+    },
+    "providers": {
+      "title": "Prestataires",
+      "environment": "Environnement : {env}",
+      "provider": "Prestataire",
+      "state": "État",
+      "spec": "Spécification",
+      "secrets": "Secrets",
+      "webhook": "Notifications",
+      "capabilities": "Fonctions",
+      "health": {
+        "ready": "Disponible",
+        "disabled": "Non activé",
+        "incomplete": "Configuration incomplète",
+        "invalid": "Profil invalide"
+      },
+      "specStatus": {
+        "assumed": "Format supposé",
+        "partial": "Partielle",
+        "documented": "Documentée",
+        "verified": "Vérifiée",
+        "awaiting_participant_spec": "En attente de la spécification participant"
+      },
+      "secretsOk": "Présents",
+      "secretsMissing": "Manquants : {roles}",
+      "webhookOk": "Secret configuré",
+      "webhookMissing": "Secret absent",
+      "capability": {
+        "initiate": "Paiement",
+        "status": "Statut",
+        "refund": "Remboursement",
+        "split": "Répartition",
+        "qr": "QR"
+      },
+      "footer": "Les citoyens ne voient que les moyens de paiement d'un prestataire « Disponible ». Les secrets se gèrent dans Secret Manager."
+    },
+    "form": {
+      "entity": "Entité",
+      "bank": "Banque",
+      "label": "Libellé",
+      "accountNumber": "Numéro de compte",
+      "accountNumberHint": "Enregistré puis affiché masqué.",
+      "iban": "IBAN",
+      "optional": "Facultatif",
+      "choose": "Choisir…",
+      "noEntity": "Aucune entité",
+      "required": "Obligatoire",
+      "labelMin": "3 caractères minimum",
+      "numberMin": "4 caractères minimum",
+      "numberChars": "Lettres, chiffres, espaces, . - / uniquement",
+      "create": "Créer le compte",
+      "accepts_collection": "Reçoit les encaissements",
+      "accepts_reversement": "Reçoit les reversements",
+      "is_primary_collection": "Principal d'encaissement",
+      "is_primary_reversement": "Principal de reversement"
+    },
+    "review": {
+      "queue": "Événements ({n})",
+      "filter": "Filtre",
+      "open": "Ouverts",
+      "all": "Tous",
+      "empty": "Aucun paiement à revoir.",
+      "select": "Sélectionnez un événement.",
+      "resolved": "Traité",
+      "linkLabel": "Paiements à revoir ({n})",
+      "decision": "Décision",
+      "note": "Justification",
+      "noteMin": "{min} caractères minimum",
+      "paymentId": "Identifiant du paiement complété",
+      "paymentIdHint": "Le paiement auquel ce crédit correspond réellement.",
+      "paymentIdRequired": "Identifiant de paiement non valide",
+      "confirm": "Enregistrer la décision",
+      "provider": "Passerelle",
+      "reference": "Référence",
+      "payer": "Payeur",
+      "received": "Reçu",
+      "expected": "Attendu",
+      "paymentStatus": "Statut du paiement",
+      "at": "Reçu le",
+      "gap": "Écart : {gap}",
+      "resolvedBy": "Traité par {who} : {decision}",
+      "reason": {
+        "amount_mismatch": "Montant différent",
+        "currency_mismatch": "Devise différente",
+        "non_integer_amount": "Montant avec décimales",
+        "amount_missing": "Montant non communiqué",
+        "late_payment": "Paiement tardif",
+        "unmatched": "Référence inconnue"
+      },
+      "resolution": {
+        "apply": "Appliquer le paiement",
+        "refund_required": "Remboursement à faire",
+        "link": "Rattacher à un paiement complété"
+      },
+      "resolutionHint": {
+        "apply": "Seulement si rien n'a été payé entre-temps : le paiement est complété.",
+        "refund_required": "Le crédit passe en litige et sera remboursé.",
+        "link": "Le crédit appartient à un autre paiement déjà complété."
+      }
     }
   }
 }

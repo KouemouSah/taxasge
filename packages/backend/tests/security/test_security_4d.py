@@ -170,6 +170,7 @@ def test_no_other_receipt_number_generator():
     for rel in (
         "modules/payments/services/processors/manual_processor.py",
         "modules/webhooks/api/webhook_routes.py",
+        "modules/payments/services/gateway_reconciliation_service.py",
         "modules/payments/services/receipt_service.py",
     ):
         src = _src(rel)
@@ -185,7 +186,8 @@ def test_receipt_counter_migration_seeds_from_existing_receipts():
 
 
 def test_gateway_webhook_completion_is_idempotent_and_uses_real_column():
-    src = _src("modules/webhooks/api/webhook_routes.py")
+    # Phase F1: webhooks and polls complete payments through one service.
+    src = _src("modules/payments/services/gateway_reconciliation_service.py")
     assert "AND status <> 'completed'" in src
     assert "last_name, dni," not in src  # users has no `dni` column
 

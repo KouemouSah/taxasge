@@ -48,6 +48,7 @@ import {
   RecentActivityTimeline,
 } from '@/modules/treasury/components';
 import type { SupervisorDashboardStats, AnomalyResponse } from './types';
+import { GatewayReviewLink } from '@/modules/treasury/components/GatewayReviewLink';
 
 export default function SupervisorDashboardPage() {
   const locale = useLocale();
@@ -166,6 +167,8 @@ export default function SupervisorDashboardPage() {
         </div>
 
         <div className="flex gap-2 flex-shrink-0 flex-wrap justify-end">
+          {/* Gateway events awaiting a decision (phase F1) — hidden without access */}
+          <GatewayReviewLink className="self-center" />
           {/* Team stats */}
           <StatCell
             icon={<Users className="h-4 w-4 text-blue-500" />}

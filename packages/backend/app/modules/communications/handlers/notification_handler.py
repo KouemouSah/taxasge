@@ -423,6 +423,13 @@ EVENT_NOTIFICATION_MAP: Dict[EventType, NotificationConfig] = {
         requires_user_prefs=False,
         sms_template_code="CASH_LATE",
     ),
+    EventType.PAYMENT_REVIEW_REQUIRED: NotificationConfig(
+        template_code="payment_review_required",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.PUSH],
+        priority="high",
+        subject_key="notifications.payment.review.subject",
+        requires_user_prefs=False,
+    ),
 
     # Field Mission Events
     EventType.MISSION_AGENT_ASSIGNED: NotificationConfig(
@@ -534,6 +541,7 @@ _TEMPLATE_TO_PUSH_TYPE: Dict[str, str] = {
     "cash_variance_detected": "CASH_VARIANCE_DETECTED",
     "cash_session_booked": "CASH_SESSION_BOOKED",
     "cash_remittance_late": "CASH_REMITTANCE_LATE",
+    "payment_review_required": "PAYMENT_REVIEW_REQUIRED",
 }
 
 

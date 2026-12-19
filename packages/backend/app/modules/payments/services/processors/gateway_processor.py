@@ -260,98 +260,41 @@ class GatewayProcessor(PaymentProcessorBase):
                     receipt_url=payment.get("receipt_url"),
                 )
 
-            # 3. If still processing, verify with gateway API
+            # 3. Still open: ask the gateway. Every answer goes through the
+            #    gateway reconciliation (status normalised, amount/currency
+            #    checked, idempotent, lock order) — phase F1.
             gateway_transaction_id = payment.get("gateway_transaction_id")
             if gateway_transaction_id:
                 gw_status = await self.gateway.verify_payment(gateway_transaction_id)
-
-                if gw_status.paid:
-                    paid_at = gw_status.paid_at or datetime.now(timezone.utc)
-                    sr_id = payment.get("service_request_id")
-
-                    # ATOMIC: mark_completed + outbox INSERT
-                    async with db.transaction():
-                        await self._mark_payment_completed(
-                            db=db,
-                            payment_id=payment_id,
-                            paid_at=paid_at,
-                        )
-
-                        # Insert into assignment outbox
-                        if sr_id:
-                            from app.modules.service_requests.services.assignment_outbox_service import (
-                                assignment_outbox_service,
-                            )
-                            sr_data = await db.fetchrow(
-                                "SELECT workflow_code, entity_code, entity_location_id "
-                                "FROM service_requests WHERE id = $1",
-                                sr_id,
-                            )
-                            if sr_data and sr_data["entity_code"]:
-                                await assignment_outbox_service.enqueue(
-                                    db=db,
-                                    service_request_id=sr_id,
-                                    workflow_code=sr_data["workflow_code"],
-                                    entity_code=sr_data["entity_code"],
-                                    entity_location_id=sr_data["entity_location_id"],
-                                    payment_id=payment_id,
-                                    payment_method=payment.get(
-                                        "payment_method", "mobile_money"
-                                    ),
-                                )
-                                logger.info(
-                                    f"Outbox item created for "
-                                    f"{self.gateway.bank_code} payment {payment_id}"
-                                )
-
-                    # Publish PAYMENT_COMPLETED event (outside transaction)
-                    user_data = None
-                    try:
-                        user_data = await db.fetchrow(
-                            "SELECT email, phone_number as phone, preferred_language "
-                            "FROM users WHERE id = $1",
-                            payment.get("user_id"),
-                        )
-                    except Exception as e:
-                        logger.warning(f"Failed to fetch user for notification: {e}")
-
-                    try:
-                        await EventBus.publish(EventType.PAYMENT_COMPLETED, {
-                            "payment_id": payment_id,
-                            "user_id": str(payment.get("user_id")),
-                            "service_request_id": str(sr_id) if sr_id else None,
-                            "amount": float(payment.get("total_amount", 0)),
-                            "currency": payment.get("currency", "XAF"),
-                            "payment_method": payment.get(
-                                "payment_method", "mobile_money"
-                            ),
-                            "receipt_number": payment.get("receipt_number"),
-                            "gateway_transaction_id": gateway_transaction_id,
-                            "bank_code": self.gateway.bank_code,
-                            "user_email": (
-                                user_data["email"] if user_data else None
-                            ),
-                            "user_phone": (
-                                user_data["phone"] if user_data else None
-                            ),
-                            "preferred_language": (
-                                user_data["preferred_language"]
-                                if user_data else "es"
-                            ),
-                            "date": paid_at.strftime("%d/%m/%Y"),
-                        })
-                    except Exception as e:
-                        logger.error(
-                            f"Failed to publish PAYMENT_COMPLETED: {e}"
-                        )
-
+                if gw_status.error:
+                    # Unverifiable: never treated as "still processing"
+                    # (the expiry sweep must not cancel on doubt).
                     return PaymentStatusResult(
                         payment_id=payment_id,
-                        status=PaymentStatus.COMPLETED,
-                        paid=True,
-                        paid_at=paid_at,
+                        status=local_status,
+                        paid=False,
                         amount=payment.get("total_amount"),
                         currency=payment.get("currency", "XAF"),
+                        error=gw_status.error,
+                    )
+                from app.modules.payments.services.gateway_reconciliation_service import (
+                    GatewayReconciliationService,
+                )
+                await GatewayReconciliationService.apply_status_check(
+                    db, dict(payment), self.gateway.bank_code, gw_status,
+                )
+                payment = await self._get_payment(db, payment_id)
+                local_status = PaymentStatus(payment["status"])
+                if local_status != PaymentStatus.PENDING:
+                    return PaymentStatusResult(
+                        payment_id=payment_id,
+                        status=local_status,
+                        paid=local_status == PaymentStatus.COMPLETED,
+                        paid_at=payment.get("paid_at"),
+                        amount=payment.get("total_amount"),
+                        currency=payment.get("currency", "XAF"),
+                        receipt_number=payment.get("receipt_number"),
+                        receipt_url=payment.get("receipt_url"),
                     )
 
             # 4. Still processing
@@ -393,13 +336,12 @@ class GatewayProcessor(PaymentProcessorBase):
             if external_id:
                 await self.gateway.cancel_payment(external_id, reason or "")
 
-            await self._update_payment_status(
+            return await self._update_payment_status(
                 db=db,
                 payment_id=payment_id,
                 status=PaymentStatus.CANCELLED,
                 error=reason,
             )
-            return True
 
         except Exception as e:
             logger.error(
@@ -486,74 +428,22 @@ class GatewayProcessor(PaymentProcessorBase):
         payment_id: str,
         status: PaymentStatus,
         error: Optional[str] = None,
-    ) -> None:
-        """Update payment status (failed/cancelled releases licence obligations)."""
-        query = """
-            UPDATE service_payments
-            SET status = $2,
-                updated_at = NOW()
-            WHERE id = $1
-        """
-        async with db.transaction():
-            await db.execute(query, payment_id, status.value)
-            if status in (PaymentStatus.FAILED, PaymentStatus.CANCELLED):
-                from app.modules.fiscal_services.services.license_service import (
-                    LicenseService,
-                )
-                await LicenseService.release_payment_obligations(
-                    db, payment_id, reason=f"gateway_{status.value}",
-                )
-
-    async def _mark_payment_completed(
-        self,
-        db: asyncpg.Connection,
-        payment_id: str,
-        paid_at: datetime,
-    ) -> None:
-        """
-        Mark payment as completed.
-        Updates both service_payments AND service_requests.
-        """
-        query = """
-            UPDATE service_payments
-            SET status = 'completed',
-                workflow_status = 'completed',
-                paid_at = $2,
-                updated_at = NOW()
-            WHERE id = $1
-            RETURNING service_request_id
-        """
-        result = await db.fetchrow(query, payment_id, paid_at)
-
-        if result and result["service_request_id"]:
-            await db.execute(
-                """
-                UPDATE service_requests
-                SET payment_status = 'completed',
-                    status = 'PAID',
-                    paid_at = $2,
-                    updated_at = NOW()
-                WHERE id = $1
-                """,
-                result["service_request_id"],
-                paid_at,
+    ) -> bool:
+        """Failed / cancelled: guarded transition of an open payment that
+        releases its licence obligations, canonical lock order (phase F1)."""
+        if status in (PaymentStatus.FAILED, PaymentStatus.CANCELLED):
+            from app.modules.payments.services.gateway_reconciliation_service import (
+                GatewayReconciliationService,
             )
-            logger.info(
-                f"{self.gateway.bank_code} payment {payment_id} completed - "
-                f"service_request {result['service_request_id']} status=PAID"
+            return await GatewayReconciliationService.fail_payment(
+                db, payment_id, status.value, reason=f"gateway_{status.value}",
             )
-
-            # OMS hook: if this payment has fee_type, route linked obligations
-            try:
-                from app.modules.fiscal_services.services.license_service import (
-                    LicenseService,
-                )
-                await LicenseService.on_payment_completed(db, payment_id)
-            except Exception as e:
-                logger.error(
-                    f"OMS hook failed for payment {payment_id}: {e}",
-                    exc_info=True,
-                )
+        res = await db.execute("""
+            UPDATE service_payments
+            SET status = $2, updated_at = NOW()
+            WHERE id = $1 AND status IN ('pending', 'processing')
+        """, payment_id, status.value)
+        return str(res).endswith(" 1")
 
     async def _get_payment(
         self,

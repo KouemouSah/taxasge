@@ -7492,7 +7492,10 @@
       "cash": "Caja",
       "myCash": "Mi caja",
       "cashRemittances": "Remesas por contar",
-      "cashReports": "Informes de caja"
+      "cashReports": "Informes de caja",
+      "gatewayReview": "Pagos a revisar",
+      "collectionAccounts": "Cuentas de cobro",
+      "paymentProviders": "Proveedores de pago"
     },
     "stats": {
       "pendingValidation": "Pendientes Validacion",
@@ -7822,7 +7825,8 @@
       "status": {
         "unreconciled": "Sin reconciliar",
         "reconciled": "Reconciliado",
-        "failed": "Fallido"
+        "failed": "Fallido",
+        "disputed": "En litigio"
       },
       "table": {
         "bankReference": "Referencia Banco",
@@ -7876,7 +7880,8 @@
       "statusFilter": {
         "unreconciled": "Sin reconciliar",
         "reconciled": "Reconciliadas",
-        "all": "Todas"
+        "all": "Todas",
+        "disputed": "En litigio (reembolso)"
       },
       "systemPayments": {
         "title": "Pagos del Sistema",
@@ -8457,7 +8462,7 @@
         "apiKeyEncrypted": "Clave API (cifrada)",
         "apiKeyPlaceholder": "Almacenada de forma segura",
         "webhookSecret": "Secreto Webhook (HMAC)",
-        "webhookSecretPlaceholder": "Almacenado de forma segura",
+        "webhookSecretManaged": "Gestionado en Google Secret Manager por el equipo de operaciones; nunca se introduce aquí.",
         "bankActive": "Banco Activo",
         "bankActiveDescription": "Habilitar este banco para procesar pagos",
         "supportsWebhooks": "Soporta Webhooks",
@@ -12289,6 +12294,213 @@
     },
     "form": {
       "reasonMin": "Mínimo {min} caracteres"
+    }
+  },
+  "treasuryCollection": {
+    "pages": {
+      "nav": "Secciones de cobro",
+      "accounts": {
+        "tab": "Cuentas",
+        "title": "Cuentas de cobro y reversión",
+        "subtitle": "Cuentas bancarias por entidad y quién cobra cada canal"
+      },
+      "providers": {
+        "tab": "Proveedores",
+        "title": "Proveedores de pago",
+        "subtitle": "Estado de las pasarelas y lo que falta para activarlas"
+      },
+      "review": {
+        "title": "Pagos a revisar",
+        "subtitle": "Eventos de pasarela que el sistema no aplicó solo: decida con una justificación",
+        "back": "Conciliación"
+      }
+    },
+    "common": {
+      "loading": "Cargando…",
+      "refresh": "Actualizar",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "page": "Página {page} / {pages}"
+    },
+    "errors": {
+      "title": "Operación rechazada",
+      "network": "Sin conexión con el servidor.",
+      "codes": {
+        "ENTITY_NOT_FOUND": "Entidad no encontrada o inactiva.",
+        "ACCOUNT_ALREADY_EXISTS": "Esta cuenta ya está registrada en este banco.",
+        "LAST_ACCOUNT_OF_SELF_COLLECTING_ENTITY": "Es la última cuenta de cobro de una entidad que cobra directamente: cambie antes el modo de cobro.",
+        "MOCK_FORBIDDEN_IN_PRODUCTION": "Las cuentas ficticias (MOCK-) están prohibidas en producción.",
+        "ENTITY_HAS_NO_COLLECTION_ACCOUNT": "La entidad no tiene ninguna cuenta de cobro activa.",
+        "COLLECTOR_ALWAYS_COLLECTS": "El Tesoro cobra siempre directamente.",
+        "INVALID_BANK": "Banco no válido.",
+        "INVALID_ACCOUNT_NUMBER": "Número de cuenta no válido.",
+        "PURPOSE_REQUIRED": "Elija al menos un uso: cobro o reversión.",
+        "PRIMARY_NEEDS_ACTIVE_PURPOSE": "Una cuenta principal debe estar activa y admitir ese uso.",
+        "FIELD_NOT_EDITABLE": "El número y el banco no se pueden modificar: cree otra cuenta.",
+        "INVALID_RESOLUTION": "Decisión no válida.",
+        "JUSTIFICATION_REQUIRED": "La justificación es obligatoria (10 caracteres mínimo).",
+        "PAYMENT_REQUIRED": "Indique el pago completado al que vincular el abono.",
+        "REVIEW_ALREADY_RESOLVED": "Este evento ya fue resuelto.",
+        "APPLY_ONLY_FOR_LATE_PAYMENT": "Aplicar solo es posible para un pago tardío.",
+        "PAYMENT_NOT_REOPENABLE": "El pago ya no puede reabrirse.",
+        "AMOUNT_OR_CURRENCY_MISMATCH": "El importe o la moneda no corresponden al pago.",
+        "LEGACY_PAYMENT_NOT_REAPPLICABLE": "Pago antiguo: no puede volver a aplicarse automáticamente.",
+        "OBLIGATIONS_PAID_OR_TAKEN_SINCE": "Las obligaciones ya fueron pagadas o tomadas por otro pago.",
+        "INSTALMENT_PAID_OR_TAKEN_SINCE": "El plazo ya fue pagado o tomado por otro pago.",
+        "REQUEST_PAID_OR_CLOSED_SINCE": "La solicitud ya fue pagada o cerrada.",
+        "PAYMENT_BUSY": "El pago está siendo tratado por otra persona: inténtelo de nuevo.",
+        "PAYMENT_NOT_FOUND": "Pago no encontrado.",
+        "NO_BANK_TRANSACTION": "Este evento no tiene movimiento bancario que vincular.",
+        "BANK_TRANSACTION_NOT_FOUND": "Movimiento bancario no encontrado.",
+        "BANK_TRANSACTION_ALREADY_RECONCILED": "El movimiento bancario ya está conciliado.",
+        "PAYMENT_NOT_COMPLETED": "El pago aún no está completado.",
+        "PAYMENT_ALREADY_LINKED": "El pago ya está vinculado a otro movimiento bancario.",
+        "CURRENCY_MISMATCH": "La moneda del abono no corresponde a la del pago.",
+        "AMOUNT_MISMATCH": "El importe del abono no corresponde al del pago."
+      }
+    },
+    "toast": {
+      "accountCreated": "Cuenta creada",
+      "accountUpdated": "Cuenta actualizada",
+      "routingUpdated": "Modo de cobro actualizado",
+      "reviewResolved": "Decisión registrada"
+    },
+    "banks": {
+      "BANGE": "BANGE",
+      "CCEIBANK": "CCEI Bank",
+      "SGBGE": "SGBGE",
+      "ECOBANK": "Ecobank",
+      "BGFI": "BGFIBank"
+    },
+    "channels": {
+      "counter": "Ventanilla",
+      "bank_transfer": "Transferencia",
+      "electronic": "Electrónico"
+    },
+    "accounts": {
+      "title": "Cuentas bancarias",
+      "add": "Añadir cuenta",
+      "addHint": "El número solo se mostrará enmascarado. Un número MOCK- marca una cuenta ficticia (prohibida en producción).",
+      "empty": "Ninguna cuenta registrada.",
+      "mock": "FICTICIA",
+      "inactive": "Inactiva",
+      "collection": "Cobro",
+      "reversement": "Reversión",
+      "primaryCollection": "Cobro",
+      "primaryReversement": "Reversión",
+      "makePrimaryCollection": "Cuenta principal de cobro",
+      "makePrimaryReversement": "Cuenta principal de reversión",
+      "active": "Cuenta activa",
+      "missingReal": "Sin cuenta bancaria real: {entities}. Las cuentas ficticias no se imprimen nunca en documentos del ciudadano."
+    },
+    "routing": {
+      "title": "¿Quién cobra?",
+      "subtitle": "Por defecto cobra {collector} (Tesoro) y revierte su parte a cada entidad.",
+      "entity": "Entidad",
+      "empty": "Ninguna entidad que configurar.",
+      "entityCollects": "La entidad",
+      "treasuryCollects": "El Tesoro",
+      "switchLabel": "{entity} cobra directamente — {channel}",
+      "licenceNote": "La licencia se paga siempre en un único pago al cobrador configurado; el modo «la entidad» se aplica a sus propios servicios."
+    },
+    "providers": {
+      "title": "Proveedores",
+      "environment": "Entorno: {env}",
+      "provider": "Proveedor",
+      "state": "Estado",
+      "spec": "Especificación",
+      "secrets": "Secretos",
+      "webhook": "Notificaciones",
+      "capabilities": "Funciones",
+      "health": {
+        "ready": "Disponible",
+        "disabled": "No activado",
+        "incomplete": "Configuración incompleta",
+        "invalid": "Perfil no válido"
+      },
+      "specStatus": {
+        "assumed": "Formato supuesto",
+        "partial": "Parcial",
+        "documented": "Documentada",
+        "verified": "Verificada",
+        "awaiting_participant_spec": "Pendiente de la especificación de participante"
+      },
+      "secretsOk": "Presentes",
+      "secretsMissing": "Faltan: {roles}",
+      "webhookOk": "Secreto configurado",
+      "webhookMissing": "Secreto ausente",
+      "capability": {
+        "initiate": "Pago",
+        "status": "Estado",
+        "refund": "Reembolso",
+        "split": "Reparto",
+        "qr": "QR"
+      },
+      "footer": "Los ciudadanos solo ven los medios de pago de un proveedor «Disponible». Los secretos se gestionan en Secret Manager."
+    },
+    "form": {
+      "entity": "Entidad",
+      "bank": "Banco",
+      "label": "Denominación",
+      "accountNumber": "Número de cuenta",
+      "accountNumberHint": "Se guardará y se mostrará enmascarado.",
+      "iban": "IBAN",
+      "optional": "Opcional",
+      "choose": "Elegir…",
+      "noEntity": "Ninguna entidad",
+      "required": "Obligatorio",
+      "labelMin": "3 caracteres mínimo",
+      "numberMin": "4 caracteres mínimo",
+      "numberChars": "Solo letras, cifras, espacios, . - /",
+      "create": "Crear la cuenta",
+      "accepts_collection": "Recibe cobros",
+      "accepts_reversement": "Recibe reversiones",
+      "is_primary_collection": "Principal de cobro",
+      "is_primary_reversement": "Principal de reversión"
+    },
+    "review": {
+      "queue": "Eventos ({n})",
+      "filter": "Filtro",
+      "open": "Abiertos",
+      "all": "Todos",
+      "empty": "Ningún pago a revisar.",
+      "select": "Seleccione un evento.",
+      "resolved": "Resuelto",
+      "linkLabel": "Pagos a revisar ({n})",
+      "decision": "Decisión",
+      "note": "Justificación",
+      "noteMin": "{min} caracteres mínimo",
+      "paymentId": "Identificador del pago completado",
+      "paymentIdHint": "El pago al que corresponde realmente este abono.",
+      "paymentIdRequired": "Identificador de pago no válido",
+      "confirm": "Registrar la decisión",
+      "provider": "Pasarela",
+      "reference": "Referencia",
+      "payer": "Pagador",
+      "received": "Recibido",
+      "expected": "Esperado",
+      "paymentStatus": "Estado del pago",
+      "at": "Recibido el",
+      "gap": "Diferencia: {gap}",
+      "resolvedBy": "Resuelto por {who}: {decision}",
+      "reason": {
+        "amount_mismatch": "Importe distinto",
+        "currency_mismatch": "Moneda distinta",
+        "non_integer_amount": "Importe con decimales",
+        "amount_missing": "Importe no comunicado",
+        "late_payment": "Pago tardío",
+        "unmatched": "Referencia desconocida"
+      },
+      "resolution": {
+        "apply": "Aplicar el pago",
+        "refund_required": "Reembolso necesario",
+        "link": "Vincular a un pago completado"
+      },
+      "resolutionHint": {
+        "apply": "Solo si nada se pagó entre tanto: el pago se completa.",
+        "refund_required": "El abono queda en litigio y se reembolsará.",
+        "link": "El abono pertenece a otro pago ya completado."
+      }
     }
   }
 }

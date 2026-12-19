@@ -326,6 +326,13 @@ class Settings(BaseSettings):
     MPGS_API_VERSION: str = Field(default="85", env="MPGS_API_VERSION")
     MPGS_WEBHOOK_SECRET: Optional[str] = Field(default=None, env="MPGS_WEBHOOK_SECRET")
     MPGS_PRIMARY_METHODS: Optional[str] = Field(default="card", env="MPGS_PRIMARY_METHODS")
+
+    # Signed payment simulator (phase F6) — never in production. Registered
+    # as gateway SIMULATOR only when enabled AND its secret is set.
+    PAYMENT_SIMULATOR_ENABLED: bool = Field(default=False, env="PAYMENT_SIMULATOR_ENABLED")
+    PAYMENT_SIMULATOR_SECRET: Optional[str] = Field(default=None, env="PAYMENT_SIMULATOR_SECRET")
+    PAYMENT_SIMULATOR_PRIMARY_METHODS: Optional[str] = Field(
+        default=None, env="PAYMENT_SIMULATOR_PRIMARY_METHODS")
     
     # Email Service (MODULE_02)
     SMTP_HOST: Optional[str] = Field(default=None, env="SMTP_HOST")

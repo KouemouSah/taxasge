@@ -50,6 +50,14 @@ async def lifespan(app: FastAPI):
         await db_manager.connect()
         logger.info("✅ Database connection pool initialized")
 
+        # Phase F2 — production never keeps a MOCK bank account active.
+        try:
+            from app.modules.payments.services.bank_account_service import BankAccountService
+            async with db_manager.get_connection() as _conn:
+                await BankAccountService.enforce_production_mock_guard(_conn)
+        except Exception as exc:
+            logger.error(f"❌ Mock bank account guard failed: {exc}")
+
         # ----------------------------------------------------------------
         # Phase C.4 — GeoIP DB initialization (best-effort, non-blocking).
         # ----------------------------------------------------------------
@@ -282,7 +290,7 @@ async def lifespan(app: FastAPI):
                 if not license_id:
                     return
                 try:
-                    async with db_manager.acquire() as conn:
+                    async with db_manager.get_connection() as conn:
                         await LicenseService.update_license_counters(
                             conn, UUID(license_id),
                             UUID(user_id) if user_id else None,
@@ -313,7 +321,7 @@ async def lifespan(app: FastAPI):
                 try:
                     from app.modules.fiscal_services.services.license_pdf_service import license_pdf_service
 
-                    async with db_manager.acquire() as conn:
+                    async with db_manager.get_connection() as conn:
                         if event_type == "payment.cash_pending":
                             pdf_bytes = await license_pdf_service.generate_proforma_pdf(
                                 conn, license_id,
@@ -366,7 +374,7 @@ async def lifespan(app: FastAPI):
                     # goes to the vault + email (LICENSE_PAID may be published
                     # twice by concurrent counter refreshes).
                     if doc_type == "attestation":
-                        async with db_manager.acquire() as conn2:
+                        async with db_manager.get_connection() as conn2:
                             prev_url = await conn2.fetchval("""
                                 UPDATE commercial_licenses cl
                                 SET attestation_number = $2,
@@ -397,7 +405,7 @@ async def lifespan(app: FastAPI):
                                 payload.get("fiscal_year", 2026),
                                 "", "", license_id,
                             )
-                            async with db_manager.acquire() as conn2:
+                            async with db_manager.get_connection() as conn2:
                                 await conn2.execute("""
                                     UPDATE commercial_licenses
                                     SET certificate_url = $1,
@@ -417,7 +425,7 @@ async def lifespan(app: FastAPI):
                             from datetime import date as _date
 
                             # Find company owner(s) for vault registration
-                            async with db_manager.acquire() as conn3:
+                            async with db_manager.get_connection() as conn3:
                                 owners = await conn3.fetch("""
                                     SELECT u.id, c.representante_legal, c.legal_name, cl.fiscal_year
                                     FROM users u
@@ -1617,6 +1625,16 @@ try:
     logger.info("✅ Treasury cash router loaded (phase E2)")
 except Exception as e:
     logger.error(f"❌ Treasury cash router failed: {e}")
+    logger.error(traceback.format_exc())
+
+# Collection accounts, routing and payment providers (phases F2 + F6)
+try:
+    from app.modules.payments.api.collection_routes import router as collection_router
+    app.include_router(collection_router, prefix="/api/v1", tags=["treasury-collection"])
+    routers_loaded.append("treasury_collection")
+    logger.info("✅ Treasury collection router loaded (phase F2)")
+except Exception as e:
+    logger.error(f"❌ Treasury collection router failed: {e}")
     logger.error(traceback.format_exc())
 
 # Try to load OMS agent processing router (Module - OMS Post-Payment)

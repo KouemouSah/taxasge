@@ -7492,7 +7492,10 @@
       "cash": "Cash",
       "myCash": "My cash drawer",
       "cashRemittances": "Remittances to count",
-      "cashReports": "Cash reports"
+      "cashReports": "Cash reports",
+      "gatewayReview": "Payments to review",
+      "collectionAccounts": "Collection accounts",
+      "paymentProviders": "Payment providers"
     },
     "stats": {
       "pendingValidation": "Pending Validation",
@@ -7822,7 +7825,8 @@
       "status": {
         "unreconciled": "Unreconciled",
         "reconciled": "Reconciled",
-        "failed": "Failed"
+        "failed": "Failed",
+        "disputed": "Disputed"
       },
       "table": {
         "bankReference": "Bank Reference",
@@ -7876,7 +7880,8 @@
       "statusFilter": {
         "unreconciled": "Unreconciled",
         "reconciled": "Reconciled",
-        "all": "All"
+        "all": "All",
+        "disputed": "Disputed (refund)"
       },
       "systemPayments": {
         "title": "System Payments",
@@ -8457,7 +8462,7 @@
         "apiKeyEncrypted": "API Key (encrypted)",
         "apiKeyPlaceholder": "Stored securely",
         "webhookSecret": "Webhook Secret (HMAC)",
-        "webhookSecretPlaceholder": "Stored securely",
+        "webhookSecretManaged": "Managed in Google Secret Manager by the operations team — never entered here.",
         "bankActive": "Bank Active",
         "bankActiveDescription": "Enable this bank to process payments",
         "supportsWebhooks": "Supports Webhooks",
@@ -12289,6 +12294,213 @@
     },
     "form": {
       "reasonMin": "At least {min} characters"
+    }
+  },
+  "treasuryCollection": {
+    "pages": {
+      "nav": "Collection sections",
+      "accounts": {
+        "tab": "Accounts",
+        "title": "Collection and reversement accounts",
+        "subtitle": "Bank accounts per entity and who collects each channel"
+      },
+      "providers": {
+        "tab": "Providers",
+        "title": "Payment providers",
+        "subtitle": "Gateway status and what is missing to enable them"
+      },
+      "review": {
+        "title": "Payments to review",
+        "subtitle": "Gateway events the system did not apply alone: decide with a justification",
+        "back": "Reconciliation"
+      }
+    },
+    "common": {
+      "loading": "Loading…",
+      "refresh": "Refresh",
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page} / {pages}"
+    },
+    "errors": {
+      "title": "Operation refused",
+      "network": "No connection to the server.",
+      "codes": {
+        "ENTITY_NOT_FOUND": "Entity not found or inactive.",
+        "ACCOUNT_ALREADY_EXISTS": "This account is already registered at this bank.",
+        "LAST_ACCOUNT_OF_SELF_COLLECTING_ENTITY": "This is the last collection account of a self-collecting entity: change its collection mode first.",
+        "MOCK_FORBIDDEN_IN_PRODUCTION": "Placeholder accounts (MOCK-) are forbidden in production.",
+        "ENTITY_HAS_NO_COLLECTION_ACCOUNT": "The entity has no active collection account.",
+        "COLLECTOR_ALWAYS_COLLECTS": "The Treasury always collects directly.",
+        "INVALID_BANK": "Invalid bank.",
+        "INVALID_ACCOUNT_NUMBER": "Invalid account number.",
+        "PURPOSE_REQUIRED": "Choose at least one use: collection or reversement.",
+        "PRIMARY_NEEDS_ACTIVE_PURPOSE": "A primary account must be active and accept that use.",
+        "FIELD_NOT_EDITABLE": "The number and the bank cannot be changed: create another account.",
+        "INVALID_RESOLUTION": "Invalid decision.",
+        "JUSTIFICATION_REQUIRED": "A justification is required (at least 10 characters).",
+        "PAYMENT_REQUIRED": "Give the completed payment the credit belongs to.",
+        "REVIEW_ALREADY_RESOLVED": "This event was already resolved.",
+        "APPLY_ONLY_FOR_LATE_PAYMENT": "Apply is only possible for a late payment.",
+        "PAYMENT_NOT_REOPENABLE": "The payment can no longer be reopened.",
+        "AMOUNT_OR_CURRENCY_MISMATCH": "The amount or currency does not match the payment.",
+        "LEGACY_PAYMENT_NOT_REAPPLICABLE": "Older payment: it cannot be reapplied automatically.",
+        "OBLIGATIONS_PAID_OR_TAKEN_SINCE": "The obligations were paid or taken by another payment since.",
+        "INSTALMENT_PAID_OR_TAKEN_SINCE": "The instalment was paid or taken by another payment since.",
+        "REQUEST_PAID_OR_CLOSED_SINCE": "The request was paid or closed since.",
+        "PAYMENT_BUSY": "Someone else is handling this payment: try again.",
+        "PAYMENT_NOT_FOUND": "Payment not found.",
+        "NO_BANK_TRANSACTION": "This event has no bank movement to link.",
+        "BANK_TRANSACTION_NOT_FOUND": "Bank movement not found.",
+        "BANK_TRANSACTION_ALREADY_RECONCILED": "The bank movement is already reconciled.",
+        "PAYMENT_NOT_COMPLETED": "The payment is not completed yet.",
+        "PAYMENT_ALREADY_LINKED": "The payment is already linked to another bank movement.",
+        "CURRENCY_MISMATCH": "The credit currency does not match the payment.",
+        "AMOUNT_MISMATCH": "The credit amount does not match the payment."
+      }
+    },
+    "toast": {
+      "accountCreated": "Account created",
+      "accountUpdated": "Account updated",
+      "routingUpdated": "Collection mode updated",
+      "reviewResolved": "Decision recorded"
+    },
+    "banks": {
+      "BANGE": "BANGE",
+      "CCEIBANK": "CCEI Bank",
+      "SGBGE": "SGBGE",
+      "ECOBANK": "Ecobank",
+      "BGFI": "BGFIBank"
+    },
+    "channels": {
+      "counter": "Counter",
+      "bank_transfer": "Bank transfer",
+      "electronic": "Electronic"
+    },
+    "accounts": {
+      "title": "Bank accounts",
+      "add": "Add account",
+      "addHint": "The number will only be shown masked. A MOCK- number marks a placeholder account (forbidden in production).",
+      "empty": "No account registered.",
+      "mock": "PLACEHOLDER",
+      "inactive": "Inactive",
+      "collection": "Collection",
+      "reversement": "Reversement",
+      "primaryCollection": "Collection",
+      "primaryReversement": "Reversement",
+      "makePrimaryCollection": "Primary collection account",
+      "makePrimaryReversement": "Primary reversement account",
+      "active": "Active account",
+      "missingReal": "No real bank account: {entities}. Placeholder accounts are never printed on citizen documents."
+    },
+    "routing": {
+      "title": "Who collects?",
+      "subtitle": "By default {collector} (Treasury) collects and transfers each entity's share.",
+      "entity": "Entity",
+      "empty": "No entity to configure.",
+      "entityCollects": "The entity",
+      "treasuryCollects": "The Treasury",
+      "switchLabel": "{entity} collects itself — {channel}",
+      "licenceNote": "A licence is always paid once to the configured collector; the \"entity\" mode applies to its own services."
+    },
+    "providers": {
+      "title": "Providers",
+      "environment": "Environment: {env}",
+      "provider": "Provider",
+      "state": "Status",
+      "spec": "Specification",
+      "secrets": "Secrets",
+      "webhook": "Notifications",
+      "capabilities": "Capabilities",
+      "health": {
+        "ready": "Available",
+        "disabled": "Not enabled",
+        "incomplete": "Incomplete configuration",
+        "invalid": "Invalid profile"
+      },
+      "specStatus": {
+        "assumed": "Assumed format",
+        "partial": "Partial",
+        "documented": "Documented",
+        "verified": "Verified",
+        "awaiting_participant_spec": "Awaiting participant specification"
+      },
+      "secretsOk": "Present",
+      "secretsMissing": "Missing: {roles}",
+      "webhookOk": "Secret configured",
+      "webhookMissing": "Secret missing",
+      "capability": {
+        "initiate": "Payment",
+        "status": "Status",
+        "refund": "Refund",
+        "split": "Split",
+        "qr": "QR"
+      },
+      "footer": "Citizens only see the payment methods of an \"Available\" provider. Secrets are managed in Secret Manager."
+    },
+    "form": {
+      "entity": "Entity",
+      "bank": "Bank",
+      "label": "Label",
+      "accountNumber": "Account number",
+      "accountNumberHint": "Stored, then only shown masked.",
+      "iban": "IBAN",
+      "optional": "Optional",
+      "choose": "Choose…",
+      "noEntity": "No entity",
+      "required": "Required",
+      "labelMin": "At least 3 characters",
+      "numberMin": "At least 4 characters",
+      "numberChars": "Letters, digits, spaces, . - / only",
+      "create": "Create account",
+      "accepts_collection": "Receives collections",
+      "accepts_reversement": "Receives reversements",
+      "is_primary_collection": "Primary for collection",
+      "is_primary_reversement": "Primary for reversement"
+    },
+    "review": {
+      "queue": "Events ({n})",
+      "filter": "Filter",
+      "open": "Open",
+      "all": "All",
+      "empty": "No payment to review.",
+      "select": "Select an event.",
+      "resolved": "Resolved",
+      "linkLabel": "Payments to review ({n})",
+      "decision": "Decision",
+      "note": "Justification",
+      "noteMin": "At least {min} characters",
+      "paymentId": "Completed payment identifier",
+      "paymentIdHint": "The payment this credit really belongs to.",
+      "paymentIdRequired": "Invalid payment identifier",
+      "confirm": "Record the decision",
+      "provider": "Gateway",
+      "reference": "Reference",
+      "payer": "Payer",
+      "received": "Received",
+      "expected": "Expected",
+      "paymentStatus": "Payment status",
+      "at": "Received on",
+      "gap": "Gap: {gap}",
+      "resolvedBy": "Resolved by {who}: {decision}",
+      "reason": {
+        "amount_mismatch": "Different amount",
+        "currency_mismatch": "Different currency",
+        "non_integer_amount": "Amount with decimals",
+        "amount_missing": "Amount not sent",
+        "late_payment": "Late payment",
+        "unmatched": "Unknown reference"
+      },
+      "resolution": {
+        "apply": "Apply the payment",
+        "refund_required": "Refund required",
+        "link": "Link to a completed payment"
+      },
+      "resolutionHint": {
+        "apply": "Only if nothing was paid since: the payment completes.",
+        "refund_required": "The credit becomes disputed and will be refunded.",
+        "link": "The credit belongs to another, already completed payment."
+      }
     }
   }
 }

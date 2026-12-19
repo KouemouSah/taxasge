@@ -10,7 +10,6 @@ Architecture:
 """
 
 from typing import Optional, Dict, List
-from decimal import Decimal
 import asyncpg
 from loguru import logger
 
@@ -22,8 +21,8 @@ from .base import (
     PaymentInitResult,
     PaymentStatusResult,
 )
-from .bange_processor import BangeProcessor, bange_processor
-from .manual_processor import ManualValidationProcessor, manual_processor
+from .bange_processor import bange_processor
+from .manual_processor import manual_processor
 
 
 class PaymentProcessorRegistry:
@@ -182,8 +181,33 @@ class PaymentProcessorRegistry:
                 except Exception as e:
                     logger.warning(f"Failed to register MPGS gateway: {e}")
 
+            self._register_simulator(settings)
+
         except Exception as e:
             logger.warning(f"Error registering additional gateways: {e}")
+
+    def _register_simulator(self, settings) -> None:
+        """Signed simulator (F6): never in production, only when enabled AND
+        its secret exists. Primary for methods only if explicitly listed."""
+        if settings.ENVIRONMENT == "production" or not getattr(settings, "PAYMENT_SIMULATOR_ENABLED", False):
+            return
+        if not getattr(settings, "PAYMENT_SIMULATOR_SECRET", None):
+            logger.warning("PAYMENT_SIMULATOR_ENABLED without PAYMENT_SIMULATOR_SECRET: simulator not registered")
+            return
+        from app.modules.payments.services.connectors.simulator import SimulatorGateway
+        from .gateway_processor import GatewayProcessor
+
+        sim_processor = GatewayProcessor(SimulatorGateway())
+        self._gateways["SIMULATOR"] = sim_processor
+        for method_str in (getattr(settings, "PAYMENT_SIMULATOR_PRIMARY_METHODS", None) or "").split(","):
+            method_str = method_str.strip()
+            if not method_str:
+                continue
+            try:
+                self._processors[PaymentMethod(method_str)] = sim_processor
+            except ValueError:
+                logger.warning(f"Invalid simulator method: {method_str}")
+        logger.info("Payment SIMULATOR gateway registered (non-production)")
 
     def register(
         self, method: PaymentMethod, processor: PaymentProcessorBase

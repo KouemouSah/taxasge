@@ -11,8 +11,10 @@ Ayuntamiento and Cámara are ALWAYS independent regardless of Mode A/B.
 Mode A/B only affects TESORO routing (per-ministry vs polyvalent).
 """
 
+import asyncio
+import html as _html
 import logging
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 from uuid import UUID
 
 from app.modules.fiscal_services.repositories.license_repository import (
@@ -20,6 +22,10 @@ from app.modules.fiscal_services.repositories.license_repository import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Fire-and-forget e-mail tasks: strong references until they finish (an
+# unreferenced asyncio task can be garbage-collected mid-flight).
+_PENDING_EMAILS: Set[asyncio.Task] = set()
 
 
 class ObligationRoutingService:
@@ -424,10 +430,12 @@ class ObligationRoutingService:
     ) -> None:
         """Send email notification to assigned agent about new obligation.
 
-        Non-blocking: failures are logged but do not affect the transaction.
+        Non-blocking: the SMTP call runs in a background task — the caller's
+        transaction (licence rows locked, payment completion) never waits on
+        the mail server (phase F1: gateway completions route obligations
+        inside their transaction). Values are HTML-escaped (company names are
+        user input). Failures are logged and never affect the transaction.
         """
-        import asyncio
-
         try:
             # Get agent email
             row = await conn.fetchrow("""
@@ -440,12 +448,15 @@ class ObligationRoutingService:
             if not row or not row["email"]:
                 return
 
-            agent_name = row["first_name"] or "Agent"
-            company_name = license_row.get("company_name") or "—"
-            fee_type = obligation.get("fee_type", "—")
+            raw_company = license_row.get("company_name") or "—"
+            agent_name = _html.escape(row["first_name"] or "Agent")
+            company_name = _html.escape(raw_company)
+            fee_type = _html.escape(str(obligation.get("fee_type") or "—"))
+            entity_code = _html.escape(str(entity_code or "—"))
             amount = obligation.get("amount", 0)
 
-            subject = f"OMS: Nueva obligación asignada — {company_name}"
+            # Subject is plain text: no HTML escaping, but no line breaks.
+            subject = "OMS: Nueva obligación asignada — " + " ".join(str(raw_company).split())
             html = f"""
             <div style="font-family:Arial,sans-serif;max-width:500px">
                 <h3 style="color:#1d4ed8">Nueva obligación en tu cola</h3>
@@ -480,20 +491,27 @@ class ObligationRoutingService:
                 )
 
                 comm = CommunicationService()
-                loop = asyncio.get_running_loop()
-                await loop.run_in_executor(
-                    None,
-                    lambda: comm.send_communication(
-                        channel=CommunicationType.EMAIL,
-                        recipient=row["email"],
-                        subject=subject,
-                        content=html,
-                    ),
-                )
-                logger.info(
-                    "OMS agent notification sent: %s → %s",
-                    obligation["id"], row["email"],
-                )
+                recipient = row["email"]
+                obligation_id = obligation["id"]
+
+                async def _send():
+                    try:
+                        await asyncio.get_running_loop().run_in_executor(
+                            None,
+                            lambda: comm.send_communication(
+                                channel=CommunicationType.EMAIL,
+                                recipient=recipient,
+                                subject=subject,
+                                content=html,
+                            ),
+                        )
+                        logger.info("OMS agent notification sent for obligation %s", obligation_id)
+                    except Exception as send_err:
+                        logger.warning("OMS agent notification email failed: %s", send_err)
+
+                task = asyncio.get_running_loop().create_task(_send())
+                _PENDING_EMAILS.add(task)
+                task.add_done_callback(_PENDING_EMAILS.discard)
             except Exception as email_err:
                 logger.warning(
                     "OMS agent notification email failed: %s", email_err

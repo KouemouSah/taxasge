@@ -82,6 +82,13 @@ class InternalScheduler:
                 900,  # Every 15 min
             ),
             (
+                # Phase F1 — electronic payments: poll open checkouts (missed
+                # webhooks), expire abandoned ones (48 h / gateway expiry).
+                "gateway-payment-sweep",
+                self._gateway_payment_sweep,
+                900,
+            ),
+            (
                 # Phase E5 — cash sessions: late remittances (once per session
                 # per day), unresolved discrepancy escalation, stale empty
                 # sessions. Thresholds are hours → hourly run.
@@ -464,6 +471,33 @@ class InternalScheduler:
                 )
                 return results
         return None
+
+    async def _gateway_payment_sweep(self):
+        """One instance at a time (session advisory lock): with 100+ API
+        instances the gateways must not be polled once per instance."""
+        from app.database.connection import db_manager
+        from app.modules.payments.services.gateway_reconciliation_service import (
+            GatewayReconciliationService,
+        )
+
+        async with db_manager.get_connection() as db:
+            got = await db.fetchval(
+                "SELECT pg_try_advisory_lock(hashtext('gateway-payment-sweep'))"
+            )
+            if not got:
+                return None
+            try:
+                stats = await GatewayReconciliationService.sweep(db)
+            except Exception as e:
+                if "does not exist" in str(e):
+                    return None  # migration 355 not applied yet
+                logger.error(f"Gateway payment sweep failed: {e}")
+                return None
+            finally:
+                await db.execute(
+                    "SELECT pg_advisory_unlock(hashtext('gateway-payment-sweep'))"
+                )
+            return stats if any(stats.values()) else None
 
     async def _cash_monitoring(self):
         """Cash monitoring (session advisory lock: one instance at a time;

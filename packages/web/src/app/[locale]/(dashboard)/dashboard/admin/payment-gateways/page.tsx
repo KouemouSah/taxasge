@@ -58,6 +58,7 @@ import {
   useUpdateBankConfiguration,
 } from '@/modules/treasury/hooks';
 import type { BankConfiguration } from '@/modules/treasury/types';
+import { usePaymentProviders } from '@/modules/treasury/hooks/useCollection';
 
 const PAYMENT_METHODS = ['mobile_money', 'card', 'bank_transfer'] as const;
 
@@ -72,7 +73,6 @@ interface GatewayFormData {
   bankName: string;
   apiEndpoint: string;
   apiKeyEncrypted: string;
-  webhookSecret: string;
   treasuryAccountNumber: string;
   isActive: boolean;
   supportsWebhooks: boolean;
@@ -87,7 +87,6 @@ const defaultFormData: GatewayFormData = {
   bankName: '',
   apiEndpoint: '',
   apiKeyEncrypted: '',
-  webhookSecret: '',
   treasuryAccountNumber: '',
   isActive: true,
   supportsWebhooks: false,
@@ -105,6 +104,13 @@ export default function PaymentGatewaysPage() {
   const [formData, setFormData] = useState<GatewayFormData>(defaultFormData);
 
   const { data: configurations, isLoading, error, refetch } = useBankConfigurations(false);
+  // Webhook secret status per bank (Secret Manager, phase F1/F6) — present or missing, never the value.
+  const { data: providers } = usePaymentProviders();
+  const tCollection = useTranslations('treasuryCollection');
+  const webhookReady = (bankCode: string): boolean | undefined => {
+    const p = providers?.find((x) => x.code === bankCode);
+    return p ? p.webhook_configured : undefined;
+  };
   const createMutation = useCreateBankConfiguration();
   const updateMutation = useUpdateBankConfiguration();
 
@@ -123,7 +129,6 @@ export default function PaymentGatewaysPage() {
       bankName: config.bankName,
       apiEndpoint: config.apiEndpoint || '',
       apiKeyEncrypted: '',
-      webhookSecret: '',
       treasuryAccountNumber: config.treasuryAccountNumber || '',
       isActive: config.isActive,
       supportsWebhooks: config.supportsWebhooks,
@@ -147,7 +152,6 @@ export default function PaymentGatewaysPage() {
       supportedPaymentMethods: formData.supportedPaymentMethods,
       isPrimary: formData.isPrimary,
       ...(formData.apiKeyEncrypted ? { apiKeyEncrypted: formData.apiKeyEncrypted } : {}),
-      ...(formData.webhookSecret ? { webhookSecret: formData.webhookSecret } : {}),
     };
 
     if (editingConfig) {
@@ -326,6 +330,16 @@ export default function PaymentGatewaysPage() {
                         ) : (
                           <span className="text-muted-foreground text-xs">-</span>
                         )}
+                        {config.supportsWebhooks && webhookReady(String(config.bankCode)) !== undefined && (
+                          <Badge
+                            variant={webhookReady(String(config.bankCode)) ? 'outline' : 'destructive'}
+                            className="ml-1 text-xs"
+                          >
+                            {webhookReady(String(config.bankCode))
+                              ? tCollection('providers.webhookOk')
+                              : tCollection('providers.webhookMissing')}
+                          </Badge>
+                        )}
                       </TableCell>
                       <TableCell>
                         {config.isActive ? (
@@ -469,17 +483,10 @@ export default function PaymentGatewaysPage() {
               />
             </div>
 
-            {/* Webhook Secret (masked) */}
-            <div className="space-y-1.5">
-              <Label htmlFor="webhookSecret">{t('banksPage.form.webhookSecret')}</Label>
-              <Input
-                id="webhookSecret"
-                type="password"
-                placeholder={t('banksPage.form.webhookSecretPlaceholder')}
-                value={formData.webhookSecret}
-                onChange={(e) => setFormData({ ...formData, webhookSecret: e.target.value })}
-                autoComplete="off"
-              />
+            {/* Webhook secret: Secret Manager only, never typed in the UI */}
+            <div className="space-y-1">
+              <p className="text-sm font-medium">{t('banksPage.form.webhookSecret')}</p>
+              <p className="text-xs text-muted-foreground">{t('banksPage.form.webhookSecretManaged')}</p>
             </div>
 
             {/* Switches */}

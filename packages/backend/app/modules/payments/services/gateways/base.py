@@ -18,6 +18,15 @@ from datetime import datetime
 from decimal import Decimal
 
 
+def xaf_integer_amount(amount) -> int:
+    """XAF has no minor unit: gateways receive an exact integer amount.
+    A fractional amount is a calculation bug — refused, never rounded."""
+    d = Decimal(str(amount))
+    if not d.is_finite() or d != d.to_integral_value() or d <= 0:
+        raise ValueError(f"Invalid XAF amount: {amount}")
+    return int(d)
+
+
 # =============================================================================
 # STANDARD DATACLASSES (gateway-agnostic)
 # =============================================================================
@@ -77,7 +86,7 @@ class GatewayWebhookData:
     bank_reference: str                 # Bank's transaction ID (UNIQUE with bank_code)
     merchant_reference: str             # Our payment_reference (for auto-reconciliation)
     status: str                         # "success", "failed", "pending"
-    amount: Decimal
+    amount: Optional[Decimal]           # None when the bank did not send it
     currency: str = "XAF"
     transaction_date: Optional[datetime] = None
     account_number: Optional[str] = None
@@ -198,6 +207,12 @@ class GatewayServiceBase(ABC):
         """
         return self.bank_code
 
+    def is_webhook_configured(self) -> bool:
+        """The webhook secret comes from Secret Manager (settings) only.
+        Not configured → the endpoint answers 503 (fail closed), never
+        accepts an unsigned notification."""
+        return bool(getattr(self, "webhook_secret", None))
+
     def get_webhook_signature_header(self) -> str:
         """
         Return the HTTP header name for webhook signatures.
@@ -249,4 +264,6 @@ class GatewayServiceBase(ABC):
             "expired": "failed",
             "refunded": "refunded",
         }
-        return status_map.get(bank_status.lower(), "failed")
+        # An unrecognised status is NOT a failure: releasing the obligations
+        # of a payment the bank may have taken is worse than waiting (F1).
+        return status_map.get(str(bank_status or "").lower(), "unknown")

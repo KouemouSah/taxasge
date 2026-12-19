@@ -5302,6 +5302,11 @@ window.__I18N__.en = {
     "next": "Next: Treasury Supervisor →"
   },
   "page72": {
+    "s12": {
+      "title": "12. Collection accounts, payment providers and payments to review",
+      "body": "<em>Treasury › Settings › Collection accounts</em> lists each entity's bank accounts (masked numbers). An account with the <strong>PLACEHOLDER</strong> badge (number <code>MOCK-…</code>) is temporary: it is never printed on a citizen document and is deactivated automatically in production. An alert flags entities with no real account. The <em>Who collects?</em> matrix decides, per entity and channel (counter, bank transfer, electronic), whether the Treasury collects (the default, with a later reversement) or the entity itself, which requires an active collection account. A licence is always paid once to the configured collector. The beneficiary account is frozen on each payment.",
+      "body2": "<em>Settings › Payment providers</em> shows which gateways are available in this environment and what each still needs (specification, enablement, secrets, notifications); secret values are never shown. Citizens only see the payment methods of an <em>Available</em> provider. <em>Payments to review</em> (also reachable from the dashboard and reconciliation, with the number of open cases) gathers the gateway events the system did not apply alone: different amount or currency, late payment, unknown reference. Decide — apply (late payment only), refund required (the credit becomes <em>Disputed</em>, a filter available in reconciliation) or link to a completed payment — always with a justification of at least 10 characters."
+    },
     "s11": {
       "title": "11. Cash remittances and cash reports",
       "body": "<em>Treasury › Remittances to count</em> lists the handed-over drawers (filters: status, counter/field, site). Scan or paste the hand-over QR and count with the billetage grid: the gap is shown live. With no gap (0 XAF tolerance) the drawer is booked; with a gap, recount or accept it with a justification given by someone other than the last counter. Nobody can count a drawer they collected. From the same screen you can temporarily lift an agent’s block (reason required) and download the cash count report.",

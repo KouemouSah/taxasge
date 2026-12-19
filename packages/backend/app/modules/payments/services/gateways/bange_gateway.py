@@ -13,7 +13,7 @@ import httpx
 import hashlib
 import hmac
 import json
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Any
 from decimal import Decimal
 from datetime import datetime
 from loguru import logger
@@ -21,6 +21,7 @@ from loguru import logger
 from app.config import get_settings
 
 from .base import (
+    xaf_integer_amount as _xaf_integer,
     GatewayServiceBase,
     GatewayPaymentRequest,
     GatewayPaymentResponse,
@@ -70,7 +71,8 @@ class BANGEGateway(GatewayServiceBase):
         try:
             request_data = {
                 "merchant_id": self.merchant_id,
-                "amount": float(request.amount),
+                # XAF has no minor unit: an exact integer, never a float.
+                "amount": _xaf_integer(request.amount),
                 "currency": request.currency,
                 "description": request.description,
                 "reference": request.reference,
@@ -200,10 +202,10 @@ class BANGEGateway(GatewayServiceBase):
                 hashlib.sha256,
             ).hexdigest()
 
-            return hmac.compare_digest(
-                f"sha256={expected_signature}",
-                signature,
-            )
+            provided = (signature or "").strip()
+            if provided.startswith("sha256="):
+                provided = provided[7:]
+            return hmac.compare_digest(expected_signature, provided)
 
         except Exception as e:
             logger.error(f"Error verifying BANGE webhook signature: {e}")
@@ -222,22 +224,29 @@ class BANGEGateway(GatewayServiceBase):
         - amount, currency, paid_at
         - customer.email, customer.phone
         """
+        # Field names of the legacy /webhooks/bange payload are accepted too
+        # (bank_reference / merchant_reference / transaction_date): one parser.
         transaction_date = None
-        if payload.get("paid_at"):
+        raw_date = payload.get("paid_at") or payload.get("transaction_date")
+        if raw_date:
             try:
-                transaction_date = datetime.fromisoformat(payload["paid_at"])
+                transaction_date = datetime.fromisoformat(str(raw_date).replace("Z", "+00:00"))
             except (ValueError, TypeError):
                 pass
 
+        raw_amount = payload.get("amount")
+        customer = payload.get("customer") or {}
         return GatewayWebhookData(
             bank_code=self.bank_code,
-            bank_reference=payload.get("payment_id", ""),
-            merchant_reference=payload.get("reference", ""),
+            bank_reference=str(payload.get("payment_id") or payload.get("bank_reference") or ""),
+            merchant_reference=str(payload.get("reference") or payload.get("merchant_reference") or ""),
             status=self._map_webhook_status(payload.get("status", "unknown")),
-            amount=Decimal(str(payload.get("amount", 0))),
+            amount=Decimal(str(raw_amount)) if raw_amount is not None else None,
             currency=payload.get("currency", "XAF"),
             transaction_date=transaction_date,
-            customer_phone=payload.get("customer", {}).get("phone"),
+            account_number=payload.get("account_number"),
+            account_holder_name=payload.get("account_holder"),
+            customer_phone=customer.get("phone") or payload.get("customer_phone"),
             raw_data=payload,
         )
 
@@ -332,9 +341,9 @@ class BANGEGateway(GatewayServiceBase):
             "success": "success",
             "failed": "failed",
             "error": "failed",
-            "cancelled": "failed",
+            "cancelled": "cancelled",
             "expired": "failed",
             "pending": "pending",
             "processing": "pending",
         }
-        return mapping.get(bange_status.lower(), "failed")
+        return mapping.get(str(bange_status or "").lower(), "unknown")

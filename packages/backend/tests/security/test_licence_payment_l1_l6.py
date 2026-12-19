@@ -301,34 +301,80 @@ def test_bundle_split_completion_ignores_dead_splits():
     ("FAILED", True), ("CANCELLED", True), ("PROCESSING", False), ("COMPLETED", False),
 ])
 def test_gateway_status_update_releases_on_failure(monkeypatch, module, status, released):
+    """Failed / cancelled go through GatewayReconciliationService.fail_payment
+    (licence lock first, guarded on an open payment, release in the same
+    transaction — phase F1); other statuses are a guarded UPDATE only."""
     import importlib
     from app.modules.payments.models.payment import PaymentStatus
+    from app.modules.payments.services.gateway_reconciliation_service import (
+        GatewayReconciliationService,
+    )
     mod = importlib.import_module(module)
     cls = next(v for k, v in vars(mod).items()
                if isinstance(v, type) and k.endswith("Processor") and hasattr(v, "_update_payment_status")
                and v.__module__ == mod.__name__)
     seen = []
 
-    async def rel(_c, pid, reason, user_id=None):
-        seen.append((pid, reason))
-        return 1
+    async def fail(_c, pid, st, reason):
+        seen.append((pid, st, reason))
+        return True
 
-    monkeypatch.setattr(LicenseService, "release_payment_obligations", staticmethod(rel))
+    monkeypatch.setattr(GatewayReconciliationService, "fail_payment", staticmethod(fail))
     conn = FakeConn()
     run(cls._update_payment_status(object.__new__(cls), conn, "pid-1", getattr(PaymentStatus, status)))
     assert bool(seen) is released
+    if released:
+        assert seen[0][2] == f"gateway_{status.lower()}"
+    else:
+        upd = next(sql for sql, _a, _d in conn.sql if "UPDATE service_payments" in sql)
+        assert "status IN ('pending', 'processing')" in upd
+
+
+def test_gateway_fail_payment_locks_licences_then_releases(monkeypatch):
+    from app.modules.payments.services.gateway_reconciliation_service import (
+        GatewayReconciliationService,
+    )
+    rel = []
+
+    async def release(_c, pid, reason, user_id=None):
+        rel.append(reason)
+        return 2
+
+    monkeypatch.setattr(LicenseService, "release_payment_obligations", staticmethod(release))
+    lic = uuid4()
+    conn = FakeConn(
+        fetches={"SELECT DISTINCT license_id": [{"license_id": lic}]},
+        rows={"FROM service_payments WHERE id = $1 FOR UPDATE": {"id": uuid4(), "status": "processing"}},
+    )
+    assert run(GatewayReconciliationService.fail_payment(conn, uuid4(), "cancelled", "abandoned_checkout"))
+    order = [i for i, (sql, _a, _d) in enumerate(conn.sql)
+             if "FROM commercial_licenses" in sql or "FOR UPDATE" in sql and "service_payments" in sql]
+    sqls = [conn.sql[i][0] for i in order]
+    assert "commercial_licenses" in sqls[0] and "service_payments" in sqls[1]
+    assert rel == ["abandoned_checkout"]
     assert conn.tx_log == ["begin", "commit"]
+
+
+def test_gateway_fail_payment_refuses_a_closed_payment(monkeypatch):
+    from app.modules.payments.services.gateway_reconciliation_service import (
+        GatewayReconciliationService,
+    )
+    monkeypatch.setattr(LicenseService, "release_payment_obligations",
+                        staticmethod(lambda *a, **k: (_ for _ in ()).throw(AssertionError)))
+    conn = FakeConn(rows={"FOR UPDATE": {"id": uuid4(), "status": "completed"}})
+    assert run(GatewayReconciliationService.fail_payment(conn, uuid4(), "failed", "x")) is False
 
 
 def test_sla_expiry_releases_obligations():
     src = _src("modules/payments/services/payment_sla_service.py")
-    exp = src[src.index("async def _process_expirations"):src.index("async def _process_abandoned_gateway_payments")]
+    exp = src[src.index("async def _process_expirations"):src.index("async def _cancel_appointments")]
     assert 'release_payment_obligations(\n            db, [r["payment_id"] for r in expired_payments], reason="expired"' in exp
 
 
-def _sla_with_registry(monkeypatch, result, cancel_ok=True):
-    from app.modules.payments.services import payment_sla_service as sla
-    from app.modules.payments.services.processors import registry as reg_mod
+def _sweep_with_registry(result, cancel_ok=True, abandoned=True):
+    from app.modules.payments.services.gateway_reconciliation_service import (
+        GatewayReconciliationService,
+    )
     calls = {"cancel": 0}
 
     class FakeRegistry:
@@ -339,33 +385,39 @@ def _sla_with_registry(monkeypatch, result, cancel_ok=True):
             calls["cancel"] += 1
             return cancel_ok
 
-    monkeypatch.setattr(reg_mod, "PaymentProcessorRegistry", FakeRegistry)
-    svc = object.__new__(sla.PaymentSLAService)
-    conn = FakeConn(fetches={"FROM service_payments sp": [{"id": uuid4()}]})
-    n = run(svc._process_abandoned_gateway_payments(conn))
-    return n, calls, conn
+    conn = FakeConn(fetches={"FROM service_payments sp": [{"id": uuid4(), "abandoned": abandoned}]})
+    stats = run(GatewayReconciliationService.sweep(conn, registry=FakeRegistry()))
+    return stats, calls, conn
 
 
-def test_abandoned_gateway_payment_is_verified_then_cancelled(monkeypatch):
+def test_abandoned_gateway_payment_is_verified_then_cancelled():
     from app.modules.payments.models.payment import PaymentStatus
-    n, calls, conn = _sla_with_registry(
-        monkeypatch, SimpleNamespace(status=PaymentStatus.PROCESSING, error=None))
-    assert (n, calls["cancel"]) == (1, 1)
+    stats, calls, conn = _sweep_with_registry(SimpleNamespace(status=PaymentStatus.PROCESSING, error=None))
+    assert (stats["expired"], calls["cancel"]) == (1, 1)
     sel = next(s for s, _a, _d in conn.sql if "FROM service_payments sp" in s)
     assert "payment_method NOT IN ('cash', 'check')" in sel
-    assert "lo.status = 'payment_pending'" in sel
+    # every electronic payment now (not only licence ones), never one under review
+    assert "e.outcome = 'review' AND e.resolved_at IS NULL" in sel
+
+
+def test_open_gateway_payment_not_yet_abandoned_is_only_polled():
+    from app.modules.payments.models.payment import PaymentStatus
+    stats, calls, _ = _sweep_with_registry(
+        SimpleNamespace(status=PaymentStatus.PROCESSING, error=None), abandoned=False)
+    assert (stats["checked"], calls["cancel"]) == (1, 0)
 
 
 @pytest.mark.parametrize("status,error", [
     ("COMPLETED", None),      # the gateway says paid → completed, never cancelled
     ("PENDING", "timeout"),   # cannot verify → never cancel on doubt
+    ("PROCESSING", "timeout"),
     ("CANCELLED", None),
 ])
-def test_abandoned_gateway_payment_not_cancelled_when_unsure(monkeypatch, status, error):
+def test_abandoned_gateway_payment_not_cancelled_when_unsure(status, error):
     from app.modules.payments.models.payment import PaymentStatus
-    n, calls, _ = _sla_with_registry(
-        monkeypatch, SimpleNamespace(status=getattr(PaymentStatus, status), error=error))
-    assert (n, calls["cancel"]) == (0, 0)
+    stats, calls, _ = _sweep_with_registry(
+        SimpleNamespace(status=getattr(PaymentStatus, status), error=error))
+    assert (stats["expired"], calls["cancel"]) == (0, 0)
 
 
 # ======================================================= L1 mode enforcement

@@ -1295,8 +1295,10 @@ async def get_payment_methods(
             detail=f"Service request not found: {request_id}"
         )
 
-    # Get available methods from registry
-    methods_info = payment_processor_registry.get_methods_info()
+    # Electronic methods only when their provider is ready here (phase F6):
+    # never offer a method whose bank is not configured.
+    from app.modules.payments.services.connectors.provider_service import citizen_methods_info
+    methods_info = await citizen_methods_info(db, payment_processor_registry)
 
     # Convert to response models
     methods = [

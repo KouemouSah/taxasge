@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useTranslations } from 'next-intl';
 import { treasuryApi } from '../services/api';
 import { RECONCILIATION_SUGGESTIONS_KEY } from './useReconciliationSuggestions';
+import { useCollectionErrorMessage } from './useCollection';
 import type {
   BankTransactionParams,
   BankTransactionListResponse,
@@ -32,6 +33,8 @@ export function useReconcileTransaction() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const t = useTranslations('treasury');
+  // Precise refusal (phase F1 guards: amount, currency, already linked...).
+  const errorMessage = useCollectionErrorMessage();
 
   return useMutation<BankTransaction, Error, ReconcileRequest>({
     mutationFn: (request) => treasuryApi.reconcileTransaction(request),
@@ -43,11 +46,11 @@ export function useReconcileTransaction() {
         description: t('reconciliationPage.toast.reconcileSuccessDesc'),
       });
     },
-    onError: () => {
+    onError: (error) => {
       toast({
         variant: 'destructive',
         title: t('reconciliationPage.toast.reconcileError'),
-        description: t('reconciliationPage.toast.reconcileErrorDesc'),
+        description: errorMessage(error) || t('reconciliationPage.toast.reconcileErrorDesc'),
       });
     },
   });
