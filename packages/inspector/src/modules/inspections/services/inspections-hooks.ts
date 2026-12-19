@@ -12,6 +12,8 @@ import {
   type SealProposeRequest,
   type SealApproveRequest,
   type FieldCollectRequest,
+  type CancelInspectionRequest,
+  type SealLiftRequest,
 } from './inspections-api';
 import { verificationApi } from '@modules/verification/services/verification-api';
 import { appConfig } from '@core/config/app';
@@ -22,7 +24,30 @@ const KEYS = {
   detail: (id: string) => ['inspections', 'detail', id] as const,
   stats: ['inspections', 'stats'] as const,
   obligations: (licenseId: string) => ['inspections', 'obligations', licenseId] as const,
+  myMissions: ['missions', 'mine'] as const,
 };
+
+/** Agent: today's / upcoming missions (zones, target, progress, team). */
+export function useMyMissions(enabled = true) {
+  return useQuery({
+    queryKey: KEYS.myMissions,
+    queryFn: () => inspectionsApi.myMissions(),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+/** Agent: start (active) / end (completed) my participation in a mission. */
+export function useUpdateMyMissionStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ missionId, status }: { missionId: string; status: 'active' | 'completed' }) =>
+      inspectionsApi.updateMyMissionStatus(missionId, status),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: KEYS.myMissions });
+    },
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Queries
@@ -64,7 +89,11 @@ export function useInspectionObligations(licenseId: string | undefined) {
     queryFn: async (): Promise<LicenseObligation[]> => {
       if (!licenseId) return [];
       const data = await verificationApi.verifyByLicenseId(licenseId);
-      return data.obligations.filter((o) => o.status !== 'paid');
+      // Only obligations this agent may act on: open (pending/overdue — an
+      // instalment-plan obligation is paid through its plan) and in scope.
+      return data.obligations.filter(
+        (o) => (o.status === 'pending' || o.status === 'overdue') && !o.agent_restricted,
+      );
     },
     enabled: !!licenseId,
     staleTime: 60_000,
@@ -136,6 +165,26 @@ export function useApproveSeal(id: string) {
   return useMutation({
     mutationFn: (data: SealApproveRequest) => inspectionsApi.sealApprove(id, data),
     onSuccess: invalidate,
+  });
+}
+
+export function useLiftSeal(id: string) {
+  const invalidate = useInvalidateAll(id);
+  return useMutation({
+    mutationFn: (data: SealLiftRequest) => inspectionsApi.sealLift(id, data),
+    onSuccess: invalidate,
+  });
+}
+
+export function useCancelInspection(id: string) {
+  const invalidate = useInvalidateAll(id);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: CancelInspectionRequest) => inspectionsApi.cancel(id, data),
+    onSuccess: () => {
+      invalidate();
+      qc.invalidateQueries({ queryKey: KEYS.myMissions });
+    },
   });
 }
 

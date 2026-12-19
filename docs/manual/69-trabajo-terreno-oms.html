@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Trabajo terreno OMS — inspección comercial bundle in situ con la app inspector: scan QR licencia, checklist comercial, collection paiement Mobile Money/Cash (conexión requerida), MED 72h, propuesta scellement (8 SealReason), firma SignaturePad horodatée, lock ordering canónico, FLAG_SECURE Android.">
+  <meta name="description" content="Trabajo terreno OMS — inspección comercial bundle in situ con la app inspector: scan QR licencia, checklist comercial, cobro en efectivo (conexión requerida; mobile money: pago en línea), MED 72h, propuesta scellement (8 SealReason), firma SignaturePad horodatée, lock ordering canónico, FLAG_SECURE Android.">
   <title>Trabajo terreno OMS — Manual Facil</title>
   <link rel="icon" type="image/png" href="_assets/icons/icon_facil.png">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -143,7 +143,7 @@
 
       <div class="content-body">
         <h1 class="page-title" data-i18n="page69.title">Trabajo terreno OMS: inspección comercial bundle + collection de paiements + flujo MED/scellement</h1>
-        <p class="page-description" data-i18n-html="page69.description">Los agentes OMS realizan inspecciones <strong>comerciales</strong> en los establecimientos titulares de licencias bundle. El objetivo no es sanitario — es verificar que el comerciante está al día de sus <strong>obligaciones</strong> bundle (los 3 fee_types : <code>tesoro</code>, <code>municipal</code>, <code>chamber</code>) y eventualmente cobrar los pagos pendientes directamente en el terreno (Mobile Money via BANGE o cash). Para este trabajo terreno los agentes inspectors utilizan la <strong>app nativa <code>@facil/inspector</code></strong> (Expo/React Native, paquete <code>packages/inspector/</code>) distinta de la app ciudadana <code>@facil/mobile</code>. La app inspector ofrece scan QR de licencia (<code>expo-camera</code>), checklist comercial, captura de fotos geo-etiquetadas (EXIF GPS), formulario MED + propuesta de scellement, firma SignaturePad horodatée con hash SHA-256. La implementación backend de la collection terrain está en <code>packages/backend/app/modules/inspections/services/collection_service.py</code>.</p>
+        <p class="page-description" data-i18n-html="page69.description">Los agentes OMS realizan inspecciones <strong>comerciales</strong> en los establecimientos titulares de licencias bundle. El objetivo no es sanitario — es verificar que el comerciante está al día de sus <strong>obligaciones</strong> bundle (los 3 fee_types : <code>tesoro</code>, <code>municipal</code>, <code>chamber</code>) y eventualmente cobrar los pagos pendientes directamente en el terreno (en efectivo; el mobile money se paga en línea). Para este trabajo terreno los agentes inspectors utilizan la <strong>app nativa <code>@facil/inspector</code></strong> (Expo/React Native, paquete <code>packages/inspector/</code>) distinta de la app ciudadana <code>@facil/mobile</code>. La app inspector ofrece scan QR de licencia (<code>expo-camera</code>), checklist comercial, captura de fotos geo-etiquetadas (EXIF GPS), formulario MED + propuesta de scellement, firma SignaturePad horodatée con hash SHA-256. La implementación backend de la collection terrain está en <code>packages/backend/app/modules/inspections/services/collection_service.py</code>.</p>
 
         <section>
           <h2 data-i18n="page69.s1.title">1. Preparación de la jornada (oficina, antes de salir)</h2>
@@ -153,6 +153,7 @@
             <li data-i18n-html="page69.s1.l2">Conecta la app inspector con sus credenciales (la clave MMKV de la app se genera aleatoriamente al primer uso y se almacena en el keychain del SO vía <code>expo-secure-store</code>)</li>
             <li data-i18n="page69.s1.l3">Verifica que la batería del terminal está al máximo (los días de inspección son largos)</li>
             <li data-i18n-html="page69.s1.l4">Verifica la conectividad antes de iniciar : la collection de pagos en terreno requiere <strong>red activa</strong> (no hay queue offline para cash en la versión actual)</li>
+            <li data-i18n-html="page69.s1.l5">Abre la tarjeta <strong>Mi misión</strong> de la pantalla de inicio: zonas, objetivo, avance propio y del equipo. Pulsa <strong>Comenzar mi jornada</strong> (la misión planificada pasa a <code>in_progress</code>); al final, <strong>Terminar mi jornada</strong> — rechazado mientras una de tus inspecciones siga abierta. Cada nueva inspección se vincula automáticamente a la misión del día (elección si hay varias, o «Sin misión» para un control puntual).</li>
           </ul>
           <figure>
             <img src="_assets/screenshots/mobile/inspection/inspection_dashbord.png" alt="Dashboard mobile inspecciones del día" data-i18n-attr-alt="page69.s1.fig.alt" loading="lazy">
@@ -195,7 +196,7 @@
               </thead>
               <tbody>
                 <tr><td>1</td><td data-i18n="page69.s3.t.r1.c1">Licencia comercial visible</td><td data-i18n="page69.s3.t.r1.c2">QR pegado en pared accesible al público</td><td data-i18n="page69.s3.t.r1.c3">Observación obligatoria en la ficha + foto. Si no aparece la licencia, escalación al supervisor o emisión MED.</td></tr>
-                <tr><td>2</td><td data-i18n="page69.s3.t.r2.c1">Obligaciones Tesoro al día</td><td data-i18n-html="page69.s3.t.r2.c2">No obligaciones <code>fee_type=tesoro</code> vencidas sin pagar</td><td data-i18n="page69.s3.t.r2.c3">Collection inmediata Mobile Money o cash (requiere red)</td></tr>
+                <tr><td>2</td><td data-i18n="page69.s3.t.r2.c1">Obligaciones Tesoro al día</td><td data-i18n-html="page69.s3.t.r2.c2">No obligaciones <code>fee_type=tesoro</code> vencidas sin pagar</td><td data-i18n="page69.s3.t.r2.c3">Cobro inmediato en efectivo (requiere red); el mobile money se paga en línea</td></tr>
                 <tr><td>3</td><td data-i18n="page69.s3.t.r3.c1">Obligaciones Municipal al día</td><td data-i18n-html="page69.s3.t.r3.c2">No obligaciones <code>fee_type=municipal</code> vencidas (tasas Ayuntamiento)</td><td data-i18n="page69.s3.t.r3.c3">Collection inmediata o emisión MED</td></tr>
                 <tr><td>4</td><td data-i18n="page69.s3.t.r4.c1">Obligaciones Chamber al día</td><td data-i18n-html="page69.s3.t.r4.c2">Cuotas anuales Cámara <code>fee_type=chamber</code> al día</td><td data-i18n="page69.s3.t.r4.c3">Collection o emisión MED</td></tr>
                 <tr><td>5</td><td data-i18n="page69.s3.t.r5.c1">Actividad declarada = actividad real</td><td data-i18n="page69.s3.t.r5.c2">El tipo de comercio observado in situ coincide con la categoría declarada en la licencia</td><td data-i18n-html="page69.s3.t.r5.c3">Propuesta de scellement con razón <code>activite_non_autorisee</code> (sujeta a aprobación supervisor)</td></tr>
@@ -221,9 +222,9 @@
 
         <section>
           <h2 data-i18n="page69.s4.title">4. Collection de obligaciones en el terreno</h2>
-          <p data-i18n-html="page69.s4.body">Si la inspección revela obligaciones bundle no pagadas, el agente puede cobrar inmediatamente en el lugar. La app calcula automáticamente el total a cobrar (suma de las obligaciones vencidas seleccionadas) y propone 2 métodos de pago — el endpoint backend es <code>POST /inspections/{id}/collect-payment</code> con campo <code>method</code> :</p>
+          <p data-i18n-html="page69.s4.body">Si la inspección revela obligaciones bundle no pagadas, el agente puede cobrar inmediatamente en el lugar. La app calcula automáticamente el total a cobrar (suma de las obligaciones vencidas seleccionadas) y registra el cobro en efectivo — el endpoint backend es <code>POST /inspections/{id}/collect-payment</code> con campo <code>method</code> :</p>
           <ul>
-            <li data-i18n-html="page69.s4.l1"><strong>Mobile Money (<code>method=mobile_money</code>)</strong> — el agente captura el número de teléfono del comerciante (validación regex <code>+240[0-9]{9}</code>). La app envía solamente la método + número al backend ; la orquestación PIN SMS y la confirmación BANGE están gestionadas por el backend (no hay PIN local en la app inspector). Webhook BANGE confirma al backend cuando el pago llega. Solución preferida (trazabilidad total, sin manipulación de cash).</li>
+            <li data-i18n-html="page69.s4.l1"><strong>Mobile Money: no en el terreno</strong> — el cobro de campo es <strong>solo en efectivo</strong> (<code>method=cash</code>). Si el comerciante quiere pagar por mobile money, se le orienta al pago en línea (portal o app ciudadana), donde la pasarela confirma la transacción. Un envío <code>method=mobile_money</code> es rechazado con el código <code>FIELD_METHOD_NOT_ALLOWED</code>.</li>
             <li data-i18n-html="page69.s4.l2"><strong>Cash (<code>method=cash</code>)</strong> — el agente cobra el efectivo y registra el importe en la app. El pago se inserta en <code>service_payments</code> con <code>collection_type='field'</code> y <code>workflow_status='field_collected'</code>. <strong>Atención :</strong> no hay impresión de recibo provisional en el sitio en la versión actual ; el recibo oficial <code>REC-{año}-{6 dígitos}</code> es generado por el backend tras la validación supervisor (ver §6 abajo y página 66 §6).</li>
           </ul>
 
@@ -239,7 +240,7 @@
 
           <figure>
             <img src="_assets/screenshots/mobile/inspection/inspection_action_encaisser_le_paiement.png" alt="Encaissement du paiement mobile" data-i18n-attr-alt="page69.s4.fig.alt" loading="lazy">
-            <figcaption data-i18n="page69.s4.fig.caption">Pantalla collectar paiement: Mobile Money BANGE o cash, importe pre-calculado.</figcaption>
+            <figcaption data-i18n="page69.s4.fig.caption">Pantalla de cobro en el terreno: efectivo únicamente, importe pre-calculado.</figcaption>
           </figure>
         </section>
 
@@ -273,6 +274,7 @@
         <section>
           <h2 data-i18n="page69.s4d.title">4 quater. Finalizar la ficha y firmar (SignaturePad)</h2>
           <p data-i18n-html="page69.s4d.body">Una vez completadas todas las acciones (checklist, collection o MED, scellement eventual), el agente <strong>firma la ficha</strong> en la pantalla con el dedo y la finaliza. Implementación : composante <code>signature-pad.tsx</code> basado en <code>react-native-signature-canvas</code> (<code>packages/inspector/src/modules/signature/</code>). La firma se captura como <strong>PNG Base64</strong>, acompañada de un <strong>hash SHA-256</strong> (tamper-detection, OWASP A08) y un <strong>timestamp ISO-8601</strong> generado en el momento del trazo. No es una firma criptográfica X.509 — es una captura visual horodatada con hash de integridad. Endpoint backend : <code>POST /inspections/{id}/complete</code>.</p>
+          <p data-i18n-html="page69.s4d.m2">La huella de la firma (hash SHA-256 de la firma, del agente y de la hora del servidor) se guarda en una columna dedicada (<code>signature_hash</code>, <code>signature_signed_at</code>) y ya no en las notas. Si el envío de la firma falla, la app <strong>no cierra</strong> la inspección y propone <strong>Reintentar la firma</strong>. El resultado (conforme / no conforme) se <strong>recalcula al cerrar</strong> a partir del estado real de las obligaciones de tu entidad (un tramo vencido de un plan de pago cuenta como impago). <br><strong>Anular una inspección</strong>: botón «Anular la inspección» en la ficha. El agente la anula sin motivo si está en curso, sin cobro, sin requerimiento ni precinto; después de un requerimiento, solo un supervisor puede anularla, con motivo. La plaza (agente, empresa, día) queda libre: puedes volver a crear la inspección el mismo día. Una inspección olvidada en curso más de 2 días (regla <code>FIELD_INSPECTION_STALE_DAYS</code>) se anula sola cada noche si no hay nada en juego; si no, se señala al supervisor.</p>
           <figure>
             <img src="_assets/screenshots/mobile/inspection/inspection_finaliser_la_fiche_signer_action.png" alt="Finalizar y firmar ficha de inspección mobile" data-i18n-attr-alt="page69.s4d.fig.alt" loading="lazy">
             <figcaption data-i18n="page69.s4d.fig.caption">Pantalla finalizar y firmar: el agente traza su firma + valida.</figcaption>
@@ -302,7 +304,7 @@
           <ul>
             <li data-i18n-html="page69.s7.l1"><strong>Llegar de improviso</strong> — para que el establecimiento no tenga tiempo de prepararse. Las inspecciones programadas con aviso pierden eficacia.</li>
             <li data-i18n-html="page69.s7.l2"><strong>Trabajar en pareja</strong> — un agente con el otro como testigo, sobre todo cuando hay collection cash, para evitar acusaciones de corrupción.</li>
-            <li data-i18n-html="page69.s7.l3"><strong>Preferir Mobile Money</strong> — incluso si el comerciante propone cash, pedirle el Mobile Money primero (trazabilidad, BANGE webhook, sin manipulación física de efectivo).</li>
+            <li data-i18n-html="page69.s7.l3"><strong>Orientar el mobile money al pago en línea</strong> — si el comerciante no quiere pagar en efectivo, indicarle el pago en línea (portal o app ciudadana): la pasarela da la trazabilidad completa y la obligación se salda sin manipulación de efectivo.</li>
             <li data-i18n-html="page69.s7.l4"><strong>Verificar la conectividad antes de iniciar la collection</strong> — la app bloquea explícitamente el cobro si no hay red. Si la zona tiene mala cobertura, anotar las obligaciones a cobrar y volver con red activa para validar.</li>
             <li data-i18n-html="page69.s7.l5"><strong>Mantener carga el terminal</strong> — los días de inspección son largos. Una batería externa portátil evita perder horas de trabajo.</li>
             <li data-i18n-html="page69.s7.l6"><strong>Confirmar al supervisor</strong> — al regreso al servicio, asegurarse que cada pago cobrado en terreno (<code>field_collected</code>) haya sido validado por el supervisor antes del cierre de la jornada. Sin esa validación, el recibo oficial no se emite y la obligación queda en limbo.</li>

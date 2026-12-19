@@ -1432,4 +1432,19 @@ class LicenseService:
             f"OMS on_payment_completed: payment {payment_id} → "
             f"{len(all_updated)}/{len(obligations)} obligations routed"
         )
+
+        # Phase M1: a formal notice (field inspection) whose obligations are
+        # now all paid is settled — it can no longer support a seal for
+        # non-payment. Savepoint: a settlement failure is logged, it never
+        # undoes the payment itself.
+        try:
+            from app.modules.inspections.services.inspection_service import (
+                InspectionService,
+            )
+            async with conn.transaction():
+                await InspectionService.settle_formal_notices(
+                    conn, license_ids, payment_row["id"],
+                )
+        except Exception as e:
+            logger.error(f"Formal notice settlement failed for payment {payment_id}: {e}")
         return len(all_updated)

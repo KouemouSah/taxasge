@@ -4,7 +4,7 @@
 
 import React, { useCallback, useState } from 'react';
 import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Checkbox, Chip, Divider, FAB, Modal, Portal, Text, TextInput } from 'react-native-paper';
+import { Button, Checkbox, Divider, FAB, Modal, Portal, Text, TextInput } from 'react-native-paper';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,7 +12,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { useAppTheme } from '@core/theme';
 import { formatDate } from '@core/utils/format';
-import { extractApiError } from '@core/api/errors';
+import { apiErrorMessage } from '@core/api/errors';
 import { EmptyState } from '@components/ui/empty-state';
 import { LoadingScreen } from '@components/ui/loading-screen';
 import {
@@ -64,9 +64,9 @@ export default function MissionsScreen() {
       setNewNotes('');
       setSelectedZones(new Set());
     } catch (err) {
-      setError(extractApiError(err).message);
+      setError(apiErrorMessage(err, t));
     }
-  }, [newDate, newTitle, newNotes, createMutation]);
+  }, [newDate, newTitle, newNotes, selectedZones, createMutation, t]);
 
   const handleComplete = useCallback(
     (mission: Mission) => {
@@ -81,7 +81,7 @@ export default function MissionsScreen() {
               try {
                 await completeMutation.mutateAsync({ id: mission.id });
               } catch (err) {
-                Alert.alert(t('common.error'), extractApiError(err).message);
+                Alert.alert(t('common.error'), apiErrorMessage(err, t));
               }
             },
           },

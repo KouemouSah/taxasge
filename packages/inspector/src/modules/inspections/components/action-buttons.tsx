@@ -116,6 +116,21 @@ export function ActionButtons({ inspection }: Props) {
     );
   }
 
+  if (status === 'seal_approved' && inspection.seal_applied && isSupervisor) {
+    return (
+      <View style={styles.container}>
+        <Button
+          mode="outlined"
+          icon="lock-open-variant"
+          onPress={() => nav(`/inspection/${id}/seal-review`)}
+          style={styles.button}
+        >
+          {t('sealLift.title')}
+        </Button>
+      </View>
+    );
+  }
+
   return null;
 }
 

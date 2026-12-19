@@ -24,6 +24,9 @@ import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { inspectionApi } from '@/modules/inspections/services/api'
 import type { Inspection } from '@/modules/inspections/types'
+import {
+  InspectionReasonAction, InspectionLifecycleBanners,
+} from '@/modules/inspections/components/InspectionReasonAction'
 
 const RESULT_CONFIG: Record<string, { color: string; icon: typeof CheckCircle2; label: string }> = {
   conforme: { color: 'bg-green-100 text-green-800', icon: CheckCircle2, label: 'Conforme' },
@@ -205,6 +208,20 @@ export default function InspectionDetailPage() {
             </CardContent>
           </Card>
 
+          {/* Cancelled / lifted / left open too long (M2) */}
+          <InspectionLifecycleBanners inspection={data} />
+          {(data.status === 'in_progress' || data.status === 'mise_en_demeure')
+            && !data.payment_collected && (
+            <div className="flex justify-end">
+              <InspectionReasonAction
+                kind="cancel"
+                inspectionId={data.id}
+                onDone={setData}
+                className="text-destructive"
+              />
+            </div>
+          )}
+
           {/* Seal Section */}
           {(data.seal_applied || data.seal_notes || data.seal_reason) && (
             <Card>
@@ -219,6 +236,12 @@ export default function InspectionDetailPage() {
                 {data.seal_notes && <p className="text-sm bg-muted/30 rounded p-2">{data.seal_notes}</p>}
                 {data.seal_rejection_reason && <p className="text-sm text-red-600">{t('detail.rejectionReason')}: {data.seal_rejection_reason}</p>}
                 {data.seal_approved_at && <p className="text-xs text-muted-foreground">{t('detail.approvedAt')}: {fmtDate(data.seal_approved_at)}</p>}
+                {data.status === 'seal_approved' && data.seal_applied && (
+                  <div className="pt-2 space-y-1">
+                    <p className="text-xs text-muted-foreground">{t('sealLift.hint')}</p>
+                    <InspectionReasonAction kind="lift" inspectionId={data.id} onDone={setData} />
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}

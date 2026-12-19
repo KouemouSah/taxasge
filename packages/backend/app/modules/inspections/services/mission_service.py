@@ -5,7 +5,7 @@ Uses InspectionService.resolve_inspector_context for auth context.
 """
 
 import logging
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
 from uuid import UUID
 
@@ -17,16 +17,110 @@ from app.modules.inspections.repositories.mission_repository import (
 from app.modules.inspections.services.inspection_service import (
     InspectionService, _log_audit,
 )
+from app.modules.inspections.services.field_scope import (
+    FieldConflictError,
+    FieldError,
+    FieldScopeError,
+    ensure_in_scope,
+    location_filter as scope_location_filter,
+)
 
 logger = logging.getLogger(__name__)
 
-# Valid status transitions: from -> set of allowed to
+# Field payments a mission's agents still hold: collected in the field, not
+# yet validated by the supervisor (cash not handed over). Shared by the
+# mission completion (warning today, blocking with the cash module E/M5)
+# and the stale cleanup job.
+_PENDING_FIELD_CASH_SQL = """
+    SELECT sp.id, sp.payment_reference, sp.total_amount, sp.collected_by,
+           sp.created_at, fi.id AS inspection_id, u.full_name AS agent_name
+    FROM service_payments sp
+    JOIN field_inspections fi ON fi.id = sp.field_inspection_id
+    LEFT JOIN users u ON u.id = sp.collected_by
+    WHERE fi.mission_id = $1
+      AND sp.collection_type = 'field'
+      AND sp.workflow_status::text = 'field_collected'
+    ORDER BY sp.created_at
+"""
+
+
+async def pending_field_cash_for_mission(conn, mission_id: UUID) -> List[Dict]:
+    """Field cash collected during the mission and not yet handed over."""
+    rows = await conn.fetch(_PENDING_FIELD_CASH_SQL, mission_id)
+    return [
+        {
+            "payment_id": str(r["id"]),
+            "payment_reference": r["payment_reference"],
+            "amount": float(r["total_amount"] or 0),
+            "agent_id": str(r["collected_by"]) if r["collected_by"] else None,
+            "agent_name": r["agent_name"],
+            "inspection_id": str(r["inspection_id"]),
+            "collected_at": r["created_at"].isoformat() if r["created_at"] else None,
+        }
+        for r in rows
+    ]
+
+
+async def open_inspections_for_mission(conn, mission_id: UUID) -> List[Dict]:
+    rows = await conn.fetch("""
+        SELECT fi.id, fi.agent_id, u.full_name AS agent_name,
+               c.legal_name AS company_name, fi.inspection_date
+        FROM field_inspections fi
+        JOIN users u ON u.id = fi.agent_id
+        JOIN companies c ON c.id = fi.company_id
+        WHERE fi.mission_id = $1 AND fi.status = 'in_progress'
+        ORDER BY fi.created_at
+    """, mission_id)
+    return [
+        {
+            "inspection_id": str(r["id"]),
+            "agent_id": str(r["agent_id"]),
+            "agent_name": r["agent_name"],
+            "company_name": r["company_name"],
+            "inspection_date": str(r["inspection_date"]),
+        }
+        for r in rows
+    ]
+
+
+async def _rule_int(conn, code: str, default: int) -> int:
+    raw = await conn.fetchval(
+        "SELECT rule_value FROM system_rules WHERE rule_code = $1 AND is_active = true",
+        code,
+    )
+    try:
+        return max(int(raw), 0) if raw is not None else default
+    except (TypeError, ValueError):
+        return default
+
+# Valid status transitions via PUT. "completed" is NOT reachable here: a
+# mission is closed through POST /complete, which syncs the agents' actual
+# inspection counts and notifies (M1 — PUT used to bypass all of it).
 VALID_TRANSITIONS = {
     "planned": {"in_progress", "cancelled"},
-    "in_progress": {"completed", "cancelled"},
+    "in_progress": {"cancelled"},
     "completed": set(),
     "cancelled": set(),
 }
+
+
+async def _scoped_mission(conn, ctx: Dict, mission_id: UUID, lock: bool = False) -> Dict:
+    """The mission, if it is in the caller's entity AND site scope.
+
+    lock=True takes the row lock first (FOR UPDATE) so capacity and
+    status checks hold until the transaction ends.
+    """
+    if lock:
+        exists = await conn.fetchval(
+            "SELECT id FROM field_missions WHERE id = $1 FOR UPDATE", mission_id,
+        )
+        if not exists:
+            raise FieldError("MISSION_NOT_FOUND")
+    mission = await MissionRepository.get_by_id(conn, mission_id)
+    if not mission:
+        raise FieldError("MISSION_NOT_FOUND")
+    ensure_in_scope(ctx, mission["entity_id"], mission["entity_location_id"])
+    return mission
 
 
 class MissionService:
@@ -111,6 +205,8 @@ class MissionService:
             raise ValueError(
                 "Entity location does not belong to your entity"
             )
+        # Site-bound supervisors only plan missions for their own site.
+        ensure_in_scope(ctx, location["entity_id"], location["id"])
 
         # Validate zone_ids exist in commerce_zones if provided
         zone_ids = data.get("zone_ids")
@@ -167,13 +263,7 @@ class MissionService:
         """Get a single mission with agents."""
         ctx = await InspectionService.resolve_inspector_context(conn, user_id)
 
-        mission = await MissionRepository.get_by_id(conn, mission_id)
-        if not mission:
-            raise ValueError(f"Mission {mission_id} not found")
-
-        # IDOR check
-        if mission["entity_id"] != ctx["entity_id"]:
-            raise ValueError("Cannot access missions from another entity")
+        mission = await _scoped_mission(conn, ctx, mission_id)
 
         agents = await MissionRepository.get_mission_agents(conn, mission_id)
         mission["agents"] = agents
@@ -191,21 +281,14 @@ class MissionService:
         """
         ctx = await InspectionService.resolve_inspector_context(conn, user_id)
 
-        # City-scoped entities (AYUNTAMIENTO, CAMARA_COMERCIO): ALWAYS forced
-        # to own location, even if is_main_office=True. These entities have
-        # municipal jurisdiction — no cross-site visibility.
-        CITY_SCOPED = {"AYUNTAMIENTO", "CAMARA_COMERCIO"}
-        entity_code = ctx.get("entity_code", "")
-        is_city_scoped = entity_code in CITY_SCOPED
-
-        location_filter = filters.get("entity_location_id")
-        if not location_filter:
-            if is_city_scoped or not ctx.get("is_main_office", False):
-                location_filter = ctx.get("entity_location_id")
+        # One scope rule (field_scope): city-scoped entities and
+        # non-main-office users are bound to their site — asking for another
+        # site is refused (it used to be honoured as given).
+        site = scope_location_filter(ctx, filters.get("entity_location_id"))
 
         return await MissionRepository.list_by_entity(
             conn, ctx["entity_id"],
-            entity_location_id=location_filter,
+            entity_location_id=site,
             date_from=filters.get("date_from"),
             date_to=filters.get("date_to"),
             status=filters.get("status"),
@@ -227,16 +310,12 @@ class MissionService:
         if not ctx["is_supervisor"]:
             raise ValueError("Only supervisors can update missions")
 
-        mission = await MissionRepository.get_by_id(conn, mission_id)
-        if not mission:
-            raise ValueError(f"Mission {mission_id} not found")
-
-        # IDOR check
-        if mission["entity_id"] != ctx["entity_id"]:
-            raise ValueError("Cannot update missions from another entity")
+        mission = await _scoped_mission(conn, ctx, mission_id, lock=True)
 
         # Validate status transitions
         new_status = data.get("status")
+        if new_status == "completed":
+            raise FieldError("MISSION_COMPLETE_VIA_ENDPOINT")
         if new_status:
             current_status = mission["status"]
             allowed = VALID_TRANSITIONS.get(current_status, set())
@@ -307,13 +386,9 @@ class MissionService:
         if not ctx["is_supervisor"]:
             raise ValueError("Only supervisors can assign agents")
 
-        mission = await MissionRepository.get_by_id(conn, mission_id)
-        if not mission:
-            raise ValueError(f"Mission {mission_id} not found")
-
-        # IDOR check
-        if mission["entity_id"] != ctx["entity_id"]:
-            raise ValueError("Cannot assign agents to another entity's mission")
+        # Row lock: two supervisors assigning at once see each other's
+        # agents in the capacity count below.
+        mission = await _scoped_mission(conn, ctx, mission_id, lock=True)
 
         # Validate mission is planned or in_progress
         if mission["status"] not in ("planned", "in_progress"):
@@ -327,11 +402,18 @@ class MissionService:
         mission_location_id = mission["entity_location_id"]
 
         agent_locations = await conn.fetch("""
-            SELECT user_id, entity_location_id, is_active
+            SELECT id, user_id, entity_location_id, is_active
             FROM agent_profiles
             WHERE user_id = ANY($1::uuid[])
               AND entity_id = $2
         """, agent_ids, ctx["entity_id"])
+
+        # agent_profile_id is client input: it must be THE profile of that
+        # agent in this entity (it used to be stored as given).
+        profiles = {r["user_id"]: r["id"] for r in agent_locations}
+        for a in agents:
+            if a["agent_id"] in profiles and str(profiles[a["agent_id"]]) != str(a["agent_profile_id"]):
+                raise FieldError("AGENT_PROFILE_MISMATCH")
 
         found_ids = {r["user_id"] for r in agent_locations}
         missing = [str(a) for a in agent_ids if a not in found_ids]
@@ -357,8 +439,16 @@ class MissionService:
                 f"Agents: {', '.join(wrong_location)}"
             )
 
-        # Check for scheduling conflicts (agent already on another mission same day)
+        # Check for scheduling conflicts (agent already on another mission
+        # same day). Several missions per site and day are allowed (one per
+        # team/zone), but one agent is in one team: a per-agent/day advisory
+        # lock serialises concurrent assignments of the same agent.
         mission_date = mission["mission_date"]
+        for aid in sorted(str(a) for a in agent_ids):
+            await conn.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                f"field_mission_agent:{aid}:{mission_date}",
+            )
         conflicts = await conn.fetch("""
             SELECT fma.agent_id, fm.title, fm.id AS conflict_mission_id
             FROM field_mission_agents fma
@@ -387,7 +477,11 @@ class MissionService:
         """)
         max_agents = int(max_agents_rule) if max_agents_rule else 20
 
-        current_count = mission["agents_count"]
+        # Fresh count under the mission row lock (not the stale read).
+        current_count = await conn.fetchval(
+            "SELECT count(*) FROM field_mission_agents WHERE mission_id = $1",
+            mission_id,
+        )
         if current_count + len(agents) > max_agents:
             raise ValueError(
                 f"Cannot assign {len(agents)} agents: would exceed max "
@@ -442,13 +536,7 @@ class MissionService:
         if not ctx["is_supervisor"]:
             raise ValueError("Only supervisors can remove agents")
 
-        mission = await MissionRepository.get_by_id(conn, mission_id)
-        if not mission:
-            raise ValueError(f"Mission {mission_id} not found")
-
-        # IDOR check
-        if mission["entity_id"] != ctx["entity_id"]:
-            raise ValueError("Cannot modify another entity's mission")
+        mission = await _scoped_mission(conn, ctx, mission_id, lock=True)
 
         # Can only remove from planned missions
         if mission["status"] != "planned":
@@ -491,12 +579,7 @@ class MissionService:
         if not ctx["is_supervisor"]:
             raise ValueError("Only supervisors can update agent status")
 
-        mission = await MissionRepository.get_by_id(conn, mission_id)
-        if not mission:
-            raise ValueError(f"Mission {mission_id} not found")
-
-        if mission["entity_id"] != ctx["entity_id"]:
-            raise ValueError("Cannot modify another entity's mission")
+        mission = await _scoped_mission(conn, ctx, mission_id, lock=True)
 
         if mission["status"] not in ("planned", "in_progress"):
             raise ValueError(
@@ -582,7 +665,7 @@ class MissionService:
         ctx = await InspectionService.resolve_inspector_context(conn, user_id)
         return await MissionRepository.get_agents_availability(
             conn, ctx["entity_id"], mission_date,
-            entity_location_id=entity_location_id,
+            entity_location_id=scope_location_filter(ctx, entity_location_id),
         )
 
     # ============================================================
@@ -593,26 +676,36 @@ class MissionService:
     async def complete_mission(
         conn, user_id: UUID, mission_id: UUID,
         notes: Optional[str] = None,
+        force: bool = False,
+        force_reason: Optional[str] = None,
     ) -> Dict:
-        """Complete a mission (supervisor only, must be in_progress)."""
+        """Complete a mission (supervisor only, must be in_progress).
+
+        M2: inspections still in progress block the completion (409 with
+        the list) unless the supervisor forces it with a reason (audited).
+        Field cash not yet handed over is returned as a warning; it becomes
+        blocking with the cash module (E/M5) — same helper.
+        """
         ctx = await InspectionService.resolve_inspector_context(conn, user_id)
 
         if not ctx["is_supervisor"]:
             raise ValueError("Only supervisors can complete missions")
 
-        mission = await MissionRepository.get_by_id(conn, mission_id)
-        if not mission:
-            raise ValueError(f"Mission {mission_id} not found")
-
-        # IDOR check
-        if mission["entity_id"] != ctx["entity_id"]:
-            raise ValueError("Cannot complete another entity's mission")
+        mission = await _scoped_mission(conn, ctx, mission_id, lock=True)
 
         if mission["status"] != "in_progress":
-            raise ValueError(
-                f"Cannot complete mission in status '{mission['status']}'. "
-                f"Must be 'in_progress'."
-            )
+            raise FieldConflictError("MISSION_NOT_IN_PROGRESS")
+
+        open_insp = await open_inspections_for_mission(conn, mission_id)
+        force_reason = (force_reason or "").strip()
+        if open_insp:
+            if not force:
+                raise FieldConflictError(
+                    "MISSION_OPEN_INSPECTIONS", extra={"open_inspections": open_insp},
+                )
+            if len(force_reason) < 10:
+                raise FieldError("REASON_REQUIRED")
+        pending_cash = await pending_field_cash_for_mission(conn, mission_id)
 
         # Sync actual inspection counts before completing
         await MissionRepository.update_agent_actual_inspections(
@@ -633,15 +726,24 @@ class MissionService:
 
         completed = await MissionRepository.complete_mission(conn, mission_id)
         if not completed:
-            raise ValueError(
-                "Failed to complete mission: status may have changed"
+            raise FieldConflictError("MISSION_NOT_IN_PROGRESS")
+
+        forced = bool(open_insp)
+        if forced:
+            await conn.execute(
+                "UPDATE field_missions SET forced_completion_reason = $2 WHERE id = $1",
+                mission_id, force_reason[:500],
             )
 
         await _log_audit(
-            conn, user_id, "mission.completed", "field_mission",
-            str(mission_id), {
+            conn, user_id,
+            "mission.completed_forced" if forced else "mission.completed",
+            "field_mission", str(mission_id), {
                 "agents_count": mission["agents_count"],
                 "notes": notes,
+                "forced_reason": force_reason if forced else None,
+                "open_inspections": [i["inspection_id"] for i in open_insp],
+                "pending_field_cash": len(pending_cash),
             },
         )
 
@@ -682,4 +784,341 @@ class MissionService:
             "zone_names": zone_names,
         })
 
+        completed = dict(completed)
+        completed["warnings"] = {
+            "pending_field_cash": pending_cash,
+            "pending_field_cash_amount": sum(p["amount"] for p in pending_cash),
+            "forced_with_open_inspections": [i["inspection_id"] for i in open_insp],
+        }
         return completed
+
+    # ============================================================
+    # AGENT: MY MISSIONS (M2)
+    # ============================================================
+
+    @staticmethod
+    async def list_my_missions(conn, user_id: UUID) -> List[Dict]:
+        """Missions of the calling agent: today's and upcoming ones that are
+        planned / in progress, plus in-progress ones from past days not yet
+        closed. Each with the agent's own assignment, zones, the team and
+        the progress (live counts, cancelled inspections excluded)."""
+        rows = await conn.fetch("""
+            SELECT fm.id, fm.title, fm.mission_date, fm.status, fm.notes,
+                   fm.entity_location_id, el.location_name,
+                   fm.zone_ids,
+                   fma.status AS my_status, fma.assigned_zones,
+                   fma.target_inspections AS my_target,
+                   (SELECT count(*) FROM field_inspections fi
+                    WHERE fi.mission_id = fm.id AND fi.agent_id = $1
+                      AND fi.status <> 'cancelled') AS my_done,
+                   (SELECT count(*) FROM field_inspections fi
+                    WHERE fi.mission_id = fm.id AND fi.agent_id = $1
+                      AND fi.status = 'in_progress') AS my_open,
+                   (SELECT count(*) FROM field_inspections fi
+                    WHERE fi.mission_id = fm.id AND fi.status <> 'cancelled') AS team_done,
+                   (SELECT COALESCE(sum(a.target_inspections), 0)
+                    FROM field_mission_agents a
+                    WHERE a.mission_id = fm.id AND a.status <> 'absent') AS team_target,
+                   (SELECT COALESCE(json_agg(json_build_object(
+                        'agent_id', a.agent_id, 'name', u.full_name, 'status', a.status)
+                        ORDER BY u.full_name), '[]'::json)
+                    FROM field_mission_agents a JOIN users u ON u.id = a.agent_id
+                    WHERE a.mission_id = fm.id) AS team,
+                   su.full_name AS supervisor_name
+            FROM field_mission_agents fma
+            JOIN field_missions fm ON fm.id = fma.mission_id
+            LEFT JOIN entity_locations el ON el.id = fm.entity_location_id
+            LEFT JOIN users su ON su.id = fm.supervisor_id
+            WHERE fma.agent_id = $1
+              AND fma.status IN ('assigned', 'active')
+              AND (
+                  (fm.status IN ('planned', 'in_progress') AND fm.mission_date >= CURRENT_DATE)
+                  OR fm.status = 'in_progress'
+              )
+            ORDER BY fm.mission_date, fm.created_at
+            LIMIT 50
+        """, user_id)
+
+        zone_ids = {z for r in rows for z in (list(r["assigned_zones"] or []) + list(r["zone_ids"] or []))}
+        zone_names: Dict[str, str] = {}
+        if zone_ids:
+            for z in await conn.fetch(
+                "SELECT id, name_es AS name FROM commerce_zones WHERE id = ANY($1::uuid[])",
+                list(zone_ids),
+            ):
+                zone_names[str(z["id"])] = z["name"]
+
+        import json as _json
+        today = date.today()
+        out = []
+        for r in rows:
+            zones = [str(z) for z in (r["assigned_zones"] or r["zone_ids"] or [])]
+            team = r["team"]
+            if isinstance(team, str):
+                team = _json.loads(team)
+            out.append({
+                "mission_id": str(r["id"]),
+                "title": r["title"] or str(r["mission_date"]),
+                "mission_date": str(r["mission_date"]),
+                "is_today": r["mission_date"] == today,
+                "status": r["status"],
+                "notes": r["notes"],
+                "site_name": r["location_name"],
+                "supervisor_name": r["supervisor_name"],
+                "my_status": r["my_status"],
+                "zones": [{"id": z, "name": zone_names.get(z)} for z in zones],
+                "my_target": int(r["my_target"] or 0),
+                "my_done": int(r["my_done"] or 0),
+                "my_open": int(r["my_open"] or 0),
+                "team_done": int(r["team_done"] or 0),
+                "team_target": int(r["team_target"] or 0),
+                "team": [
+                    {"agent_id": str(t["agent_id"]), "name": t["name"], "status": t["status"]}
+                    for t in (team or [])
+                ],
+                # Usable for a new inspection: today's mission, open.
+                "usable_today": (
+                    r["mission_date"] == today
+                    and r["status"] in ("planned", "in_progress")
+                ),
+            })
+        return out
+
+    MY_STATUS_TRANSITIONS = {
+        "assigned": {"active"},
+        "active": {"completed"},
+    }
+
+    @staticmethod
+    async def update_my_status(
+        conn, user_id: UUID, mission_id: UUID, new_status: str,
+    ) -> Dict:
+        """The agent starts (assigned → active) or ends (active → completed)
+        their own participation. Starting opens a planned mission of today
+        (planned → in_progress); ending is refused while one of the agent's
+        inspections in this mission is still open."""
+        row = await conn.fetchrow("""
+            SELECT fma.id, fma.status, fm.status AS mission_status, fm.mission_date
+            FROM field_mission_agents fma
+            JOIN field_missions fm ON fm.id = fma.mission_id
+            WHERE fma.mission_id = $1 AND fma.agent_id = $2
+            FOR UPDATE OF fma, fm
+        """, mission_id, user_id)
+        if not row:
+            raise FieldScopeError("MISSION_NOT_ASSIGNED")
+        if row["mission_status"] not in ("planned", "in_progress"):
+            raise FieldConflictError("MISSION_NOT_ACTIVE")
+        if new_status not in MissionService.MY_STATUS_TRANSITIONS.get(row["status"], set()):
+            raise FieldConflictError("AGENT_STATUS_TRANSITION")
+        if new_status == "active" and row["mission_date"] != date.today():
+            raise FieldConflictError("MISSION_NOT_ACTIVE")
+        if new_status == "completed":
+            open_count = await conn.fetchval("""
+                SELECT count(*) FROM field_inspections
+                WHERE mission_id = $1 AND agent_id = $2 AND status = 'in_progress'
+            """, mission_id, user_id)
+            if open_count:
+                raise FieldConflictError("MISSION_OPEN_INSPECTIONS")
+
+        if new_status == "active":
+            await conn.execute("""
+                UPDATE field_mission_agents
+                SET status = 'active', started_at = COALESCE(started_at, NOW())
+                WHERE id = $1
+            """, row["id"])
+            await conn.execute("""
+                UPDATE field_missions
+                SET status = 'in_progress', started_at = COALESCE(started_at, NOW()),
+                    updated_at = NOW()
+                WHERE id = $1 AND status = 'planned'
+            """, mission_id)
+        else:
+            await MissionRepository.update_agent_actual_inspections(conn, mission_id)
+            await conn.execute("""
+                UPDATE field_mission_agents
+                SET status = 'completed', completed_at = NOW()
+                WHERE id = $1
+            """, row["id"])
+
+        await _log_audit(
+            conn, user_id, "mission.agent_self_status", "field_mission",
+            str(mission_id), {"from": row["status"], "to": new_status},
+        )
+        return {"mission_id": str(mission_id), "my_status": new_status}
+
+    # ============================================================
+    # STALE CLEANUP JOB (M2)
+    # ============================================================
+
+    @staticmethod
+    async def run_stale_cleanup(conn, today: Optional[date] = None) -> Dict[str, int]:
+        """Daily cleanup (caller holds the advisory lock; runs in one tx).
+
+        1. Planned missions never started, 7+ days past → cancelled
+           (unchanged behaviour).
+        2. Inspections in progress for FIELD_INSPECTION_STALE_DAYS+ days:
+           cancelled ('stale_auto') when nothing was collected and no notice
+           or seal exists, otherwise flagged once to the supervisors.
+        3. Missions in progress past mission_date + FIELD_MISSION_STALE_GRACE_DAYS:
+           completed when no inspection is open and no field cash is
+           pending, otherwise flagged once.
+        Returns counts and the rows needing a notification.
+        """
+        today = today or date.today()
+        stale_days = await _rule_int(conn, "FIELD_INSPECTION_STALE_DAYS", 2)
+        grace = await _rule_int(conn, "FIELD_MISSION_STALE_GRACE_DAYS", 1)
+        stats = {
+            "missions_cancelled": 0, "inspections_cancelled": 0,
+            "inspections_flagged": 0, "missions_completed": 0, "missions_flagged": 0,
+        }
+        notify: Dict[str, List[Dict]] = {
+            "missions_cancelled": [], "inspections_flagged": [], "missions_flagged": [],
+        }
+
+        cancelled = await conn.fetch("""
+            UPDATE field_missions fm
+            SET status = 'cancelled', updated_at = NOW()
+            FROM users u
+            WHERE u.id = fm.supervisor_id
+              AND fm.status = 'planned' AND fm.mission_date < $1
+            RETURNING fm.id, fm.title, fm.mission_date, fm.supervisor_id,
+                      u.email, u.first_name, u.last_name, u.preferred_language
+        """, today - timedelta(days=7))
+        stats["missions_cancelled"] = len(cancelled)
+        notify["missions_cancelled"] = [dict(r) for r in cancelled]
+
+        cutoff = today - timedelta(days=stale_days)
+        auto = await conn.fetch("""
+            UPDATE field_inspections fi
+            SET status = 'cancelled', cancelled_at = NOW(),
+                cancellation_reason = 'stale_auto', updated_at = NOW()
+            WHERE fi.status = 'in_progress'
+              AND fi.inspection_date < $1
+              AND NOT COALESCE(fi.payment_collected, false)
+              AND NOT COALESCE(fi.mise_en_demeure_issued, false)
+              AND fi.seal_proposed_at IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM service_payments sp
+                  WHERE sp.field_inspection_id = fi.id
+                    AND sp.collection_type = 'field'
+                    AND sp.workflow_status::text NOT IN (
+                        'rejected_by_agent', 'expired',
+                        'cancelled_by_user', 'cancelled_by_agent'))
+            RETURNING fi.id, fi.mission_id
+        """, cutoff)
+        stats["inspections_cancelled"] = len(auto)
+        for r in auto:
+            await _log_audit(conn, None, "INSPECTION_CANCELLED", "field_inspection",
+                             str(r["id"]), {"by": "cleanup_job", "reason": "stale_auto",
+                                            "stale_days": stale_days})
+        for mid in {r["mission_id"] for r in auto if r["mission_id"]}:
+            await MissionRepository.update_agent_actual_inspections(conn, mid)
+
+        flagged = await conn.fetch("""
+            UPDATE field_inspections fi
+            SET stale_flagged_at = NOW()
+            FROM companies c, users u, entities e, entity_locations el
+            WHERE fi.status = 'in_progress' AND fi.inspection_date < $1
+              AND fi.stale_flagged_at IS NULL
+              AND c.id = fi.company_id AND u.id = fi.agent_id
+              AND e.id = fi.entity_id AND el.id = fi.entity_location_id
+            RETURNING fi.id, fi.entity_id, fi.entity_location_id, fi.inspection_date,
+                      c.legal_name AS company_name, u.full_name AS agent_name,
+                      e.code AS entity_code, el.location_name
+        """, cutoff)
+        stats["inspections_flagged"] = len(flagged)
+        notify["inspections_flagged"] = [dict(r) for r in flagged]
+
+        overdue_missions = await conn.fetch("""
+            SELECT fm.id FROM field_missions fm
+            WHERE fm.status = 'in_progress' AND fm.mission_date < $1
+            FOR UPDATE SKIP LOCKED
+        """, today - timedelta(days=grace))
+        for m in overdue_missions:
+            mid = m["id"]
+            has_open = await conn.fetchval(
+                "SELECT 1 FROM field_inspections WHERE mission_id = $1 "
+                "AND status = 'in_progress' LIMIT 1", mid,
+            )
+            has_cash = bool(await conn.fetch(_PENDING_FIELD_CASH_SQL, mid))
+            if not has_open and not has_cash:
+                await MissionRepository.update_agent_actual_inspections(conn, mid)
+                done = await MissionRepository.complete_mission(conn, mid)
+                if done:
+                    stats["missions_completed"] += 1
+                    await _log_audit(conn, None, "mission.completed", "field_mission",
+                                     str(mid), {"by": "cleanup_job"})
+                continue
+            row = await conn.fetchrow("""
+                UPDATE field_missions fm
+                SET stale_flagged_at = NOW(), updated_at = NOW()
+                FROM entities e, entity_locations el
+                WHERE fm.id = $1 AND fm.stale_flagged_at IS NULL
+                  AND e.id = fm.entity_id AND el.id = fm.entity_location_id
+                RETURNING fm.id, fm.title, fm.mission_date, fm.entity_id,
+                          fm.entity_location_id, e.code AS entity_code, el.location_name
+            """, mid)
+            if row:
+                stats["missions_flagged"] += 1
+                notify["missions_flagged"].append({
+                    **dict(row), "open_inspections": bool(has_open),
+                    "pending_field_cash": has_cash,
+                })
+
+        stats["_notify"] = notify  # type: ignore[assignment]
+        return stats
+
+    @staticmethod
+    async def notify_stale(conn, notify: Dict[str, List[Dict]]) -> None:
+        """E-mail the site supervisors (+ main office) about flagged work.
+        Best effort, after the cleanup transaction committed."""
+        rows = notify.get("inspections_flagged", []) + notify.get("missions_flagged", [])
+        if not rows:
+            return
+        from html import escape
+        from app.modules.inspections.services.field_sla_service import FieldSLAService
+
+        recipients = await conn.fetch("""
+            SELECT DISTINCT u.email, ap.entity_id, ap.entity_location_id,
+                   COALESCE(el.is_main_office, false) AS main
+            FROM agent_profiles ap
+            JOIN users u ON u.id = ap.user_id
+            JOIN entity_locations el ON el.id = ap.entity_location_id
+            WHERE ap.entity_id = ANY($1::uuid[])
+              AND ap.is_supervisor AND ap.is_active
+              AND u.email IS NOT NULL AND u.status = 'active'
+        """, list({r["entity_id"] for r in rows}))
+        sla = FieldSLAService()
+        for email in {x["email"] for x in recipients}:
+            mine = [
+                r for r in rows
+                if any(x["email"] == email and x["entity_id"] == r["entity_id"]
+                       and (x["main"] or x["entity_location_id"] == r["entity_location_id"])
+                       for x in recipients)
+            ]
+            if not mine:
+                continue
+            body_rows = "".join(
+                "<tr><td>{}</td><td>{} — {}</td><td>{}</td><td>{}</td></tr>".format(
+                    escape(str(r.get("company_name") or r.get("title") or "-")),
+                    escape(str(r["entity_code"])), escape(str(r["location_name"] or "-")),
+                    escape(str(r.get("agent_name") or "-")),
+                    escape(str(r.get("inspection_date") or r.get("mission_date"))),
+                )
+                for r in mine
+            )
+            html_body = sla._build_table_email(
+                title="Trabajo de campo sin cerrar",
+                subtitle=(
+                    f"{len(mine)} inspección(es) o misión(es) siguen abiertas tras el "
+                    f"plazo y no pudieron cerrarse automáticamente (cobro, "
+                    f"requerimiento, precinto o efectivo pendiente)."
+                ),
+                color="#b45309",
+                headers=["Empresa / misión", "Entidad — sede", "Agente", "Fecha"],
+                rows_html=body_rows,
+                action_text="Ciérrelas, anúlelas o regularice el efectivo desde el panel de supervisión.",
+            )
+            await sla._send_email_async(
+                email, f"[CAMPO] {len(mine)} trabajo(s) sin cerrar", html_body,
+            )

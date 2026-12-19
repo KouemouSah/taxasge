@@ -215,7 +215,7 @@
 │    │                                                                     │
 │    ▼                                                                     │
 │  3. POST /inspections/{id}/collect (opcional)                            │
-│    │   Collectar paiement Mobile Money ou cash                           │
+│    │   Cobro en efectivo únicamente (mobile money: pago en línea)        │
 │    │   permission: inspection.collect_payment                            │
 │    │                                                                     │
 │    ▼                                                                     │
@@ -258,10 +258,10 @@
 │    │       • notes obligatorias (motivo)                                 │
 │    │       • Agente debe reabrir la inspección si necesario              │
 │    ▼                                                                     │
-│  9. AUTO-FALLBACK: si supervisor inactivo > 24h sur seal_proposed        │
-│    │   POST /inspections/cron/auto-approve-seals (cron daily)            │
-│    │   → status passe à seal_approved automáticamente                    │
-│    │   → notification renforcée à toda la chaîne hiérarchique            │
+│  9. ESCALADO: si supervisor sin decisión > 24h sobre seal_proposed       │
+│    │   POST /inspections/cron/escalate-seals (cron, cada 2 h)            │
+│    │   → el estado NO cambia: un precinto nunca se aprueba solo          │
+│    │   → aviso a la sede central de la entidad + administradores         │
 │                                                                          │
 └──────────────────────────────────────────────────────────────────────────┘
 </pre>
@@ -305,8 +305,8 @@
                   <td><code>inspection.reconcile_validate</code></td>
                 </tr>
                 <tr>
-                  <td><code>POST /inspections/cron/auto-approve-seals</code></td>
-                  <td data-i18n="page74.s4.t.r6.c2">Cron interne — auto-aprueba seals_proposed sans action supervisor &gt; 24h</td>
+                  <td><code>POST /inspections/cron/escalate-seals</code></td>
+                  <td data-i18n="page74.s4.t.r6.c2">Cron interno — escala los seal_proposed sin decisión &gt; 24h (sede central + administradores), sin cambiar el estado</td>
                   <td data-i18n="page74.s4.t.r6.c3">Sistema (no human-callable)</td>
                 </tr>
               </tbody>
@@ -320,8 +320,10 @@
           <ul>
             <li data-i18n-html="page74.s5.l1"><strong>Aprobar (approved=true)</strong> — el scellement entra en vigor. El comercio queda cerrado oficialmente hasta levée. Owner notificado.</li>
             <li data-i18n-html="page74.s5.l2"><strong>Rechazar (approved=false)</strong> — el supervisor estima que el caso no justifica el scellement. Devuelve al agente con notes motivadas. La inspección queda en <code>seal_rejected</code>; el agente puede emitir une nueva MED o cerrar el dossier.</li>
-            <li data-i18n-html="page74.s5.l3"><strong>Ne rien faire</strong> — si más de 24h passent sin acción, el cron <code>auto-approve-seals</code> aprouve automáticamente (filet de sécurité para évitar el blocage des dossiers).</li>
+            <li data-i18n-html="page74.s5.l3"><strong>No hacer nada</strong> — después de 24h sin decisión, el cron <code>escalate-seals</code> alerta a la sede central y a los administradores. El precinto <strong>nunca</strong> se aprueba automáticamente: siempre hace falta una decisión humana.</li>
             <li data-i18n-html="page74.s5.l4"><strong>Escalar al director</strong> (informal, hors backend) — para los cas complexes (decisión judicial, ordre ministériel), el supervisor consulte el director avant d'aprouver. La trazabilité se hace via les notes de l'inspection.</li>
+            <li data-i18n-html="page74.s5.l5"><strong>Levantar el precinto</strong> (después de la aprobación) — en la ficha de la inspección (web o app, pantalla de revisión del precinto). Sin motivo si la deuda del requerimiento está saldada; si no, justificación obligatoria (mín. 10 caracteres). La licencia recupera el estado que tenía antes del precinto (salvo si otro precinto activo la mantiene suspendida), se registra el evento <code>license_reactivated</code>, el titular recibe el correo <code>seal_lifted</code> y el registro público muestra el precinto como <em>cerrado</em>. Endpoint <code>POST /inspections/{id}/seal/lift</code> (permiso <code>inspection.seal_approve</code>).</li>
+            <li data-i18n-html="page74.s5.l6"><strong>Cerrar una misión</strong> — rechazado (409) mientras queden inspecciones en curso: la lista aparece y puedes abrir cada una para cerrarla o anularla, o <strong>forzar el cierre</strong> con un motivo (auditado). El efectivo de campo aún no entregado no bloquea el cierre pero genera un aviso. Cada noche, un proceso único (bloqueo consultivo) anula las inspecciones abandonadas sin nada en juego, señala las demás, cierra las misiones vencidas limpias (regla <code>FIELD_MISSION_STALE_GRACE_DAYS</code>) y te envía por correo las que requieren tu decisión.</li>
           </ul>
         </section>
 

@@ -32,6 +32,7 @@ import { usePushNotifications } from '@modules/notifications/services/use-push-n
 import { SkeletonStatsGrid, SkeletonListItem } from '@components/ui/skeleton';
 import { AnimatedSection } from '@components/ui/animated-section';
 import { QueryError } from '@components/ui/query-error';
+import { MyMissionCard } from '@modules/inspections/components/my-mission-card';
 
 export default function DashboardScreen() {
   const { t } = useTranslation();
@@ -117,6 +118,13 @@ export default function DashboardScreen() {
           />
         }
       >
+        {/* Agent: my mission of the day (M2) */}
+        {!isSupervisor && (
+          <AnimatedSection delay={0}>
+            <MyMissionCard />
+          </AnimatedSection>
+        )}
+
         {/* Quick Actions */}
         <AnimatedSection delay={0}>
           <QuickActions />

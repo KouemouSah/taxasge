@@ -204,7 +204,8 @@ async def _inspection_view(db, doc_type: str, source_id) -> Optional[Dict[str, A
         """
         SELECT fi.inspection_date, fi.status, fi.result,
                fi.mise_en_demeure_deadline, fi.mise_en_demeure_obligations,
-               fi.seal_approved_at, fi.mise_en_demeure_issued, c.legal_name
+               fi.seal_approved_at, fi.mise_en_demeure_issued, c.legal_name,
+               fi.seal_lifted_at
         FROM field_inspections fi
         LEFT JOIN companies c ON c.id = fi.company_id
         WHERE fi.id = $1
@@ -247,6 +248,8 @@ async def _inspection_view(db, doc_type: str, source_id) -> Optional[Dict[str, A
             "seal_approved": "approved",
             "seal_rejected": "rejected",
         }.get(row["status"], "closed")
+        if row.get("seal_lifted_at") is not None:
+            view["state"] = "closed"  # seal lifted (M2)
         view["decided_at"] = _iso(row["seal_approved_at"])
     return view
 

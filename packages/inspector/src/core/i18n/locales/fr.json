@@ -146,7 +146,9 @@
     "confirm": "Confirmer l'emission de la mise en demeure?",
     "deadlineRange": "Delai entre {{min}} et {{max}} heures",
     "selected": "selectionnees",
-    "loadFromVerification": "Charger depuis la verification"
+    "loadFromVerification": "Charger depuis la verification",
+    "deadlineLabel": "Échéance",
+    "settled": "Mise en demeure soldée"
   },
   "seal": {
     "title": "Proposer un Scelle",
@@ -181,13 +183,11 @@
     "collect": "Encaisser",
     "method": "Mode de paiement",
     "cash": "Especes",
-    "mobileMoney": "Mobile money",
     "amount": "Montant",
-    "phone": "Numero de telephone",
     "confirm": "Confirmer l'encaissement",
     "invalidAmount": "Montant invalide",
     "maxAmount": "Montant maximum: {{amount}}",
-    "invalidPhone": "Format: +240 suivi de 9 chiffres"
+    "cashOnly": "Espèces uniquement — pour le mobile money, le commerçant paie en ligne."
   },
   "supervisor": {
     "dashboard": "Tableau Superviseur",
@@ -265,7 +265,10 @@
     "signatureTap": "Appuyez pour signer",
     "finalNotes": "Notes finales",
     "finalNotesPlaceholder": "Observations finales (optionnel)",
-    "confirmMessage": "Resultat: {{result}}. Confirmer?"
+    "confirmMessage": "Resultat: {{result}}. Confirmer?",
+    "signatureFailed": "La signature n'a pas pu être enregistrée. Réessayez avant de clôturer l'inspection.",
+    "retrySignature": "Réessayer la signature",
+    "activityNotChecked": "Activité non vérifiée : à compléter avant de clôturer"
   },
   "filters": {
     "title": "Filtres",
@@ -326,5 +329,70 @@
     "scanLicense": "Scanner QR Licence",
     "scanning": "Scan en cours...",
     "openSettings": "Ouvrir les Parametres"
+  },
+  "fieldErrors": {
+    "OTHER_ENTITY": "Cette ressource appartient à une autre entité.",
+    "OTHER_SITE": "Cette ressource appartient à un autre site de votre entité.",
+    "OUT_OF_JURISDICTION": "Cette licence est hors de la juridiction de votre ville.",
+    "MISSION_NOT_FOUND": "Mission introuvable.",
+    "MISSION_NOT_ASSIGNED": "Vous n'êtes pas affecté à cette mission.",
+    "MISSION_NOT_ACTIVE": "La mission n'est pas active aujourd'hui.",
+    "MISSION_COMPLETE_VIA_ENDPOINT": "Utilisez « Terminer la mission » pour la clôturer.",
+    "AGENT_PROFILE_MISMATCH": "Le profil ne correspond pas à cet agent.",
+    "FIELD_METHOD_NOT_ALLOWED": "Sur le terrain, l'encaissement se fait en espèces uniquement. Pour le mobile money, indiquez le paiement en ligne.",
+    "PAYMENT_ALREADY_COLLECTED": "Un encaissement est déjà enregistré pour cette inspection.",
+    "OBLIGATIONS_CHANGED": "Les obligations ont changé entre-temps. Rechargez et réessayez.",
+    "OBLIGATIONS_OUT_OF_SCOPE": "Certaines obligations n'appartiennent pas à votre entité.",
+    "INSTALMENT_PLAN_ACTIVE": "Ces obligations sont dans un plan de paiement échelonné : elles se paient par les échéances du plan.",
+    "SEAL_NOT_PENDING": "La proposition de scellé n'est plus en attente.",
+    "SEAL_SELF_APPROVAL": "Vous ne pouvez pas décider de votre propre proposition de scellé.",
+    "SEAL_MED_REQUIRED": "Une mise en demeure échue de cette inspection est requise.",
+    "MED_SETTLED": "La mise en demeure est soldée : pas de scellé pour non-paiement.",
+    "INSPECTION_NOT_FOUND": "Inspection introuvable.",
+    "INSPECTION_NOT_OWNER": "Seul l'agent de l'inspection ou un superviseur peut faire cela.",
+    "INSPECTION_NOT_CANCELLABLE": "Cette inspection ne peut plus être annulée.",
+    "INSPECTION_HAS_PAYMENT": "Un encaissement est en cours sur cette inspection : annulation impossible.",
+    "INSPECTION_CANCEL_SUPERVISOR": "Après une mise en demeure, seul un superviseur peut annuler.",
+    "REASON_REQUIRED": "Indiquez un motif (au moins 10 caractères).",
+    "MISSION_OPEN_INSPECTIONS": "Des inspections sont encore en cours dans cette mission.",
+    "MISSION_NOT_IN_PROGRESS": "La mission n'est pas en cours.",
+    "AGENT_STATUS_TRANSITION": "Changement de statut non autorisé.",
+    "SEAL_NOT_APPLIED": "Aucun scellé appliqué à lever.",
+    "SEAL_LIFT_REASON_REQUIRED": "La mise en demeure n'est pas soldée : indiquez la justification (au moins 10 caractères)."
+  },
+  "mission": {
+    "myMission": "Ma mission",
+    "noMission": "Aucune mission assignée aujourd'hui",
+    "upcoming": "Prochaine : {{date}}",
+    "zones": "Zones",
+    "progress": "Mes inspections : {{done}}/{{target}}",
+    "teamProgress": "Équipe : {{done}}/{{target}} · {{count}} agent(s)",
+    "openCount": "{{count}} inspection(s) ouverte(s)",
+    "start": "Commencer ma journée",
+    "finish": "Terminer ma journée",
+    "finished": "Journée terminée",
+    "linkTitle": "Mission",
+    "linkNone": "Sans mission",
+    "linkHint": "L'inspection sera rattachée à cette mission.",
+    "supervisor": "Superviseur : {{name}}"
+  },
+  "cancelInspection": {
+    "action": "Annuler l'inspection",
+    "title": "Annuler l'inspection",
+    "confirm": "L'inspection sera annulée. Vous pourrez en créer une autre aujourd'hui pour cette entreprise. Continuer ?",
+    "reason": "Motif de l'annulation",
+    "reasonRequired": "Motif obligatoire (au moins 10 caractères)",
+    "cancelled": "Inspection annulée",
+    "cancelledReason": "Motif : {{reason}}",
+    "staleAuto": "Annulée automatiquement : ouverte trop longtemps sans encaissement ni mise en demeure.",
+    "staleFlagged": "Ouverte depuis trop longtemps : clôturez-la ou annulez-la."
+  },
+  "sealLift": {
+    "title": "Lever le scellé",
+    "hint": "La licence retrouve son statut antérieur. Si la dette de la mise en demeure n'est pas soldée, indiquez la justification.",
+    "reason": "Justification",
+    "action": "Lever le scellé",
+    "confirm": "Lever le scellé et réactiver la licence ?",
+    "lifted": "Scellé levé le {{date}}"
   }
 }

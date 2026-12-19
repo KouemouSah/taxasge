@@ -57,6 +57,17 @@ export interface Inspection {
   seal_approved_by?: string
   seal_approved_at?: string
   seal_rejection_reason?: string
+  /** Seal lifted by a supervisor (M2): licence back to its previous status */
+  seal_lifted_at?: string | null
+  seal_lift_reason?: string | null
+
+  cancelled_at?: string | null
+  cancellation_reason?: string | null
+  /** Left open past the deadline, flagged to supervisors by the daily job */
+  stale_flagged_at?: string | null
+  /** SHA-256 signature evidence (hash of signature + signer + server time) */
+  signature_hash?: string | null
+  signature_signed_at?: string | null
 
   payment_collected: boolean
   payment_id?: string
@@ -70,6 +81,42 @@ export interface Inspection {
   company_nif?: string
   agent_name?: string
   entity_code?: string
+}
+
+/** GET /inspections/missions/mine — one mission of the calling agent */
+export interface MyMission {
+  mission_id: string
+  title: string
+  mission_date: string
+  is_today: boolean
+  status: 'planned' | 'in_progress' | 'completed' | 'cancelled'
+  notes: string | null
+  site_name: string | null
+  supervisor_name: string | null
+  my_status: 'assigned' | 'active' | 'completed' | 'absent'
+  zones: { id: string; name: string | null }[]
+  my_target: number
+  my_done: number
+  my_open: number
+  team_done: number
+  team_target: number
+  team: { agent_id: string; name: string | null; status: string }[]
+  usable_today: boolean
+}
+
+/** 409 MISSION_OPEN_INSPECTIONS payload item */
+export interface OpenMissionInspection {
+  inspection_id: string
+  agent_id: string
+  agent_name: string | null
+  company_name: string | null
+  inspection_date: string
+}
+
+export interface MissionCompleteWarnings {
+  pending_field_cash: { payment_id: string; amount: number }[]
+  pending_field_cash_amount: number
+  forced_with_open_inspections: string[]
 }
 
 export interface InspectionListItem {
@@ -158,10 +205,14 @@ export interface LicenseObligation {
   fee_type: string
   amount: number
   penalty_amount: number
+  /** Still owed (amount + penalty − already paid): what a collection must receive. */
+  amount_due?: number
   due_date?: string
   status: string
   service_name?: string
   ministry_name?: string
+  /** Server flag: outside this agent's entity scope (cannot collect / notify) */
+  agent_restricted?: boolean
 }
 
 export interface LicenseVerification {

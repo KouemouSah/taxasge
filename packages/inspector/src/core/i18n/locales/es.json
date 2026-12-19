@@ -146,7 +146,9 @@
     "confirm": "Confirmar emision del requerimiento formal?",
     "deadlineRange": "Plazo debe estar entre {{min}} y {{max}} horas",
     "selected": "seleccionadas",
-    "loadFromVerification": "Cargar desde verificacion"
+    "loadFromVerification": "Cargar desde verificacion",
+    "deadlineLabel": "Fecha límite",
+    "settled": "Requerimiento saldado"
   },
   "seal": {
     "title": "Proponer Precinto",
@@ -181,13 +183,11 @@
     "collect": "Cobrar Pago",
     "method": "Metodo de pago",
     "cash": "Efectivo",
-    "mobileMoney": "Dinero movil",
     "amount": "Monto",
-    "phone": "Numero de telefono",
     "confirm": "Confirmar cobro",
     "invalidAmount": "Monto invalido",
     "maxAmount": "Monto maximo: {{amount}}",
-    "invalidPhone": "Formato: +240 seguido de 9 digitos"
+    "cashOnly": "Efectivo únicamente — para mobile money, el comerciante paga en línea."
   },
   "supervisor": {
     "dashboard": "Panel Supervisor",
@@ -265,7 +265,10 @@
     "signatureTap": "Toque para firmar",
     "finalNotes": "Notas finales",
     "finalNotesPlaceholder": "Observaciones finales (opcional)",
-    "confirmMessage": "Resultado: {{result}}. Confirmar?"
+    "confirmMessage": "Resultado: {{result}}. Confirmar?",
+    "signatureFailed": "No se pudo guardar la firma. Reintente antes de cerrar la inspección.",
+    "retrySignature": "Reintentar la firma",
+    "activityNotChecked": "Actividad no verificada: complétela antes de cerrar"
   },
   "filters": {
     "title": "Filtros",
@@ -326,5 +329,70 @@
     "scanLicense": "Escanear QR Licencia",
     "scanning": "Escaneando...",
     "openSettings": "Abrir Ajustes"
+  },
+  "fieldErrors": {
+    "OTHER_ENTITY": "Este recurso pertenece a otra entidad.",
+    "OTHER_SITE": "Este recurso pertenece a otra sede de su entidad.",
+    "OUT_OF_JURISDICTION": "Esta licencia está fuera de la jurisdicción de su ciudad.",
+    "MISSION_NOT_FOUND": "Misión no encontrada.",
+    "MISSION_NOT_ASSIGNED": "No está asignado a esta misión.",
+    "MISSION_NOT_ACTIVE": "La misión no está activa hoy.",
+    "MISSION_COMPLETE_VIA_ENDPOINT": "Use «Terminar misión» para cerrarla.",
+    "AGENT_PROFILE_MISMATCH": "El perfil no corresponde a este agente.",
+    "FIELD_METHOD_NOT_ALLOWED": "En el terreno solo se cobra en efectivo. Para mobile money, indique el pago en línea.",
+    "PAYMENT_ALREADY_COLLECTED": "Ya se registró un cobro para esta inspección.",
+    "OBLIGATIONS_CHANGED": "Las obligaciones cambiaron mientras tanto. Recargue y vuelva a intentarlo.",
+    "OBLIGATIONS_OUT_OF_SCOPE": "Algunas obligaciones no pertenecen a su entidad.",
+    "INSTALMENT_PLAN_ACTIVE": "Estas obligaciones están en un plan de pago a plazos: se pagan por las cuotas del plan.",
+    "SEAL_NOT_PENDING": "La propuesta de precinto ya no está pendiente.",
+    "SEAL_SELF_APPROVAL": "No puede decidir sobre su propia propuesta de precinto.",
+    "SEAL_MED_REQUIRED": "Se necesita un requerimiento vencido de esta inspección.",
+    "MED_SETTLED": "El requerimiento ya está saldado: no se puede precintar por impago.",
+    "INSPECTION_NOT_FOUND": "Inspección no encontrada.",
+    "INSPECTION_NOT_OWNER": "Solo el agente de la inspección o un supervisor puede hacer esto.",
+    "INSPECTION_NOT_CANCELLABLE": "Esta inspección ya no se puede anular.",
+    "INSPECTION_HAS_PAYMENT": "Hay un cobro en curso en esta inspección: no se puede anular.",
+    "INSPECTION_CANCEL_SUPERVISOR": "Tras un requerimiento, solo un supervisor puede anular.",
+    "REASON_REQUIRED": "Indique un motivo (al menos 10 caracteres).",
+    "MISSION_OPEN_INSPECTIONS": "Aún hay inspecciones en curso en esta misión.",
+    "MISSION_NOT_IN_PROGRESS": "La misión no está en curso.",
+    "AGENT_STATUS_TRANSITION": "Cambio de estado no permitido.",
+    "SEAL_NOT_APPLIED": "No hay precinto aplicado que levantar.",
+    "SEAL_LIFT_REASON_REQUIRED": "El requerimiento no está saldado: indique la justificación (al menos 10 caracteres)."
+  },
+  "mission": {
+    "myMission": "Mi misión",
+    "noMission": "Sin misión asignada hoy",
+    "upcoming": "Próxima: {{date}}",
+    "zones": "Zonas",
+    "progress": "Mis inspecciones: {{done}}/{{target}}",
+    "teamProgress": "Equipo: {{done}}/{{target}} · {{count}} agente(s)",
+    "openCount": "{{count}} inspección(es) abierta(s)",
+    "start": "Comenzar mi jornada",
+    "finish": "Terminar mi jornada",
+    "finished": "Jornada terminada",
+    "linkTitle": "Misión",
+    "linkNone": "Sin misión",
+    "linkHint": "La inspección se registrará en esta misión.",
+    "supervisor": "Supervisor: {{name}}"
+  },
+  "cancelInspection": {
+    "action": "Anular la inspección",
+    "title": "Anular la inspección",
+    "confirm": "La inspección quedará anulada. Podrá crear otra hoy para esta empresa. ¿Continuar?",
+    "reason": "Motivo de la anulación",
+    "reasonRequired": "Motivo obligatorio (al menos 10 caracteres)",
+    "cancelled": "Inspección anulada",
+    "cancelledReason": "Motivo: {{reason}}",
+    "staleAuto": "Anulada automáticamente: abierta demasiado tiempo sin cobro ni requerimiento.",
+    "staleFlagged": "Abierta desde hace demasiado tiempo: ciérrela o anúlela."
+  },
+  "sealLift": {
+    "title": "Levantar el precinto",
+    "hint": "La licencia recupera su estado anterior. Si la deuda del requerimiento no está saldada, indique la justificación.",
+    "reason": "Justificación",
+    "action": "Levantar el precinto",
+    "confirm": "¿Levantar el precinto y reactivar la licencia?",
+    "lifted": "Precinto levantado el {{date}}"
   }
 }

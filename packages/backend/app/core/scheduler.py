@@ -139,7 +139,7 @@ class InternalScheduler:
             (
                 "mission-stale-cleanup",
                 self._mission_stale_cleanup,
-                settings.SCHEDULER_WEEKLY_INTERVAL,
+                settings.SCHEDULER_DAILY_INTERVAL,
             ),
             (
                 "mission-auto-create",
@@ -200,9 +200,11 @@ class InternalScheduler:
                 settings.SCHEDULER_DAILY_INTERVAL,
             ),
             (
-                "inspection-auto-approve-seals",
-                self._inspection_auto_approve_seals,
-                settings.SCHEDULER_DAILY_INTERVAL,
+                # Seals are never auto-approved (decision 2026-12-18): an
+                # unanswered proposal is escalated to the next level.
+                "inspection-seal-escalation",
+                self._inspection_escalate_seals,
+                settings.SCHEDULER_ESCALATION_SLA_INTERVAL,
             ),
             (
                 "document-intelligence-scan",
@@ -582,7 +584,7 @@ class InternalScheduler:
                         f"REFRESH MATERIALIZED VIEW CONCURRENTLY {view}"
                     )
                     refreshed.append(view)
-                except Exception as e:
+                except Exception:
                     # CONCURRENTLY requires a unique index; fall back to blocking refresh
                     try:
                         await db.execute(f"REFRESH MATERIALIZED VIEW {view}")
@@ -606,12 +608,12 @@ class InternalScheduler:
                 await db.execute(
                     f"REFRESH MATERIALIZED VIEW CONCURRENTLY {view}"
                 )
-                logger.info(f"Inspection zone analytics view refreshed (CONCURRENTLY)")
+                logger.info("Inspection zone analytics view refreshed (CONCURRENTLY)")
                 return {"refreshed": view}
             except Exception:
                 try:
                     await db.execute(f"REFRESH MATERIALIZED VIEW {view}")
-                    logger.info(f"Inspection zone analytics view refreshed (blocking)")
+                    logger.info("Inspection zone analytics view refreshed (blocking)")
                     return {"refreshed": view}
                 except Exception as e2:
                     if "does not exist" in str(e2):
@@ -842,66 +844,60 @@ class InternalScheduler:
         return None
 
     async def _mission_stale_cleanup(self):
-        """Auto-cancel missions that were planned but never started.
-
-        Runs weekly. Cancels missions where:
-        - status = 'planned'
-        - mission_date < today - 7 days
-        Notifies supervisors of cancelled missions.
+        """Daily field cleanup (M2) — one instance at a time (session
+        advisory lock), one transaction for the state changes, e-mails after
+        the commit. See MissionService.run_stale_cleanup:
+        - planned missions never started, 7+ days past → cancelled;
+        - inspections left in progress → cancelled when nothing is at stake,
+          otherwise flagged to the supervisors;
+        - missions left in progress → completed when clean, otherwise flagged.
         """
         from app.database.connection import db_manager
         from app.core.events.event_bus import EventBus
         from app.core.events.event_types import EventType
-
-        cutoff = date.today() - timedelta(days=7)
+        from app.modules.inspections.services.mission_service import MissionService
 
         try:
             async with db_manager.get_connection() as db:
-                # Find stale missions
-                stale = await db.fetch("""
-                    SELECT fm.id, fm.title, fm.mission_date, fm.supervisor_id,
-                           u.email, u.first_name, u.last_name, u.preferred_language
-                    FROM field_missions fm
-                    JOIN users u ON u.id = fm.supervisor_id
-                    WHERE fm.status = 'planned'
-                      AND fm.mission_date < $1
-                """, cutoff)
+                got = await db.fetchval(
+                    "SELECT pg_try_advisory_lock(hashtext('field-stale-cleanup'))"
+                )
+                if not got:
+                    return {"skipped": "locked"}
+                try:
+                    async with db.transaction():
+                        stats = await MissionService.run_stale_cleanup(db)
+                    notify = stats.pop("_notify", {})
 
-                if not stale:
-                    return {"cancelled": 0}
+                    for row in notify.get("missions_cancelled", []):
+                        EventBus.publish_nowait(EventType.MISSION_CANCELLED, {
+                            "user_id": str(row["supervisor_id"]),
+                            "user_email": row["email"],
+                            "preferred_language": row["preferred_language"] or "es",
+                            "agent_name": f"{row['first_name']} {row['last_name']}".strip(),
+                            "mission_id": str(row["id"]),
+                            "mission_date": str(row["mission_date"]),
+                            "mission_title": row["title"] or str(row["mission_date"]),
+                            "cancellation_reason": "Auto-cancelled: mission date passed 7+ days ago",
+                            "zone_names": "",
+                            "target_inspections": "",
+                            "agent_count": "",
+                        })
+                    try:
+                        await MissionService.notify_stale(db, notify)
+                    except Exception as e:  # e-mails are best effort
+                        logger.warning(f"Field stale cleanup e-mails failed: {e}")
+                finally:
+                    await db.execute(
+                        "SELECT pg_advisory_unlock(hashtext('field-stale-cleanup'))"
+                    )
 
-                ids = [row["id"] for row in stale]
-
-                # Cancel them
-                await db.execute("""
-                    UPDATE field_missions
-                    SET status = 'cancelled', updated_at = NOW()
-                    WHERE id = ANY($1::uuid[])
-                      AND status = 'planned'
-                """, ids)
-
-                # Notify supervisors
-                for row in stale:
-                    EventBus.publish_nowait(EventType.MISSION_CANCELLED, {
-                        "user_id": str(row["supervisor_id"]),
-                        "user_email": row["email"],
-                        "preferred_language": row["preferred_language"] or "es",
-                        "agent_name": f"{row['first_name']} {row['last_name']}".strip(),
-                        "mission_id": str(row["id"]),
-                        "mission_date": str(row["mission_date"]),
-                        "mission_title": row["title"] or str(row["mission_date"]),
-                        "cancellation_reason": "Auto-cancelled: mission date passed 7+ days ago",
-                        "zone_names": "",
-                        "target_inspections": "",
-                        "agent_count": "",
-                    })
-
-                logger.info(f"Mission stale cleanup: {len(stale)} missions auto-cancelled")
-                return {"cancelled": len(stale)}
+                logger.info(f"Field stale cleanup: {stats}")
+                return stats
         except Exception as e:
             if "does not exist" in str(e):
                 return None
-            logger.error(f"Mission stale cleanup failed: {e}")
+            logger.error(f"Field stale cleanup failed: {e}")
         return None
 
     async def _mission_auto_create(self):
@@ -917,8 +913,6 @@ class InternalScheduler:
         After creation, auto-assigns default agents if configured.
         """
         from app.database.connection import db_manager
-        from app.core.events.event_bus import EventBus
-        from app.core.events.event_types import EventType
 
         today = date.today()
         weekday = today.weekday()  # 0=Monday
@@ -989,11 +983,12 @@ class InternalScheduler:
                                     f"{int(last_rate*100)}% completion — creating anyway"
                                 )
 
-                    # Check UNIQUE constraint (entity_id, entity_location_id, mission_date)
+                    # One mission per template and date (several missions
+                    # per site/day are allowed — one per team/zone).
                     existing = await db.fetchval("""
                         SELECT id FROM field_missions
-                        WHERE entity_id = $1 AND entity_location_id = $2 AND mission_date = $3
-                    """, tpl["entity_id"], tpl["entity_location_id"], today)
+                        WHERE template_id = $1 AND mission_date = $2
+                    """, tpl["id"], today)
 
                     if existing:
                         continue
@@ -1004,9 +999,11 @@ class InternalScheduler:
                             mission = await db.fetchrow("""
                                 INSERT INTO field_missions (
                                     entity_id, entity_location_id, supervisor_id,
-                                    mission_date, title, notes, zone_ids, status
-                                ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'planned')
-                                ON CONFLICT (entity_id, entity_location_id, mission_date) DO NOTHING
+                                    mission_date, title, notes, zone_ids, status,
+                                    template_id
+                                ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'planned', $8)
+                                ON CONFLICT (template_id, mission_date)
+                                    WHERE template_id IS NOT NULL DO NOTHING
                                 RETURNING id
                             """,
                                 tpl["entity_id"],
@@ -1016,6 +1013,7 @@ class InternalScheduler:
                                 f"{tpl['name']} ({today.isoformat()})",
                                 tpl["notes"],
                                 tpl["zone_ids"],
+                                tpl["id"],
                             )
 
                             if not mission:
@@ -1026,13 +1024,19 @@ class InternalScheduler:
 
                             # Auto-assign default agents
                             agent_ids = tpl["default_agent_ids"] or []
-                            for agent_id in agent_ids:
-                                # Verify agent is active and available
+                            for agent_id in sorted(agent_ids, key=str):
+                                # Same per-agent/day lock as manual assignment
+                                await db.execute(
+                                    "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                                    f"field_mission_agent:{agent_id}:{today}",
+                                )
+                                # Verify agent is active, of the template's site
                                 profile = await db.fetchrow("""
                                     SELECT id FROM agent_profiles
                                     WHERE user_id = $1 AND entity_id = $2
+                                      AND entity_location_id = $3
                                       AND is_active = true AND is_supervisor = false
-                                """, agent_id, tpl["entity_id"])
+                                """, agent_id, tpl["entity_id"], tpl["entity_location_id"])
 
                                 if profile:
                                     # Check no conflict
@@ -2005,21 +2009,20 @@ class InternalScheduler:
             logger.error(f"Abandoned requests cleanup failed: {e}")
         return None
 
-    async def _inspection_auto_approve_seals(self):
-        """Auto-approve seal proposals after timeout (daily)."""
+    async def _inspection_escalate_seals(self):
+        """Escalate seal proposals unanswered past FIELD_SEAL_ESCALATION_HOURS
+        (main office + administrators). Never changes the status."""
         from app.database.connection import db_manager
         try:
             async with db_manager.get_connection() as db:
                 from app.modules.inspections.services.inspection_service import InspectionService
-                svc = InspectionService()
-                count = await svc.auto_approve_expired_seals(db)
+                async with db.transaction():
+                    count = await InspectionService.escalate_pending_seals(db)
                 if count:
-                    logger.info(f"Auto-approved seals: {count}")
-                return {"auto_approved": count}
+                    logger.info(f"Escalated seal proposals: {count}")
+                return {"escalated": count}
         except Exception as e:
-            if "does not exist" in str(e):
-                return None
-            logger.error(f"Auto-approve seals failed: {e}")
+            logger.error(f"Seal escalation failed: {e}")
         return None
 
 

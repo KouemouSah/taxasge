@@ -4,36 +4,88 @@ Fixes: D1 (dynamic roles from BD), H6/H7 (configurable deadlines),
        OWASP A08 (signature integrity hash), A09 (audit trail)
 """
 
-import asyncio
 import hashlib
 import json
 import logging
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 from uuid import UUID
 
 from app.modules.inspections.repositories.inspection_repository import (
     InspectionRepository,
+)
+from app.modules.inspections.services.field_scope import (
+    FieldConflictError,
+    FieldError,
+    FieldScopeError,
+    ensure_in_scope,
+    ensure_jurisdiction,
+    location_filter,
 )
 
 logger = logging.getLogger(__name__)
 
 MAX_SEAL_NOTES_LENGTH = 2000
 
+# Obligation states that count as paid (same as the phase C registry).
+PAID_OBLIGATION_STATES = ("paid", "processing", "completed", "waived")
+
+
+async def agent_obligation_scope(conn, user_id: UUID):
+    """(allowed_fee_types, required_ministry_id) of an OMS agent, or None
+    for a non-OMS user. National entities inspect anywhere but only act on
+    the obligations of their own entity (decision 2026-12-18)."""
+    from app.modules.fiscal_services.services.oms_agent_service import (
+        OmsAgentService,
+    )
+    try:
+        oms_ctx = await OmsAgentService.resolve_agent_context(conn, user_id)
+    except ValueError:
+        return None
+    return OmsAgentService.compute_collection_scope(oms_ctx)
+
+
+def obligations_out_of_scope(obligations, scope) -> List:
+    """Obligations the agent may not act on (empty = all in scope)."""
+    from app.modules.fiscal_services.services.oms_agent_service import (
+        OmsAgentService,
+    )
+    if scope is None:
+        return list(obligations)
+    allowed, ministry = scope
+    return OmsAgentService.check_obligations_in_scope(obligations, allowed, ministry)
+
 
 async def _log_audit(conn, user_id: UUID, action: str, entity_type: str,
                      entity_id: str, details: Optional[Dict] = None):
     """OWASP A09: Persistent audit trail for critical inspection actions."""
     try:
-        await conn.execute("""
-            INSERT INTO audit_logs (user_id, action, entity_type, entity_id,
-                                    new_values, ip_address, created_at)
-            VALUES ($1, $2, $3, $4, $5, '0.0.0.0'::inet, NOW())
-        """, user_id, action, entity_type, entity_id,
-            __import__("json").dumps(details or {}))
+        # Savepoint: a failed audit insert must not abort the caller's
+        # transaction (the warning below would otherwise hide a rollback).
+        async with conn.transaction():
+            await conn.execute("""
+                INSERT INTO audit_logs (user_id, action, entity_type, entity_id,
+                                        new_values, ip_address, created_at)
+                VALUES ($1, $2, $3, $4, $5, '0.0.0.0'::inet, NOW())
+            """, user_id, action, entity_type, entity_id,
+                __import__("json").dumps(details or {}))
     except Exception as e:
         logger.warning(f"Audit log failed for {action}/{entity_id}: {e}")
+
+
+def completion_result(activity_conforme, unpaid_count: int) -> str:
+    """conforme only when the activity matches AND nothing is unpaid."""
+    if activity_conforme is False or (unpaid_count or 0) > 0:
+        return "non_conforme"
+    return "conforme"
+
+
+def signature_hash(signature: str, user_id, signed_at: datetime) -> str:
+    """SHA-256 (hex, 64) of signature data, signer and server timestamp."""
+    return hashlib.sha256(
+        f"{signature}|{user_id}|{signed_at.isoformat()}".encode()
+    ).hexdigest()
 
 
 class InspectionService:
@@ -118,12 +170,18 @@ class InspectionService:
         mission_id: Optional[UUID] = None,
         zone_id: Optional[UUID] = None,
     ) -> Dict:
-        """Create a new field inspection."""
+        """Create a new field inspection.
+
+        M1: the licence must be in the agent's jurisdiction (municipal
+        entities: own city) and a mission, when given, must be today's
+        planned / running mission of the agent's own entity and site, with
+        the agent assigned to it.
+        """
         ctx = await InspectionService.resolve_inspector_context(conn, user_id)
 
         # Verify license exists and belongs to the company
         license_row = await conn.fetchrow("""
-            SELECT id, company_id, status, fiscal_year
+            SELECT id, company_id, status, fiscal_year, city_id
             FROM commercial_licenses
             WHERE id = $1
         """, license_id)
@@ -134,23 +192,22 @@ class InspectionService:
         if license_row["company_id"] != company_id:
             raise ValueError("License does not belong to this company")
 
+        ensure_jurisdiction(ctx, license_row["city_id"])
+
+        if mission_id:
+            await InspectionService._ensure_mission_usable(
+                conn, ctx, user_id, mission_id,
+            )
+
         # Resolve zone_id from company if not provided
         if not zone_id:
             zone_id = await conn.fetchval(
                 "SELECT zone_id FROM companies WHERE id = $1", company_id,
             )
 
-        # Snapshot obligations at inspection time
-        obl_stats = await conn.fetchrow("""
-            SELECT
-                COUNT(*) AS total,
-                COUNT(*) FILTER (WHERE status IN ('pending', 'overdue')) AS unpaid,
-                COALESCE(SUM(amount + penalty_amount) FILTER (
-                    WHERE status IN ('pending', 'overdue')
-                ), 0) AS unpaid_amount
-            FROM license_obligations
-            WHERE license_id = $1
-        """, license_id)
+        # Snapshot obligations at inspection time (recomputed live at
+        # completion, M2).
+        obl_stats = await InspectionService.obligation_stats(conn, license_id, user_id)
 
         inspection_data = {
             "agent_id": user_id,
@@ -187,6 +244,76 @@ class InspectionService:
 
         return await InspectionRepository.get_by_id(conn, inspection["id"])
 
+    @staticmethod
+    async def obligation_stats(conn, license_id: UUID, user_id: UUID) -> Dict:
+        """Debt of the licence as seen by the agent: only the obligations of
+        the agent's own entity (national agents never judge another entity's
+        debt; non-OMS users keep the whole licence).
+
+        Unpaid = pending / overdue, plus obligations inside an instalment
+        plan (status 'selected') whose plan has an overdue tranche (L3).
+        An obligation being paid (payment_pending, e.g. collected during the
+        visit) or paid is not unpaid.
+        """
+        obls = await conn.fetch("""
+            SELECT lo.id, lo.status, lo.fee_type, lo.ministry_id,
+                   lo.amount + lo.penalty_amount - COALESCE(lo.amount_paid, 0) AS due,
+                   EXISTS (
+                       SELECT 1
+                       FROM license_payment_plans p
+                       JOIN license_payment_installments i ON i.plan_id = p.id
+                       WHERE p.license_id = lo.license_id
+                         AND p.status IN ('active', 'defaulted')
+                         AND lo.id = ANY(p.obligation_ids)
+                         AND i.status = 'overdue'
+                   ) AS plan_overdue
+            FROM license_obligations lo
+            WHERE lo.license_id = $1
+        """, license_id)
+        scope = await agent_obligation_scope(conn, user_id)
+        if scope is not None:
+            out = {f["id"] for f in obligations_out_of_scope(
+                [dict(o) for o in obls], scope)}
+            obls = [o for o in obls if str(o["id"]) not in out]
+        unpaid = [
+            o for o in obls
+            if o["status"] in ("pending", "overdue")
+            or (o["status"] == "selected" and o["plan_overdue"])
+        ]
+        return {
+            "total": len(obls),
+            "unpaid": len(unpaid),
+            "unpaid_amount": sum(
+                (max(Decimal(str(o["due"])), Decimal("0")) for o in unpaid), Decimal("0"),
+            ),
+        }
+
+    @staticmethod
+    async def _ensure_mission_usable(conn, ctx: Dict, user_id: UUID, mission_id: UUID) -> None:
+        """A mission may only be used by an assigned agent of the same entity
+        and site, on its date, while planned or in progress."""
+        mission = await conn.fetchrow("""
+            SELECT fm.entity_id, fm.entity_location_id, fm.status, fm.mission_date,
+                   EXISTS (
+                       SELECT 1 FROM field_mission_agents fma
+                       WHERE fma.mission_id = fm.id AND fma.agent_id = $2
+                         AND fma.status IN ('assigned', 'active')
+                   ) AS is_member
+            FROM field_missions fm
+            WHERE fm.id = $1
+        """, mission_id, user_id)
+        if not mission:
+            raise FieldError("MISSION_NOT_FOUND")
+        if str(mission["entity_id"]) != str(ctx["entity_id"]):
+            raise FieldScopeError("OTHER_ENTITY")
+        if str(mission["entity_location_id"]) != str(ctx["entity_location_id"]):
+            raise FieldScopeError("OTHER_SITE")
+        if not mission["is_member"]:
+            raise FieldScopeError("MISSION_NOT_ASSIGNED")
+        if (mission["status"] not in ("planned", "in_progress")
+                or mission["mission_date"] != date.today()):
+            raise FieldError("MISSION_NOT_ACTIVE")
+
     # ============================================================
     # UPDATE
     # ============================================================
@@ -208,18 +335,15 @@ class InspectionService:
                 f"Cannot update inspection in status '{inspection['status']}'"
             )
 
-        # OWASP A08: If signature is being set, hash it for tamper detection
+        # OWASP A08: a signature is hashed (signature + agent + server time)
+        # for tamper detection. The hash has its own columns: it used to be
+        # appended to notes, which complete(notes) then erased (M2).
         if "agent_signature" in data and data["agent_signature"]:
-            sig_data = data["agent_signature"]
-            ts = datetime.now(timezone.utc).isoformat()
-            sig_hash = hashlib.sha256(
-                f"{sig_data}|{user_id}|{ts}".encode()
-            ).hexdigest()[:32]
-            # Store hash alongside signature for later verification
-            data["notes"] = (
-                (data.get("notes") or inspection.get("notes") or "")
-                + f"\n[SIG_HASH:{sig_hash}:{ts}]"
-            ).strip()
+            signed_at = datetime.now(timezone.utc)
+            data["signature_hash"] = signature_hash(
+                data["agent_signature"], user_id, signed_at,
+            )
+            data["signature_signed_at"] = signed_at
 
         return await InspectionRepository.update(conn, inspection_id, data)
 
@@ -252,16 +376,20 @@ class InspectionService:
                 "has not been performed. Set activity_conforme first."
             )
 
-        # Determine result based on activity + payment
-        result = "conforme"
-        if inspection["activity_conforme"] is False:
-            result = "non_conforme"
-        elif inspection["unpaid_obligations_count"] > 0:
-            result = "non_conforme"
+        # Result from the LIVE state of the licence (M2), not the snapshot
+        # taken at creation: obligations paid or collected during the visit
+        # no longer count, an overdue instalment does.
+        live = await InspectionService.obligation_stats(
+            conn, inspection["license_id"], inspection["agent_id"],
+        )
+        result = completion_result(inspection["activity_conforme"], live["unpaid"])
 
         update_data = {
             "status": "completed",
             "result": result,
+            "unpaid_obligations_count": live["unpaid"],
+            "unpaid_obligations_amount": live["unpaid_amount"],
+            "total_obligations_count": live["total"],
         }
         if notes:
             update_data["notes"] = notes
@@ -374,6 +502,17 @@ class InspectionService:
                 f"Obligations must be pending/overdue, found: "
                 f"{[str(o['id']) for o in unpayable]}"
             )
+
+        # A formal notice only covers the agent's own entity's debts.
+        obls_scope = await conn.fetch("""
+            SELECT id, fee_type, ministry_id FROM license_obligations
+            WHERE id = ANY($1::uuid[])
+        """, obligation_ids)
+        if obligations_out_of_scope(
+            [dict(o) for o in obls_scope],
+            await agent_obligation_scope(conn, user_id),
+        ):
+            raise FieldScopeError("OBLIGATIONS_OUT_OF_SCOPE")
 
         deadline = datetime.now(timezone.utc) + timedelta(hours=deadline_hours)
 
@@ -492,10 +631,21 @@ class InspectionService:
         notes: Optional[str] = None,
         photo: Optional[str] = None,
     ) -> Dict:
-        """Propose sealing a business (requires supervisor approval)."""
-        inspection = await InspectionRepository.get_by_id(conn, inspection_id)
-        if not inspection:
+        """Propose sealing a business (requires supervisor approval).
+
+        M1: a seal for non-payment rests on THIS inspection's own formal
+        notice — expired, not settled, with obligations still unpaid — never
+        on "any notice of the company". The row is locked so a concurrent
+        payment settlement cannot interleave. seal_applied is only set on
+        approval.
+        """
+        locked = await conn.fetchrow(
+            "SELECT id FROM field_inspections WHERE id = $1 FOR UPDATE",
+            inspection_id,
+        )
+        if not locked:
             raise ValueError(f"Inspection {inspection_id} not found")
+        inspection = await InspectionRepository.get_by_id(conn, inspection_id)
 
         if inspection["agent_id"] != user_id:
             raise ValueError("Cannot propose seal on another agent's inspection")
@@ -506,39 +656,23 @@ class InspectionService:
                 f"'{inspection['status']}'"
             )
 
-        # For non_paiement_apres_med, check MED is expired
         if reason == "non_paiement_apres_med":
-            # Check if there's an expired MED for this company
-            expired_med = await conn.fetchrow("""
-                SELECT id FROM field_inspections
-                WHERE company_id = $1
-                  AND mise_en_demeure_issued = true
-                  AND mise_en_demeure_deadline < NOW()
-                  AND status = 'mise_en_demeure'
-                LIMIT 1
-            """, inspection["company_id"])
+            await InspectionService._ensure_unpaid_expired_med(conn, inspection)
 
-            if not expired_med:
-                raise ValueError(
-                    "Cannot seal for non-payment: no expired mise en demeure "
-                    "found. Issue a MED first and wait for the deadline."
-                )
-
-        update_data = {
-            "status": "seal_proposed",
-            "result": "non_conforme",
-            "seal_applied": True,
-            "seal_reason": reason,
-            "seal_proposed_at": datetime.now(timezone.utc),
-        }
-        if notes:
-            update_data["seal_notes"] = notes
-        if photo:
-            update_data["seal_photo"] = photo
-
-        updated = await InspectionRepository.update(
-            conn, inspection_id, update_data
-        )
+        updated = await conn.fetchrow("""
+            UPDATE field_inspections
+            SET status = 'seal_proposed', result = 'non_conforme',
+                seal_reason = $2, seal_proposed_at = NOW(),
+                seal_notes = COALESCE($3, seal_notes),
+                seal_photo = COALESCE($4, seal_photo),
+                seal_escalated_at = NULL,
+                updated_at = NOW()
+            WHERE id = $1 AND status IN ('in_progress', 'mise_en_demeure')
+            RETURNING id
+        """, inspection_id, reason, notes, photo)
+        if not updated:
+            raise FieldConflictError("SEAL_NOT_PENDING")
+        updated = await InspectionRepository.get_by_id(conn, inspection_id)
 
         # Fix F1: Notify ALL supervisors of the entity (not single user)
         try:
@@ -594,12 +728,42 @@ class InspectionService:
         return updated
 
     @staticmethod
+    async def _ensure_unpaid_expired_med(conn, inspection: Dict) -> None:
+        """This inspection's own notice is issued, expired, not settled and
+        still targets at least one unpaid obligation."""
+        if inspection.get("med_settled_at"):
+            raise FieldConflictError("MED_SETTLED")
+        deadline = inspection.get("mise_en_demeure_deadline")
+        if (not inspection.get("mise_en_demeure_issued")
+                or inspection.get("status") not in ("mise_en_demeure", "seal_proposed")
+                or deadline is None
+                or deadline >= datetime.now(timezone.utc)):
+            raise FieldError("SEAL_MED_REQUIRED")
+        raw = inspection.get("mise_en_demeure_obligations")
+        ids = json.loads(raw) if isinstance(raw, str) else (raw or [])
+        unpaid = await conn.fetchval("""
+            SELECT count(*) FROM license_obligations
+            WHERE id = ANY($1::uuid[]) AND license_id = $2
+              AND status <> ALL($3::text[])
+        """, [UUID(str(i)) for i in ids], inspection["license_id"],
+            list(PAID_OBLIGATION_STATES)) if ids else 0
+        if not unpaid:
+            raise FieldConflictError("MED_SETTLED")
+
+    @staticmethod
     async def approve_seal(
         conn, inspection_id: UUID, supervisor_id: UUID,
         approved: bool,
         notes: Optional[str] = None,
     ) -> Dict:
-        """Supervisor approves or rejects a seal proposal."""
+        """Supervisor approves or rejects a seal proposal.
+
+        M1: scope by entity AND site; no self-decision; canonical lock order
+        (commercial_licenses → field_inspections) then a conditional update,
+        so a decision taken twice, or racing a payment settlement, is refused
+        (409). An approval suspends the concerned licence only — the company
+        stays active (decision 2026-12-18).
+        """
         ctx = await InspectionService.resolve_inspector_context(
             conn, supervisor_id
         )
@@ -607,38 +771,67 @@ class InspectionService:
         if not ctx["is_supervisor"]:
             raise ValueError("Only supervisors can approve/reject seals")
 
-        inspection = await InspectionRepository.get_by_id(conn, inspection_id)
-        if not inspection:
+        head = await conn.fetchrow(
+            "SELECT license_id FROM field_inspections WHERE id = $1",
+            inspection_id,
+        )
+        if not head:
             raise ValueError(f"Inspection {inspection_id} not found")
 
-        if inspection["status"] != "seal_proposed":
-            raise ValueError(
-                f"Inspection is not in 'seal_proposed' status "
-                f"(current: {inspection['status']})"
-            )
+        licence = await conn.fetchrow(
+            "SELECT id, status FROM commercial_licenses WHERE id = $1 FOR UPDATE",
+            head["license_id"],
+        )
+        await conn.fetchrow(
+            "SELECT id FROM field_inspections WHERE id = $1 FOR UPDATE",
+            inspection_id,
+        )
+        inspection = await InspectionRepository.get_by_id(conn, inspection_id)
 
-        # IDOR: supervisor must be from same entity
-        if inspection["entity_id"] != ctx["entity_id"]:
-            raise ValueError("Cannot approve seal for another entity")
+        ensure_in_scope(ctx, inspection["entity_id"], inspection["entity_location_id"])
+
+        if str(inspection["agent_id"]) == str(supervisor_id):
+            raise FieldScopeError("SEAL_SELF_APPROVAL")
+
+        if inspection["status"] != "seal_proposed":
+            raise FieldConflictError("SEAL_NOT_PENDING")
 
         if approved:
-            update_data = {
-                "status": "seal_approved",
-                "seal_approved_by": supervisor_id,
-                "seal_approved_at": datetime.now(timezone.utc),
-            }
+            if inspection.get("seal_reason") == "non_paiement_apres_med":
+                await InspectionService._ensure_unpaid_expired_med(conn, inspection)
 
-            # Deactivate company + suspend license
-            await conn.execute("""
-                UPDATE companies SET is_active = false, updated_at = NOW()
-                WHERE id = $1
-            """, inspection["company_id"])
+            previous_status = licence["status"] if licence else None
+            done = await conn.fetchrow("""
+                UPDATE field_inspections
+                SET status = 'seal_approved', seal_applied = true,
+                    seal_approved_by = $2, seal_approved_at = NOW(),
+                    seal_license_previous_status = $3,
+                    updated_at = NOW()
+                WHERE id = $1 AND status = 'seal_proposed'
+                RETURNING id
+            """, inspection_id, supervisor_id, previous_status)
+            if not done:
+                raise FieldConflictError("SEAL_NOT_PENDING")
+            update_data: Dict = {}
 
-            await conn.execute("""
+            # Suspend the concerned licence only (never the whole company).
+            suspended = await conn.fetchrow("""
                 UPDATE commercial_licenses
                 SET status = 'suspended', updated_at = NOW()
-                WHERE id = $1 AND status != 'closed'
+                WHERE id = $1 AND status NOT IN ('closed', 'suspended')
+                RETURNING id
             """, inspection["license_id"])
+            await conn.execute("""
+                INSERT INTO license_compliance_events (
+                    license_id, event_type, event_data, triggered_by, created_at
+                ) VALUES ($1, 'license_suspended', $2::jsonb, $3, NOW())
+            """, inspection["license_id"], json.dumps({
+                "source": "field_seal",
+                "inspection_id": str(inspection_id),
+                "seal_reason": inspection.get("seal_reason"),
+                "previous_status": previous_status,
+                "suspended": bool(suspended),
+            }), supervisor_id)
 
             # Generate seal PV PDF + emit event with attachment + notify owner
             try:
@@ -719,16 +912,47 @@ class InspectionService:
                 f"by supervisor {supervisor_id}"
             )
         else:
-            update_data = {
-                "status": "seal_rejected",
-                "seal_rejection_reason": notes,
-                "seal_approved_by": supervisor_id,
-                "seal_approved_at": datetime.now(timezone.utc),
-            }
+            done = await conn.fetchrow("""
+                UPDATE field_inspections
+                SET status = 'seal_rejected', seal_applied = false,
+                    seal_rejection_reason = $3,
+                    seal_approved_by = $2, seal_approved_at = NOW(),
+                    updated_at = NOW()
+                WHERE id = $1 AND status = 'seal_proposed'
+                RETURNING id
+            """, inspection_id, supervisor_id, notes)
+            if not done:
+                raise FieldConflictError("SEAL_NOT_PENDING")
+            update_data = {}
 
             await _log_audit(conn, supervisor_id, "SEAL_REJECTED", "field_inspection",
                              str(inspection_id), {"reason": notes,
                              "company": inspection.get("company_name")})
+
+            # The proposing agent learns the decision (was silent before).
+            try:
+                from app.core.events import EventBus, EventType
+                agent = await conn.fetchrow("""
+                    SELECT email, full_name, phone_number, preferred_language
+                    FROM users WHERE id = $1
+                """, inspection["agent_id"])
+                if agent:
+                    EventBus.publish_nowait(EventType.SEAL_REJECTED, {
+                        # metadata reaches the template context and the push
+                        # data (deep link to the inspection on the agent app)
+                        "metadata": {
+                            "inspection_id": str(inspection_id),
+                            "company_name": inspection.get("company_name") or "-",
+                        },
+                        "reason": notes or "-",
+                        "user_id": str(inspection["agent_id"]),
+                        "user_email": agent["email"],
+                        "user_phone": agent["phone_number"],
+                        "user_name": agent["full_name"],
+                        "preferred_language": agent["preferred_language"] or "es",
+                    })
+            except Exception as e:
+                logger.warning(f"SEAL_REJECTED event emission failed: {e}")
 
             logger.info(
                 f"Seal REJECTED on inspection {inspection_id} "
@@ -750,6 +974,240 @@ class InspectionService:
     # SUPERVISOR DASHBOARD
     # ============================================================
 
+    # ============================================================
+    # CANCEL (M2)
+    # ============================================================
+
+    LIVE_FIELD_PAYMENT_SQL = """
+        SELECT 1 FROM service_payments
+        WHERE field_inspection_id = $1 AND collection_type = 'field'
+          AND workflow_status::text NOT IN (
+              'rejected_by_agent', 'expired', 'cancelled_by_user', 'cancelled_by_agent')
+        LIMIT 1
+    """
+
+    @staticmethod
+    async def cancel_inspection(
+        conn, inspection_id: UUID, user_id: UUID, reason: Optional[str] = None,
+    ) -> Dict:
+        """Cancel an inspection opened by mistake or abandoned.
+
+        - The agent who opened it: while in progress, nothing collected, no
+          formal notice, no seal.
+        - A supervisor in scope (entity + site): also after a formal notice
+          (the notice is withdrawn), always with a reason.
+        Never with a live field payment, never once a seal was proposed or
+        decided (the seal decision is the exit), never when closed.
+        The (agent, company, day) slot is freed: the inspection can be
+        recreated the same day (partial unique index, migration 350).
+        """
+        ctx = await InspectionService.resolve_inspector_context(conn, user_id)
+        head = await conn.fetchrow(
+            "SELECT license_id FROM field_inspections WHERE id = $1", inspection_id,
+        )
+        if not head:
+            raise FieldError("INSPECTION_NOT_FOUND")
+        # Canonical lock order: licence → inspection.
+        await conn.fetchval(
+            "SELECT id FROM commercial_licenses WHERE id = $1 FOR UPDATE",
+            head["license_id"],
+        )
+        await conn.fetchval(
+            "SELECT id FROM field_inspections WHERE id = $1 FOR UPDATE", inspection_id,
+        )
+        insp = await InspectionRepository.get_by_id(conn, inspection_id)
+
+        is_owner = str(insp["agent_id"]) == str(user_id)
+        is_supervisor = bool(ctx["is_supervisor"])
+        if not is_owner and not is_supervisor:
+            raise FieldScopeError("INSPECTION_NOT_OWNER")
+        ensure_in_scope(ctx, insp["entity_id"], insp["entity_location_id"])
+
+        if insp["status"] not in ("in_progress", "mise_en_demeure"):
+            raise FieldConflictError("INSPECTION_NOT_CANCELLABLE")
+        if insp.get("payment_collected") or await conn.fetchval(
+            InspectionService.LIVE_FIELD_PAYMENT_SQL, inspection_id,
+        ):
+            raise FieldConflictError("INSPECTION_HAS_PAYMENT")
+        if insp["status"] == "mise_en_demeure" and not is_supervisor:
+            raise FieldScopeError("INSPECTION_CANCEL_SUPERVISOR")
+
+        reason = (reason or "").strip()
+        if (not is_owner or insp["status"] == "mise_en_demeure") and len(reason) < 10:
+            raise FieldError("REASON_REQUIRED")
+
+        done = await conn.fetchrow("""
+            UPDATE field_inspections
+            SET status = 'cancelled',
+                cancelled_at = NOW(), cancelled_by = $2,
+                cancellation_reason = $3,
+                mise_en_demeure_issued = CASE
+                    WHEN status = 'mise_en_demeure' THEN false
+                    ELSE mise_en_demeure_issued END,
+                updated_at = NOW()
+            WHERE id = $1 AND status IN ('in_progress', 'mise_en_demeure')
+            RETURNING id
+        """, inspection_id, user_id, reason[:500] or None)
+        if not done:
+            raise FieldConflictError("INSPECTION_NOT_CANCELLABLE")
+
+        if insp.get("mission_id"):
+            from app.modules.inspections.repositories.mission_repository import (
+                MissionRepository,
+            )
+            await MissionRepository.update_agent_actual_inspections(
+                conn, insp["mission_id"],
+            )
+
+        await _log_audit(conn, user_id, "INSPECTION_CANCELLED", "field_inspection",
+                         str(inspection_id), {
+                             "by": "agent" if is_owner else "supervisor",
+                             "previous_status": insp["status"],
+                             "reason": reason or None,
+                             "company": insp.get("company_name"),
+                         })
+        return await InspectionRepository.get_by_id(conn, inspection_id)
+
+    # ============================================================
+    # SEAL LIFT (M2)
+    # ============================================================
+
+    @staticmethod
+    async def _med_unpaid_count(conn, inspection: Dict) -> int:
+        raw = inspection.get("mise_en_demeure_obligations")
+        ids = json.loads(raw) if isinstance(raw, str) else (raw or [])
+        if not ids:
+            return 0
+        return await conn.fetchval("""
+            SELECT count(*) FROM license_obligations
+            WHERE id = ANY($1::uuid[]) AND license_id = $2
+              AND status <> ALL($3::text[])
+        """, [UUID(str(i)) for i in ids], inspection["license_id"],
+            list(PAID_OBLIGATION_STATES))
+
+    @staticmethod
+    async def lift_seal(
+        conn, inspection_id: UUID, supervisor_id: UUID, reason: Optional[str] = None,
+    ) -> Dict:
+        """Lift an approved seal (supervisor in scope).
+
+        Allowed when the debt behind a non-payment seal is settled (the
+        formal notice obligations are paid); otherwise — or for a seal on
+        another ground — a written justification (>= 10 chars) is required.
+        The licence gets back the status it had before the seal, then is
+        recomputed (L6 statuses), unless another approved seal still holds
+        it. The inspection keeps status 'seal_approved' with seal_lifted_*
+        set; the public registry shows the seal as closed.
+        """
+        from app.modules.fiscal_services.services.license_service import LicenseService
+
+        ctx = await InspectionService.resolve_inspector_context(conn, supervisor_id)
+        if not ctx["is_supervisor"]:
+            raise FieldScopeError("INSPECTION_NOT_OWNER")
+        head = await conn.fetchrow(
+            "SELECT license_id FROM field_inspections WHERE id = $1", inspection_id,
+        )
+        if not head:
+            raise FieldError("INSPECTION_NOT_FOUND")
+        licence = await conn.fetchrow(
+            "SELECT id, status FROM commercial_licenses WHERE id = $1 FOR UPDATE",
+            head["license_id"],
+        )
+        await conn.fetchval(
+            "SELECT id FROM field_inspections WHERE id = $1 FOR UPDATE", inspection_id,
+        )
+        insp = await InspectionRepository.get_by_id(conn, inspection_id)
+        ensure_in_scope(ctx, insp["entity_id"], insp["entity_location_id"])
+
+        if insp["status"] != "seal_approved" or insp.get("seal_lifted_at"):
+            raise FieldConflictError("SEAL_NOT_APPLIED")
+
+        settled = (
+            insp.get("seal_reason") == "non_paiement_apres_med"
+            and bool(insp.get("mise_en_demeure_obligations"))
+            and await InspectionService._med_unpaid_count(conn, insp) == 0
+        )
+        reason = (reason or "").strip()
+        if not settled and len(reason) < 10:
+            raise FieldError("SEAL_LIFT_REASON_REQUIRED")
+
+        done = await conn.fetchrow("""
+            UPDATE field_inspections
+            SET seal_applied = false, seal_lifted_at = NOW(),
+                seal_lifted_by = $2, seal_lift_reason = $3, updated_at = NOW()
+            WHERE id = $1 AND status = 'seal_approved' AND seal_lifted_at IS NULL
+            RETURNING id
+        """, inspection_id, supervisor_id,
+            reason or "Deuda del requerimiento saldada")
+        if not done:
+            raise FieldConflictError("SEAL_NOT_APPLIED")
+
+        other_seal = await conn.fetchval("""
+            SELECT 1 FROM field_inspections
+            WHERE license_id = $1 AND id <> $2
+              AND status = 'seal_approved' AND seal_lifted_at IS NULL
+            LIMIT 1
+        """, insp["license_id"], inspection_id)
+
+        previous = insp.get("seal_license_previous_status") or "open"
+        restored = None
+        if (licence and licence["status"] == "suspended" and not other_seal
+                and previous not in ("suspended", "closed")):
+            await conn.execute("""
+                UPDATE commercial_licenses SET status = $2, updated_at = NOW()
+                WHERE id = $1 AND status = 'suspended'
+            """, insp["license_id"], previous)
+            counters = await LicenseService.update_license_counters(
+                conn, insp["license_id"], supervisor_id,
+            )
+            restored = (counters or {}).get("status") or previous
+
+        await conn.execute("""
+            INSERT INTO license_compliance_events (
+                license_id, event_type, event_data, triggered_by, created_at
+            ) VALUES ($1, 'license_reactivated', $2::jsonb, $3, NOW())
+        """, insp["license_id"], json.dumps({
+            "source": "field_seal_lift",
+            "inspection_id": str(inspection_id),
+            "settled": settled,
+            "reason": reason or None,
+            "restored_status": restored,
+            "kept_suspended_by_other_seal": bool(other_seal),
+        }), supervisor_id)
+
+        await _log_audit(conn, supervisor_id, "SEAL_LIFTED", "field_inspection",
+                         str(inspection_id), {
+                             "settled": settled, "reason": reason or None,
+                             "restored_status": restored,
+                             "company": insp.get("company_name"),
+                         })
+
+        try:
+            from app.core.events import EventBus, EventType
+            owner = await conn.fetchrow("""
+                SELECT u.id, u.email, u.full_name, u.phone_number, u.preferred_language
+                FROM user_company_roles ucr
+                JOIN users u ON u.id = ucr.user_id
+                WHERE ucr.company_id = $1
+                  AND ucr.role = 'company_owner' AND ucr.is_active = true
+                LIMIT 1
+            """, insp["company_id"])
+            if owner:
+                EventBus.publish_nowait(EventType.SEAL_LIFTED, {
+                    "inspection_id": str(inspection_id),
+                    "company_name": insp.get("company_name"),
+                    "reason": reason or "Deuda saldada",
+                    "user_id": str(owner["id"]),
+                    "user_email": owner["email"],
+                    "user_phone": owner["phone_number"],
+                    "user_name": owner["full_name"],
+                    "preferred_language": owner["preferred_language"] or "es",
+                })
+        except Exception as e:
+            logger.warning(f"SEAL_LIFTED event emission failed: {e}")
+
+        return await InspectionRepository.get_by_id(conn, inspection_id)
+
     @staticmethod
     async def get_supervisor_dashboard(
         conn, user_id: UUID,
@@ -767,23 +1225,21 @@ class InspectionService:
 
         entity_id = ctx["entity_id"]
 
-        # City-scoped entities (AYUNTAMIENTO, CAMARA_COMERCIO): always forced
-        # to own location. National entities: only non-main-office forced.
-        CITY_SCOPED = {"AYUNTAMIENTO", "CAMARA_COMERCIO"}
-        is_city_scoped = ctx.get("entity_code", "") in CITY_SCOPED
-        location_filter = entity_location_id
-        if not location_filter and (is_city_scoped or not ctx.get("is_main_office", False)):
-            location_filter = ctx.get("entity_location_id")
+        # One scope rule (field_scope): site-bound supervisors only see their
+        # site — KPIs, pending seals and recent inspections alike.
+        site = location_filter(ctx, entity_location_id)
 
         # CTE-based dashboard: 1 query for all stats
         cte_data = await InspectionRepository.get_supervisor_dashboard_cte(
-            conn, entity_id, entity_location_id=location_filter,
+            conn, entity_id, entity_location_id=site,
         )
 
         # Sequential — asyncpg does NOT support concurrent queries on single connection
-        pending_seals = await InspectionRepository.get_pending_seals(conn, entity_id)
+        pending_seals = await InspectionRepository.get_pending_seals(
+            conn, entity_id, entity_location_id=site,
+        )
         recent = await InspectionRepository.list_by_entity(
-            conn, entity_id, page=1, page_size=10,
+            conn, entity_id, page=1, page_size=10, entity_location_id=site,
         )
         recent_items = recent[0] if isinstance(recent, tuple) else recent
 
@@ -798,18 +1254,177 @@ class InspectionService:
         }
 
     # ============================================================
-    # CRON: Auto-approve seals after 24h
+    # CRON: escalate unanswered seal proposals (never approve)
     # ============================================================
 
     @staticmethod
-    async def auto_approve_expired_seals(conn) -> int:
-        """Fix m8: Batch auto-approve seals in O(1) queries instead of O(N)."""
-        count = await InspectionRepository.batch_auto_approve_seals(
-            conn, hours=24
-        )
-        if count > 0:
-            logger.info(f"Auto-approved {count} expired seals (batch)")
-        return count
+    async def escalate_pending_seals(conn) -> int:
+        """Seal proposals unanswered past FIELD_SEAL_ESCALATION_HOURS are
+        escalated to the main office and the administrators. The status is
+        NEVER changed: a seal is a sanction and needs a human decision
+        (decision 2026-12-18 — replaces the 24 h auto-approval).
+
+        Idempotent: one batch UPDATE marks seal_escalated_at, only rows
+        marked by THIS run are notified.
+        """
+        hours = await conn.fetchval("""
+            SELECT rule_value FROM system_rules
+            WHERE rule_code = 'FIELD_SEAL_ESCALATION_HOURS' AND is_active = true
+        """)
+        try:
+            hours = int(hours) if hours is not None else 24
+        except (TypeError, ValueError):
+            hours = 24
+
+        rows = await conn.fetch("""
+            UPDATE field_inspections fi
+            SET seal_escalated_at = NOW()
+            FROM companies c, users u, entities e, entity_locations el
+            WHERE fi.status = 'seal_proposed'
+              AND fi.seal_escalated_at IS NULL
+              AND fi.seal_proposed_at < NOW() - make_interval(hours => $1::int)
+              AND c.id = fi.company_id AND u.id = fi.agent_id
+              AND e.id = fi.entity_id AND el.id = fi.entity_location_id
+            RETURNING fi.id, fi.entity_id, fi.seal_reason, fi.seal_proposed_at,
+                      c.legal_name AS company_name, u.full_name AS agent_name,
+                      e.code AS entity_code, el.location_name
+        """, hours)
+        if not rows:
+            return 0
+
+        # Next level: main-office supervisors of the entity + administrators.
+        recipients = await conn.fetch("""
+            SELECT DISTINCT u.email, ap.entity_id
+            FROM agent_profiles ap
+            JOIN users u ON u.id = ap.user_id
+            JOIN entity_locations el ON el.id = ap.entity_location_id
+            WHERE ap.entity_id = ANY($1::uuid[])
+              AND ap.is_supervisor AND ap.is_active AND el.is_main_office
+              AND u.email IS NOT NULL AND u.status = 'active'
+            UNION
+            SELECT DISTINCT u.email, NULL::uuid
+            FROM users u JOIN roles r ON r.id = u.role_id
+            WHERE r.code IN ('admin', 'super_admin')
+              AND u.email IS NOT NULL AND u.status = 'active'
+        """, list({r["entity_id"] for r in rows}))
+
+        for r in rows:
+            await _log_audit(
+                conn, None, "SEAL_ESCALATED", "field_inspection", str(r["id"]),
+                {"hours": hours, "entity": r["entity_code"],
+                 "company": r["company_name"]},
+            )
+
+        try:
+            from html import escape
+            from app.modules.inspections.services.field_sla_service import FieldSLAService
+            sla = FieldSLAService()
+            for email in {x["email"] for x in recipients}:
+                mine = [
+                    r for r in rows
+                    if any(x["email"] == email and x["entity_id"] in (None, r["entity_id"])
+                           for x in recipients)
+                ]
+                if not mine:
+                    continue
+                rows_html = "".join(
+                    f"<tr><td>{escape(str(r['company_name'] or '-'))}</td>"
+                    f"<td>{escape(str(r['entity_code']))} — {escape(str(r['location_name'] or '-'))}</td>"
+                    f"<td>{escape(str(r['seal_reason'] or '-'))}</td>"
+                    f"<td>{escape(str(r['agent_name'] or '-'))}</td>"
+                    f"<td>{r['seal_proposed_at']:%d/%m/%Y %H:%M}</td></tr>"
+                    for r in mine
+                )
+                html_body = sla._build_table_email(
+                    title="Precintos pendientes de decisión",
+                    subtitle=(
+                        f"{len(mine)} propuesta(s) de precinto sin respuesta desde "
+                        f"hace más de {hours} h. Un precinto nunca se aprueba "
+                        f"automáticamente: se requiere su decisión."
+                    ),
+                    color="#b45309",
+                    headers=["Empresa", "Entidad — sede", "Motivo", "Agente", "Propuesto"],
+                    rows_html=rows_html,
+                    action_text="Aprobar o rechazar en el panel de supervisión de inspecciones.",
+                )
+                await sla._send_email_async(
+                    email, f"[ESCALADO] {len(mine)} precinto(s) sin decisión", html_body,
+                )
+        except Exception as e:
+            logger.warning(f"Seal escalation e-mail failed: {e}")
+
+        logger.info(f"Escalated {len(rows)} unanswered seal proposal(s)")
+        return len(rows)
+
+    # ============================================================
+    # FORMAL NOTICE SETTLEMENT (called on every completed payment)
+    # ============================================================
+
+    @staticmethod
+    async def settle_formal_notices(conn, license_ids: List[UUID], payment_id) -> int:
+        """Formal notices (MED) whose targeted obligations are now all paid
+        are SETTLED: an open notice closes (completed, result recomputed),
+        a pending seal for non-payment is withdrawn (seal_rejected). A
+        settled notice never supports a seal for non-payment again.
+        Same rule as the backfill of migration 349.
+        """
+        if not license_ids:
+            return 0
+        rows = await conn.fetch("""
+            WITH cand AS (
+                SELECT fi.id, fi.status, fi.seal_reason, fi.activity_conforme
+                FROM field_inspections fi
+                WHERE fi.license_id = ANY($1::uuid[])
+                  AND fi.mise_en_demeure_issued
+                  AND fi.med_settled_at IS NULL
+                  AND jsonb_typeof(fi.mise_en_demeure_obligations) = 'array'
+                  AND jsonb_array_length(fi.mise_en_demeure_obligations) > 0
+                  AND NOT EXISTS (
+                      SELECT 1 FROM license_obligations lo
+                      WHERE lo.id IN (
+                          SELECT e::uuid FROM jsonb_array_elements_text(
+                              fi.mise_en_demeure_obligations) e)
+                        AND lo.status <> ALL($3::text[])
+                  )
+                FOR UPDATE OF fi
+            )
+            UPDATE field_inspections fi
+            SET med_settled_at = NOW(),
+                med_settled_payment_id = $2,
+                status = CASE
+                    WHEN cand.status = 'mise_en_demeure' THEN 'completed'
+                    WHEN cand.status = 'seal_proposed'
+                         AND cand.seal_reason = 'non_paiement_apres_med' THEN 'seal_rejected'
+                    ELSE fi.status END,
+                result = CASE
+                    WHEN cand.status = 'mise_en_demeure' THEN
+                        CASE WHEN cand.activity_conforme IS FALSE
+                             THEN 'non_conforme' ELSE 'conforme' END
+                    ELSE fi.result END,
+                seal_applied = CASE
+                    WHEN cand.status = 'seal_proposed'
+                         AND cand.seal_reason = 'non_paiement_apres_med' THEN false
+                    ELSE fi.seal_applied END,
+                seal_rejection_reason = CASE
+                    WHEN cand.status = 'seal_proposed'
+                         AND cand.seal_reason = 'non_paiement_apres_med'
+                    THEN 'Requerimiento saldado por el pago de la empresa'
+                    ELSE fi.seal_rejection_reason END,
+                updated_at = NOW()
+            FROM cand
+            WHERE fi.id = cand.id
+            RETURNING fi.id, cand.status AS previous_status, fi.status
+        """, list(license_ids), UUID(str(payment_id)) if payment_id else None,
+            list(PAID_OBLIGATION_STATES))
+        for r in rows:
+            await _log_audit(
+                conn, None, "MED_SETTLED", "field_inspection", str(r["id"]),
+                {"payment_id": str(payment_id), "from": r["previous_status"],
+                 "to": r["status"]},
+            )
+        if rows:
+            logger.info(f"Settled {len(rows)} formal notice(s) after payment {payment_id}")
+        return len(rows)
 
     # ============================================================
     # VERIFY LICENSE (Agent Mode)

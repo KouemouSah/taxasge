@@ -261,7 +261,6 @@ class MissionRepository:
         If entity_location_id is provided, only zones with companies in that
         location's city are returned (relevant for AYUNTAMIENTO/CAMARA_COMERCIO).
         """
-        loc_filter_fi = ""
         loc_filter_lo = ""
         params: list = [entity_id]
 
@@ -357,7 +356,7 @@ class MissionRepository:
                     JOIN field_missions fm ON fm.id = fma.mission_id
                     WHERE fma.agent_id = ap.user_id
                       AND fm.mission_date = $2
-                      AND fm.status != 'cancelled'
+                      AND fm.status IN ('planned', 'in_progress')
                 ) AS is_available,
                 (
                     SELECT fm2.title
@@ -365,7 +364,7 @@ class MissionRepository:
                     JOIN field_missions fm2 ON fm2.id = fma2.mission_id
                     WHERE fma2.agent_id = ap.user_id
                       AND fm2.mission_date = $2
-                      AND fm2.status != 'cancelled'
+                      AND fm2.status IN ('planned', 'in_progress')
                     LIMIT 1
                 ) AS current_mission,
                 ap.working_days,

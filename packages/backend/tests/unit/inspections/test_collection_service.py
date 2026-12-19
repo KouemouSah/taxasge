@@ -648,8 +648,10 @@ async def test_collect_payment_double_charge_rejected(conn, test_data):
         amount=total,
     )
 
-    # Second collect on same inspection — must be rejected
-    with pytest.raises(ValueError, match="already collected"):
+    # Second collect on same inspection — must be rejected (phase M1: coded
+    # 409 checked under the inspection row lock, backed by a unique index)
+    from app.modules.inspections.services.field_scope import FieldConflictError
+    with pytest.raises(FieldConflictError) as exc:
         await CollectionService.collect_field_payment(
             conn,
             inspection_id=insp_id,
@@ -658,3 +660,4 @@ async def test_collect_payment_double_charge_rejected(conn, test_data):
             method="cash",
             amount=total,
         )
+    assert exc.value.code == "PAYMENT_ALREADY_COLLECTED"

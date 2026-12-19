@@ -171,15 +171,20 @@ export function extractApiError(
       };
     }
 
-    // Flat string detail: "Some message"
+    // Flat string detail: "Some message" — business errors may also carry a
+    // stable `error_code` and `message_{es,fr,en}` next to it.
     if (typeof detail === 'string') {
       return {
-        code: `HTTP_${status}`,
-        message: detail,
+        code: typeof data?.error_code === 'string' ? data.error_code : `HTTP_${status}`,
+        message: (data && pickLocalizedMessage(data, locale)) ?? detail,
         status,
         isNetworkError: false,
         isServerError,
         isRetryable: isServerError || RETRYABLE_STATUSES.has(status),
+        // The API flattens coded business errors (FastAPI handler in
+        // main.py): extra fields such as `open_inspections` sit next to
+        // `detail`.
+        raw: data,
       };
     }
 

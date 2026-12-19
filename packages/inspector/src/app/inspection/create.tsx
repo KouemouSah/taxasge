@@ -15,9 +15,10 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { useAppTheme } from '@core/theme';
 import { useLocation } from '@core/hooks/use-location';
-import { extractApiError } from '@core/api/errors';
+import { apiErrorMessage } from '@core/api/errors';
 import { generateIdempotencyKey } from '@core/api/idempotency';
-import { useCreateInspection, useUpdateInspection } from '@modules/inspections/services/inspections-hooks';
+import { useCreateInspection } from '@modules/inspections/services/inspections-hooks';
+import { MissionLinkPicker } from '@modules/inspections/components/mission-link-picker';
 
 export default function CreateInspectionScreen() {
   const { t } = useTranslation();
@@ -37,6 +38,8 @@ export default function CreateInspectionScreen() {
   const createInspection = useCreateInspection(idempotencyKeyRef.current);
 
   const [notes, setNotes] = useState('');
+  // undefined = not chosen yet (picker pre-selects today's mission); '' = none
+  const [missionId, setMissionId] = useState<string | undefined>(undefined);
   const [error, setError] = useState('');
 
   // Auto-capture GPS on mount
@@ -56,6 +59,7 @@ export default function CreateInspectionScreen() {
         license_id: params.license_id,
         company_id: params.company_id,
         notes: notes.trim() || undefined,
+        mission_id: missionId || undefined,
       });
 
       // Send GPS coordinates via update (create endpoint doesn't accept GPS)
@@ -75,10 +79,9 @@ export default function CreateInspectionScreen() {
       // Navigate to the new inspection detail
       router.replace(`/inspection/${result.id}` as never);
     } catch (err) {
-      const apiError = extractApiError(err);
-      setError(apiError.message);
+      setError(apiErrorMessage(err, t));
     }
-  }, [params, notes, location, createInspection]);
+  }, [params, notes, missionId, location, createInspection, t]);
 
   const handleCancel = useCallback(() => {
     if (notes.trim()) {
@@ -145,6 +148,9 @@ export default function CreateInspectionScreen() {
             </Button>
           )}
         </View>
+
+        {/* Today's mission (M2) */}
+        <MissionLinkPicker value={missionId} onChange={setMissionId} />
 
         <Divider style={{ marginVertical: 8 }} />
 

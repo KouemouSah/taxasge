@@ -53,6 +53,33 @@ export interface InspectionListResponse {
 }
 
 /** Full inspection detail */
+/** GET /inspections/missions/mine — one mission of the calling agent. */
+export interface MyMission {
+  mission_id: string;
+  title: string;
+  mission_date: string;
+  is_today: boolean;
+  status: 'planned' | 'in_progress' | 'completed' | 'cancelled';
+  notes: string | null;
+  site_name: string | null;
+  supervisor_name: string | null;
+  my_status: 'assigned' | 'active' | 'completed' | 'absent';
+  zones: { id: string; name: string | null }[];
+  my_target: number;
+  my_done: number;
+  my_open: number;
+  team_done: number;
+  team_target: number;
+  team: { agent_id: string; name: string | null; status: string }[];
+  /** Today's planned / running mission: a new inspection can be linked to it. */
+  usable_today: boolean;
+}
+
+export interface MyMissionsResponse {
+  items: MyMission[];
+  total: number;
+}
+
 export interface InspectionDetail {
   id: string;
   agent_id: string;
@@ -86,6 +113,20 @@ export interface InspectionDetail {
   seal_approved_by: string | null;
   seal_approved_at: string | null;
   seal_rejection_reason: string | null;
+  /** Set when an unanswered seal proposal was escalated (never auto-approved). */
+  seal_escalated_at?: string | null;
+  /** Set when every obligation of the formal notice got paid. */
+  med_settled_at?: string | null;
+  /** Seal lifted by a supervisor: the licence is active again. */
+  seal_lifted_at?: string | null;
+  seal_lift_reason?: string | null;
+  cancelled_at?: string | null;
+  cancellation_reason?: string | null;
+  /** Left open past the deadline: flagged to the supervisors. */
+  stale_flagged_at?: string | null;
+  /** SHA-256 of the signature, signer and server time (tamper evidence). */
+  signature_hash?: string | null;
+  signature_signed_at?: string | null;
   payment_collected: boolean;
   payment_id: string | null;
   payment_receipt_number: string | null;
@@ -255,6 +296,8 @@ export interface LicenseObligation {
   fee_type: string;
   amount: number;
   penalty_amount: number;
+  /** Still owed (amount + penalty − already paid): what a collection must receive. */
+  amount_due?: number;
   due_date: string;
   status: string;
   service_name: string | null;

@@ -48,6 +48,8 @@ export const API_ENDPOINTS = {
     miseEnDemeure: (id: string) => `/inspections/${id}/mise-en-demeure` as const,
     seal: (id: string) => `/inspections/${id}/seal` as const,
     sealApprove: (id: string) => `/inspections/${id}/seal/approve` as const,
+    sealLift: (id: string) => `/inspections/${id}/seal/lift` as const,
+    cancel: (id: string) => `/inspections/${id}/cancel` as const,
     collect: (id: string) => `/inspections/${id}/collect` as const,
     photos: (id: string) => `/inspections/${id}/photos` as const,
     photoDelete: (id: string, index: number) => `/inspections/${id}/photos/${index}` as const,
@@ -61,6 +63,8 @@ export const API_ENDPOINTS = {
 
   missions: {
     list: '/inspections/missions/',
+    mine: '/inspections/missions/mine',
+    mineStatus: (id: string) => `/inspections/missions/mine/${id}/status` as const,
     create: '/inspections/missions/',
     suggestZones: '/inspections/missions/suggest-zones',
     agentAvailability: '/inspections/missions/agents/availability',
@@ -104,7 +108,6 @@ export const API_ENDPOINTS = {
     reconcileList: '/inspections/reconcile/supervisor',
     reconcileValidate: (paymentId: string) =>
       `/inspections/reconcile/supervisor/${paymentId}/validate` as const,
-    autoApproveSeals: '/inspections/cron/auto-approve-seals',
   },
 
   translations: {

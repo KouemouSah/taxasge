@@ -71,8 +71,6 @@ export const appConfig = {
   },
 
   business: {
-    phonePrefix: '+240',
-    phoneRegex: /^\+240[0-9]{9}$/,
     maxFieldCollectionAmount: 50_000_000,
     medDeadlineMinHours: 24,
     medDeadlineMaxHours: 720,

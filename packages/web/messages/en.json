@@ -11051,12 +11051,10 @@
       "total": "Total",
       "method": "Method",
       "cash": "Cash",
-      "mobileMoney": "Mobile Money",
-      "phone": "Phone",
       "submit": "Confirm collection",
       "cashCollected": "Collection recorded",
-      "mobileInitiated": "Mobile payment initiated",
-      "receipt": "Receipt"
+      "receipt": "Receipt",
+      "cashOnly": "Cash only — for mobile money, the merchant pays online."
     },
     "reconcile": {
       "title": "Reconciliation",
@@ -11494,7 +11492,37 @@
       "lastUpdate": "Updated: {time}",
       "autoRefresh": "Auto-refresh every 30s"
     },
-    "notes": "Notes"
+    "notes": "Notes",
+    "myMission": {
+      "title": "My mission today",
+      "link": "Link to mission",
+      "none": "No mission",
+      "hint": "The inspection will be linked to this mission.",
+      "progress": "{done}/{target} inspections"
+    },
+    "cancelInspection": {
+      "action": "Cancel the inspection",
+      "confirm": "The inspection will be cancelled. You can create another one today for this company.",
+      "reason": "Reason (required for a supervisor or after a formal notice, min. 10 characters)",
+      "done": "Inspection cancelled",
+      "cancelledBanner": "Inspection cancelled",
+      "staleAuto": "Cancelled automatically: open too long with no collection or notice.",
+      "staleFlagged": "Open for too long: close or cancel it."
+    },
+    "sealLift": {
+      "action": "Lift the seal",
+      "hint": "The licence gets back its previous status and the owner is notified. If the formal notice debt is not settled, give the justification.",
+      "reason": "Justification",
+      "done": "Seal lifted",
+      "liftedBanner": "Seal lifted on {date}"
+    },
+    "missionComplete": {
+      "openTitle": "Inspections still open",
+      "openHint": "Close or cancel them, or force the completion with a reason (audited).",
+      "forceReason": "Forced completion reason (min. 10 characters)",
+      "force": "Force completion",
+      "cashWarning": "Field cash not handed over: {count} collection(s), {amount}"
+    }
   },
   "paymentResult": {
     "loading": "Verifying your payment...",

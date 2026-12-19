@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { useToast } from '@/hooks/use-toast'
@@ -28,9 +28,18 @@ import {
 } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
 import { inspectionApi } from '@/modules/inspections/services/api'
+import { extractApiError } from '@/core/api/errors'
 import { SignaturePad } from '@/modules/inspections/components/SignaturePad'
+import {
+  InspectionReasonAction, InspectionLifecycleBanners,
+} from '@/modules/inspections/components/InspectionReasonAction'
 import { INSPECTION_STATUS_CONFIG, SEAL_REASONS, fmtXAF } from '@/modules/inspections/utils/formatters'
 import type { Inspection, SealReason, LicenseObligation } from '@/modules/inspections/types'
+
+/** What is still owed on an obligation — the exact amount a collection must receive. */
+function dueOf(o: LicenseObligation): number {
+  return o.amount_due ?? o.amount + (o.penalty_amount || 0)
+}
 
 export default function InspectPage() {
   const locale = useLocale()
@@ -67,8 +76,9 @@ export default function InspectPage() {
   const [medDeadline, setMedDeadline] = useState(72)
   const [sealReason, setSealReason] = useState<SealReason | ''>('')
   const [sealNotes, setSealNotes] = useState('')
-  const [collectMethod, setCollectMethod] = useState<'cash' | 'mobile_money'>('cash')
-  const [collectPhone, setCollectPhone] = useState('')
+  // One Idempotency-Key per collect dialog opening: a retry (double click,
+  // network blip) replays the payment already created instead of failing.
+  const collectKeyRef = useRef<string>('')
 
   const fetchInspection = useCallback(async () => {
     if (!inspectionId) return
@@ -117,6 +127,8 @@ export default function InspectPage() {
 
   // Computed: unpaid obligations
   const unpaidObligations = obligations.filter(o => o.status === 'pending' || o.status === 'overdue')
+  // Collectable = open AND in this agent's entity scope (server-flagged)
+  const collectableObligations = unpaidObligations.filter(o => !o.agent_restricted)
   const unpaidTotal = unpaidObligations.reduce((s, o) => s + o.amount + (o.penalty_amount || 0), 0)
 
   // Auto-select all unpaid when MED/Collect dialog opens
@@ -147,39 +159,7 @@ export default function InspectPage() {
     } finally {
       setSaving(false)
     }
-  }, [inspection, activityConforme, activityObserved, notes, gps, photoUrls, toast])
-
-  const handleComplete = useCallback(async () => {
-    if (!inspection) return
-    try {
-      setSaving(true)
-      // 1. Upload pending photos to Firebase first
-      const finalPhotoUrls = await uploadPendingPhotos()
-
-      // 2. Save all data (photos + signature + GPS + activity)
-      await inspectionApi.update(inspection.id, {
-        activity_conforme: activityConforme ?? undefined,
-        activity_observed: activityObserved || undefined,
-        notes: notes || undefined,
-        gps_latitude: gps?.lat,
-        gps_longitude: gps?.lng,
-        gps_accuracy: gps?.accuracy,
-        photos: finalPhotoUrls.length > 0 ? finalPhotoUrls : undefined,
-        agent_signature: signatureDataUrl || undefined,
-      })
-
-      // 3. Complete inspection
-      const data = await inspectionApi.complete(inspection.id, { notes })
-      setInspection(data)
-      setShowCompleteConfirm(false)
-      toast({ title: t('inspect.completed'), description: `${t('inspect.result')}: ${data.result}` })
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error'
-      toast({ title: 'Error', description: msg, variant: 'destructive' })
-    } finally {
-      setSaving(false)
-    }
-  }, [inspection, activityConforme, activityObserved, notes, gps, photoUrls, toast])
+  }, [inspection, activityConforme, activityObserved, notes, gps, photoUrls, signatureDataUrl, toast])
 
   // Fix C3: MED with real obligation IDs
   const handleMED = useCallback(async () => {
@@ -224,30 +204,31 @@ export default function InspectPage() {
   // Fix C4: Collect with real obligation IDs and computed amount
   const handleCollect = useCallback(async () => {
     if (!inspection || selectedOblIds.length === 0) return
-    const selectedTotal = unpaidObligations
+    const selectedTotal = collectableObligations
       .filter(o => selectedOblIds.includes(o.id))
-      .reduce((s, o) => s + o.amount + (o.penalty_amount || 0), 0)
+      .reduce((s, o) => s + dueOf(o), 0)
     try {
       setSaving(true)
       const result = await inspectionApi.collectPayment(inspection.id, {
         obligation_ids: selectedOblIds,
-        method: collectMethod,
+        method: 'cash',
         amount: selectedTotal,
-        phone_number: collectMethod === 'mobile_money' ? collectPhone : undefined,
-      })
+      }, collectKeyRef.current)
       setShowCollectDialog(false)
       toast({
-        title: collectMethod === 'cash' ? 'Cobro registrado' : 'Pago móvil iniciado',
-        description: result.receipt_number ? `Recibo: ${result.receipt_number}` : undefined,
+        title: t('collect.cashCollected'),
+        description: result.payment_reference
+          ? `${t('collect.receipt')}: ${result.payment_reference}`
+          : undefined,
       })
       fetchInspection()
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error'
-      toast({ title: 'Error', description: msg, variant: 'destructive' })
+      const apiErr = extractApiError(err, locale as 'es' | 'fr' | 'en')
+      toast({ title: t('common.error'), description: apiErr.message, variant: 'destructive' })
     } finally {
       setSaving(false)
     }
-  }, [inspection, selectedOblIds, unpaidObligations, collectMethod, collectPhone, toast, fetchInspection])
+  }, [inspection, selectedOblIds, collectableObligations, toast, fetchInspection, t, locale])
 
   // Photos: kept locally as File objects during capture, uploaded at validation
   const [pendingPhotos, setPendingPhotos] = useState<File[]>([])
@@ -319,6 +300,41 @@ export default function InspectPage() {
     }
   }, [inspection, pendingPhotos, photoUrls, toast, t])
 
+  // Declared after uploadPendingPhotos: listing it in the deps of a hook
+  // declared earlier would hit the temporal dead zone (it used to be
+  // omitted, so a signature or photo added later was silently dropped).
+  const handleComplete = useCallback(async () => {
+    if (!inspection) return
+    try {
+      setSaving(true)
+      // 1. Upload pending photos to Firebase first
+      const finalPhotoUrls = await uploadPendingPhotos()
+
+      // 2. Save all data (photos + signature + GPS + activity)
+      await inspectionApi.update(inspection.id, {
+        activity_conforme: activityConforme ?? undefined,
+        activity_observed: activityObserved || undefined,
+        notes: notes || undefined,
+        gps_latitude: gps?.lat,
+        gps_longitude: gps?.lng,
+        gps_accuracy: gps?.accuracy,
+        photos: finalPhotoUrls.length > 0 ? finalPhotoUrls : undefined,
+        agent_signature: signatureDataUrl || undefined,
+      })
+
+      // 3. Complete inspection
+      const data = await inspectionApi.complete(inspection.id, { notes })
+      setInspection(data)
+      setShowCompleteConfirm(false)
+      toast({ title: t('inspect.completed'), description: `${t('inspect.result')}: ${data.result}` })
+    } catch (err: unknown) {
+      const apiErr = extractApiError(err, locale as 'es' | 'fr' | 'en')
+      toast({ title: t('common.error'), description: apiErr.message, variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }, [inspection, activityConforme, activityObserved, notes, gps, signatureDataUrl, uploadPendingPhotos, toast, t, locale])
+
   if (loading || !inspection) {
     return (
       <div className="p-4 space-y-4">
@@ -347,6 +363,22 @@ export default function InspectPage() {
           {t(`status.${inspection.status}`)}
         </Badge>
       </div>
+
+      {/* Cancelled / lifted / left open too long (M2) */}
+      <InspectionLifecycleBanners inspection={inspection} />
+
+      {/* Cancel an open inspection (frees today's slot for this company) */}
+      {(inspection.status === 'in_progress' || inspection.status === 'mise_en_demeure')
+        && !inspection.payment_collected && (
+        <div className="flex justify-end">
+          <InspectionReasonAction
+            kind="cancel"
+            inspectionId={inspection.id}
+            onDone={setInspection}
+            className="text-destructive"
+          />
+        </div>
+      )}
 
       {/* 1. Company info (readonly) */}
       <Card>
@@ -598,7 +630,10 @@ export default function InspectPage() {
                 variant="outline"
                 size="sm"
                 className="gap-1 text-green-600 border-green-300 min-h-[44px]"
-                onClick={() => setShowCollectDialog(true)}
+                onClick={() => {
+                  collectKeyRef.current = crypto.randomUUID()
+                  setShowCollectDialog(true)
+                }}
               >
                 <DollarSign className="h-4 w-4" /> Cobrar
               </Button>
@@ -737,16 +772,14 @@ export default function InspectPage() {
       <Dialog open={showCollectDialog} onOpenChange={setShowCollectDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Cobrar en terreno</DialogTitle>
-            <DialogDescription>
-              Seleccione las obligaciones a cobrar.
-            </DialogDescription>
+            <DialogTitle>{t('collect.title')}</DialogTitle>
+            <DialogDescription>{t('collect.description')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div>
-              <Label className="text-sm mb-1 block">Obligaciones a cobrar</Label>
+              <Label className="text-sm mb-1 block">{t('collect.obligationsToCollect')}</Label>
               <div className="space-y-1 max-h-40 overflow-y-auto">
-                {unpaidObligations.map(obl => (
+                {collectableObligations.map(obl => (
                   <label key={obl.id} className="flex items-center gap-2 p-1.5 rounded bg-muted/50 text-sm cursor-pointer">
                     <Checkbox
                       checked={selectedOblIds.includes(obl.id)}
@@ -757,51 +790,33 @@ export default function InspectPage() {
                       }}
                     />
                     <span className="flex-1 truncate">{obl.service_name || obl.fee_type}</span>
-                    <span className="font-medium">
-                      {fmtXAF(obl.amount + (obl.penalty_amount || 0), locale)}
-                    </span>
+                    <span className="font-medium">{fmtXAF(dueOf(obl), locale)}</span>
                   </label>
                 ))}
               </div>
               <p className="text-sm font-medium mt-2">
-                Total:{' '}
+                {t('collect.total')}:{' '}
                 {fmtXAF(
-                  unpaidObligations
+                  collectableObligations
                     .filter(o => selectedOblIds.includes(o.id))
-                    .reduce((s, o) => s + o.amount + (o.penalty_amount || 0), 0),
+                    .reduce((s, o) => s + dueOf(o), 0),
                   locale,
                 )}
               </p>
             </div>
             <div>
-              <Label>Método</Label>
-              <Select value={collectMethod} onValueChange={v => setCollectMethod(v as 'cash' | 'mobile_money')}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="cash">Efectivo</SelectItem>
-                  <SelectItem value="mobile_money">Mobile Money</SelectItem>
-                </SelectContent>
-              </Select>
+              <p className="text-sm font-medium">{t('collect.cash')}</p>
+              <p className="text-xs text-muted-foreground">{t('collect.cashOnly')}</p>
             </div>
-            {collectMethod === 'mobile_money' && (
-              <div>
-                <Label>Teléfono</Label>
-                <Input
-                  placeholder="+240..."
-                  value={collectPhone}
-                  onChange={e => setCollectPhone(e.target.value)}
-                />
-              </div>
-            )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowCollectDialog(false)}>Cancelar</Button>
+            <Button variant="outline" onClick={() => setShowCollectDialog(false)}>{t('common.cancel')}</Button>
             <Button
               onClick={handleCollect}
               className="bg-green-600 hover:bg-green-700"
               disabled={selectedOblIds.length === 0 || saving}
             >
-              Confirmar cobro
+              {t('collect.submit')}
             </Button>
           </DialogFooter>
         </DialogContent>

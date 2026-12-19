@@ -91,6 +91,21 @@ describe('extractApiError', () => {
     expect(result.status).toBe(404)
   })
 
+  it('keeps the extra fields of a flattened coded business error', () => {
+    const err = makeAxiosError(409, {
+      detail: 'Aún hay inspecciones en curso en esta misión.',
+      error_code: 'MISSION_OPEN_INSPECTIONS',
+      message_es: 'Aún hay inspecciones en curso en esta misión.',
+      message_fr: 'Des inspections sont encore en cours dans cette mission.',
+      message_en: 'Inspections are still in progress in this mission.',
+      open_inspections: [{ inspection_id: 'i-1', company_name: 'ACME' }],
+    })
+    const result = extractApiError(err, 'fr')
+    expect(result.code).toBe('MISSION_OPEN_INSPECTIONS')
+    expect(result.message).toBe('Des inspections sont encore en cours dans cette mission.')
+    expect(result.raw?.open_inspections).toEqual([{ inspection_id: 'i-1', company_name: 'ACME' }])
+  })
+
   // ─────────────────────────────────────────────────────────
   // Pydantic validation array
   // ─────────────────────────────────────────────────────────
