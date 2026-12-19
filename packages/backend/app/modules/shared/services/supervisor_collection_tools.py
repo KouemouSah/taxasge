@@ -107,7 +107,9 @@ async def get_collections_by_agent(db, **kwargs) -> dict:
 
 
 async def get_field_collections_pending(db, **kwargs) -> dict:
-    """Field cash collected by inspectors and not yet reconciled by a supervisor."""
+    """Field cash collected by inspectors and not yet booked by a supervisor
+    count. `past_block_threshold`: collections older than the field cash
+    block delay (CASH_MAX_UNREMITTED_HOURS_FIELD, phase E)."""
     scope = scope_of(kwargs)
     e_sql, e_params = scope.entity_clause("sp.entity_code", 0)
     s_sql, s_params = scope.site_clause("ap.entity_location_id", len(e_params))
@@ -117,7 +119,12 @@ async def get_field_collections_pending(db, **kwargs) -> dict:
                COALESCE(SUM(sp.total_amount), 0) AS amount,
                MIN(sp.created_at) AS oldest,
                ROUND(EXTRACT(EPOCH FROM (NOW() - MIN(sp.created_at))) / 3600) AS oldest_hours,
-               COUNT(*) FILTER (WHERE sp.field_sla_warning_sent) AS sla_warned
+               COUNT(*) FILTER (
+                   WHERE sp.created_at < NOW() - make_interval(secs => 3600 * COALESCE((
+                       SELECT (sr.rule_value #>> '{{}}')::float8 FROM system_rules sr
+                       WHERE sr.rule_code = 'CASH_MAX_UNREMITTED_HOURS_FIELD'
+                         AND sr.is_active), 48))
+               ) AS past_block_threshold
         FROM service_payments sp
         JOIN users u ON u.id = sp.collected_by
         LEFT JOIN agent_profiles ap ON ap.user_id = sp.collected_by AND ap.is_active = true
@@ -194,6 +201,6 @@ HERRAMIENTAS DE CAJA (tu entidad cobra directamente):
 |---|---|
 | get_pending_manual_payments | Pagos efectivo/cheque pendientes por ventanilla |
 | get_collections_by_agent | Validaciones y rechazos por agente |
-| get_field_collections_pending | Cobros de campo por conciliar |
+| get_field_collections_pending | Cobros de campo pendientes de arqueo (fuera de plazo) |
 | get_beneficiary_allocations | Cuota de licencias cobradas para tu entidad (ventanilla unica) |
 """

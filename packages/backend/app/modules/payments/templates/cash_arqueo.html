@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="{{ language }}">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ t.title }} - {{ s.session_number }}</title>
+    <style>
+        @page { size: A4; margin: 14mm 12mm; }
+        body { font-family: Arial, Helvetica, sans-serif; font-size: 9pt; color: #222; }
+        h1 { font-size: 14pt; margin: 0 0 2px 0; }
+        h2 { font-size: 10.5pt; margin: 10px 0 4px 0; border-bottom: 1px solid #999; }
+        .head td { vertical-align: top; }
+        .muted { color: #555; }
+        table { width: 100%; border-collapse: collapse; }
+        table.grid td, table.grid th { border: 1px solid #bbb; padding: 3px 4px; }
+        table.grid th { background: #eee; text-align: left; }
+        .num { text-align: right; font-family: 'Courier New', monospace; }
+        .total td { font-weight: bold; }
+        .variance { color: #b91c1c; font-weight: bold; }
+        .ok { color: #15803d; font-weight: bold; }
+        .box { border: 1px solid #999; padding: 6px; margin-top: 6px; }
+        .sign td { width: 50%; padding-top: 28px; vertical-align: bottom; }
+        .qr { text-align: right; }
+        .qr img { width: 30mm; height: 30mm; }
+        .code { font-family: 'Courier New', monospace; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <table class="head">
+        <tr>
+            <td>
+                {% if logo_base64 %}<img src="data:image/png;base64,{{ logo_base64 }}" alt="Facil" style="width:28mm">{% endif %}
+                <h1>{{ t.title }}</h1>
+                <div class="code">{{ s.session_number }}</div>
+                <div class="muted">{{ t.kind }}: {{ kind_label }} — {{ t.status }}: {{ status_label }}</div>
+            </td>
+            <td class="qr">
+                {% if qr_code_base64 %}<img src="data:image/png;base64,{{ qr_code_base64 }}" alt="QR">{% endif %}
+                <div class="muted">{{ t.verify }}</div>
+                <div class="code">{{ verification_code }}</div>
+            </td>
+        </tr>
+    </table>
+
+    <h2>{{ t.section_session }}</h2>
+    <table>
+        <tr><td class="muted">{{ t.entity }}</td><td>{{ s.entity_code }}</td><td class="muted">{{ t.site }}</td><td>{{ s.site_name or '—' }}</td></tr>
+        <tr><td class="muted">{{ t.agent }}</td><td>{{ s.agent_name }}</td><td class="muted">{{ t.business_date }}</td><td>{{ s.business_date }}</td></tr>
+        <tr><td class="muted">{{ t.opened }}</td><td>{{ s.opened_at }}</td><td class="muted">{{ t.closed }}</td><td>{{ s.closed_at or '—' }}</td></tr>
+        <tr><td class="muted">{{ t.remitted }}</td><td>{{ s.remitted_at or '—' }}</td><td class="muted">{{ t.booked }}</td><td>{{ s.booked_at or '—' }}</td></tr>
+    </table>
+
+    <h2>{{ t.section_ledger }}</h2>
+    <table class="grid">
+        <tr><th>{{ t.method }}</th><th class="num">{{ t.collections }}</th><th class="num">{{ t.reversals }}</th><th class="num">{{ t.net }}</th></tr>
+        {% for m in by_method %}
+        <tr><td>{{ m.label }}</td><td class="num">{{ m.collections }}</td><td class="num">{{ m.reversals }}</td><td class="num">{{ m.net }}</td></tr>
+        {% endfor %}
+        <tr class="total"><td>{{ t.payments_count }}: {{ s.payments_count }}</td><td></td><td></td><td class="num">{{ net_total }}</td></tr>
+    </table>
+
+    {% if by_beneficiary %}
+    <h2>{{ t.section_beneficiary }}</h2>
+    <table class="grid">
+        <tr><th>{{ t.beneficiary }}</th><th class="num">{{ t.amount }}</th></tr>
+        {% for b in by_beneficiary %}
+        <tr><td>{{ b.name }}</td><td class="num">{{ b.amount }}</td></tr>
+        {% endfor %}
+    </table>
+    {% endif %}
+
+    <h2>{{ t.section_billetage }}</h2>
+    <table class="grid">
+        <tr><th>{{ t.denomination }}</th><th class="num">{{ t.declared }}</th><th class="num">{{ t.counted }}</th></tr>
+        {% for d in billetage %}
+        <tr><td>{{ d.label }}</td><td class="num">{{ d.declared }}</td><td class="num">{{ d.counted }}</td></tr>
+        {% endfor %}
+    </table>
+
+    <h2>{{ t.section_totals }}</h2>
+    <table class="grid">
+        <tr><th></th><th class="num">{{ t.expected }}</th><th class="num">{{ t.declared }}</th><th class="num">{{ t.counted }}</th><th class="num">{{ t.variance }}</th></tr>
+        <tr><td>{{ t.cash }}{% if opening_float %} ({{ t.float }} {{ opening_float }}){% endif %}</td><td class="num">{{ totals.expected_cash }}</td><td class="num">{{ totals.declared_cash }}</td><td class="num">{{ totals.counted_cash }}</td><td class="num {{ 'variance' if totals.has_cash_variance else 'ok' }}">{{ totals.variance_cash }}</td></tr>
+        {% if s.kind == 'counter' %}
+        <tr><td>{{ t.checks }} ({{ s.check_count }})</td><td class="num">{{ totals.expected_check }}</td><td class="num">{{ totals.declared_check }}</td><td class="num">{{ totals.counted_check }}</td><td class="num {{ 'variance' if totals.has_check_variance else 'ok' }}">{{ totals.variance_check }}</td></tr>
+        {% endif %}
+    </table>
+    <div class="muted">{{ t.counts_done }}: {{ counts_done }}</div>
+
+    {% if s.resolution_justification %}
+    <div class="box"><strong>{{ t.justification }}</strong><br>{{ s.resolution_justification }}</div>
+    {% endif %}
+
+    <table class="sign">
+        <tr>
+            <td>{{ t.sign_agent }}<br><strong>{{ s.agent_name }}</strong></td>
+            <td>{{ t.sign_counter }}<br><strong>{{ s.counted_by_name or '—' }}</strong>
+                {% if s.resolved_by_name %}<br>{{ t.sign_resolver }}: <strong>{{ s.resolved_by_name }}</strong>{% endif %}</td>
+        </tr>
+    </table>
+    <p class="muted" style="margin-top:12px">{{ t.footer }} — {{ generated_at }}</p>
+</body>
+</html>

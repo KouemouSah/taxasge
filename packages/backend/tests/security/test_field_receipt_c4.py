@@ -223,20 +223,26 @@ def _field_route() -> str:
     return src[start:end]
 
 
-def test_field_validation_issues_receipt_after_commit():
+def test_field_per_payment_validation_is_gone():
+    # E3: field cash completes only through the counted drawer.
     body = _field_route()
-    tx = body.index("async with db.transaction()")
-    issue = body.index("issue_receipt_for_validated_payment(")
-    # The issuance sits after the transaction block and its error handler,
-    # i.e. at function indentation (4 spaces + try), not inside the tx.
-    assert issue > body.index('raise HTTPException(status_code=500, detail="Reconciliation validation failed")')
-    assert issue > tx
-    assert 'str(ctx["agent_profile_id"])' in body[issue:issue + 200]
+    assert "CASH_FIELD_RECONCILE_MOVED" in body and "status_code=410" in body
+    assert "UPDATE service_payments" not in body
 
 
-def test_field_validation_response_carries_receipt_and_keeps_fld_ref():
-    body = _field_route()
-    assert '"receipt_number": receipt_number' in body
-    assert '"receipt_url": receipt_url' in body
+def test_field_booking_issues_receipts_after_commit():
+    routes = _src("modules/payments/api/cash_routes.py")
+    after = routes[routes.index("async def _after_count("):routes.index('@router.post("/sessions/{session_id}/remit")')]
+    assert "_issue_field_receipts(" in after
+    issue = routes[routes.index("async def _issue_field_receipts("):routes.index("async def _after_count(")]
+    assert "issue_receipt_for_validated_payment(" in issue
+    # profile (agent_profiles.id) of the validator, never users.id
+    assert "validated_by_agent_id FROM service_payments" in issue
+    # The service books inside its own transaction; receipts are issued by
+    # the route once the call returned (committed).
+    count_route = routes[routes.index("async def count_session("):routes.index('@router.post("/sessions/{session_id}/resolve")')]
+    assert count_route.index("CashRemittanceService.count(") < count_route.index("_after_count(")
+    svc = _src("modules/payments/services/cash_remittance_service.py")
+    assert "issue_receipt" not in svc
     # The inspector's FLD reference on field_inspections is not overwritten.
-    assert not re.search(r"UPDATE field_inspections[^\"]*payment_receipt_number", body)
+    assert not re.search(r"UPDATE field_inspections[^\"]*payment_receipt_number", svc)

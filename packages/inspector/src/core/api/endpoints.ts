@@ -105,9 +105,21 @@ export const API_ENDPOINTS = {
   supervisor: {
     dashboard: '/inspections/supervisor/dashboard',
     liveStatus: '/inspections/supervisor/live-status',
-    reconcileList: '/inspections/reconcile/supervisor',
-    reconcileValidate: (paymentId: string) =>
-      `/inspections/reconcile/supervisor/${paymentId}/validate` as const,
+    // Field cash is counted per drawer (phase E, `cash` below); the old
+    // per-payment validation answers 410 CASH_FIELD_RECONCILE_MOVED.
+  },
+
+  /** Cash drawers (phase E) — backend payments/api/cash_routes.py */
+  cash: {
+    current: '/treasury/cash/sessions/current',
+    close: '/treasury/cash/sessions/close',
+    remit: (sessionId: string) => `/treasury/cash/sessions/${sessionId}/remit` as const,
+    remitQr: (sessionId: string) => `/treasury/cash/sessions/${sessionId}/remit-qr` as const,
+    remittances: '/treasury/cash/remittances',
+    lookup: '/treasury/cash/remittances/lookup',
+    session: (sessionId: string) => `/treasury/cash/sessions/${sessionId}` as const,
+    count: (sessionId: string) => `/treasury/cash/sessions/${sessionId}/count` as const,
+    resolve: (sessionId: string) => `/treasury/cash/sessions/${sessionId}/resolve` as const,
   },
 
   translations: {

@@ -4688,6 +4688,11 @@ window.__I18N__.fr = {
     "next": "Suivant : Agent Trésor →"
   },
   "page65": {
+    "s8": {
+      "title": "8. Ma caisse (espèces au guichet)",
+      "body": "Chaque encaissement en espèces validé au guichet est enregistré dans votre <strong>caisse du jour</strong> (ouverte automatiquement au premier encaissement, ou manuellement avec un fonds de caisse facultatif). L’écran <em>Trésor › Ma caisse</em> affiche la caisse, ses mouvements et les totaux espèces et chèques. En fin de journée : <strong>Clôturer la caisse</strong>, compter billets, pièces et chèques dans la grille de billetage (total et écart en direct) puis <strong>Remettre la caisse</strong> au superviseur. Une fois comptée et comptabilisée, le procès-verbal d’arqueo (PDF) est téléchargeable.",
+      "body2": "Si une caisse n’est pas remise sous 24 h, ou si les espèces détenues dépassent le plafond configuré, un bandeau rouge apparaît et l’encaissement en espèces est bloqué : remettez votre caisse ou demandez à votre superviseur une levée temporaire (motivée et tracée)."
+    },
     "html_title": "Agent Trésor — Manuel Facil",
     "title": "Agent Trésor public : validation des paiements et rapprochement BANGE",
     "description": "Les agents du Trésor public sont les validateurs finaux de tous les paiements qui passent par Facil. Contrairement aux agents Mairie ou Chambre qui valident des taxes précises, le Trésor centralise le rapprochement bancaire : il confirme que l'argent est bien entré dans les comptes de l'État via BANGE Mobile Money, virement bancaire ou versement en espèces. Chaque validation génère le reçu officiel signé du Trésor public.",
@@ -5225,8 +5230,8 @@ window.__I18N__.fr = {
       "body2": "<strong>Stockage local sensible</strong> : l'app inspector utilise <code>MMKV</code> avec chiffrement natif (pas d'AES-256 explicite) et une clé hexadécimale de 32 caractères générée aléatoirement par appareil, stockée dans le keychain hardware-backed du système via <code>expo-secure-store</code> (voir <code>packages/inspector/src/core/storage/mmkv.ts</code>). Les tokens d'authentification sont gérés via <code>SecureStore</code> directement, pas via MMKV."
     },
     "s6": {
-      "title": "6. Reconciliation au retour : validation superviseur",
-      "body": "Une fois de retour au service, le flux de validation de l'encaissement terrain passe <strong>obligatoirement par le superviseur de l'entité</strong>. Chaque paiement inséré avec <code>collection_type='field'</code> et <code>workflow_status='field_collected'</code> apparaît dans le dashboard de reconciliation du superviseur (page 73 pour Mairie+Chambre, page 72 pour Trésor). Le superviseur valide en appelant <code>POST /inspections/reconcile/supervisor/{payment_id}/validate</code> (permission <code>inspection.reconcile_validate</code>) ; cet endpoint invoque alors <code>LicenseService.on_payment_completed()</code> pour router les obligations vers l'agent du <code>fee_type</code> correspondant, et déclencher la génération du reçu officiel <code>REC-{année}-{6 chiffres}</code>. <strong>Il n'y a pas de validation automatique</strong> dans la version actuelle : le superviseur examine chaque paiement individuellement."
+      "title": "6. Remise de la caisse au retour",
+      "body": "Au retour, la carte <em>Ma caisse terrain</em> de l’écran d’accueil affiche l’encaissé du jour et le reste à remettre. Touchez <strong>Remettre ma caisse</strong>, puis <strong>Clôturer la journée</strong>, comptez billets et pièces (total et écart en direct) et touchez <strong>Déclarer et remettre</strong>. Présentez le QR au superviseur de votre site, qui compte et comptabilise la caisse : c’est alors seulement que les reçus officiels sont émis et les obligations routées. Une caisse non remise depuis plus de 48 h, ou des espèces au-delà du plafond configuré, <strong>bloquent les encaissements en espèces</strong> jusqu’à la remise ou une levée temporaire par le superviseur."
     },
     "s7": {
       "title": "7. Bonnes pratiques terrain",
@@ -5313,6 +5318,11 @@ window.__I18N__.fr = {
     "next": "Suivant : Superviseur Trésor public →"
   },
   "page72": {
+    "s11": {
+      "title": "11. Remises de caisse et rapports caisse",
+      "body": "<em>Trésor › Remises à compter</em> liste les caisses remises (filtres : statut, guichet/terrain, site). Scannez ou collez le QR de remise et comptez avec le billetage : l’écart s’affiche en direct. Sans écart (tolérance 0 XAF) la caisse est comptabilisée ; en cas d’écart, recomptez ou acceptez-le avec une justification, donnée par une autre personne que l’auteur du dernier comptage. Personne ne peut compter une caisse qu’il a encaissée. Depuis le même écran, vous pouvez lever temporairement le blocage d’un agent (motif obligatoire) et télécharger le procès-verbal d’arqueo.",
+      "body2": "<em>Trésor › Rapports caisse</em> affiche les espèces non remises, le remis à compter, les espèces et chèques comptabilisés, les écarts, le pourcentage de caisses sans écart, le délai moyen de remise, les agents bloqués, les risques par agent, la répartition par entité bénéficiaire et par site, et un graphique journalier. Le bouton <em>Journal de caisse</em> génère l’export <code>cash_journal</code> (PDF, Excel, CSV ou JSON), aussi disponible dans Exportations."
+    },
     "html_title": "Superviseur Trésor public — Manuel Facil",
     "title": "Superviseur Trésor public : le back-office le plus dense",
     "description": "Le superviseur du Trésor public dispose du back-office le plus complet de Facil. Son rôle couvre 7 grandes sections : tableau de bord exécutif, gestion de l'équipe d'agents, reconciliation bancaire BANGE, rapports et analytique (y compris un assistant IA financier), escalades, vue stratégique des entreprises par zone, supervision des inspections terrain. Cette page présente chaque section avec ses captures réelles.",
@@ -5676,7 +5686,7 @@ window.__I18N__.fr = {
           "c2": "Lister les reconciliations de paiements terrain en attente de validation"
         },
         "r5": {
-          "c2": "Valider (ou rejeter) la reconciliation d'un paiement collecté en cash sur le terrain"
+          "c2": "Retiré (410) : les espèces terrain se comptent par caisse, voir section 6"
         },
         "r6": {
           "c2": "Cron interne — escalade les seal_proposed sans décision > 24h (siège + administrateurs), sans changer le statut",
@@ -5685,7 +5695,7 @@ window.__I18N__.fr = {
       }
     },
     "s5": {
-      "l6": "<strong>Clôturer une mission</strong> — refusé (409) tant que des inspections sont en cours : la liste s'affiche, tu peux ouvrir chacune pour la clôturer ou l'annuler, ou <strong>forcer la clôture</strong> avec un motif (audité). Les espèces terrain non encore remises ne bloquent pas la clôture mais déclenchent un avertissement. Chaque nuit, un traitement unique (verrou consultatif) annule les inspections abandonnées sans enjeu, signale les autres, clôture les missions échues propres (règle <code>FIELD_MISSION_STALE_GRACE_DAYS</code>) et t'envoie par e-mail celles qui demandent ta décision.",
+      "l6": "<strong>Clôturer une mission</strong> — refusé (409) tant que des inspections sont en cours : la liste s'affiche, tu peux ouvrir chacune pour la clôturer ou l'annuler, ou <strong>forcer la clôture</strong> avec un motif (audité). Les espèces terrain non encore remises <strong>bloquent la clôture</strong>, même forcée (<code>MISSION_FIELD_CASH_UNREMITTED</code>) : compte d'abord la remise de l'agent (§ remises de caisse). Chaque nuit, un traitement unique (verrou consultatif) annule les inspections abandonnées sans enjeu, signale les autres, clôture les missions échues propres (règle <code>FIELD_MISSION_STALE_GRACE_DAYS</code>) et t'envoie par e-mail celles qui demandent ta décision.",
       "l5": "<strong>Lever le scellé</strong> (après approbation) — sur la fiche de l'inspection (web ou app, écran de revue du scellé). Sans motif si la dette de la mise en demeure est soldée ; sinon justification obligatoire (10 caractères min.). La licence retrouve le statut qu'elle avait avant le scellé (sauf si un autre scellé actif la maintient suspendue), l'événement <code>license_reactivated</code> est journalisé, le titulaire reçoit l'e-mail <code>seal_lifted</code> et le registre public affiche le scellé comme <em>clos</em>. Endpoint <code>POST /inspections/{id}/seal/lift</code> (permission <code>inspection.seal_approve</code>).",
       "title": "5. Décision seal/approve : les 4 alternatives du superviseur",
       "intro": "En examinant un <code>seal_proposed</code>, le superviseur dispose de 4 actions concrètes (implémentées dans <code>approve_seal</code>) :",
@@ -5695,8 +5705,8 @@ window.__I18N__.fr = {
       "l4": "<strong>Escalader au directeur</strong> (informel, hors back-end) — pour les cas complexes (décision judiciaire, ordre ministériel), le superviseur consulte le directeur avant d'approuver. La traçabilité se fait via les notes de l'inspection."
     },
     "s6": {
-      "title": "6. Validation de la reconciliation des paiements terrain",
-      "body": "Lorsqu'un agent a encaissé un paiement en cash sur le terrain (<code>collect_field_payment</code>), le paiement entre dans une file de reconciliation pour validation par le superviseur. L'écran <code>/reconcile/supervisor</code> liste les paiements en attente, regroupés par agent, avec le montant déclaré vs l'espèce présentée. Le superviseur vérifie les <strong>reçus signés</strong> du commerçant, recompte les espèces en présence de l'agent, valide ou rejette. La traçabilité respecte le lock ordering canonique (commercial_licenses FOR UPDATE → service_payments INSERT) implémenté dans <code>collection_service.py</code>."
+      "title": "6. Comptage des caisses terrain",
+      "body": "Les espèces encaissées sur le terrain ne se valident plus paiement par paiement : chaque inspecteur a une <strong>caisse terrain</strong> ouverte à son premier encaissement. En fin de journée il la clôture, compte billets et pièces et la <strong>remet</strong> en présentant un QR. Le superviseur du site de l’entité scanne le QR (app Inspector › Remises de caisse, ou sur le web <em>Remises à compter</em>), compte les espèces et enregistre le comptage (<code>POST /treasury/cash/sessions/{id}/count</code>, permission <code>cash_remittance.validate</code>). S’il concorde (tolérance 0 XAF) la caisse est <strong>comptabilisée</strong> : les paiements sont complétés, les obligations routées et les reçus émis. Sinon la caisse passe <strong>en écart</strong> : on recompte, ou une autre personne que l’auteur du dernier comptage accepte l’écart avec une justification. Personne ne compte une caisse qu’il a encaissée ; les chèques sont interdits sur le terrain. L’ancien appel <code>/reconcile/supervisor/{payment_id}/validate</code> répond 410."
     },
     "s7": {
       "title": "7. Protection capture d'écran sur l'app mobile agent",

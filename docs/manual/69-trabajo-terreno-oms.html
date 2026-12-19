@@ -295,8 +295,8 @@
         </section>
 
         <section>
-          <h2 data-i18n="page69.s6.title">6. Reconciliación al regreso : validación supervisor</h2>
-          <p data-i18n-html="page69.s6.body">Una vez de vuelta al servicio, el flujo de validación del cobro terrain pasa <strong>obligatoriamente por el supervisor de la entidad</strong>. Cada pago insertado con <code>collection_type='field'</code> y <code>workflow_status='field_collected'</code> aparece en el dashboard de reconciliación del supervisor (página 73 para Ayuntamiento+Cámara, página 72 para Tesoro). El supervisor valida llamando <code>POST /inspections/reconcile/supervisor/{payment_id}/validate</code> (permiso <code>inspection.reconcile_validate</code>) ; este endpoint invoca entonces <code>LicenseService.on_payment_completed()</code> para enrutar las obligaciones al agente del <code>fee_type</code> correspondiente, y declenar la generación del recibo oficial <code>REC-{año}-{6 dígitos}</code>. <strong>No hay validación automática</strong> en la versión actual : el supervisor revisa cada pago individual.</p>
+          <h2 data-i18n="page69.s6.title">6. Entrega de la caja al regreso</h2>
+          <p data-i18n-html="page69.s6.body">Al volver, la tarjeta <em>Mi caja de terreno</em> de la pantalla de inicio muestra lo cobrado hoy y lo pendiente de entrega. Pulse <strong>Entregar mi caja</strong>, luego <strong>Cerrar la jornada</strong>, cuente billetes y monedas (total y diferencia en directo) y pulse <strong>Declarar y entregar</strong>. Presente el QR al supervisor de su sitio, que cuenta y contabiliza la caja: solo entonces se emiten los recibos oficiales y se enrutan las obligaciones. Una caja no entregada más de 48 h, o un efectivo por encima del tope configurado, <strong>bloquea los cobros en efectivo</strong> hasta la entrega o un levantamiento temporal del supervisor.</p>
         </section>
 
         <section>

@@ -194,47 +194,45 @@ def test_gateway_webhook_completion_is_idempotent_and_uses_real_column():
 
 @pytest.mark.asyncio
 async def test_field_reconciliation_segregation_and_profile_fk(monkeypatch):
-    from app.modules.inspections.api import inspection_routes
-    from app.modules.inspections.services.inspection_service import InspectionService
+    """E3: field cash is completed by the drawer count — the counter is never
+    the collector, and validated_by_agent_id is an agent_profiles.id."""
+    from app.modules.payments.services import cash_remittance_service as crs
+    from app.modules.payments.services.cash_session_service import CashScopeError
 
-    supervisor = SimpleNamespace(id=str(uuid4()))
-    profile_id = uuid4()
-
-    async def ctx(db, uid):
-        return {"is_supervisor": True, "entity_code": "TESORO", "agent_profile_id": profile_id}
-
-    monkeypatch.setattr(InspectionService, "resolve_inspector_context", staticmethod(ctx))
-
-    # Phase M1: the row is locked with FOR UPDATE OF sp NOWAIT (joined to its
-    # inspection for the site scope check); fi_* = NULL means no inspection.
-    own = FakeConn(rows={"NOWAIT": {
-        "id": uuid4(), "workflow_status": "field_collected", "entity_code": "TESORO",
-        "collection_type": "field", "collected_by": supervisor.id,
-        "fi_entity_id": None, "fi_location_id": None,
-    }})
-    with pytest.raises(HTTPException) as exc:
-        await inspection_routes.validate_field_reconciliation(uuid4(), db=own, current_user=supervisor, _=None)
-    assert exc.value.status_code == 403
+    collector = uuid4()
+    session = {"id": uuid4(), "agent_id": collector, "entity_code": "TESORO", "kind": "field"}
+    with pytest.raises(CashScopeError):
+        await crs.CashRemittanceService.assert_segregation(FakeConn(), collector, session)
+    other_collector = FakeConn(vals={"cash_session_payments l": 1})
+    with pytest.raises(CashScopeError):
+        await crs.CashRemittanceService.assert_segregation(other_collector, uuid4(), session)
 
     import app.modules.fiscal_services.services.license_service as ls
-    import app.modules.inspections.services.inspection_service as isvc
 
     async def routed(db, pid, **kw):
         return 0
 
-    async def audit(*a, **k):
-        return None
-
     monkeypatch.setattr(ls.LicenseService, "on_payment_completed", staticmethod(routed))
-    monkeypatch.setattr(isvc, "_log_audit", audit)
-    other = FakeConn(rows={"NOWAIT": {
-        "id": uuid4(), "workflow_status": "field_collected", "entity_code": "TESORO",
-        "collection_type": "field", "collected_by": uuid4(),
-        "fi_entity_id": None, "fi_location_id": None,
-    }})
-    await inspection_routes.validate_field_reconciliation(uuid4(), db=other, current_user=supervisor, _=None)
-    update = next(args for sql, args in other.executed if "validated_by_agent_id" in sql)
-    assert update[0] == profile_id  # agent_profiles.id, never users.id
+    profile_id = uuid4()
+    pid = uuid4()
+
+    class Conn(FakeConn):
+        async def fetch(self, sql, *args):
+            return [{"id": pid}] if "field_collected" in sql else []
+
+        async def fetchval(self, sql, *args):
+            if "FROM agent_profiles" in sql:
+                return profile_id
+            if "UPDATE service_payments" in sql:
+                self.executed.append((sql, args))
+                return pid
+            return None
+
+    conn = Conn()
+    done = await crs.CashRemittanceService._complete_field_payments(conn, session, uuid4())
+    assert done == [str(pid)]
+    update = next(args for sql, args in conn.executed if "validated_by_agent_id" in sql)
+    assert update[1] == profile_id  # agent_profiles.id, never users.id
 
 
 # ===================================================== public verification

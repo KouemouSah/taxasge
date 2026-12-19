@@ -391,6 +391,39 @@ EVENT_NOTIFICATION_MAP: Dict[EventType, NotificationConfig] = {
         requires_user_prefs=False,  # The owner must know the licence is back
     ),
 
+    # Cash module (phase E3). Staff notifications: never filtered by user
+    # preferences (a supervisor must count, an agent must know a variance).
+    EventType.CASH_SESSION_REMITTED: NotificationConfig(
+        template_code="cash_session_remitted",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.PUSH],
+        priority="high",
+        subject_key="notifications.cash.remitted.subject",
+        requires_user_prefs=False,
+    ),
+    EventType.CASH_VARIANCE_DETECTED: NotificationConfig(
+        template_code="cash_variance_detected",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.SMS, NotificationChannel.PUSH],
+        priority="critical",
+        subject_key="notifications.cash.variance.subject",
+        requires_user_prefs=False,
+        sms_template_code="CASH_VARIANCE",
+    ),
+    EventType.CASH_SESSION_BOOKED: NotificationConfig(
+        template_code="cash_session_booked",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.PUSH],
+        priority="normal",
+        subject_key="notifications.cash.booked.subject",
+        requires_user_prefs=False,
+    ),
+    EventType.CASH_REMITTANCE_LATE: NotificationConfig(
+        template_code="cash_remittance_late",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.SMS, NotificationChannel.PUSH],
+        priority="high",
+        subject_key="notifications.cash.late.subject",
+        requires_user_prefs=False,
+        sms_template_code="CASH_LATE",
+    ),
+
     # Field Mission Events
     EventType.MISSION_AGENT_ASSIGNED: NotificationConfig(
         template_code="mission_agent_assigned",
@@ -444,6 +477,24 @@ _LICENCE_KEYS = (
 _LICENCE_AMOUNT_KEYS = ("total_amount", "plan_amount_paid", "plan_remaining")
 
 
+_CASH_KEYS = ("session_number", "agent_name", "site_name", "payments_count", "hours_late")
+_CASH_AMOUNT_KEYS = {
+    "cash_expected_total": "expected_total",
+    "cash_counted_total": "counted_total",
+    "cash_variance": "variance",
+}
+
+
+def _cash_context(payload: EventPayload) -> Dict[str, Any]:
+    """Variables of the cash_* templates (phase E3), only when present."""
+    out: Dict[str, Any] = {k: payload[k] for k in _CASH_KEYS if payload.get(k) is not None}
+    out.update({
+        dst: _format_xaf(payload[src])
+        for src, dst in _CASH_AMOUNT_KEYS.items() if payload.get(src) is not None
+    })
+    return out
+
+
 def _licence_context(payload: EventPayload) -> Dict[str, Any]:
     """Variables of the obligation_* / installment_* templates present in the payload.
 
@@ -479,6 +530,10 @@ _TEMPLATE_TO_PUSH_TYPE: Dict[str, str] = {
     "installment_reminder": "INSTALLMENT_REMINDER",
     "installment_overdue": "INSTALLMENT_OVERDUE",
     "installment_plan_defaulted": "INSTALLMENT_PLAN_DEFAULTED",
+    "cash_session_remitted": "CASH_SESSION_REMITTED",
+    "cash_variance_detected": "CASH_VARIANCE_DETECTED",
+    "cash_session_booked": "CASH_SESSION_BOOKED",
+    "cash_remittance_late": "CASH_REMITTANCE_LATE",
 }
 
 
@@ -856,6 +911,8 @@ class NotificationEventHandler:
             # templates). Only keys the payload carries: a missing variable
             # must stay missing (SMS render refuses it) rather than print "None".
             **_licence_context(payload),
+            # Cash drawers (cash_* templates, phase E3).
+            **_cash_context(payload),
 
             # Global template variables
             "current_year": str(datetime.now().year),
@@ -955,10 +1012,14 @@ class NotificationEventHandler:
                 except (ValueError, TypeError):
                     pass
 
-            # Substitute {{var}} with context values
-            for key, value in render_context.items():
-                if value is not None and not isinstance(value, (list, dict, tuple, bytes)):
-                    html = html.replace("{{" + key + "}}", str(value))
+            # Substitute {{var}} with context values, HTML-escaped (names,
+            # reasons and messages are user-controlled; same rule as
+            # EmailService: only *_html variables stay raw).
+            from app.modules.communications.services.email_service import EmailService
+            html = EmailService.render_html_variables(html, {
+                k: v for k, v in render_context.items()
+                if v is not None and not isinstance(v, (list, dict, tuple, bytes))
+            })
 
             # Clean any unreplaced {{variables}}
             html = re.sub(r'\{\{[a-zA-Z_]+\}\}', '', html)

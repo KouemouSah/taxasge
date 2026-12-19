@@ -7488,7 +7488,11 @@
       "banks": "Banks",
       "paymentMethods": "Payment Methods",
       "analytics": "Analytics",
-      "stats": "KPIs"
+      "stats": "KPIs",
+      "cash": "Cash",
+      "myCash": "My cash drawer",
+      "cashRemittances": "Remittances to count",
+      "cashReports": "Cash reports"
     },
     "stats": {
       "pendingValidation": "Pending Validation",
@@ -8183,7 +8187,8 @@
         "bank_central": "BEAC",
         "audit_report": "Audit",
         "reconciliation": "Reconciliation",
-        "custom": "Custom"
+        "custom": "Custom",
+        "cash_journal": "Cash journal"
       },
       "typeDescriptions": {
         "sage_x3": "Export for accounting integration",
@@ -8191,7 +8196,8 @@
         "bank_central": "Central Bank format",
         "audit_report": "Internal audit report",
         "reconciliation": "Bank reconciliation export",
-        "custom": "Custom export"
+        "custom": "Custom export",
+        "cash_journal": "Drawers, variances and split by beneficiary entity"
       },
       "formats": {
         "label": "Format",
@@ -11275,7 +11281,9 @@
       "batchSelected": "{count} selected",
       "batchConfirmTitle": "Batch validation",
       "batchConfirmDesc": "Confirm validation of {count} payment(s) totaling {amount}?",
-      "batchValidating": "Validating {current}/{total}..."
+      "batchValidating": "Validating {current}/{total}...",
+      "movedToCash": "Field cash is no longer validated payment by payment: the supervisor counts the drawer handed over by the inspector, which books these payments.",
+      "openRemittances": "Count the remittances"
     },
     "mission": {
       "planned": "Planned",
@@ -11993,7 +12001,8 @@
       "seal": "Seal notice",
       "mission_report": "Mission report",
       "inspection_export": "Inspections report (export)",
-      "payment_attestation": "License payment attestation"
+      "payment_attestation": "License payment attestation",
+      "cash_arqueo": "Cash count report (arqueo)"
     },
     "state": {
       "conforme": "Compliant",
@@ -12010,7 +12019,8 @@
       "completed": "Completed",
       "cancelled": "Cancelled",
       "paid": "Paid — being processed by the ministries",
-      "complete": "License issued"
+      "complete": "License issued",
+      "booked": "Cash counted and booked"
     },
     "field": {
       "code": "Code",
@@ -12029,7 +12039,12 @@
       "issuedAt": "Registered on",
       "fiscalYear": "Fiscal year",
       "progress": "Ministry processing",
-      "amountPaid": "Amount paid"
+      "amountPaid": "Amount paid",
+      "site": "Site",
+      "payments": "Collections",
+      "expected": "Expected",
+      "counted": "Counted",
+      "variance": "Variance"
     },
     "progressValue": "{processed} of {total} obligations processed",
     "attestationNote": "A payment attestation proves the payment, not the license: the license is issued once every ministry has processed its part."
@@ -12090,6 +12105,190 @@
       "lookupFailed": "The search failed.",
       "claimFailed": "Could not reserve the payment.",
       "renewFailed": "Could not extend the reservation."
+    }
+  },
+  "treasuryCash": {
+    "common": {
+      "loading": "Loading…",
+      "loadError": "Could not load the data",
+      "retry": "Retry",
+      "more": "Load more",
+      "arqueo": "Cash count report (PDF)",
+      "forbidden": "Your role has no access to this cash screen."
+    },
+    "errors": {
+      "title": "Cash operation refused",
+      "network": "No connection to the server"
+    },
+    "pages": {
+      "nav": "Cash navigation",
+      "drawer": {
+        "tab": "My drawer",
+        "title": "My cash drawer",
+        "subtitle": "Open, close and hand over your drawer to the supervisor"
+      },
+      "remittances": {
+        "tab": "Remittances to count",
+        "title": "Remittances to count",
+        "subtitle": "Count the drawers handed over by agents and book them"
+      },
+      "reports": {
+        "tab": "Cash reports",
+        "title": "Cash reports",
+        "subtitle": "Unremitted cash, variances, delays and cash journal"
+      }
+    },
+    "kind": {
+      "counter": "Counter",
+      "field": "Field"
+    },
+    "status": {
+      "open": "Open",
+      "closed": "Closed, to hand over",
+      "remitted": "Handed over",
+      "counted": "Counted",
+      "booked": "Booked",
+      "discrepancy": "Discrepancy",
+      "cancelled": "Cancelled"
+    },
+    "method": {
+      "cash": "Cash",
+      "check": "Check"
+    },
+    "countRole": {
+      "declared": "Declared by the agent (no. {n})",
+      "counted": "Count no. {n}"
+    },
+    "fields": {
+      "float": "Opening float",
+      "cash": "Cash collected",
+      "checks": "Checks",
+      "payments": "Payments",
+      "expected": "Expected cash",
+      "declared": "Declared",
+      "variance": "Variance"
+    },
+    "billetage": {
+      "notes": "Notes",
+      "coins": "Coins",
+      "none": "No denomination configured",
+      "piecesOf": "Number of pieces of {amount}",
+      "checks": "Checks",
+      "checkCount": "Number of checks (expected: {expected})",
+      "checkTotal": "Checks amount (expected: {expected})",
+      "total": "Cash total",
+      "expected": "Expected",
+      "gap": "Gap",
+      "checkGap": "Checks gap: {amount}"
+    },
+    "block": {
+      "unremitted": "Drawer blocked: overdue remittance",
+      "ceiling": "Drawer blocked: cash ceiling reached",
+      "unremittedDetail": "An unremitted drawer is older than {hours} h ({days} d {rest} h). You can no longer take cash.",
+      "ceilingDetail": "Cash held: {held} (ceiling {max}).",
+      "contact": "Hand over your drawer or contact your supervisor.",
+      "lifted": "Block lifted by the supervisor until {until}."
+    },
+    "agent": {
+      "drawers": "My drawers",
+      "kind": "Drawer type",
+      "noDrawer": "No drawer in progress. It opens automatically with the first cash payment.",
+      "openingFloat": "Opening float (optional, XAF)",
+      "open": "Open the drawer",
+      "autoOpenHint": "Without a float, the drawer opens by itself with the first validated payment.",
+      "drawerTitle": "Drawer {number}",
+      "noSelection": "Select a drawer",
+      "closeHint": "At the end of the day, close the drawer: it stops taking payments and can be handed over.",
+      "closeNotes": "Notes (optional)",
+      "close": "Close the drawer",
+      "remitHint": "Count your notes and coins and declare what you hand over to the supervisor.",
+      "remit": "Hand over the drawer",
+      "awaitingCount": "Drawer handed over: awaiting the supervisor count.",
+      "inDiscrepancy": "The count shows a variance: the supervisor will recount or justify.",
+      "qrHint": "Show this code to the supervisor to load your drawer.",
+      "qrAlt": "Drawer hand-over QR code",
+      "opened": "Drawer opened",
+      "closed": "Drawer closed",
+      "remitted": "Drawer handed over"
+    },
+    "ledger": {
+      "region": "Drawer entries",
+      "title": "Entries ({count})",
+      "empty": "No entries",
+      "counts": "Declarations and counts"
+    },
+    "filters": {
+      "status": "Status",
+      "kind": "Type",
+      "site": "Site",
+      "anyKind": "All types",
+      "anySite": "All sites",
+      "toCount": "To count",
+      "remitted": "Handed over",
+      "discrepancy": "With variance",
+      "closed": "Not handed over",
+      "booked": "Booked"
+    },
+    "supervisor": {
+      "queue": "Drawers",
+      "scanLabel": "Scan or paste the hand-over QR",
+      "scanPlaceholder": "FACILCASH|…",
+      "scan": "Find the drawer",
+      "qrInvalid": "This code is not a drawer hand-over QR",
+      "empty": "No drawer in this view",
+      "selectHint": "Select a drawer or scan its QR",
+      "count": "Count",
+      "recount": "Recount",
+      "countNote": "Note (optional)",
+      "segregation": "You cannot count a drawer you collected or validated yourself.",
+      "submitCount": "Record the count",
+      "resolveTitle": "Accept the variance",
+      "resolveHint": "Justification required (10 characters min.). Must be done by someone other than the last counter.",
+      "resolve": "Book with the variance",
+      "liftTitle": "Lift the agent block",
+      "liftHint": "Reason required (10 characters min.). The lift is temporary and logged.",
+      "lift": "Lift the block",
+      "booked": "Drawer booked",
+      "discrepancy": "Variance detected: recount or justification needed",
+      "lifted": "Block lifted",
+      "liftReason": "Reason for the lift"
+    },
+    "kpi": {
+      "unremitted": "Unremitted",
+      "toCount": "Handed over to count ({count} drawers)",
+      "booked": "Cash booked",
+      "checks": "Checks booked",
+      "variance": "Variances",
+      "cleanRate": "Drawers without variance",
+      "delay": "Average hand-over delay",
+      "blocked": "Blocked agents"
+    },
+    "reports": {
+      "filters": "Report filters",
+      "from": "From",
+      "to": "To",
+      "format": "Format",
+      "formats": {
+        "pdf": "PDF",
+        "xlsx": "Excel",
+        "csv": "CSV",
+        "json": "JSON"
+      },
+      "journal": "Cash journal",
+      "byAgent": "Risks by agent",
+      "agent": "Agent",
+      "kind": "Type",
+      "oldest": "Oldest",
+      "sessions": "Drawers booked",
+      "blocked": "Blocked",
+      "byBeneficiary": "By beneficiary entity",
+      "bySite": "By site",
+      "daily": "Cash booked per day",
+      "empty": "No data for the period",
+      "duration": "{days} d {hours} h"
+    },
+    "form": {
+      "reasonMin": "At least {min} characters"
     }
   }
 }

@@ -222,27 +222,3 @@ export function useDeletePhoto(id: string) {
     },
   });
 }
-
-// ---------------------------------------------------------------------------
-// Supervisor Reconciliation
-// ---------------------------------------------------------------------------
-
-export function useSupervisorReconciliation(enabled = true) {
-  return useQuery({
-    queryKey: ['supervisor', 'reconciliation'] as const,
-    queryFn: () => inspectionsApi.getSupervisorReconciliation(),
-    enabled,
-    staleTime: 60_000,
-  });
-}
-
-export function useValidateReconciliation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (paymentId: string) => inspectionsApi.validateReconciliation(paymentId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['supervisor'] });
-      qc.invalidateQueries({ queryKey: ['dashboard'] });
-    },
-  });
-}

@@ -85,7 +85,7 @@ const _formatIcons: Record<ExportFormat, typeof FileSpreadsheet> = {
 };
 
 // Export types list for iteration
-const exportTypes: ExportType[] = ['sage_x3', 'ministry_report', 'bank_central', 'audit_report', 'reconciliation', 'custom'];
+const exportTypes: ExportType[] = ['sage_x3', 'ministry_report', 'bank_central', 'audit_report', 'reconciliation', 'cash_journal', 'custom'];
 const exportStatuses: ExportStatus[] = ['pending', 'processing', 'completed', 'failed'];
 
 // Supported formats per export type — only show formats that produce real output
@@ -95,6 +95,7 @@ const SUPPORTED_FORMATS: Record<ExportType, { formats: ExportFormat[]; default: 
   bank_central:    { formats: ['xml', 'xlsx'],        default: 'xml'  },
   audit_report:    { formats: ['xlsx', 'csv'],        default: 'xlsx' },
   reconciliation:  { formats: ['xlsx', 'csv'],        default: 'xlsx' },
+  cash_journal:    { formats: ['pdf', 'xlsx', 'csv', 'json'], default: 'pdf' },
   custom:          { formats: ['csv', 'xlsx', 'pdf', 'json'],default: 'csv'  },
 };
 

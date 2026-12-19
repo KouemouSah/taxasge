@@ -1,8 +1,12 @@
 """Field SLA Service — Automated checks for field inspection operations.
 
 Pattern: Same as PaymentSLAService.
-- Batch UPDATE...WHERE...RETURNING for O(1) idempotent queries (cash checks)
 - Redis dedup keys for SELECT-based checks (MED, inactive agents)
+- Field cash is NOT checked here any more: since phase E5 it lives in cash
+  sessions and is monitored by the `cash-monitoring` job
+  (cash_stats_service.run_monitoring — late remittance, escalation), which
+  replaced the FIELD_CASH_SLA_* checks (they would notify the same money
+  twice, on payments instead of sessions).
 - Consolidated emails per supervisor (1 email, not N)
 - CommunicationService via run_in_executor (sync service)
 - All thresholds from system_rules (dynamic, no hardcoded values)
@@ -50,14 +54,12 @@ class FieldSLAService:
         self.communication_service = CommunicationService()
 
     async def run_all_checks(self, db) -> Dict:
-        """Main entry point — run all 4 SLA checks.
+        """Main entry point — run the field SLA checks (MED, inactive agents).
 
         Returns dict with counts for each check type.
         Called by InternalScheduler._field_sla_check().
         """
         results = {
-            "cash_warnings_sent": 0,
-            "cash_escalations_sent": 0,
             "med_expired_alerts": 0,
             "inactive_agent_alerts": 0,
             "stale_zone_count": 0,
@@ -66,8 +68,6 @@ class FieldSLAService:
 
         # Each check is independent — one failure doesn't block others
         for check_name, check_fn in [
-            ("cash_warnings", self._check_unreconciled_cash),
-            ("cash_escalations", self._check_cash_escalations),
             ("med_expired", self._check_expired_med),
             ("inactive_agents", self._check_inactive_agents),
         ]:
@@ -81,224 +81,7 @@ class FieldSLAService:
         return results
 
     # =========================================================================
-    # CHECK 1: Cash >48h warning — unreconciled field collections
-    # =========================================================================
-
-    async def _check_unreconciled_cash(self, db) -> Dict:
-        """Find field cash collections that exceeded SLA and haven't been warned yet.
-
-        Batch UPDATE...WHERE...RETURNING: mark field_sla_warning_sent = true
-        and return all rows in one atomic query. Group by entity, send
-        consolidated email per supervisor.
-        """
-        warning_hours = await self._get_system_rule_int(
-            db, "FIELD_CASH_SLA_WARNING_HOURS", 48
-        )
-        threshold = datetime.now(timezone.utc) - timedelta(hours=warning_hours)
-
-        warned_rows = await db.fetch("""
-            UPDATE service_payments sp
-            SET field_sla_warning_sent = true
-            FROM (
-                SELECT sp2.id, sp2.payment_reference, sp2.total_amount, sp2.created_at,
-                       fi.entity_id, fi.company_id,
-                       u.full_name AS agent_name,
-                       c.legal_name AS company_name,
-                       COALESCE(c.nif, c.registration_number) AS company_nif
-                FROM service_payments sp2
-                JOIN field_inspections fi ON fi.id = sp2.field_inspection_id
-                JOIN users u ON u.id = sp2.collected_by
-                JOIN companies c ON c.id = fi.company_id
-                WHERE sp2.collection_type = 'field'
-                  AND sp2.workflow_status = 'field_collected'
-                  AND sp2.field_sla_warning_sent = false
-                  AND sp2.created_at < $1
-            ) sub
-            WHERE sp.id = sub.id
-            RETURNING sub.id, sub.payment_reference, sub.total_amount, sub.created_at,
-                      sub.entity_id, sub.company_id,
-                      sub.agent_name, sub.company_name, sub.company_nif
-        """, threshold)
-
-        if not warned_rows:
-            logger.info("Field SLA cash warning: no payments to warn")
-            return {"cash_warnings_sent": 0}
-
-        logger.info(
-            f"Field SLA cash warning: {len(warned_rows)} payments marked for warning"
-        )
-
-        # Group by entity_id
-        by_entity: Dict[UUID, list] = {}
-        for row in warned_rows:
-            eid = row["entity_id"]
-            by_entity.setdefault(eid, []).append(row)
-
-        emails_sent = 0
-        for entity_id, payments in by_entity.items():
-            supervisors = await self._get_entity_supervisors(db, entity_id)
-            if not supervisors:
-                logger.warning(
-                    f"Field SLA cash warning: no supervisors for entity {entity_id}"
-                )
-                continue
-
-            entity_code = supervisors[0].get("entity_code", "N/A")
-
-            # Build table rows
-            rows_html = ""
-            for p in payments:
-                created = (
-                    p["created_at"].strftime("%d/%m/%Y %H:%M")
-                    if p["created_at"]
-                    else "-"
-                )
-                hours_elapsed = self._hours_since(p["created_at"])
-                rows_html += f"""
-                <tr>
-                    <td style="padding:8px;border:1px solid #e5e7eb;">{html_escape(str(p['payment_reference'] or '-'))}</td>
-                    <td style="padding:8px;border:1px solid #e5e7eb;">{html_escape(str(p['agent_name'] or '-'))}</td>
-                    <td style="padding:8px;border:1px solid #e5e7eb;">{html_escape(str(p['company_name'] or '-'))}</td>
-                    <td style="padding:8px;border:1px solid #e5e7eb;">{html_escape(str(p['company_nif'] or '-'))}</td>
-                    <td style="padding:8px;border:1px solid #e5e7eb;text-align:right;">{p['total_amount']:,.0f} XAF</td>
-                    <td style="padding:8px;border:1px solid #e5e7eb;">{created}</td>
-                    <td style="padding:8px;border:1px solid #e5e7eb;color:#dc2626;font-weight:bold;">{hours_elapsed}h</td>
-                </tr>"""
-
-            subject = (
-                f"[SLA] {len(payments)} cobro(s) de campo pendiente(s) "
-                f">{warning_hours}h - {html_escape(entity_code)}"
-            )
-            html_body = self._build_table_email(
-                title="Alerta SLA - Cobros de Campo sin Reconciliar",
-                subtitle=(
-                    f"{len(payments)} cobro(s) de campo pendiente(s) de reconciliacion "
-                    f"desde hace mas de {warning_hours} horas."
-                ),
-                color="#f59e0b",
-                headers=["Referencia", "Agente", "Empresa", "NIF", "Monto", "Fecha Cobro", "Espera"],
-                rows_html=rows_html,
-                action_text="Reconciliar estos cobros en el panel de supervision.",
-            )
-
-            for sup in supervisors:
-                sent = await self._send_email_async(sup["email"], subject, html_body)
-                if sent:
-                    emails_sent += 1
-
-        return {"cash_warnings_sent": emails_sent}
-
-    # =========================================================================
-    # CHECK 2: Cash >5 days escalation
-    # =========================================================================
-
-    async def _check_cash_escalations(self, db) -> Dict:
-        """Find field cash collections warned but still unreconciled after escalation threshold.
-
-        Same batch UPDATE pattern — mark field_sla_escalated = true. Only
-        processes rows where field_sla_warning_sent = true (already warned).
-        """
-        escalation_days = await self._get_system_rule_int(
-            db, "FIELD_CASH_SLA_ESCALATION_DAYS", 5
-        )
-        threshold = datetime.now(timezone.utc) - timedelta(days=escalation_days)
-
-        escalated_rows = await db.fetch("""
-            UPDATE service_payments sp
-            SET field_sla_escalated = true
-            FROM (
-                SELECT sp2.id, sp2.payment_reference, sp2.total_amount, sp2.created_at,
-                       fi.entity_id,
-                       u.full_name AS agent_name,
-                       c.legal_name AS company_name,
-                       COALESCE(c.nif, c.registration_number) AS company_nif
-                FROM service_payments sp2
-                JOIN field_inspections fi ON fi.id = sp2.field_inspection_id
-                JOIN users u ON u.id = sp2.collected_by
-                JOIN companies c ON c.id = fi.company_id
-                WHERE sp2.collection_type = 'field'
-                  AND sp2.workflow_status = 'field_collected'
-                  AND sp2.field_sla_warning_sent = true
-                  AND sp2.field_sla_escalated = false
-                  AND sp2.created_at < $1
-            ) sub
-            WHERE sp.id = sub.id
-            RETURNING sub.id, sub.payment_reference, sub.total_amount, sub.created_at,
-                      sub.entity_id, sub.agent_name, sub.company_name, sub.company_nif
-        """, threshold)
-
-        if not escalated_rows:
-            logger.info("Field SLA cash escalation: no payments to escalate")
-            return {"cash_escalations_sent": 0}
-
-        logger.info(
-            f"Field SLA cash escalation: {len(escalated_rows)} payments escalated"
-        )
-
-        # Group by entity_id
-        by_entity: Dict[UUID, list] = {}
-        for row in escalated_rows:
-            eid = row["entity_id"]
-            by_entity.setdefault(eid, []).append(row)
-
-        emails_sent = 0
-        for entity_id, payments in by_entity.items():
-            supervisors = await self._get_entity_supervisors(db, entity_id)
-            if not supervisors:
-                logger.warning(
-                    f"Field SLA cash escalation: no supervisors for entity {entity_id}"
-                )
-                continue
-
-            entity_code = supervisors[0].get("entity_code", "N/A")
-
-            rows_html = ""
-            for p in payments:
-                created = (
-                    p["created_at"].strftime("%d/%m/%Y %H:%M")
-                    if p["created_at"]
-                    else "-"
-                )
-                days_elapsed = self._days_since(p["created_at"])
-                rows_html += f"""
-                <tr>
-                    <td style="padding:8px;border:1px solid #e5e7eb;">{html_escape(str(p['payment_reference'] or '-'))}</td>
-                    <td style="padding:8px;border:1px solid #e5e7eb;">{html_escape(str(p['agent_name'] or '-'))}</td>
-                    <td style="padding:8px;border:1px solid #e5e7eb;">{html_escape(str(p['company_name'] or '-'))}</td>
-                    <td style="padding:8px;border:1px solid #e5e7eb;">{html_escape(str(p['company_nif'] or '-'))}</td>
-                    <td style="padding:8px;border:1px solid #e5e7eb;text-align:right;">{p['total_amount']:,.0f} XAF</td>
-                    <td style="padding:8px;border:1px solid #e5e7eb;">{created}</td>
-                    <td style="padding:8px;border:1px solid #e5e7eb;color:#dc2626;font-weight:bold;">{days_elapsed}j</td>
-                </tr>"""
-
-            subject = (
-                f"[URGENTE] {len(payments)} cobro(s) de campo sin reconciliar "
-                f">{escalation_days} dias - {html_escape(entity_code)}"
-            )
-            html_body = self._build_table_email(
-                title="ESCALACION: Cobros de Campo sin Reconciliar",
-                subtitle=(
-                    f"{len(payments)} cobro(s) de campo sin reconciliar "
-                    f"desde hace mas de {escalation_days} dias."
-                ),
-                color="#dc2626",
-                headers=["Referencia", "Agente", "Empresa", "NIF", "Monto", "Fecha Cobro", "Espera"],
-                rows_html=rows_html,
-                action_text=(
-                    "Estos cobros requieren atencion inmediata del supervisor. "
-                    "Reconciliar en el panel de supervision o contactar al agente responsable."
-                ),
-            )
-
-            for sup in supervisors:
-                sent = await self._send_email_async(sup["email"], subject, html_body)
-                if sent:
-                    emails_sent += 1
-
-        return {"cash_escalations_sent": emails_sent}
-
-    # =========================================================================
-    # CHECK 3: MED deadline passed — mise en demeure expired
+    # CHECK 1: MED deadline passed — mise en demeure expired
     # =========================================================================
 
     async def _check_expired_med(self, db) -> Dict:
@@ -406,7 +189,7 @@ class FieldSLAService:
         return {"med_expired_alerts": emails_sent}
 
     # =========================================================================
-    # CHECK 4: Agent inactive >N working days
+    # CHECK 2: Agent inactive >N working days
     # =========================================================================
 
     async def _check_inactive_agents(self, db) -> Dict:

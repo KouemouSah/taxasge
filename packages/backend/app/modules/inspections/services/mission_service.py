@@ -27,19 +27,25 @@ from app.modules.inspections.services.field_scope import (
 
 logger = logging.getLogger(__name__)
 
-# Field payments a mission's agents still hold: collected in the field, not
-# yet validated by the supervisor (cash not handed over). Shared by the
-# mission completion (warning today, blocking with the cash module E/M5)
+# Field cash a mission's agents still hold: collected in the field and not
+# counted by the supervisor yet (cash module E: accounting_status
+# pending_remittance / remitted; a field_collected payment predating the
+# module counts too). Shared by the mission completion (BLOCKING since E2)
 # and the stale cleanup job.
 _PENDING_FIELD_CASH_SQL = """
     SELECT sp.id, sp.payment_reference, sp.total_amount, sp.collected_by,
-           sp.created_at, fi.id AS inspection_id, u.full_name AS agent_name
+           sp.created_at, fi.id AS inspection_id, u.full_name AS agent_name,
+           sp.accounting_status
     FROM service_payments sp
     JOIN field_inspections fi ON fi.id = sp.field_inspection_id
     LEFT JOIN users u ON u.id = sp.collected_by
     WHERE fi.mission_id = $1
       AND sp.collection_type = 'field'
-      AND sp.workflow_status::text = 'field_collected'
+      AND (
+            sp.accounting_status IN ('pending_remittance', 'remitted')
+            OR (sp.accounting_status IS NULL
+                AND sp.workflow_status::text = 'field_collected')
+          )
     ORDER BY sp.created_at
 """
 
@@ -683,8 +689,8 @@ class MissionService:
 
         M2: inspections still in progress block the completion (409 with
         the list) unless the supervisor forces it with a reason (audited).
-        Field cash not yet handed over is returned as a warning; it becomes
-        blocking with the cash module (E/M5) — same helper.
+        Field cash not yet handed over blocks the completion (cash module
+        E2), even when forced.
         """
         ctx = await InspectionService.resolve_inspector_context(conn, user_id)
 
@@ -705,7 +711,14 @@ class MissionService:
                 )
             if len(force_reason) < 10:
                 raise FieldError("REASON_REQUIRED")
+        # Cash module (E2): field cash not handed over blocks the completion,
+        # forced or not (decision 2026-12-19: the cash must be remitted).
         pending_cash = await pending_field_cash_for_mission(conn, mission_id)
+        if pending_cash:
+            raise FieldConflictError(
+                "MISSION_FIELD_CASH_UNREMITTED",
+                extra={"pending_field_cash": pending_cash},
+            )
 
         # Sync actual inspection counts before completing
         await MissionRepository.update_agent_actual_inspections(

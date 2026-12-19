@@ -82,6 +82,14 @@ class InternalScheduler:
                 900,  # Every 15 min
             ),
             (
+                # Phase E5 — cash sessions: late remittances (once per session
+                # per day), unresolved discrepancy escalation, stale empty
+                # sessions. Thresholds are hours → hourly run.
+                "cash-monitoring",
+                self._cash_monitoring,
+                3600,
+            ),
+            (
                 "workload-rebalance",
                 self._workload_rebalance,
                 settings.SCHEDULER_DAILY_INTERVAL,
@@ -457,6 +465,34 @@ class InternalScheduler:
                 return results
         return None
 
+    async def _cash_monitoring(self):
+        """Cash monitoring (session advisory lock: one instance at a time;
+        every step is also a guarded UPDATE, so a replay does nothing)."""
+        from app.database.connection import db_manager
+        from app.modules.payments.services.cash_stats_service import CashStatsService
+
+        async with db_manager.get_connection() as db:
+            got = await db.fetchval(
+                "SELECT pg_try_advisory_lock(hashtext('cash-monitoring'))"
+            )
+            if not got:
+                return None
+            try:
+                stats = await CashStatsService.run_monitoring(db)
+            except Exception as e:
+                if "does not exist" in str(e):
+                    return None  # migration 351/353 not applied yet
+                logger.error(f"Cash monitoring failed: {e}")
+                return None
+            finally:
+                await db.execute(
+                    "SELECT pg_advisory_unlock(hashtext('cash-monitoring'))"
+                )
+            if any(stats.values()):
+                logger.info(f"Cash monitoring: {stats}")
+                return stats
+        return None
+
     async def _receipt_pdf_regeneration(self):
         """One instance at a time (session advisory lock): the job does slow
         storage I/O and 100+ instances must not render the same PDF."""
@@ -622,7 +658,8 @@ class InternalScheduler:
         return None
 
     async def _field_sla_check(self):
-        """Run all field inspection SLA checks (cash, MED, inactive agents)."""
+        """Run field inspection SLA checks (MED, inactive agents). Field cash
+        is monitored by the cash-monitoring job (phase E5)."""
         from app.database.connection import db_manager
 
         try:
@@ -634,9 +671,7 @@ class InternalScheduler:
                 results = await sla_service.run_all_checks(db)
 
                 total = (
-                    results.get("cash_warnings_sent", 0)
-                    + results.get("cash_escalations_sent", 0)
-                    + results.get("med_expired_alerts", 0)
+                    results.get("med_expired_alerts", 0)
                     + results.get("inactive_agent_alerts", 0)
                 )
                 if total > 0 or results.get("errors"):

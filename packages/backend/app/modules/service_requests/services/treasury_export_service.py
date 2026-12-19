@@ -322,6 +322,18 @@ class TreasuryExportService:
                         detail=f"No hay datos de conciliación para el periodo {period_start} - {period_end}."
                     )
                 result = await self._generate_reconciliation_export(data, export_format, export_id)
+            elif export_type == "cash_journal":
+                data = await self._fetch_cash_journal_data(db, period_start, period_end, filters)
+                if self._is_data_empty(data):
+                    from fastapi import HTTPException
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"No hay cajas para el periodo {period_start} - {period_end}."
+                    )
+                result = await self._generate_cash_journal_export(
+                    data, export_format, export_id, period_start, period_end,
+                    generated_by_name=generated_by_name,
+                )
             elif export_type == "audit_report":
                 data = await self._fetch_audit_data(db, period_start, period_end, filters)
                 if self._is_data_empty(data):
@@ -1143,6 +1155,130 @@ class TreasuryExportService:
                 total_amount,
             )
 
+    # ------------------------------------------------------------------
+    # Daily cash journal (phase E4): per business day and site, the drawers
+    # (expected / counted / variance) and the split of the collected money
+    # per beneficiary entity (payment_allocations, pro rata per ledger line;
+    # payments without allocations go to the collecting entity).
+    # ------------------------------------------------------------------
+    CASH_JOURNAL_COLUMNS = [
+        "section", "business_date", "site", "session_number", "kind", "status",
+        "agent", "beneficiary", "expected", "counted", "variance", "amount",
+    ]
+
+    async def _fetch_cash_journal_data(
+        self,
+        db: asyncpg.Connection,
+        period_start: date,
+        period_end: date,
+        filters: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        params: List[Any] = [period_start, period_end]
+        entity_filter = ""
+        if filters and filters.get("entity_code"):
+            params.append(filters["entity_code"])
+            entity_filter = f"AND cs.entity_code = ${len(params)}"
+        sessions = await db.fetch(f"""
+            SELECT cs.business_date, COALESCE(el.location_name, cs.entity_code) AS site,
+                   cs.session_number, cs.kind, cs.status, u.full_name AS agent,
+                   (cs.opening_float + cs.expected_cash + cs.expected_check) AS expected,
+                   CASE WHEN cs.counted_at IS NOT NULL
+                        THEN COALESCE(cs.counted_cash, 0) + COALESCE(cs.counted_check, 0) END AS counted,
+                   cs.variance,
+                   (cs.expected_cash + cs.expected_check) AS amount
+            FROM cash_sessions cs
+            JOIN users u ON u.id = cs.agent_id
+            LEFT JOIN entity_locations el ON el.id = cs.treasury_location_id
+            WHERE cs.business_date BETWEEN $1 AND $2
+              AND cs.status <> 'cancelled'
+              {entity_filter}
+            ORDER BY cs.business_date, site, cs.session_number
+        """, *params)
+        beneficiaries = await db.fetch(f"""
+            WITH lines AS (
+                SELECT cs.business_date, COALESCE(el.location_name, cs.entity_code) AS site,
+                       l.amount AS line_amount, sp.id AS payment_id,
+                       sp.entity_code AS collector
+                FROM cash_sessions cs
+                JOIN cash_session_payments l ON l.session_id = cs.id
+                JOIN service_payments sp ON sp.id = l.payment_id
+                LEFT JOIN entity_locations el ON el.id = cs.treasury_location_id
+                WHERE cs.business_date BETWEEN $1 AND $2
+                  AND cs.status <> 'cancelled'
+                  {entity_filter}
+            ),
+            alloc AS (
+                SELECT pa.payment_id, pa.beneficiary_entity_code AS beneficiary,
+                       (pa.amount + COALESCE(pa.penalty_amount, 0)) AS part,
+                       SUM(pa.amount + COALESCE(pa.penalty_amount, 0))
+                           OVER (PARTITION BY pa.payment_id) AS whole
+                FROM payment_allocations pa
+                WHERE pa.payment_id IN (SELECT payment_id FROM lines)
+            )
+            SELECT li.business_date, li.site,
+                   COALESCE(e.name, COALESCE(a.beneficiary, li.collector)) AS beneficiary,
+                   ROUND(SUM(CASE WHEN a.payment_id IS NULL OR COALESCE(a.whole, 0) = 0
+                                  THEN li.line_amount
+                                  ELSE li.line_amount * a.part / a.whole END), 2) AS amount
+            FROM lines li
+            LEFT JOIN alloc a ON a.payment_id = li.payment_id
+            LEFT JOIN entities e ON e.code = COALESCE(a.beneficiary, li.collector)
+            GROUP BY 1, 2, 3
+            ORDER BY 1, 2, 4 DESC
+        """, *params)
+        rows: List[Dict[str, Any]] = []
+        for r in sessions:
+            rows.append({
+                "section": "session", "business_date": str(r["business_date"]),
+                "site": r["site"], "session_number": r["session_number"],
+                "kind": r["kind"], "status": r["status"], "agent": r["agent"],
+                "beneficiary": "",
+                "expected": float(r["expected"] or 0),
+                "counted": float(r["counted"]) if r["counted"] is not None else "",
+                "variance": float(r["variance"]) if r["variance"] is not None else "",
+                "amount": float(r["amount"] or 0),
+            })
+        for r in beneficiaries:
+            rows.append({
+                "section": "beneficiary", "business_date": str(r["business_date"]),
+                "site": r["site"], "session_number": "", "kind": "", "status": "",
+                "agent": "", "beneficiary": r["beneficiary"],
+                "expected": "", "counted": "", "variance": "",
+                "amount": float(r["amount"] or 0),
+            })
+        return rows
+
+    async def _generate_cash_journal_export(
+        self,
+        data: List[Dict[str, Any]],
+        export_format: str,
+        export_id: str,
+        period_start: date,
+        period_end: date,
+        generated_by_name: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Total = money collected (sum of the beneficiary split, which equals
+        the net ledger of the drawers — float excluded)."""
+        total_amount = round(sum(
+            float(r["amount"] or 0) for r in data if r.get("section") == "beneficiary"
+        ), 2)
+        columns = self.CASH_JOURNAL_COLUMNS
+        if export_format == "pdf":
+            return await self._write_generic_pdf(
+                data, export_id, columns, total_amount,
+                title="Diario de caja",
+                generated_by_name=generated_by_name,
+                period_start=period_start,
+                period_end=period_end,
+            )
+        if export_format == "xlsx":
+            return await self._write_xlsx(data, export_id, columns, total_amount)
+        if export_format == "json":
+            return await self._write_json(data, export_id, total_amount)
+        return await self._write_csv(
+            data, export_id, [(c, c, lambda x: x) for c in columns], total_amount
+        )
+
     async def _generate_audit_report(
         self,
         data: List[Dict[str, Any]],
@@ -1367,8 +1503,12 @@ class TreasuryExportService:
 
         buffer = BytesIO()
 
-        # Create DataFrame
-        df = pd.DataFrame(data)
+        # Create DataFrame. Text cells are neutralised: openpyxl writes any
+        # string starting with "=" as a live formula (CSV/formula injection).
+        df = pd.DataFrame([
+            {k: neutralize_formula(v) if isinstance(v, str) else v for k, v in row.items()}
+            for row in data
+        ])
 
         # Write to Excel buffer
         df.to_excel(buffer, index=False, engine="openpyxl")
@@ -2042,7 +2182,21 @@ class TreasuryExportService:
             return value.isoformat()
         if isinstance(value, Decimal):
             return str(value)
+        if isinstance(value, str):
+            return neutralize_formula(value)
         return str(value)
+
+
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def neutralize_formula(text: str) -> str:
+    """Prefix a quote to text that a spreadsheet would run as a formula
+    (OWASP CSV injection). Numbers are never passed here, so negative
+    amounts stay numeric."""
+    if text and text.startswith(_FORMULA_PREFIXES):
+        return "'" + text
+    return text
 
 
 # Singleton instance

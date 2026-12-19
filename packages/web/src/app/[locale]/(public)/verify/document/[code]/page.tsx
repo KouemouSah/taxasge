@@ -30,6 +30,12 @@ interface DocumentSummary {
   obligations?: number | null;
   processed?: number | null;
   amount_paid?: number | null;
+  // cash_arqueo (aggregated, no personal data)
+  site?: string | null;
+  payments_count?: number | null;
+  expected_total?: number | null;
+  counted_total?: number | null;
+  variance?: number | null;
 }
 
 interface DocumentResult {
@@ -49,11 +55,12 @@ interface DocumentResult {
 
 const DOC_TYPES = [
   'inspection_report', 'mise_en_demeure', 'seal', 'mission_report', 'inspection_export',
-  'payment_attestation',
+  'payment_attestation', 'cash_arqueo',
 ] as const;
 const STATES = [
   'conforme', 'non_conforme', 'pending', 'settled', 'overdue', 'proposed', 'approved',
   'rejected', 'closed', 'planned', 'in_progress', 'completed', 'cancelled', 'paid', 'complete',
+  'booked',
 ] as const;
 
 function known<T extends string>(list: readonly T[], value?: string | null): value is T {
@@ -101,6 +108,8 @@ export default function VerifyDocumentPage() {
   };
   const fmtNumber = (value?: number | null) =>
     value === null || value === undefined ? null : new Intl.NumberFormat(locale).format(value);
+  const fmtMoney = (value?: number | null, currency?: string | null) =>
+    value === null || value === undefined ? null : `${fmtNumber(value)} ${currency || ''}`.trim();
 
   if (!result && !failed) {
     return (
@@ -162,6 +171,11 @@ export default function VerifyDocumentPage() {
             ? `${fmtNumber(summary.amount_paid)} ${summary.currency || ''}`.trim()
             : null,
         ],
+        [t('field.site'), summary?.site],
+        [t('field.payments'), fmtNumber(summary?.payments_count)],
+        [t('field.expected'), fmtMoney(summary?.expected_total, summary?.currency)],
+        [t('field.counted'), fmtMoney(summary?.counted_total, summary?.currency)],
+        [t('field.variance'), fmtMoney(summary?.variance, summary?.currency)],
         [t('field.issuedAt'), fmtDate(result.issued_at)],
       ]
     : [[t('field.type'), docLabel]];

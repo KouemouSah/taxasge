@@ -4367,6 +4367,11 @@ window.__I18N__.es = {
     "next": "Siguiente: Agente Tesoro →"
   },
   "page65": {
+    "s8": {
+      "title": "8. Mi caja (efectivo en ventanilla)",
+      "body": "Cada cobro en efectivo validado en ventanilla se registra en su <strong>caja del día</strong> (abierta automáticamente con el primer cobro, o manualmente con un fondo de caja opcional). La pantalla <em>Tesoro › Mi caja</em> muestra la caja, sus movimientos y los totales de efectivo y cheques. Al final de la jornada: <strong>Cerrar la caja</strong>, contar billetes, monedas y cheques en la cuadrícula de billetaje (total y diferencia en directo) y <strong>Entregar la caja</strong> al supervisor. Una vez contada y contabilizada, el acta de arqueo (PDF) se puede descargar.",
+      "body2": "Si una caja no se entrega en 24 h, o si el efectivo en su poder supera el tope configurado, aparece un aviso rojo y el cobro en efectivo queda bloqueado: entregue su caja o pida a su supervisor un levantamiento temporal (motivado y registrado)."
+    },
     "html_title": "Agente Tesoro — Manual Facil",
     "title": "Agente Tesoro Público: validación de pagos y reconciliación BANGE",
     "description": "Los agentes del Tesoro Público son los validadores finales de todos los pagos que pasan por Facil. A diferencia de los agentes Ayuntamiento o Cámara que validan tasas concretas, el Tesoro centraliza la reconciliación bancaria: confirma que el dinero ha entrado realmente en las cuentas del Estado vía BANGE Mobile Money, transferencia bancaria o ingreso en efectivo. Cada validación genera el recibo oficial firmado del Tesoro Público.",
@@ -4896,8 +4901,8 @@ window.__I18N__.es = {
       "body2": "<strong>Almacenamiento local sensible</strong> : la app inspector utiliza <code>MMKV</code> con encryption nativa (no AES-256 explícita) y una clave hexadecimal de 32 caracteres generada aleatoriamente por dispositivo, almacenada en el keychain hardware-backed del SO vía <code>expo-secure-store</code> (ver <code>packages/inspector/src/core/storage/mmkv.ts</code>). Los tokens de autenticación se gestionan vía <code>SecureStore</code> directamente, no vía MMKV."
     },
     "s6": {
-      "title": "6. Reconciliación al regreso : validación supervisor",
-      "body": "Una vez de vuelta al servicio, el flujo de validación del cobro terrain pasa <strong>obligatoriamente por el supervisor de la entidad</strong>. Cada pago insertado con <code>collection_type='field'</code> y <code>workflow_status='field_collected'</code> aparece en el dashboard de reconciliación del supervisor (página 73 para Ayuntamiento+Cámara, página 72 para Tesoro). El supervisor valida llamando <code>POST /inspections/reconcile/supervisor/{payment_id}/validate</code> (permiso <code>inspection.reconcile_validate</code>) ; este endpoint invoca entonces <code>LicenseService.on_payment_completed()</code> para enrutar las obligaciones al agente del <code>fee_type</code> correspondiente, y declenar la generación del recibo oficial <code>REC-{año}-{6 dígitos}</code>. <strong>No hay validación automática</strong> en la versión actual : el supervisor revisa cada pago individual."
+      "title": "6. Entrega de la caja al regreso",
+      "body": "Al volver, la tarjeta <em>Mi caja de terreno</em> de la pantalla de inicio muestra lo cobrado hoy y lo pendiente de entrega. Pulse <strong>Entregar mi caja</strong>, luego <strong>Cerrar la jornada</strong>, cuente billetes y monedas (total y diferencia en directo) y pulse <strong>Declarar y entregar</strong>. Presente el QR al supervisor de su sitio, que cuenta y contabiliza la caja: solo entonces se emiten los recibos oficiales y se enrutan las obligaciones. Una caja no entregada más de 48 h, o un efectivo por encima del tope configurado, <strong>bloquea los cobros en efectivo</strong> hasta la entrega o un levantamiento temporal del supervisor."
     },
     "s7": {
       "title": "7. Buenas prácticas terreno",
@@ -4985,6 +4990,11 @@ window.__I18N__.es = {
       "next": "Siguiente: Supervisor Tesoro →"
     },
     "page72": {
+    "s11": {
+      "title": "11. Entregas de caja e informes de caja",
+      "body": "<em>Tesoro › Entregas a contar</em> lista las cajas entregadas (filtros: estado, ventanilla/terreno, sede). Escanee o pegue el QR de entrega y cuente con el billetaje: la diferencia se muestra en directo. Sin diferencia (tolerancia 0 XAF) la caja se contabiliza; con diferencia, recuente o acéptela con una justificación, que debe dar una persona distinta del último contador. Nadie puede contar una caja que cobró. Desde la misma pantalla puede levantar temporalmente el bloqueo de un agente (motivo obligatorio) y descargar el acta de arqueo.",
+      "body2": "<em>Tesoro › Informes de caja</em> muestra el efectivo no entregado, lo entregado por contar, el efectivo y los cheques contabilizados, las diferencias, el porcentaje de cajas sin diferencia, el plazo medio de entrega, los agentes bloqueados, los riesgos por agente, el reparto por entidad beneficiaria y por sede, y un gráfico diario. El botón <em>Diario de caja</em> genera la exportación <code>cash_journal</code> (PDF, Excel, CSV o JSON), también disponible en Exportaciones."
+    },
       "html_title": "Supervisor Tesoro — Manual Facil",
       "title": "Supervisor Tesoro Público : el back-office más denso",
       "description": "El supervisor del Tesoro Público dispone del back-office más completo de Facil. Su rol cubre 7 grandes secciones : dashboard ejecutivo, gestión del equipo de agentes, reconciliación bancaria BANGE, informes y analítica (incluido un asistente IA financiero), escalaciones, vista estratégica de las empresas por zona, supervisión de las inspecciones terreno. Esta página presenta cada sección con sus capturas reales.",
@@ -5348,7 +5358,7 @@ window.__I18N__.es = {
           "c2": "Listar reconciliaciones de paiements terreno en espera de validación"
         },
         "r5": {
-          "c2": "Validar (o rechazar) la reconciliación de un paiement collected en cash terreno"
+          "c2": "Retirado (410): el efectivo de terreno se cuenta por caja, ver sección 6"
         },
         "r6": {
           "c2": "Cron interno — escala los seal_proposed sin decisión > 24h (sede central + administradores), sin cambiar el estado",
@@ -5357,7 +5367,7 @@ window.__I18N__.es = {
       }
     },
     "s5": {
-      "l6": "<strong>Cerrar una misión</strong> — rechazado (409) mientras queden inspecciones en curso: la lista aparece y puedes abrir cada una para cerrarla o anularla, o <strong>forzar el cierre</strong> con un motivo (auditado). El efectivo de campo aún no entregado no bloquea el cierre pero genera un aviso. Cada noche, un proceso único (bloqueo consultivo) anula las inspecciones abandonadas sin nada en juego, señala las demás, cierra las misiones vencidas limpias (regla <code>FIELD_MISSION_STALE_GRACE_DAYS</code>) y te envía por correo las que requieren tu decisión.",
+      "l6": "<strong>Cerrar una misión</strong> — rechazado (409) mientras queden inspecciones en curso: la lista aparece y puedes abrir cada una para cerrarla o anularla, o <strong>forzar el cierre</strong> con un motivo (auditado). El efectivo de campo aún no entregado <strong>bloquea el cierre</strong>, incluso forzado (<code>MISSION_FIELD_CASH_UNREMITTED</code>): cuenta primero la remesa del agente (§ remesas de caja). Cada noche, un proceso único (bloqueo consultivo) anula las inspecciones abandonadas sin nada en juego, señala las demás, cierra las misiones vencidas limpias (regla <code>FIELD_MISSION_STALE_GRACE_DAYS</code>) y te envía por correo las que requieren tu decisión.",
       "l5": "<strong>Levantar el precinto</strong> (después de la aprobación) — en la ficha de la inspección (web o app, pantalla de revisión del precinto). Sin motivo si la deuda del requerimiento está saldada; si no, justificación obligatoria (mín. 10 caracteres). La licencia recupera el estado que tenía antes del precinto (salvo si otro precinto activo la mantiene suspendida), se registra el evento <code>license_reactivated</code>, el titular recibe el correo <code>seal_lifted</code> y el registro público muestra el precinto como <em>cerrado</em>. Endpoint <code>POST /inspections/{id}/seal/lift</code> (permiso <code>inspection.seal_approve</code>).",
       "title": "5. Decisión seal/approve: las 4 alternativas del supervisor",
       "intro": "Al examinar un <code>seal_proposed</code>, el supervisor dispone de 4 acciones concretas (implementadas en <code>approve_seal</code>):",
@@ -5367,8 +5377,8 @@ window.__I18N__.es = {
       "l4": "<strong>Escalar al director</strong> (informal, hors backend) — para los cas complexes (decisión judicial, ordre ministériel), el supervisor consulte el director avant d'aprouver. La trazabilité se hace via les notes de l'inspection."
     },
     "s6": {
-      "title": "6. Validación de la reconciliación de paiements terreno",
-      "body": "Cuando un agente collectó un paiement en cash sur le terrain (<code>collect_field_payment</code>), el paiement entra en una cola de reconciliación pour validation par le supervisor. La pantalla <code>/reconcile/supervisor</code> liste los paiements en espera, agrupados por agente, con el importe declarado vs el efectivo presentado. El supervisor verifica los <strong>recibos firmados</strong> del comerçant, recompte el efectivo en présence del agente, valida o rechaza. La trazabilité respecte el lock ordering canónico (commercial_licenses FOR UPDATE → service_payments INSERT) implémenté dans <code>collection_service.py</code>."
+      "title": "6. Conteo de las cajas de terreno",
+      "body": "El efectivo cobrado en el terreno ya no se valida pago por pago: cada inspector tiene una <strong>caja de terreno</strong> abierta con su primer cobro. Al final de la jornada la cierra, cuenta billetes y monedas y la <strong>entrega</strong> mostrando un QR. El supervisor del sitio de la entidad escanea el QR (app Inspector › Entregas de caja, o en la web <em>Entregas a contar</em>), cuenta el efectivo y registra el conteo (<code>POST /treasury/cash/sessions/{id}/count</code>, permiso <code>cash_remittance.validate</code>). Si coincide (tolerancia 0 XAF) la caja se <strong>contabiliza</strong>: los pagos se completan, las obligaciones se enrutan y se emiten los recibos. Si no, la caja queda <strong>en diferencia</strong>: se recuenta, o una persona distinta del último contador acepta la diferencia con una justificación. Nadie cuenta una caja que cobró; los cheques están prohibidos en el terreno. La antigua llamada <code>/reconcile/supervisor/{payment_id}/validate</code> responde 410."
     },
     "s7": {
       "title": "7. Protección capture d'écran sobre l'app mobile agente",
