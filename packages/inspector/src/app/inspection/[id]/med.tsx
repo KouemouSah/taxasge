@@ -15,6 +15,8 @@ import { hapticHeavy, hapticError } from '@core/utils/haptics';
 import { appConfig } from '@core/config/app';
 import { LoadingScreen } from '@components/ui/loading-screen';
 import { useInspectionDetail, useInspectionObligations, useMiseEnDemeure } from '@modules/inspections/services/inspections-hooks';
+import { PhotoRequiredNotice } from '@modules/inspections/components/photo-required-notice';
+import { livePhotoCount, photoRequired } from '@modules/inspections/services/evidence-utils';
 import { ObligationList } from '@modules/inspections/components/obligation-list';
 import { formatDate } from '@core/utils/format';
 
@@ -84,6 +86,12 @@ export default function MiseEnDemeureScreen() {
       ],
     );
   }, [selected, deadlineHours, notes, medMutation, t]);
+
+  // M3: the server refuses this step without a photo — say so before submitting.
+  const needsPhoto = photoRequired(
+    'mise_en_demeure',
+    livePhotoCount(inspection?.evidence, inspection?.photos.length ?? 0),
+  );
 
   if (isLoading || !inspection) return <LoadingScreen />;
 
@@ -170,6 +178,8 @@ export default function MiseEnDemeureScreen() {
           />
         </View>
 
+        {needsPhoto ? <PhotoRequiredNotice inspectionId={id ?? ''} /> : null}
+
         {error ? (
           <Text variant="bodyMedium" style={{ color: colors.error, paddingHorizontal: 16 }}>{error}</Text>
         ) : null}
@@ -180,7 +190,7 @@ export default function MiseEnDemeureScreen() {
             icon="alert-octagon"
             onPress={handleSubmit}
             loading={medMutation.isPending}
-            disabled={medMutation.isPending || selected.size === 0}
+            disabled={medMutation.isPending || selected.size === 0 || needsPhoto}
             buttonColor={custom.status.miseEnDemeure as string}
             style={styles.submitButton}
             contentStyle={{ paddingVertical: 6 }}

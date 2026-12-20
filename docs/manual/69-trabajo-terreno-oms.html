@@ -323,6 +323,19 @@
           </ul>
         </section>
 
+        <section>
+          <h2 data-i18n="page69.s9.title">9. Pruebas de terreno: fotos, GPS y firma</h2>
+          <p data-i18n-html="page69.s9.intro">Cada control deja <strong>pruebas verificables</strong>. El servidor las guarda con su huella SHA-256 y su propia hora de recepción; nada se puede borrar ni modificar después.</p>
+          <ul>
+            <li data-i18n-html="page69.s9.l1"><strong>Foto obligatoria</strong> — al menos una foto antes de terminar un control <em>no conforme</em>, emitir un requerimiento o proponer un precinto (regla <code>FIELD_PHOTO_REQUIRED_RESULTS</code>). Sin foto, el botón queda bloqueado y un aviso le lleva a la ficha para tomarla.</li>
+            <li data-i18n-html="page69.s9.l2"><strong>Fotos verificadas</strong> — solo se aceptan imágenes reales (JPEG, PNG, WebP, máx. 5 MB, 10 por control). La posición y la hora EXIF se comparan con el GPS del control y luego se eliminan de la copia guardada.</li>
+            <li data-i18n-html="page69.s9.l3"><strong>GPS</strong> — la precisión se muestra en la ficha. Si supera 50 m (<code>FIELD_GPS_MAX_ACCURACY_M</code>), pulse <strong>Volver a capturar GPS</strong> al aire libre.</li>
+            <li data-i18n-html="page69.s9.l4"><strong>Posición de la empresa</strong> — la primera visita precisa registra la posición de la empresa; nunca se sobrescribe después.</li>
+            <li data-i18n-html="page69.s9.l5"><strong>Fuera del sitio</strong> — a más de 150 m (<code>FIELD_OFFSITE_DISTANCE_M</code>) de esa posición, el control se marca «fuera del sitio» para el supervisor. No se bloquea.</li>
+            <li data-i18n-html="page69.s9.l6"><strong>Firma</strong> — la firma se guarda como archivo con su huella SHA-256; ambas figuran en el informe PDF.</li>
+          </ul>
+        </section>
+
       </div>
 
       <nav class="pagination">

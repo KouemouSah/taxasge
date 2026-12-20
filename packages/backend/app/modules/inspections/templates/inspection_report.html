@@ -146,6 +146,24 @@ td { border-bottom: 1px solid #ddd; }
     <div class="section-title">{{ texts.location }}</div>
     <span class="label">GPS:</span> {{ "%.6f"|format(gps_latitude) }}, {{ "%.6f"|format(gps_longitude) }}
     {% if gps_accuracy %}(±{{ "%.0f"|format(gps_accuracy) }}m){% endif %}
+    {% if distance_m is not none %}<br><span class="label">{{ texts.distance_label }}:</span> {{ "%.0f"|format(distance_m) }} m{% endif %}
+    {% if off_site %}<br><strong>{{ texts.off_site_flag }}</strong>{% endif %}
+</div>
+{% endif %}
+
+<!-- Evidence (M3) -->
+{% if evidence %}
+<div class="section">
+    <div class="section-title">{{ texts.evidence_title }}</div>
+    {% for e in evidence %}
+    <div style="font-size:8px; font-family:monospace;">
+        {{ texts.evidence_signature if e.kind == 'signature' else texts.evidence_photo }} —
+        SHA-256 {{ e.sha256 }} — {{ texts.evidence_received }} {{ e.received }}
+        {% if e.kind == 'signature' and signature_integrity is not none %}
+        — <strong>{{ texts.integrity_ok if signature_integrity else texts.integrity_mismatch }}</strong>
+        {% endif %}
+    </div>
+    {% endfor %}
 </div>
 {% endif %}
 

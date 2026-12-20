@@ -300,6 +300,9 @@ class InspectionRepository:
         "unpaid_obligations_count", "unpaid_obligations_amount",
         "total_obligations_count",
         "agent_signature", "signature_hash", "signature_signed_at",
+        # M3 evidence (server-computed only)
+        "gps_captured_at", "gps_received_at",
+        "signature_file_path", "signature_sha256",
     })
 
     @staticmethod

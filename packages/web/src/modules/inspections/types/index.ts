@@ -19,6 +19,53 @@ export type SealReason =
   | 'decision_judiciaire'
   | 'ordre_ministeriel'
 
+/** One stored evidence file (M3, append-only ledger). */
+export interface EvidenceItem {
+  id: string
+  kind: 'photo' | 'signature'
+  sha256: string
+  original_sha256: string
+  mime_type: string
+  size_bytes: number
+  width: number | null
+  height: number | null
+  exif_taken_at: string | null
+  exif_latitude: number | null
+  exif_longitude: number | null
+  exif_distance_m: number | null
+  device_captured_at: string | null
+  server_received_at: string
+  url: string | null
+}
+
+/** Off-site inspection awaiting (or past) supervisor review (M3). */
+export interface OffSiteInspection {
+  id: string
+  inspection_date: string
+  status: string
+  result: string | null
+  distance_m: number | null
+  gps_accuracy: number | null
+  gps_received_at: string | null
+  off_site_reviewed_at: string | null
+  off_site_review_note: string | null
+  company_id: string
+  company_name: string | null
+  company_nif: string | null
+  agent_name: string | null
+  site_name: string | null
+}
+
+/** Mission template form referential served by the backend. */
+export interface MissionTemplateOptions {
+  recurrences: string[]
+  days_of_week: number[]
+  day_of_month: { min: number; max: number }
+  needs_day_of_week: string[]
+  needs_day_of_month: string[]
+  needs_anchor_date: string[]
+}
+
 export interface Inspection {
   id: string
   agent_id: string
@@ -68,6 +115,19 @@ export interface Inspection {
   /** SHA-256 signature evidence (hash of signature + signer + server time) */
   signature_hash?: string | null
   signature_signed_at?: string | null
+  /** M3: SHA-256 of the stored signature file */
+  signature_sha256?: string | null
+  /** M3: device fix time / server reception time of the GPS position */
+  gps_captured_at?: string | null
+  gps_received_at?: string | null
+  /** M3: distance to the company's recorded position (m) */
+  distance_m?: number | null
+  /** M3: farther than FIELD_OFFSITE_DISTANCE_M — flagged, never blocked */
+  off_site?: boolean
+  off_site_reviewed_at?: string | null
+  off_site_review_note?: string | null
+  /** M3: append-only evidence ledger */
+  evidence?: EvidenceItem[]
 
   payment_collected: boolean
   payment_id?: string

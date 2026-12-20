@@ -4754,6 +4754,16 @@ window.__I18N__.es = {
     "next": "Siguiente: Trabajo terreno OMS →"
   },
   "page69": {
+    "s9": {
+      "title": "9. Pruebas de terreno: fotos, GPS y firma",
+      "intro": "Cada control deja <strong>pruebas verificables</strong>. El servidor las guarda con su huella SHA-256 y su propia hora de recepción; nada se puede borrar ni modificar después.",
+      "l1": "<strong>Foto obligatoria</strong> — al menos una foto antes de terminar un control <em>no conforme</em>, emitir un requerimiento o proponer un precinto (regla <code>FIELD_PHOTO_REQUIRED_RESULTS</code>). Sin foto, el botón queda bloqueado y un aviso le lleva a la ficha para tomarla.",
+      "l2": "<strong>Fotos verificadas</strong> — solo se aceptan imágenes reales (JPEG, PNG, WebP, máx. 5 MB, 10 por control). La posición y la hora EXIF se comparan con el GPS del control y luego se eliminan de la copia guardada.",
+      "l3": "<strong>GPS</strong> — la precisión se muestra en la ficha. Si supera 50 m (<code>FIELD_GPS_MAX_ACCURACY_M</code>), pulse <strong>Volver a capturar GPS</strong> al aire libre.",
+      "l4": "<strong>Posición de la empresa</strong> — la primera visita precisa registra la posición de la empresa; nunca se sobrescribe después.",
+      "l5": "<strong>Fuera del sitio</strong> — a más de 150 m (<code>FIELD_OFFSITE_DISTANCE_M</code>) de esa posición, el control se marca «fuera del sitio» para el supervisor. No se bloquea.",
+      "l6": "<strong>Firma</strong> — la firma se guarda como archivo con su huella SHA-256; ambas figuran en el informe PDF."
+    },
     "s8": {
       "title": "8. Mi itinerario: las empresas planificadas de la misión",
       "intro": "Cuando el supervisor aprueba el <strong>plan semanal</strong>, cada misión trae la lista ordenada de empresas que el agente debe controlar ese día. En la tarjeta <em>Mi misión</em> de la pantalla de inicio, pulse <strong>Ver mi itinerario</strong> (o abra la notificación de asignación).",
@@ -5268,6 +5278,14 @@ window.__I18N__.es = {
       "next": "Siguiente: Supervisor Inspecciones →"
     },
     "page74": {
+    "s10": {
+      "title": "10. Pruebas de terreno e inspecciones fuera del sitio",
+      "intro": "Pestaña <em>Precintos</em> → botón <strong>Inspecciones fuera del sitio</strong>, y bloque <strong>Pruebas de terreno</strong> en la ficha de cada inspección.",
+      "l1": "<strong>Registro de pruebas</strong> — fotos y archivo de firma con huella SHA-256, hora de recepción del servidor, hora del dispositivo y distancia EXIF. El registro es de solo adición (garantizado por la base de datos) y las huellas figuran en el informe PDF con el control de integridad de la firma.",
+      "l2": "<strong>Fuera del sitio</strong> — una inspección a más de <code>FIELD_OFFSITE_DISTANCE_M</code> (150 m) de la posición registrada de la empresa se señala, nunca se bloquea. Ábrala y pulse <strong>Justificar</strong> (mínimo 10 caracteres): la acción queda en la auditoría.",
+      "l3": "<strong>Posición errónea</strong> — si la posición registrada de la empresa es falsa, <strong>Restablecer la posición</strong> (motivo obligatorio, auditado) la borra; la próxima visita precisa la vuelve a capturar.",
+      "l4": "<strong>Asistente</strong> — el asistente supervisor puede listar las inspecciones fuera del sitio de su sede (<code>list_off_site_inspections</code>, solo lectura)."
+    },
       "s9": {
         "title": "9. Plan semanal de controles, cobertura y ausencias",
         "intro": "Menú <em>Inspecciones → Misiones</em>, pestaña <strong>Plan semanal</strong>. Cada semana (por defecto el jueves, regla <code>FIELD_PLAN_GENERATION_WEEKDAY</code>) el sistema <strong>propone</strong> el plan de la semana siguiente para su sede y le avisa. <strong>Nunca se aprueba solo</strong>: usted lo revisa, lo ajusta y lo aprueba.",

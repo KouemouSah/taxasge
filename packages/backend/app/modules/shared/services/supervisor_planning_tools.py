@@ -132,11 +132,36 @@ async def coverage_gaps(db, **kwargs) -> dict:
     }
 
 
+async def list_off_site_inspections(db, **kwargs) -> dict:
+    """M3: inspections farther than FIELD_OFFSITE_DISTANCE_M from the
+    company's recorded position, in the caller's scope (read only: the
+    review itself stays a human action with a justification)."""
+    from app.modules.inspections.services.field_evidence_service import FieldEvidenceService
+
+    ctx = await _ctx(db, kwargs)
+    reviewed = bool(kwargs.get("reviewed", False))
+    items = await FieldEvidenceService.off_site_list(
+        db, ctx, reviewed=reviewed, limit=_limit(kwargs.get("limit"), 20),
+    )
+    return {
+        "reviewed": reviewed,
+        "count": len(items),
+        "items": [{
+            "inspection_id": str(i["id"]), "date": str(i["inspection_date"]),
+            "company": i["company_name"], "agent": i["agent_name"], "site": i["site_name"],
+            "distance_m": float(i["distance_m"]) if i["distance_m"] is not None else None,
+            "gps_accuracy_m": float(i["gps_accuracy"]) if i["gps_accuracy"] is not None else None,
+            "status": i["status"], "review_note": i["off_site_review_note"],
+        } for i in items],
+    }
+
+
 PLANNING_FUNCTION_MAP = {
     "explain_plan": explain_plan,
     "propose_plan": propose_plan,
     "adjust_targets": adjust_targets,
     "coverage_gaps": coverage_gaps,
+    "list_off_site_inspections": list_off_site_inspections,
 }
 
 PLANNING_FUNC_DECLS: list = []
@@ -146,6 +171,7 @@ if _VERTEX:
         FunctionDeclaration(name="propose_plan", description="Genera o regenera el BORRADOR del plan semanal (nunca lo aprueba)", parameters={"type": "object", "properties": {"week_start": {"type": "string"}, "regenerate": {"type": "boolean"}}}),
         FunctionDeclaration(name="adjust_targets", description="Ajusta una empresa del borrador: retirar/restaurar, cambiar de agente o de día", parameters={"type": "object", "properties": {"draft_id": {"type": "string"}, "item_id": {"type": "string"}, "agent_id": {"type": "string"}, "day": {"type": "string", "description": "AAAA-MM-DD"}, "removed": {"type": "boolean"}}, "required": ["draft_id", "item_id"]}),
         FunctionDeclaration(name="coverage_gaps", description="Cobertura de control de la sede (licencias controladas en la ventana de cobertura) y empresas de mayor riesgo sin control", parameters={"type": "object", "properties": {"limit": {"type": "integer"}}}),
+        FunctionDeclaration(name="list_off_site_inspections", description="Inspecciones realizadas lejos de la posición registrada de la empresa (fuera de sitio), por revisar o revisadas", parameters={"type": "object", "properties": {"reviewed": {"type": "boolean"}, "limit": {"type": "integer"}}}),
     ]
 
 PLANNING_PROMPT_FRAGMENT = """
@@ -156,6 +182,7 @@ HERRAMIENTAS DE PLANIFICACION DE CONTROLES (plan semanal de su sede):
 | propose_plan | Genera/regenera el BORRADOR (nunca aprueba) |
 | adjust_targets | Retira, restaura o mueve una empresa del borrador |
 | coverage_gaps | Cobertura anual y empresas de mayor riesgo sin control |
+| list_off_site_inspections | Inspecciones fuera de sitio (distancia > umbral); la revisión la hace el supervisor con motivo |
 La aprobacion del plan la hace siempre el supervisor en la pantalla Misiones > Plan semanal.
 Motivos de riesgo: OVERDUE_DEBT, UNPAID_DEBT, PLAN_DEFAULTED, INSTALMENT_OVERDUE, MED_EXPIRED,
 MED_OPEN, SEAL_HISTORY, NEVER_INSPECTED, COVERAGE_DUE, COVERAGE_SOON, RECENTLY_INSPECTED,

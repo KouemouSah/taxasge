@@ -4,7 +4,6 @@ Aggregation queries for agent performance, zone coverage, trends,
 comparisons, and priority zone scoring.
 """
 
-import asyncio
 import logging
 from datetime import date, timedelta
 from typing import Dict, List, Optional, Tuple

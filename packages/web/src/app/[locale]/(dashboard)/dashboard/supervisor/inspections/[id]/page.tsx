@@ -13,7 +13,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { useToast } from '@/hooks/use-toast'
 import {
-  ArrowLeft, Building2, User, Calendar, MapPin, Camera,
+  ArrowLeft, Building2, User, Calendar, MapPin,
   FileText, CheckCircle2, XCircle, AlertTriangle, Clock,
   Shield, MessageSquare, Eye, RefreshCw,
 } from 'lucide-react'
@@ -27,21 +27,22 @@ import type { Inspection } from '@/modules/inspections/types'
 import {
   InspectionReasonAction, InspectionLifecycleBanners,
 } from '@/modules/inspections/components/InspectionReasonAction'
+import { InspectionEvidencePanel } from '@/modules/inspections/components/InspectionEvidencePanel'
 
 const RESULT_CONFIG: Record<string, { color: string; icon: typeof CheckCircle2; label: string }> = {
-  conforme: { color: 'bg-green-100 text-green-800', icon: CheckCircle2, label: 'Conforme' },
-  non_conforme: { color: 'bg-red-100 text-red-800', icon: XCircle, label: 'Non conforme' },
-  pending: { color: 'bg-yellow-100 text-yellow-800', icon: Clock, label: 'En attente' },
+  conforme: { color: 'bg-success-subtle text-success-subtle-foreground', icon: CheckCircle2, label: 'Conforme' },
+  non_conforme: { color: 'bg-destructive-subtle text-destructive-subtle-foreground', icon: XCircle, label: 'Non conforme' },
+  pending: { color: 'bg-warning-subtle text-warning-subtle-foreground', icon: Clock, label: 'En attente' },
 }
 
 const STATUS_CONFIG: Record<string, { color: string; label: string }> = {
-  in_progress: { color: 'bg-blue-100 text-blue-800', label: 'En cours' },
-  completed: { color: 'bg-green-100 text-green-800', label: 'Termine' },
-  mise_en_demeure: { color: 'bg-orange-100 text-orange-800', label: 'Mise en demeure' },
-  seal_proposed: { color: 'bg-purple-100 text-purple-800', label: 'Scelle propose' },
-  seal_approved: { color: 'bg-emerald-100 text-emerald-800', label: 'Scelle approuve' },
-  seal_rejected: { color: 'bg-red-100 text-red-800', label: 'Scelle rejete' },
-  cancelled: { color: 'bg-gray-100 text-gray-800', label: 'Annule' },
+  in_progress: { color: 'bg-info-subtle text-info-subtle-foreground', label: 'En cours' },
+  completed: { color: 'bg-success-subtle text-success-subtle-foreground', label: 'Termine' },
+  mise_en_demeure: { color: 'bg-warning-subtle text-warning-subtle-foreground', label: 'Mise en demeure' },
+  seal_proposed: { color: 'bg-info-subtle text-info-subtle-foreground', label: 'Scelle propose' },
+  seal_approved: { color: 'bg-success-subtle text-success-subtle-foreground', label: 'Scelle approuve' },
+  seal_rejected: { color: 'bg-destructive-subtle text-destructive-subtle-foreground', label: 'Scelle rejete' },
+  cancelled: { color: 'bg-muted text-muted-foreground', label: 'Annule' },
 }
 
 export default function InspectionDetailPage() {
@@ -135,12 +136,12 @@ export default function InspectionDetailPage() {
         </Card>
         <Card className="p-3">
           <div className="text-xs text-muted-foreground">{t('detail.amount')}</div>
-          <p className="text-xl font-bold text-red-700">{Number(data.unpaid_obligations_amount || 0).toLocaleString()} XAF</p>
+          <p className="text-xl font-bold text-destructive">{Number(data.unpaid_obligations_amount || 0).toLocaleString()} XAF</p>
         </Card>
         <Card className="p-3">
           <div className="text-xs text-muted-foreground">{t('detail.payment')}</div>
           <p className="text-xl font-bold">{data.payment_collected ?
-            <span className="text-green-700">{Number(data.payment_amount || 0).toLocaleString()} XAF</span> :
+            <span className="text-success">{Number(data.payment_amount || 0).toLocaleString()} XAF</span> :
             <span className="text-muted-foreground">--</span>}
           </p>
         </Card>
@@ -186,23 +187,23 @@ export default function InspectionDetailPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <p className="text-xs text-muted-foreground mb-1">{t('detail.declared')}</p>
-                  <p className="text-sm font-medium bg-blue-50 dark:bg-blue-950/20 rounded p-2">
+                  <p className="text-sm font-medium bg-info-subtle rounded p-2">
                     {data.activity_declared || '--'}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground mb-1">{t('detail.observed')}</p>
-                  <p className="text-sm font-medium bg-amber-50 dark:bg-amber-950/20 rounded p-2">
+                  <p className="text-sm font-medium bg-warning-subtle rounded p-2">
                     {data.activity_observed || '--'}
                   </p>
                 </div>
               </div>
               <div className="mt-2 flex items-center gap-2 text-xs">
                 {data.activity_conforme === true && (
-                  <Badge className="bg-green-100 text-green-800"><CheckCircle2 className="h-3 w-3 mr-1" />{t('detail.activityMatch')}</Badge>
+                  <Badge className="bg-success-subtle text-success-subtle-foreground"><CheckCircle2 className="h-3 w-3 mr-1" />{t('detail.activityMatch')}</Badge>
                 )}
                 {data.activity_conforme === false && (
-                  <Badge className="bg-red-100 text-red-800"><XCircle className="h-3 w-3 mr-1" />{t('detail.activityMismatch')}</Badge>
+                  <Badge className="bg-destructive-subtle text-destructive-subtle-foreground"><XCircle className="h-3 w-3 mr-1" />{t('detail.activityMismatch')}</Badge>
                 )}
               </div>
             </CardContent>
@@ -234,7 +235,7 @@ export default function InspectionDetailPage() {
               <CardContent className="space-y-2">
                 {data.seal_reason && <p className="text-sm"><span className="text-muted-foreground">{t('detail.sealReason')}:</span> {data.seal_reason}</p>}
                 {data.seal_notes && <p className="text-sm bg-muted/30 rounded p-2">{data.seal_notes}</p>}
-                {data.seal_rejection_reason && <p className="text-sm text-red-600">{t('detail.rejectionReason')}: {data.seal_rejection_reason}</p>}
+                {data.seal_rejection_reason && <p className="text-sm text-destructive">{t('detail.rejectionReason')}: {data.seal_rejection_reason}</p>}
                 {data.seal_approved_at && <p className="text-xs text-muted-foreground">{t('detail.approvedAt')}: {fmtDate(data.seal_approved_at)}</p>}
                 {data.status === 'seal_approved' && data.seal_applied && (
                   <div className="pt-2 space-y-1">
@@ -248,9 +249,9 @@ export default function InspectionDetailPage() {
 
           {/* MED Section */}
           {data.mise_en_demeure_issued && (
-            <Card className="border-orange-200">
+            <Card className="border-warning">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2 text-orange-700">
+                <CardTitle className="text-sm flex items-center gap-2 text-warning-subtle-foreground">
                   <AlertTriangle className="h-4 w-4" />
                   {t('detail.medSection')}
                 </CardTitle>
@@ -269,29 +270,8 @@ export default function InspectionDetailPage() {
 
         {/* Right: Photos + GPS (1 col) */}
         <div className="space-y-4">
-          {/* Photos */}
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <Camera className="h-4 w-4" />
-                {t('detail.photos')} ({data.photos.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {data.photos.length === 0 ? (
-                <p className="text-xs text-muted-foreground italic">{t('detail.noPhotos')}</p>
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  {data.photos.map((url, i) => (
-                    <a key={i} href={url} target="_blank" rel="noopener noreferrer"
-                      className="block aspect-square rounded-lg overflow-hidden border hover:ring-2 hover:ring-primary transition-all">
-                      <img src={url} alt={`Photo ${i + 1}`} className="w-full h-full object-cover" />
-                    </a>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {/* Field evidence (M3): photos, signature file, off-site flag */}
+          <InspectionEvidencePanel inspection={data} onChanged={fetch} />
 
           {/* GPS Map placeholder */}
           {data.gps_latitude && data.gps_longitude && (

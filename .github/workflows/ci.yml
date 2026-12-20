@@ -104,11 +104,12 @@ jobs:
         working-directory: packages/web
         run: npm run type-check
 
-      # Unit/security tests (sanitizer, next.config guard). Scoped to src/__tests__:
-      # e2e/*.spec.ts are Playwright specs, not Jest.
+      # Unit/security tests: every Jest suite under src/ (src/__tests__ AND the
+      # module suites src/modules/*/__tests__, which were not run before).
+      # e2e/*.spec.ts are Playwright specs, not Jest — kept out by the src root.
       - name: Run unit and security tests (Jest)
         working-directory: packages/web
-        run: npx jest src/__tests__ --ci
+        run: npx jest src --ci
 
       - name: Check i18n key parity (ES/FR/EN)
         run: |

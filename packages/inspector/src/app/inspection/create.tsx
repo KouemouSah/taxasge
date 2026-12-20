@@ -72,6 +72,7 @@ export default function CreateInspectionScreen() {
             gps_latitude: location.latitude,
             gps_longitude: location.longitude,
             gps_accuracy: location.accuracy ?? undefined,
+            gps_captured_at: location.timestamp,
           });
         } catch {
           // GPS update failure is non-blocking — inspection was created successfully

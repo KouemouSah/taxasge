@@ -18,6 +18,8 @@ import { apiErrorMessage } from '@core/api/errors';
 import { hapticSuccess, hapticError } from '@core/utils/haptics';
 import { useInspectionDetail, useCompleteInspection, useUpdateInspection } from '@modules/inspections/services/inspections-hooks';
 import { SignaturePad, type SignatureResult } from '@modules/signature/components/signature-pad';
+import { PhotoRequiredNotice } from '@modules/inspections/components/photo-required-notice';
+import { livePhotoCount, photoRequired } from '@modules/inspections/services/evidence-utils';
 
 export default function CompleteInspectionScreen() {
   const { t } = useTranslation();
@@ -84,6 +86,12 @@ export default function CompleteInspectionScreen() {
       ],
     );
   }, [id, signatureResult, signatureSaved, notes, predictedResult, completeMutation, updateMutation, t]);
+
+  // M3: the server refuses this step without a photo — say so before submitting.
+  const needsPhoto = photoRequired(
+    predictedResult,
+    livePhotoCount(inspection?.evidence, inspection?.photos.length ?? 0),
+  );
 
   if (isLoading || !inspection) return <LoadingScreen />;
 
@@ -195,6 +203,8 @@ export default function CompleteInspectionScreen() {
           />
         </View>
 
+        {needsPhoto ? <PhotoRequiredNotice inspectionId={id ?? ''} /> : null}
+
         {error ? (
           <Text variant="bodyMedium" style={{ color: colors.error, paddingHorizontal: 16 }}>{error}</Text>
         ) : null}
@@ -206,7 +216,7 @@ export default function CompleteInspectionScreen() {
             icon={signatureFailed ? 'refresh' : 'check-circle'}
             onPress={handleComplete}
             loading={completeMutation.isPending || updateMutation.isPending}
-            disabled={completeMutation.isPending || updateMutation.isPending || !signatureResult || !activityChecked}
+            disabled={completeMutation.isPending || updateMutation.isPending || !signatureResult || !activityChecked || needsPhoto}
             style={styles.submitButton}
             contentStyle={{ paddingVertical: 6 }}
           >

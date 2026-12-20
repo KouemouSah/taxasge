@@ -5083,6 +5083,16 @@ window.__I18N__.fr = {
     "next": "Suivant : Travail terrain OMS →"
   },
   "page69": {
+    "s9": {
+      "title": "9. Preuves terrain : photos, GPS et signature",
+      "intro": "Chaque contrôle laisse des <strong>preuves vérifiables</strong>. Le serveur les conserve avec leur empreinte SHA-256 et sa propre heure de réception ; rien ne peut être supprimé ni modifié ensuite.",
+      "l1": "<strong>Photo obligatoire</strong> — au moins une photo avant de terminer un contrôle <em>non conforme</em>, d'émettre une mise en demeure ou de proposer un scellé (règle <code>FIELD_PHOTO_REQUIRED_RESULTS</code>). Sans photo, le bouton reste bloqué et un avis renvoie vers la fiche pour la prendre.",
+      "l2": "<strong>Photos vérifiées</strong> — seules de vraies images sont acceptées (JPEG, PNG, WebP, 5 Mo max., 10 par contrôle). La position et l'heure EXIF sont comparées au GPS du contrôle puis retirées de la copie conservée.",
+      "l3": "<strong>GPS</strong> — la précision est affichée sur la fiche. Au-delà de 50 m (<code>FIELD_GPS_MAX_ACCURACY_M</code>), touchez <strong>Reprendre la position GPS</strong> à l'extérieur.",
+      "l4": "<strong>Position de l'entreprise</strong> — la première visite précise enregistre la position de l'entreprise ; elle n'est jamais écrasée ensuite.",
+      "l5": "<strong>Hors site</strong> — à plus de 150 m (<code>FIELD_OFFSITE_DISTANCE_M</code>) de cette position, le contrôle est signalé « hors site » au superviseur. Il n'est pas bloqué.",
+      "l6": "<strong>Signature</strong> — la signature est conservée comme fichier avec son empreinte SHA-256 ; les deux figurent sur le rapport PDF."
+    },
     "s8": {
       "title": "8. Mon itinéraire : les entreprises planifiées de la mission",
       "intro": "Quand le superviseur approuve le <strong>plan hebdomadaire</strong>, chaque mission apporte la liste ordonnée des entreprises que l'agent doit contrôler ce jour-là. Dans la carte <em>Ma mission</em> de l'accueil, touchez <strong>Voir mon itinéraire</strong> (ou ouvrez la notification d'affectation).",
@@ -5596,6 +5606,14 @@ window.__I18N__.fr = {
     "next": "Suivant : Superviseur Inspections →"
   },
   "page74": {
+    "s10": {
+      "title": "10. Preuves terrain et inspections hors site",
+      "intro": "Onglet <em>Scellés</em> → bouton <strong>Inspections hors site</strong>, et bloc <strong>Preuves terrain</strong> dans la fiche de chaque inspection.",
+      "l1": "<strong>Registre des preuves</strong> — photos et fichier de signature avec empreinte SHA-256, heure de réception serveur, heure de l'appareil et distance EXIF. Le registre est en ajout seul (garanti par la base de données) et les empreintes figurent sur le rapport PDF avec le contrôle d'intégrité de la signature.",
+      "l2": "<strong>Hors site</strong> — une inspection à plus de <code>FIELD_OFFSITE_DISTANCE_M</code> (150 m) de la position enregistrée de l'entreprise est signalée, jamais bloquée. Ouvrez-la et touchez <strong>Justifier</strong> (10 caractères minimum) : l'action est tracée dans l'audit.",
+      "l3": "<strong>Position erronée</strong> — si la position enregistrée de l'entreprise est fausse, <strong>Réinitialiser la position</strong> (motif obligatoire, audité) l'efface ; la prochaine visite précise la recapture.",
+      "l4": "<strong>Assistant</strong> — l'assistant superviseur peut lister les inspections hors site de votre site (<code>list_off_site_inspections</code>, lecture seule)."
+    },
     "s9": {
       "title": "9. Plan hebdomadaire des contrôles, couverture et absences",
       "intro": "Menu <em>Inspections → Missions</em>, onglet <strong>Plan hebdomadaire</strong>. Chaque semaine (par défaut le jeudi, règle <code>FIELD_PLAN_GENERATION_WEEKDAY</code>) le système <strong>propose</strong> le plan de la semaine suivante pour votre site et vous prévient. <strong>Il n'est jamais approuvé seul</strong> : vous le revoyez, l'ajustez et l'approuvez.",

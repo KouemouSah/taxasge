@@ -137,15 +137,15 @@ export default function MissionsPage() {
         {activeTab === 'planning' && (
           <div className="hidden md:flex items-center gap-4 text-xs text-muted-foreground">
             <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-blue-500" />
+              <span className="h-2 w-2 rounded-full bg-info" />
               {stats.planned} {t('mission.planned', { defaultMessage: 'planned' })}
             </span>
             <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-amber-500" />
+              <span className="h-2 w-2 rounded-full bg-warning" />
               {stats.inProgress} {t('mission.in_progress', { defaultMessage: 'in progress' })}
             </span>
             <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-green-500" />
+              <span className="h-2 w-2 rounded-full bg-success" />
               {stats.completed} {t('mission.completed', { defaultMessage: 'completed' })}
             </span>
           </div>

@@ -11537,6 +11537,33 @@
       "forceReason": "Motif de la clôture forcée (10 caractères min.)",
       "force": "Forcer la clôture",
       "cashWarning": "Espèces terrain non remises : {count} encaissement(s), {amount}"
+    },
+    "evidence": {
+      "title": "Preuves terrain",
+      "noPhotos": "Aucune photo enregistrée.",
+      "photoAlt": "Photo de l'inspection",
+      "signature": "Signature (fichier)",
+      "received": "Reçu par le serveur",
+      "device": "Heure de l'appareil",
+      "exifDistance": "Photo prise à {distance} m de la position de l'inspection",
+      "offSite": "Hors site : {distance} m de la position enregistrée de l'entreprise",
+      "distance": "À {distance} m de l'entreprise",
+      "meters": "{distance} m",
+      "reviewedOn": "Justifié le {date}",
+      "reviewAction": "Justifier",
+      "reviewHint": "Expliquez pourquoi cette visite hors site est acceptable (10 caractères minimum). L'action est tracée.",
+      "resetAction": "Réinitialiser la position",
+      "resetHint": "La position enregistrée de l'entreprise est erronée : elle sera effacée et recapturée à la prochaine visite précise. Action tracée.",
+      "reason": "Justification",
+      "reasonTooShort": "{min} caractères minimum.",
+      "reviewDone": "Visite hors site justifiée",
+      "resetDone": "Position de l'entreprise réinitialisée",
+      "ledgerHint": "Registre en ajout seul : les empreintes SHA-256 figurent aussi sur le rapport PDF.",
+      "queueTitle": "Inspections hors site",
+      "queueOpen": "À justifier",
+      "queueReviewed": "Justifiées",
+      "queueHint": "Signalées lorsque la position GPS est trop éloignée de celle de l'entreprise. Jamais bloquées : ouvrez l'inspection pour justifier.",
+      "queueEmpty": "Aucune inspection hors site."
     }
   },
   "paymentResult": {

@@ -84,8 +84,8 @@ jobs:
       # mission templates moved to i18n), inspector 47 / 1.
       - name: audit all packages
         env:
-          WEB_MAX_ERRORS: '4040'
-          WEB_MAX_WARNINGS: '445'
+          WEB_MAX_ERRORS: '4014'
+          WEB_MAX_WARNINGS: '444'
           MOBILE_MAX_ERRORS: '288'
           MOBILE_MAX_WARNINGS: '1'
           INSPECTOR_MAX_ERRORS: '47'

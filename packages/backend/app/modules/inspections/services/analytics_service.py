@@ -14,7 +14,6 @@ from app.modules.inspections.repositories.analytics_repository import (
 )
 from app.modules.inspections.services.inspection_service import (
     InspectionService,
-    _log_audit,
 )
 
 logger = logging.getLogger(__name__)

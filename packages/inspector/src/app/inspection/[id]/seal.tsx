@@ -15,6 +15,8 @@ import { apiErrorMessage } from '@core/api/errors';
 import { hapticHeavy, hapticError } from '@core/utils/haptics';
 import { LoadingScreen } from '@components/ui/loading-screen';
 import { useInspectionDetail, useProposeSeal } from '@modules/inspections/services/inspections-hooks';
+import { PhotoRequiredNotice } from '@modules/inspections/components/photo-required-notice';
+import { livePhotoCount, photoRequired } from '@modules/inspections/services/evidence-utils';
 import type { SealReason } from '@modules/inspections/types/inspection.types';
 
 const SEAL_REASONS: { value: SealReason; key: string }[] = [
@@ -74,6 +76,12 @@ export default function SealProposeScreen() {
       ],
     );
   }, [reason, notes, sealMutation, t]);
+
+  // M3: the server refuses this step without a photo — say so before submitting.
+  const needsPhoto = photoRequired(
+    'seal',
+    livePhotoCount(inspection?.evidence, inspection?.photos.length ?? 0),
+  );
 
   if (isLoading || !inspection) return <LoadingScreen />;
 
@@ -142,6 +150,8 @@ export default function SealProposeScreen() {
           />
         </View>
 
+        {needsPhoto ? <PhotoRequiredNotice inspectionId={id ?? ''} /> : null}
+
         {error ? (
           <Text variant="bodyMedium" style={{ color: colors.error, paddingHorizontal: 16 }}>{error}</Text>
         ) : null}
@@ -152,7 +162,7 @@ export default function SealProposeScreen() {
             icon="lock"
             onPress={handleSubmit}
             loading={sealMutation.isPending}
-            disabled={sealMutation.isPending || !reason}
+            disabled={sealMutation.isPending || !reason || needsPhoto}
             buttonColor={custom.status.sealProposed as string}
             style={styles.submitButton}
             contentStyle={{ paddingVertical: 6 }}

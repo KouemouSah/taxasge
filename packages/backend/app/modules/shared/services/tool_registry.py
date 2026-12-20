@@ -13,10 +13,19 @@ Supports 3 dispatch patterns:
 Registry is populated at module import time (lazy imports avoid circular deps).
 """
 
+import importlib
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from loguru import logger
+
+
+def _require(module: str, name: str) -> None:
+    """Availability check of an optional agent: import `module` and make sure
+    it exposes `name`. Raises ImportError like the `from … import` it replaces
+    (the caller then skips the registration)."""
+    if not hasattr(importlib.import_module(module), name):
+        raise ImportError(f"cannot import name {name!r} from {module!r}")
 
 
 @dataclass
@@ -531,9 +540,8 @@ def _register_chatbot_rag(registry: ToolRegistry) -> None:
 def _register_document_processor(registry: ToolRegistry) -> None:
     """Register Gemini document processor (OCR extraction + validation)."""
     try:
-        from app.modules.service_requests.services.gemini_document_processor import (
-            gemini_document_processor,
-        )
+        _require("app.modules.service_requests.services.gemini_document_processor",
+                 "gemini_document_processor")
 
         async def _process(question: str = "", context: dict = None, **kwargs) -> dict:
             return {"info": "Document processor requires file_id, use via batch_classifier or service_requests."}
@@ -550,9 +558,8 @@ def _register_document_processor(registry: ToolRegistry) -> None:
 def _register_batch_classifier(registry: ToolRegistry) -> None:
     """Register batch document classifier (3-phase: classify → match → extract)."""
     try:
-        from app.modules.batch_requests.services.document_classifier import (
-            batch_document_classifier,
-        )
+        _require("app.modules.batch_requests.services.document_classifier",
+                 "batch_document_classifier")
 
         async def _process(question: str = "", context: dict = None, **kwargs) -> dict:
             return {"info": "Batch classifier requires session_id and files, use via batch_requests API."}
@@ -569,7 +576,7 @@ def _register_batch_classifier(registry: ToolRegistry) -> None:
 def _register_enrichment(registry: ToolRegistry) -> None:
     """Register enrichment agent (service description generation)."""
     try:
-        from app.modules.enrichment.services.enrichment_service import EnrichmentService  # noqa: F401 — availability check
+        _require("app.modules.enrichment.services.enrichment_service", "EnrichmentService")
 
         async def _process(question: str = "", context: dict = None, **kwargs) -> dict:
             return {"info": "Enrichment service processes batches via /enrichment/admin/ API."}
@@ -606,7 +613,7 @@ def _register_briefing(registry: ToolRegistry) -> None:
 def _register_routing(registry: ToolRegistry) -> None:
     """Register LLM routing agent (intelligent agent selection)."""
     try:
-        from app.modules.assignment.services.llm_routing_service import llm_routing_service
+        _require("app.modules.assignment.services.llm_routing_service", "llm_routing_service")
 
         async def _process(question: str = "", context: dict = None, **kwargs) -> dict:
             return {"info": "Routing service requires LLMRoutingContext, use via assignment API."}
@@ -623,7 +630,7 @@ def _register_routing(registry: ToolRegistry) -> None:
 def _register_company_classifier(registry: ToolRegistry) -> None:
     """Register company classification agent (rules + LLM hybrid)."""
     try:
-        from app.modules.companies.services.classification_agent import classification_agent
+        _require("app.modules.companies.services.classification_agent", "classification_agent")
 
         async def _process(question: str = "", context: dict = None, **kwargs) -> dict:
             return {

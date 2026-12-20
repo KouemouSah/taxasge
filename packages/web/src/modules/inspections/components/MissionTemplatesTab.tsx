@@ -26,20 +26,14 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import { inspectionApi } from '@/modules/inspections/services/api'
-import type { MissionTemplate } from '@/modules/inspections/types'
+import type { MissionTemplate, MissionTemplateOptions } from '@/modules/inspections/types'
 
 interface Props {
   locationFilter?: string
 }
 
-const RECURRENCE_COLORS: Record<string, string> = {
-  daily: 'bg-blue-100 text-blue-800',
-  weekly: 'bg-green-100 text-green-800',
-  biweekly: 'bg-purple-100 text-purple-800',
-  monthly: 'bg-orange-100 text-orange-800',
-}
-
-const DAYS_OF_WEEK_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+// i18n keys of the day indexes served by the backend (0 = Monday).
+const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 
 export function MissionTemplatesTab({ locationFilter: _locationFilter }: Props) {
   const t = useTranslations('inspection')
@@ -58,6 +52,17 @@ export function MissionTemplatesTab({ locationFilter: _locationFilter }: Props) 
   const [formTarget, setFormTarget] = useState(10)
   const [formNotes, setFormNotes] = useState('')
   const [creating, setCreating] = useState(false)
+  // Form referential (recurrences, days, bounds) served by the backend.
+  const [options, setOptions] = useState<MissionTemplateOptions | null>(null)
+
+  useEffect(() => {
+    inspectionApi.templateOptions().then(setOptions).catch(() => {
+      toast.error(t('common.error', { defaultMessage: 'Error' }))
+    })
+  }, [t])
+  const needsDow = !!options?.needs_day_of_week.includes(formRecurrence)
+  const needsDom = !!options?.needs_day_of_month.includes(formRecurrence)
+  const needsAnchor = !!options?.needs_anchor_date.includes(formRecurrence)
 
   const fetchTemplates = useCallback(async () => {
     try {
@@ -80,9 +85,9 @@ export function MissionTemplatesTab({ locationFilter: _locationFilter }: Props) 
       await inspectionApi.createTemplate({
         name: formName.trim(),
         recurrence: formRecurrence,
-        day_of_week: ['weekly', 'biweekly'].includes(formRecurrence) ? formDayOfWeek : undefined,
-        day_of_month: formRecurrence === 'monthly' ? formDayOfMonth : undefined,
-        anchor_date: formRecurrence === 'biweekly' && formAnchor ? formAnchor : undefined,
+        day_of_week: needsDow ? formDayOfWeek : undefined,
+        day_of_month: needsDom ? formDayOfMonth : undefined,
+        anchor_date: needsAnchor && formAnchor ? formAnchor : undefined,
         target_inspections_per_agent: formTarget,
         notes: formNotes.trim() || undefined,
       })
@@ -96,7 +101,7 @@ export function MissionTemplatesTab({ locationFilter: _locationFilter }: Props) 
     } finally {
       setCreating(false)
     }
-  }, [formName, formRecurrence, formDayOfWeek, formDayOfMonth, formAnchor, formTarget, formNotes, t, fetchTemplates])
+  }, [formName, formRecurrence, formDayOfWeek, formDayOfMonth, formAnchor, formTarget, formNotes, needsDow, needsDom, needsAnchor, t, fetchTemplates])
 
   const handleToggle = useCallback(async (tpl: MissionTemplate) => {
     try {
@@ -165,12 +170,12 @@ export function MissionTemplatesTab({ locationFilter: _locationFilter }: Props) 
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-1">
                     <span className="font-medium">{tpl.name}</span>
-                    <Badge className={RECURRENCE_COLORS[tpl.recurrence] ?? ''} variant="secondary">
+                    <Badge variant="secondary">
                       {t(`missions.${tpl.recurrence}`, { defaultMessage: tpl.recurrence })}
                     </Badge>
                     {tpl.day_of_week != null && (
                       <span className="text-xs text-muted-foreground">
-                        {t(`missions.days.${DAYS_OF_WEEK_KEYS[tpl.day_of_week]}`, { defaultMessage: DAYS_OF_WEEK_KEYS[tpl.day_of_week] })}
+                        {t(`missions.days.${DAY_KEYS[tpl.day_of_week]}`, { defaultMessage: DAY_KEYS[tpl.day_of_week] })}
                       </span>
                     )}
                     {tpl.day_of_month != null && (
@@ -237,36 +242,35 @@ export function MissionTemplatesTab({ locationFilter: _locationFilter }: Props) 
               <Select value={formRecurrence} onValueChange={setFormRecurrence}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="daily">{t('missions.daily', { defaultMessage: 'Daily' })}</SelectItem>
-                  <SelectItem value="weekly">{t('missions.weekly', { defaultMessage: 'Weekly' })}</SelectItem>
-                  <SelectItem value="biweekly">{t('missions.biweekly', { defaultMessage: 'Biweekly' })}</SelectItem>
-                  <SelectItem value="monthly">{t('missions.monthly', { defaultMessage: 'Monthly' })}</SelectItem>
+                  {(options?.recurrences ?? []).map(rec => (
+                    <SelectItem key={rec} value={rec}>{t(`missions.${rec}`, { defaultMessage: rec })}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
-            {['weekly', 'biweekly'].includes(formRecurrence) && (
+            {needsDow && (
               <div>
                 <Label>{t('missions.dayOfWeek', { defaultMessage: 'Day of week' })}</Label>
                 <Select value={String(formDayOfWeek)} onValueChange={v => setFormDayOfWeek(Number(v))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {DAYS_OF_WEEK_KEYS.map((day, i) => (
-                      <SelectItem key={i} value={String(i)}>{t(`missions.days.${day}`, { defaultMessage: day })}</SelectItem>
+                    {(options?.days_of_week ?? []).map(i => (
+                      <SelectItem key={i} value={String(i)}>{t(`missions.days.${DAY_KEYS[i]}`, { defaultMessage: DAY_KEYS[i] })}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
             )}
-            {formRecurrence === 'biweekly' && (
+            {needsAnchor && (
               <div>
                 <Label htmlFor="tpl-anchor">{t('missions.anchorDate', { defaultMessage: 'First week of the cycle' })}</Label>
                 <Input id="tpl-anchor" type="date" value={formAnchor} onChange={e => setFormAnchor(e.target.value)} />
               </div>
             )}
-            {formRecurrence === 'monthly' && (
+            {needsDom && (
               <div>
                 <Label>{t('missions.dayOfMonth', { defaultMessage: 'Day of month' })}</Label>
-                <Input type="number" min={1} max={28} value={formDayOfMonth} onChange={e => setFormDayOfMonth(Number(e.target.value))} />
+                <Input type="number" min={options?.day_of_month.min ?? 1} max={options?.day_of_month.max ?? 28} value={formDayOfMonth} onChange={e => setFormDayOfMonth(Number(e.target.value))} />
               </div>
             )}
             <div>

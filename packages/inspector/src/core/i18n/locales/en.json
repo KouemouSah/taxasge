@@ -353,7 +353,27 @@
     "MISSION_NOT_IN_PROGRESS": "The mission is not in progress.",
     "AGENT_STATUS_TRANSITION": "Status change not allowed.",
     "SEAL_NOT_APPLIED": "There is no applied seal to lift.",
-    "SEAL_LIFT_REASON_REQUIRED": "The formal notice is not settled: give the justification (at least 10 characters)."
+    "SEAL_LIFT_REASON_REQUIRED": "The formal notice is not settled: give the justification (at least 10 characters).",
+    "INSPECTION_CLOSED": "The inspection no longer accepts changes.",
+    "PHOTO_LIMIT": "The maximum number of photos was reached.",
+    "PHOTO_REQUIRED": "At least one photo is required for this outcome (non-compliant, formal notice or seal).",
+    "EVIDENCE_EMPTY": "The file is empty.",
+    "EVIDENCE_TOO_LARGE": "The file is too large.",
+    "EVIDENCE_NOT_AN_IMAGE": "The file is not a valid JPEG, PNG or WebP image.",
+    "EVIDENCE_DUPLICATE": "This photo is already recorded.",
+    "EVIDENCE_NOT_FOUND": "Evidence not found.",
+    "EVIDENCE_URL_NOT_ALLOWED": "Photos must be uploaded as files, not links.",
+    "SIGNATURE_INVALID": "The signature is not a valid image.",
+    "DEVICE_TIME_INVALID": "The device time is not valid.",
+    "GPS_INCOMPLETE": "The GPS position is incomplete.",
+    "GPS_OUT_OF_RANGE": "The GPS position is not valid.",
+    "SUPERVISOR_ONLY": "Supervisor-only action.",
+    "REVIEW_NOTE_REQUIRED": "Give a reason of at least 10 characters.",
+    "NOT_OFF_SITE": "This inspection is not flagged off site.",
+    "ALREADY_REVIEWED": "Already reviewed.",
+    "COMPANY_NOT_FOUND": "Company not found.",
+    "COMPANY_NO_POSITION": "The company has no recorded position.",
+    "STORAGE_UNAVAILABLE": "Storage is unavailable; retry."
   },
   "mission": {
     "myMission": "My mission",
@@ -495,5 +515,19 @@
       "LICENCE_PAID": "Licence paid",
       "CARRIED_OVER": "Not visited last week"
     }
+  },
+  "evidence": {
+    "photoRequired": "At least one photo is required before this step. Take a photo of the premises.",
+    "takePhoto": "Take a photo",
+    "gpsRecapture": "Capture GPS again",
+    "gpsImprecise": "Accuracy too low (> {{max}} m): move outdoors and retry.",
+    "gpsPrecise": "Precise position",
+    "offSite": "Off site: {{distance}} m from the company's recorded position. The supervisor will be notified.",
+    "distance": "Distance to the company: {{distance}} m",
+    "uploadFailed": "Photo upload failed. You can retry.",
+    "removeTitle": "Remove photo",
+    "removeBody": "The photo will be removed from the inspection. Its fingerprint stays in the evidence ledger.",
+    "removeConfirm": "Remove",
+    "removeFailed": "The photo could not be removed. Try again."
   }
 }

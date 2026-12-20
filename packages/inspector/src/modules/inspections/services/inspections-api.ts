@@ -42,10 +42,11 @@ export interface UpdateInspectionRequest {
   activity_conforme?: boolean;
   activity_declared?: string;
   activity_observed?: string;
-  photos?: string[];
   gps_latitude?: number;
   gps_longitude?: number;
   gps_accuracy?: number;
+  /** Device fix time (epoch ms); the server records its own reception time. */
+  gps_captured_at?: number;
   notes?: string;
   agent_signature?: string;
 }
@@ -60,10 +61,10 @@ export interface MiseEnDemeureRequest {
   notes?: string;
 }
 
+/** The seal photo is the latest photo uploaded through POST /photos (M3). */
 export interface SealProposeRequest {
   reason: string;
   notes?: string;
-  photo?: string;
 }
 
 export interface SealApproveRequest {
@@ -80,10 +81,13 @@ export interface FieldCollectRequest {
 }
 
 export interface PhotoUploadResponse {
-  url: string;
-  file_path: string;
+  evidence_id: string;
+  url: string | null;
+  sha256: string;
   file_size: number;
-  photo_index: number;
+  server_received_at: string;
+  exif_distance_m: number | null;
+  photo_count: number;
 }
 
 export interface ReconciliationItem {
@@ -189,9 +193,9 @@ export const inspectionsApi = {
   uploadPhoto: (id: string, formData: FormData, onProgress?: (p: number) => void) =>
     apiUpload<PhotoUploadResponse>(API_ENDPOINTS.inspections.photos(id), formData, onProgress),
 
-  deletePhoto: (id: string, photoIndex: number) =>
+  deletePhoto: (id: string, evidenceId: string) =>
     apiDelete<{ removed: string; remaining: number }>(
-      API_ENDPOINTS.inspections.photoDelete(id, photoIndex),
+      API_ENDPOINTS.inspections.photoDelete(id, evidenceId),
     ),
 
   // --- Reconciliation ---
