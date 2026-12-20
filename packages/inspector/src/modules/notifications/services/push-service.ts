@@ -118,9 +118,24 @@ export function parseNotificationDeepLink(
     case 'MISE_EN_DEMEURE_ISSUED':
       return inspectionId ? `/inspection/${inspectionId}` : null;
 
-    case 'MISSION_ASSIGNED':
+    // Push types are the backend's (_TEMPLATE_TO_PUSH_TYPE, source of truth).
+    // Agent side: the mission itinerary.
+    case 'MISSION_AGENT_ASSIGNED':
+    case 'MISSION_STARTED':
+    case 'MISSION_REMINDER':
+      return missionId ? `/mission/${missionId}` : null;
+
+    case 'MISSION_CANCELLED':
+      return '/';
+
+    // Supervisor side: the mission summary.
     case 'MISSION_COMPLETED':
       return missionId ? `/supervisor/missions/${missionId}` : null;
+
+    // Weekly plan proposal / approval: reviewed in the supervisor area.
+    case 'FIELD_PLAN_DRAFT_READY':
+    case 'FIELD_PLAN_APPROVED':
+      return '/supervisor/missions';
 
     case 'RECONCILIATION_PENDING':
       return '/supervisor/reconciliation';

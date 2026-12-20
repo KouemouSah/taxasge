@@ -162,6 +162,13 @@ class InternalScheduler:
                 settings.SCHEDULER_DAILY_INTERVAL,
             ),
             (
+                # M7 — next week's control plan PROPOSAL per site (draft
+                # only, never approved automatically; one instance).
+                "field-plan-weekly",
+                self._field_plan_weekly,
+                settings.SCHEDULER_DAILY_INTERVAL,
+            ),
+            (
                 "inspection-weekly-digest",
                 self._inspection_weekly_digest,
                 settings.SCHEDULER_WEEKLY_INTERVAL,
@@ -969,13 +976,47 @@ class InternalScheduler:
             logger.error(f"Field stale cleanup failed: {e}")
         return None
 
+    async def _field_plan_weekly(self):
+        """Weekly plan proposals (session advisory lock: one instance; a site
+        and week with a draft is skipped, so a replay does nothing).
+        Supervisors are notified after the drafts are committed."""
+        from app.database.connection import db_manager
+        from app.modules.inspections.services.field_planning_service import (
+            FieldPlanningService,
+        )
+        from app.modules.inspections.services.planning_notify import notify_drafts_ready
+
+        async with db_manager.get_connection() as db:
+            got = await db.fetchval("SELECT pg_try_advisory_lock(hashtext('field-plan-weekly'))")
+            if not got:
+                return None
+            try:
+                stats = await FieldPlanningService.run_weekly_generation(db)
+                notify = stats.pop("_notify", [])
+                if notify:
+                    try:
+                        stats["notified"] = await notify_drafts_ready(db, notify)
+                    except Exception as e:  # best effort, drafts are committed
+                        logger.warning(f"Field plan notifications failed: {e}")
+            except Exception as e:
+                if "does not exist" in str(e):
+                    return None  # migration 357 not applied yet
+                logger.error(f"Field plan weekly generation failed: {e}")
+                return None
+            finally:
+                await db.execute("SELECT pg_advisory_unlock(hashtext('field-plan-weekly'))")
+            if stats.get("drafts"):
+                logger.info(f"Field plan weekly: {stats}")
+                return stats
+        return None
+
     async def _mission_auto_create(self):
         """Auto-create missions from recurring templates.
 
         Checks all active templates and creates missions for today if:
         - daily: always
         - weekly: today matches day_of_week
-        - biweekly: today matches day_of_week AND week is even
+        - biweekly: today matches day_of_week, every other week from anchor_date
         - monthly: today matches day_of_month
 
         Skips if mission already exists for that template+date (dedup via last_created_at).
@@ -983,10 +1024,9 @@ class InternalScheduler:
         """
         from app.database.connection import db_manager
 
+        from app.modules.inspections.services.field_planning_logic import template_due_on
+
         today = date.today()
-        weekday = today.weekday()  # 0=Monday
-        week_number = today.isocalendar()[1]
-        day_of_month = today.day
 
         try:
             async with db_manager.get_connection() as db:
@@ -1000,18 +1040,9 @@ class InternalScheduler:
 
                 created = 0
                 for tpl in templates:
-                    rec = tpl["recurrence"]
-
-                    # Check if today matches the recurrence pattern
-                    should_create = False
-                    if rec == "daily":
-                        should_create = True
-                    elif rec == "weekly":
-                        should_create = (tpl["day_of_week"] == weekday)
-                    elif rec == "biweekly":
-                        should_create = (tpl["day_of_week"] == weekday and week_number % 2 == 0)
-                    elif rec == "monthly":
-                        should_create = (tpl["day_of_month"] == day_of_month)
+                    # Recurrence (M7: biweekly counted from the template's
+                    # anchor week — ISO week parity shifted at year end).
+                    should_create = template_due_on(dict(tpl), today)
 
                     if not should_create:
                         continue

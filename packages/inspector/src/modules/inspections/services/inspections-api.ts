@@ -13,6 +13,7 @@ import type {
   InspectionListFilters,
   InspectionStats,
   MyMissionsResponse,
+  MissionTargetsResponse,
 } from '@modules/inspections/types/inspection.types';
 
 // ---------------------------------------------------------------------------
@@ -159,6 +160,10 @@ export const inspectionsApi = {
   // --- My missions (agent) ---
 
   myMissions: () => apiGet<MyMissionsResponse>(API_ENDPOINTS.missions.mine),
+
+  /** M7: ordered companies of a mission (the agent sees their own). */
+  missionTargets: (missionId: string) =>
+    apiGet<MissionTargetsResponse>(API_ENDPOINTS.missions.targets(missionId)),
 
   updateMyMissionStatus: (missionId: string, status: 'active' | 'completed') =>
     apiPut<{ mission_id: string; my_status: string }>(

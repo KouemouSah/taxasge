@@ -53,6 +53,8 @@ export function MissionTemplatesTab({ locationFilter: _locationFilter }: Props) 
   const [formRecurrence, setFormRecurrence] = useState('weekly')
   const [formDayOfWeek, setFormDayOfWeek] = useState(0)
   const [formDayOfMonth, setFormDayOfMonth] = useState(1)
+  // Biweekly: first week of the cycle (default: this week, server side)
+  const [formAnchor, setFormAnchor] = useState('')
   const [formTarget, setFormTarget] = useState(10)
   const [formNotes, setFormNotes] = useState('')
   const [creating, setCreating] = useState(false)
@@ -80,6 +82,7 @@ export function MissionTemplatesTab({ locationFilter: _locationFilter }: Props) 
         recurrence: formRecurrence,
         day_of_week: ['weekly', 'biweekly'].includes(formRecurrence) ? formDayOfWeek : undefined,
         day_of_month: formRecurrence === 'monthly' ? formDayOfMonth : undefined,
+        anchor_date: formRecurrence === 'biweekly' && formAnchor ? formAnchor : undefined,
         target_inspections_per_agent: formTarget,
         notes: formNotes.trim() || undefined,
       })
@@ -93,7 +96,7 @@ export function MissionTemplatesTab({ locationFilter: _locationFilter }: Props) 
     } finally {
       setCreating(false)
     }
-  }, [formName, formRecurrence, formDayOfWeek, formDayOfMonth, formTarget, formNotes, t, fetchTemplates])
+  }, [formName, formRecurrence, formDayOfWeek, formDayOfMonth, formAnchor, formTarget, formNotes, t, fetchTemplates])
 
   const handleToggle = useCallback(async (tpl: MissionTemplate) => {
     try {
@@ -227,7 +230,7 @@ export function MissionTemplatesTab({ locationFilter: _locationFilter }: Props) 
           <div className="space-y-4">
             <div>
               <Label>{t('common.name', { defaultMessage: 'Name' })}</Label>
-              <Input value={formName} onChange={e => setFormName(e.target.value)} placeholder="ex: Mission hebdo zone A1" />
+              <Input value={formName} onChange={e => setFormName(e.target.value)} placeholder={t('missions.templateNamePlaceholder')} />
             </div>
             <div>
               <Label>{t('missions.recurrence', { defaultMessage: 'Recurrence' })}</Label>
@@ -252,6 +255,12 @@ export function MissionTemplatesTab({ locationFilter: _locationFilter }: Props) 
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+            )}
+            {formRecurrence === 'biweekly' && (
+              <div>
+                <Label htmlFor="tpl-anchor">{t('missions.anchorDate', { defaultMessage: 'First week of the cycle' })}</Label>
+                <Input id="tpl-anchor" type="date" value={formAnchor} onChange={e => setFormAnchor(e.target.value)} />
               </div>
             )}
             {formRecurrence === 'monthly' && (

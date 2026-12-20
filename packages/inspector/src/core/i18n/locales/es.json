@@ -459,5 +459,41 @@
     "CASH_SESSION_NOT_FOUND": "Caja no encontrada.",
     "CASH_SESSION_REMITTED": "Caja ya entregada.",
     "MISSION_FIELD_CASH_UNREMITTED": "Entregue su caja de terreno antes de terminar la misión."
+  },
+  "itinerary": {
+    "title": "Mi itinerario",
+    "back": "Volver",
+    "open": "Ver mi itinerario",
+    "openHint": "Lista ordenada de las empresas a controlar",
+    "progress": "Empresas visitadas: {{done}}/{{total}}",
+    "offline": "Sin conexión: última copia guardada",
+    "empty": "No hay empresas planificadas en esta misión.",
+    "carried": "Pendiente de la semana anterior",
+    "risk": {
+      "high": "Riesgo alto",
+      "medium": "Riesgo medio",
+      "low": "Riesgo bajo"
+    },
+    "status": {
+      "planned": "Por visitar",
+      "visited": "Visitada",
+      "missed": "No visitada",
+      "replanned": "Replanificada"
+    },
+    "reason": {
+      "OVERDUE_DEBT": "Deuda vencida",
+      "UNPAID_DEBT": "Pagos pendientes",
+      "PLAN_DEFAULTED": "Plan de pago incumplido",
+      "INSTALMENT_OVERDUE": "Cuota vencida",
+      "MED_EXPIRED": "Requerimiento vencido",
+      "MED_OPEN": "Requerimiento en curso",
+      "SEAL_HISTORY": "Precinto reciente",
+      "NEVER_INSPECTED": "Nunca controlada",
+      "COVERAGE_DUE": "Control anual pendiente",
+      "COVERAGE_SOON": "Control anual próximo",
+      "RECENTLY_INSPECTED": "Controlada recientemente",
+      "LICENCE_PAID": "Licencia pagada",
+      "CARRIED_OVER": "No visitada la semana anterior"
+    }
   }
 }

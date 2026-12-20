@@ -252,82 +252,6 @@ class MissionRepository:
     # ============================================================
 
     @staticmethod
-    async def suggest_zones(
-        conn, entity_id: UUID, limit: int = 10,
-        entity_location_id: Optional[UUID] = None,
-    ) -> List[Dict]:
-        """Suggest zones based on inspection coverage and pending obligations.
-
-        If entity_location_id is provided, only zones with companies in that
-        location's city are returned (relevant for AYUNTAMIENTO/CAMARA_COMERCIO).
-        """
-        loc_filter_lo = ""
-        params: list = [entity_id]
-
-        if entity_location_id:
-            # Get city_id for this location
-            city_id = await conn.fetchval(
-                "SELECT city_id FROM entity_locations WHERE id = $1",
-                entity_location_id,
-            )
-            if city_id:
-                params.append(city_id)
-                city_param = f"${len(params)}"
-                # Filter obligations by city through companies
-                loc_filter_lo = f"""
-                    AND cl.id IN (
-                        SELECT cl2.id FROM commercial_licenses cl2
-                        JOIN companies c2 ON c2.id = cl2.company_id
-                        WHERE c2.city_id = {city_param}
-                    )
-                """
-
-        rows = await conn.fetch(f"""
-            WITH last_inspected AS (
-                SELECT cl.zone_id,
-                       MAX(fi.inspection_date) AS last_inspection_date
-                FROM field_inspections fi
-                JOIN commercial_licenses cl ON cl.id = fi.license_id
-                WHERE fi.entity_id = $1 AND fi.status != 'cancelled'
-                GROUP BY cl.zone_id
-            ),
-            zone_obligations AS (
-                SELECT cl.zone_id,
-                       COUNT(*)::int AS pending_count
-                FROM license_obligations lo
-                JOIN commercial_licenses cl ON cl.id = lo.license_id
-                WHERE lo.status IN ('pending', 'overdue')
-                {loc_filter_lo}
-                GROUP BY cl.zone_id
-            )
-            SELECT
-                cz.id AS zone_id,
-                cz.zone_code,
-                cz.name_es AS zone_name,
-                cz.zone_tier AS zone_tier,
-                CASE
-                    WHEN li.last_inspection_date IS NULL THEN NULL
-                    ELSE (CURRENT_DATE - li.last_inspection_date)::int
-                END AS days_since_last_inspection,
-                COALESCE(zo.pending_count, 0) AS pending_obligations_count,
-                CASE
-                    WHEN li.last_inspection_date IS NULL THEN 'high'
-                    WHEN (CURRENT_DATE - li.last_inspection_date) > 30 THEN 'high'
-                    WHEN (CURRENT_DATE - li.last_inspection_date) > 14 THEN 'medium'
-                    ELSE 'low'
-                END AS suggested_priority
-            FROM commerce_zones cz
-            LEFT JOIN last_inspected li ON li.zone_id = cz.id
-            LEFT JOIN zone_obligations zo ON zo.zone_id = cz.id
-            ORDER BY
-                (COALESCE(zo.pending_count, 0) *
-                 COALESCE(CURRENT_DATE - li.last_inspection_date, 9999)
-                 / 30.0) DESC
-            LIMIT ${len(params) + 1}::int
-        """, *params, limit)
-        return [dict(r) for r in rows]
-
-    @staticmethod
     async def get_agents_availability(
         conn, entity_id: UUID, mission_date: date,
         entity_location_id: Optional[UUID] = None,
@@ -368,8 +292,22 @@ class MissionRepository:
                     LIMIT 1
                 ) AS current_mission,
                 ap.working_days,
-                CASE WHEN ap.is_active THEN 'available' ELSE 'unavailable' END AS availability_status
+                ab.reason AS absence_reason,
+                (EXTRACT(ISODOW FROM $2::date)::int
+                    = ANY(COALESCE(ap.working_days, ARRAY[1, 2, 3, 4, 5]))) AS is_working_day,
+                CASE
+                    WHEN ab.reason IS NOT NULL THEN 'absent'
+                    WHEN NOT (EXTRACT(ISODOW FROM $2::date)::int
+                              = ANY(COALESCE(ap.working_days, ARRAY[1, 2, 3, 4, 5]))) THEN 'off_day'
+                    ELSE 'available'
+                END AS availability_status
             FROM agent_profiles ap
+            LEFT JOIN LATERAL (
+                SELECT a.reason FROM agent_absences a
+                WHERE a.agent_id = ap.user_id AND a.cancelled_at IS NULL
+                  AND $2::date BETWEEN a.date_from AND a.date_to
+                ORDER BY a.created_at DESC LIMIT 1
+            ) ab ON true
             JOIN users u ON u.id = ap.user_id
             LEFT JOIN entity_locations el ON el.id = ap.entity_location_id
             WHERE ap.entity_id = $1
@@ -378,7 +316,16 @@ class MissionRepository:
               {location_filter}
             ORDER BY u.full_name ASC
         """, *params)
-        return [dict(r) for r in rows]
+        # M7: absent or off-day agents are not available (used to mean
+        # "active and not on another mission" only).
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["is_available"] = bool(
+                d["is_available"] and d["absence_reason"] is None and d["is_working_day"]
+            )
+            out.append(d)
+        return out
 
     # ============================================================
     # COMPLETE / PROGRESS

@@ -173,6 +173,10 @@ class ZoneSuggestion(BaseModel):
     days_since_last_inspection: Optional[int] = None
     pending_obligations_count: int = 0
     suggested_priority: str = Field(..., pattern="^(high|medium|low)$")
+    # M7: risk-based ranking (sum / count of the zone's licence risk scores)
+    risk_total: float = 0.0
+    high_risk_count: int = 0
+    licences_count: int = 0
 
 
 class AgentAvailability(BaseModel):
@@ -186,3 +190,6 @@ class AgentAvailability(BaseModel):
     current_mission: Optional[str] = None
     working_days: Optional[List[int]] = None
     availability_status: str
+    # M7: absence of the day (leave, sick, training, mission, other)
+    absence_reason: Optional[str] = None
+    is_working_day: bool = True

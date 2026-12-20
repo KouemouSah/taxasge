@@ -80,14 +80,16 @@ jobs:
       # unused LoginForm (one of the 7 token-storage findings).
       # 2026-12-18 (licence payment L4): web 4048 / 446, mobile 288 / 1. 2026-12-19 (cash module E6): web 4040 — raw
       # colours replaced by theme tokens in the payment / confirmation screens.
+      # 2026-12-20 (field planning M7): web 4040 / 445 (hardcoded placeholder of the
+      # mission templates moved to i18n), inspector 47 / 1.
       - name: audit all packages
         env:
           WEB_MAX_ERRORS: '4040'
-          WEB_MAX_WARNINGS: '446'
+          WEB_MAX_WARNINGS: '445'
           MOBILE_MAX_ERRORS: '288'
           MOBILE_MAX_WARNINGS: '1'
           INSPECTOR_MAX_ERRORS: '47'
-          INSPECTOR_MAX_WARNINGS: '2'
+          INSPECTOR_MAX_WARNINGS: '1'
         run: |
           set -uo pipefail
           fail=0

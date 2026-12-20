@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { useToast } from '@/hooks/use-toast'
-import { ArrowLeft, CalendarDays, Users, BarChart3, Clock } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Users, BarChart3, Clock, ListChecks, ShieldCheck, UserX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { inspectionApi } from '@/modules/inspections/services/api'
@@ -21,6 +21,9 @@ import { MissionPlanPanel } from '@/modules/inspections/components/MissionPlanPa
 import { MissionAttributionTab } from '@/modules/inspections/components/MissionAttributionTab'
 import { MissionDashboardTab } from '@/modules/inspections/components/MissionDashboardTab'
 import { MissionTemplatesTab } from '@/modules/inspections/components/MissionTemplatesTab'
+import { FieldPlanTab } from '@/modules/inspections/components/FieldPlanTab'
+import { FieldCoverageTab } from '@/modules/inspections/components/FieldCoverageTab'
+import { AgentAbsencesTab } from '@/modules/inspections/components/AgentAbsencesTab'
 import { LocationFilter, useLocationFilterState } from '@/modules/inspections/components/LocationFilter'
 import { useAgentProfile } from '@/modules/agent-dashboard/hooks/useAgentDashboard'
 import type { MissionListItem } from '@/modules/inspections/types'
@@ -52,6 +55,7 @@ export default function MissionsPage() {
   const router = useRouter()
   const { toast } = useToast()
   const t = useTranslations('inspection')
+  const tp = useTranslations('fieldPlanning')
 
   const { data: agentProfile } = useAgentProfile()
   const { locationFilter, setLocationFilter } = useLocationFilterState(agentProfile)
@@ -151,6 +155,10 @@ export default function MissionsPage() {
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
         <TabsList className="flex-shrink-0">
+          <TabsTrigger value="weekly-plan" className="gap-1.5">
+            <ListChecks className="h-3.5 w-3.5" />
+            {tp('tabs.plan')}
+          </TabsTrigger>
           <TabsTrigger value="planning" className="gap-1.5">
             <CalendarDays className="h-3.5 w-3.5" />
             {t('missions.planning', { defaultMessage: 'Planning' })}
@@ -167,7 +175,20 @@ export default function MissionsPage() {
             <Clock className="h-3.5 w-3.5" />
             {t('missions.templates', { defaultMessage: 'Templates' })}
           </TabsTrigger>
+          <TabsTrigger value="coverage" className="gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            {tp('tabs.coverage')}
+          </TabsTrigger>
+          <TabsTrigger value="absences" className="gap-1.5">
+            <UserX className="h-3.5 w-3.5" />
+            {tp('tabs.absences')}
+          </TabsTrigger>
         </TabsList>
+
+        {/* Weekly control plan (M7): proposal → review → approval */}
+        <TabsContent value="weekly-plan" className="flex-1 overflow-hidden mt-3">
+          {activeTab === 'weekly-plan' && <FieldPlanTab locationFilter={locationFilter || undefined} />}
+        </TabsContent>
 
         {/* Planning Tab */}
         <TabsContent value="planning" className="flex-1 overflow-y-auto mt-3">
@@ -198,6 +219,14 @@ export default function MissionsPage() {
         {/* Templates Tab */}
         <TabsContent value="templates" className="flex-1 overflow-y-auto mt-3">
           <MissionTemplatesTab locationFilter={locationFilter || undefined} />
+        </TabsContent>
+
+        <TabsContent value="coverage" className="flex-1 overflow-hidden mt-3">
+          {activeTab === 'coverage' && <FieldCoverageTab locationFilter={locationFilter || undefined} />}
+        </TabsContent>
+
+        <TabsContent value="absences" className="flex-1 overflow-hidden mt-3">
+          {activeTab === 'absences' && <AgentAbsencesTab locationFilter={locationFilter || undefined} />}
         </TabsContent>
       </Tabs>
     </div>

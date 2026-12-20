@@ -459,5 +459,41 @@
     "CASH_SESSION_NOT_FOUND": "Caisse introuvable.",
     "CASH_SESSION_REMITTED": "Caisse déjà remise.",
     "MISSION_FIELD_CASH_UNREMITTED": "Remettez votre caisse terrain avant de terminer la mission."
+  },
+  "itinerary": {
+    "title": "Mon itinéraire",
+    "back": "Retour",
+    "open": "Voir mon itinéraire",
+    "openHint": "Liste ordonnée des entreprises à contrôler",
+    "progress": "Entreprises visitées : {{done}}/{{total}}",
+    "offline": "Hors ligne : dernière copie enregistrée",
+    "empty": "Aucune entreprise planifiée dans cette mission.",
+    "carried": "Reportée de la semaine précédente",
+    "risk": {
+      "high": "Risque élevé",
+      "medium": "Risque moyen",
+      "low": "Risque faible"
+    },
+    "status": {
+      "planned": "À visiter",
+      "visited": "Visitée",
+      "missed": "Non visitée",
+      "replanned": "Replanifiée"
+    },
+    "reason": {
+      "OVERDUE_DEBT": "Dette échue",
+      "UNPAID_DEBT": "Paiements en attente",
+      "PLAN_DEFAULTED": "Échéancier défaillant",
+      "INSTALMENT_OVERDUE": "Échéance en retard",
+      "MED_EXPIRED": "Mise en demeure expirée",
+      "MED_OPEN": "Mise en demeure en cours",
+      "SEAL_HISTORY": "Scellé récent",
+      "NEVER_INSPECTED": "Jamais contrôlée",
+      "COVERAGE_DUE": "Contrôle annuel dû",
+      "COVERAGE_SOON": "Contrôle annuel proche",
+      "RECENTLY_INSPECTED": "Contrôlée récemment",
+      "LICENCE_PAID": "Licence payée",
+      "CARRIED_OVER": "Non visitée la semaine précédente"
+    }
   }
 }

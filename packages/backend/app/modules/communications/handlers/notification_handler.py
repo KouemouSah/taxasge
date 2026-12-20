@@ -447,9 +447,10 @@ EVENT_NOTIFICATION_MAP: Dict[EventType, NotificationConfig] = {
     ),
     EventType.MISSION_COMPLETED: NotificationConfig(
         template_code="mission_completed_summary",
-        channels=[NotificationChannel.EMAIL],
+        channels=[NotificationChannel.EMAIL, NotificationChannel.PUSH],
         priority="normal",
         subject_key="notifications.mission.completed.subject",
+        requires_user_prefs=False,  # Staff: the supervisor reads the summary
     ),
     EventType.MISSION_CANCELLED: NotificationConfig(
         template_code="mission_cancelled",
@@ -463,6 +464,19 @@ EVENT_NOTIFICATION_MAP: Dict[EventType, NotificationConfig] = {
         channels=[NotificationChannel.SMS, NotificationChannel.PUSH],
         priority="high",
         sms_template_code="MISSION_REMINDER",
+        requires_user_prefs=False,
+    ),
+    # Weekly control plan (M7). Staff notifications, never filtered.
+    EventType.FIELD_PLAN_DRAFT_READY: NotificationConfig(
+        template_code="field_plan_draft_ready",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.PUSH],
+        priority="normal",
+        requires_user_prefs=False,
+    ),
+    EventType.FIELD_PLAN_APPROVED: NotificationConfig(
+        template_code="field_plan_approved",
+        channels=[NotificationChannel.EMAIL],
+        priority="normal",
         requires_user_prefs=False,
     ),
 }
@@ -490,6 +504,25 @@ _CASH_AMOUNT_KEYS = {
     "cash_counted_total": "counted_total",
     "cash_variance": "variance",
 }
+
+
+# Field missions / weekly plan (M4): these keys used to be dropped, so the
+# mission templates rendered with blanks (e-mail) or were refused (SMS).
+_MISSION_KEYS = (
+    "agent_name", "supervisor_name", "mission_id", "mission_title", "mission_date",
+    "zone_names", "target_inspections", "agent_count", "actual_inspections",
+    "conforme_count", "non_conforme_count", "completion_notes", "cancellation_reason",
+    "targets_visited", "targets_missed", "site_name", "week_start", "targets_count",
+    "agents_count", "carried_count", "missions_count", "draft_id",
+)
+
+
+def _mission_context(payload: EventPayload) -> Dict[str, Any]:
+    """Variables of the mission_* / field_plan_* templates, only when present."""
+    out: Dict[str, Any] = {k: payload[k] for k in _MISSION_KEYS if payload.get(k) not in (None, "")}
+    if payload.get("collected_amount") is not None:
+        out["collected_amount"] = _format_xaf(payload["collected_amount"])
+    return out
 
 
 def _cash_context(payload: EventPayload) -> Dict[str, Any]:
@@ -534,6 +567,9 @@ _TEMPLATE_TO_PUSH_TYPE: Dict[str, str] = {
     "mission_started": "MISSION_STARTED",
     "mission_cancelled": "MISSION_CANCELLED",
     "mission_daily_reminder": "MISSION_REMINDER",
+    "mission_completed_summary": "MISSION_COMPLETED",
+    "field_plan_draft_ready": "FIELD_PLAN_DRAFT_READY",
+    "field_plan_approved": "FIELD_PLAN_APPROVED",
     "installment_reminder": "INSTALLMENT_REMINDER",
     "installment_overdue": "INSTALLMENT_OVERDUE",
     "installment_plan_defaulted": "INSTALLMENT_PLAN_DEFAULTED",
@@ -921,6 +957,8 @@ class NotificationEventHandler:
             **_licence_context(payload),
             # Cash drawers (cash_* templates, phase E3).
             **_cash_context(payload),
+            # Field missions and weekly plans (mission_* / field_plan_*, M4).
+            **_mission_context(payload),
 
             # Global template variables
             "current_year": str(datetime.now().year),

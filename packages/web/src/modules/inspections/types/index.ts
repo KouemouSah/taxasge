@@ -309,6 +309,10 @@ export interface ZoneSuggestion {
   days_since_last_inspection: number | null
   pending_obligations_count: number
   suggested_priority: 'high' | 'medium' | 'low'
+  /** M7: risk-based ranking of the zone's licences. */
+  risk_total?: number
+  high_risk_count?: number
+  licences_count?: number
 }
 
 export interface AgentAvailability {
@@ -318,7 +322,10 @@ export interface AgentAvailability {
   is_available: boolean
   current_mission?: string
   working_days?: number[]
+  /** 'available' | 'absent' | 'off_day' (M7: absences and working days). */
   availability_status: string
+  absence_reason?: string | null
+  is_working_day?: boolean
 }
 
 // ============================================================
@@ -624,6 +631,8 @@ export interface MissionTemplate {
   recurrence: 'daily' | 'weekly' | 'biweekly' | 'monthly'
   day_of_week: number | null
   day_of_month: number | null
+  /** Biweekly: the cycle counts from this week (M7). */
+  anchor_date?: string | null
   zone_ids: string[] | null
   default_agent_ids: string[] | null
   target_inspections_per_agent: number
@@ -633,4 +642,108 @@ export interface MissionTemplate {
   last_created_mission_id: string | null
   created_by_name?: string
   created_at: string
+}
+
+// ============================================================
+// FIELD CONTROL PLANNING (M7)
+// ============================================================
+
+export type RiskLevel = 'high' | 'medium' | 'low'
+
+export interface RiskReason {
+  code: string
+  points: number
+  value?: number | string
+}
+
+export interface PlanItem {
+  id: string
+  license_id: string
+  company_id: string
+  company_name: string
+  address: string | null
+  city_name: string | null
+  zone_code: string | null
+  license_status: string
+  agent_id: string | null
+  agent_name: string | null
+  planned_date: string | null
+  planned_order: number
+  risk_score: number
+  risk_level: RiskLevel
+  risk_reasons: RiskReason[]
+  carried_over: boolean
+  added_manually: boolean
+  removed: boolean
+}
+
+export interface PlanAgent {
+  agent_id: string
+  agent_name: string
+  working_days: number[]
+  absent_days: string[]
+  busy_days: string[]
+}
+
+export interface PlanDraft {
+  id: string
+  entity_location_id: string
+  site_name: string | null
+  week_start: string
+  days: string[]
+  status: 'draft' | 'approved' | 'discarded'
+  generated_by: 'job' | 'user' | 'assistant'
+  summary: {
+    candidates?: number
+    capacity?: number
+    selected?: number
+    carried?: number
+    unassigned?: number
+    agents?: number
+    missions?: number
+  }
+  approved_at: string | null
+  updated_at: string | null
+  agents: PlanAgent[]
+  items: PlanItem[]
+  missions: { id: string; mission_date: string; status: string }[]
+}
+
+export interface CoverageGap {
+  license_id: string
+  company_name: string
+  city_name: string | null
+  zone_code: string | null
+  risk_score: number
+  risk_level: RiskLevel
+  risk_reasons: RiskReason[]
+  last_inspection_date: string | null
+}
+
+export interface CoverageResponse {
+  site: { id: string; name: string; entity_code: string }
+  coverage_days: number
+  licences_total: number
+  licences_covered: number
+  licences_never_inspected: number
+  coverage_rate: number
+  high_risk: number
+  by_city: { city: string; total: number; covered: number; high_risk: number }[]
+  gaps: CoverageGap[]
+}
+
+export interface AgentAbsence {
+  id: string
+  agent_id: string
+  agent_name: string
+  date_from: string
+  date_to: string
+  reason: string
+  notes: string | null
+}
+
+export interface AbsenceListResponse {
+  items: AgentAbsence[]
+  total: number
+  reasons: string[]
 }

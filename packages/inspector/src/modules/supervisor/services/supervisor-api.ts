@@ -119,7 +119,6 @@ export interface AutoAssignProposal {
   score: number;
   zone_expertise: number;
   recent_workload: number;
-  conformity_rate: number;
   target_inspections: number;
   assigned_zones: string[];
 }
