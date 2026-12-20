@@ -4754,6 +4754,15 @@ window.__I18N__.es = {
     "next": "Siguiente: Trabajo terreno OMS →"
   },
   "page69": {
+    "s8": {
+      "title": "8. Mi itinerario: las empresas planificadas de la misión",
+      "intro": "Cuando el supervisor aprueba el <strong>plan semanal</strong>, cada misión trae la lista ordenada de empresas que el agente debe controlar ese día. En la tarjeta <em>Mi misión</em> de la pantalla de inicio, pulse <strong>Ver mi itinerario</strong> (o abra la notificación de asignación).",
+      "l1": "<strong>Orden</strong> — las empresas vecinas van seguidas (ciudad → zona → dirección); la siguiente por visitar aparece resaltada.",
+      "l2": "<strong>Motivos</strong> — cada empresa muestra su nivel de riesgo y por qué fue elegida (deuda vencida, requerimiento vencido, nunca controlada, control anual pendiente…).",
+      "l3": "<strong>Controlar</strong> — pulse la empresa: se abre la creación de la inspección con la licencia y la misión ya rellenadas. Si la inspección existe, se abre su ficha.",
+      "l4": "<strong>Sin red</strong> — la última copia del itinerario queda guardada (cifrada) en el terminal y sigue visible sin conexión.",
+      "l5": "<strong>Empresas no visitadas</strong> — al cerrar la misión pasan a «No visitada» y se proponen automáticamente la semana siguiente."
+    },
     "html_title": "Trabajo terreno OMS — Manual Facil",
     "title": "Trabajo terreno OMS: inspección comercial bundle + collection de paiements + flujo MED/scellement",
     "description": "Los agentes OMS realizan inspecciones <strong>comerciales</strong> en los establecimientos titulares de licencias bundle. El objetivo no es sanitario — es verificar que el comerciante está al día de sus <strong>obligaciones</strong> bundle (los 3 fee_types : <code>tesoro</code>, <code>municipal</code>, <code>chamber</code>) y eventualmente cobrar los pagos pendientes directamente en el terreno (en efectivo; el mobile money se paga en línea). Para este trabajo terreno los agentes inspectors utilizan la <strong>app nativa <code>@facil/inspector</code></strong> (Expo/React Native, paquete <code>packages/inspector/</code>) distinta de la app ciudadana <code>@facil/mobile</code>. La app inspector ofrece scan QR de licencia (<code>expo-camera</code>), checklist comercial, captura de fotos geo-etiquetadas (EXIF GPS), formulario MED + propuesta de scellement, firma SignaturePad horodatée con hash SHA-256. La implementación backend de la collection terrain está en <code>packages/backend/app/modules/inspections/services/collection_service.py</code>.",
@@ -5259,6 +5268,18 @@ window.__I18N__.es = {
       "next": "Siguiente: Supervisor Inspecciones →"
     },
     "page74": {
+      "s9": {
+        "title": "9. Plan semanal de controles, cobertura y ausencias",
+        "intro": "Menú <em>Inspecciones → Misiones</em>, pestaña <strong>Plan semanal</strong>. Cada semana (por defecto el jueves, regla <code>FIELD_PLAN_GENERATION_WEEKDAY</code>) el sistema <strong>propone</strong> el plan de la semana siguiente para su sede y le avisa. <strong>Nunca se aprueba solo</strong>: usted lo revisa, lo ajusta y lo aprueba.",
+        "l1": "<strong>Elección de las empresas</strong> — puntuación de riesgo explicada: deuda vencida de <em>su</em> entidad, plan de pago incumplido o cuota vencida, requerimiento abierto o vencido, precinto reciente, días desde el último control frente a la cobertura anual (<code>FIELD_COVERAGE_DAYS</code>, 365 días). Las licencias pagadas se limitan a riesgo bajo. El porcentaje de conformidad de los agentes ya no interviene.",
+        "l2": "<strong>Reparto</strong> — vecinas agrupadas (ciudad → zona → dirección) y carga equilibrada entre los agentes disponibles: días laborables, ausencias, otras misiones y límites <code>FIELD_MISSION_DEFAULT_TARGET</code> / <code>FIELD_MISSION_MAX_AGENTS</code>.",
+        "l3": "<strong>Ajustar</strong> — marque varias empresas y muévalas a otro agente o día; retire o restaure una empresa. Las empresas sin agente o día aparecen a la derecha y deben colocarse antes de aprobar.",
+        "l4": "<strong>Aprobar</strong> — crea una misión por día con las empresas ordenadas de cada agente y avisa a los agentes. Dos aprobaciones simultáneas del mismo plan: solo una tiene efecto.",
+        "l5": "<strong>Seguimiento</strong> — cuando una inspección de la misión se termina, la empresa pasa a «Visitada»; al cerrar la misión las restantes pasan a «No visitada» y vuelven en la propuesta siguiente.",
+        "l6": "<strong>Cobertura</strong> — pestaña que muestra el porcentaje de licencias controladas en la ventana anual, por ciudad, y las de mayor riesgo sin control.",
+        "l7": "<strong>Ausencias</strong> — registre vacaciones, enfermedad o formación: el agente queda fuera de la propuesta, de la asignación automática y de la disponibilidad esos días.",
+        "l8": "<strong>Asistente</strong> — el asistente supervisor puede explicar el plan, proponer o recalcular el borrador, mover una empresa y listar las lagunas de cobertura; la aprobación sigue siendo suya."
+      },
     "html_title": "Supervisor Inspecciones — Manual Facil",
     "title": "Supervisor Inspecciones OMS: MED, scellement et validación de paiements terreno",
     "description": "El supervisor de Inspecciones OMS (Obligation Management System) encadre los agentes que realizan inspecciones <strong>comerciales bundle</strong> en el terreno (ver <a href=\"69-trabajo-terreno-oms.html\">página 69</a>) y trata tres workflows críticos definidos en el backend <code>app/modules/inspections/</code>: aprobar/rechazar las <strong>propuestas de scellement</strong> emitidas por los agentes (<code>approve_seal</code>), validar las <strong>reconciliaciones de paiements</strong> collectados en el terreno (<code>/reconcile/supervisor/{payment_id}/validate</code>), monitorear el live-status de los agentes en mission. <em>OMS no tiene relación con la salud — refiere al sistema de gestión de obligaciones bundle.</em>",

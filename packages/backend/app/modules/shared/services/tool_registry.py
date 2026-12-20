@@ -299,13 +299,20 @@ def _register_supervisor(registry: ToolRegistry) -> None:
         from app.modules.shared.services.supervisor_cash_tools import (
             CASH_FUNCTION_MAP, CASH_FUNC_DECLS, CASH_PROMPT_FRAGMENT,
         )
+        # M7: weekly control planning of the caller's site (inspection group).
+        from app.modules.shared.services.supervisor_planning_tools import (
+            PLANNING_FUNCTION_MAP, PLANNING_FUNC_DECLS, PLANNING_PROMPT_FRAGMENT,
+        )
 
         # Base tools for every supervisor; domain groups only for the
         # entities whose workflows need them (see supervisor_tool_groups).
         all_func_decls = list(SUPERVISOR_FUNC_DECLS)
         all_func_map = dict(SUPERVISOR_FUNCTION_MAP)
         tool_groups = {
-            "inspection": (list(INSPECTION_FUNC_DECLS), dict(INSPECTION_FUNCTION_MAP)),
+            "inspection": (
+                list(INSPECTION_FUNC_DECLS) + list(PLANNING_FUNC_DECLS),
+                {**INSPECTION_FUNCTION_MAP, **PLANNING_FUNCTION_MAP},
+            ),
             "license": (list(LICENSE_FUNC_DECLS), dict(LICENSE_FUNCTION_MAP)),
             "appointment": (list(APPOINTMENT_FUNC_DECLS), dict(APPOINTMENT_FUNCTION_MAP)),
             "collection": (list(COLLECTION_FUNC_DECLS), dict(COLLECTION_FUNCTION_MAP)),
@@ -329,7 +336,7 @@ def _register_supervisor(registry: ToolRegistry) -> None:
             # Append the sections of the tool groups this entity actually gets
             groups = supervisor_tool_groups(ctx)
             if "inspection" in groups:
-                prompt += INSPECTION_PROMPT_FRAGMENT
+                prompt += INSPECTION_PROMPT_FRAGMENT + PLANNING_PROMPT_FRAGMENT
             if "license" in groups:
                 prompt += LICENSE_PROMPT_FRAGMENT
             if "appointment" in groups:

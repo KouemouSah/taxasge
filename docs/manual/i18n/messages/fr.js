@@ -5083,6 +5083,15 @@ window.__I18N__.fr = {
     "next": "Suivant : Travail terrain OMS →"
   },
   "page69": {
+    "s8": {
+      "title": "8. Mon itinéraire : les entreprises planifiées de la mission",
+      "intro": "Quand le superviseur approuve le <strong>plan hebdomadaire</strong>, chaque mission apporte la liste ordonnée des entreprises que l'agent doit contrôler ce jour-là. Dans la carte <em>Ma mission</em> de l'accueil, touchez <strong>Voir mon itinéraire</strong> (ou ouvrez la notification d'affectation).",
+      "l1": "<strong>Ordre</strong> — les entreprises voisines se suivent (ville → zone → adresse) ; la prochaine à visiter est mise en évidence.",
+      "l2": "<strong>Motifs</strong> — chaque entreprise affiche son niveau de risque et pourquoi elle a été choisie (dette échue, mise en demeure expirée, jamais contrôlée, contrôle annuel dû…).",
+      "l3": "<strong>Contrôler</strong> — touchez l'entreprise : la création de l'inspection s'ouvre avec la licence et la mission déjà remplies. Si l'inspection existe, sa fiche s'ouvre.",
+      "l4": "<strong>Sans réseau</strong> — la dernière copie de l'itinéraire reste enregistrée (chiffrée) sur le terminal et reste visible hors ligne.",
+      "l5": "<strong>Entreprises non visitées</strong> — à la clôture de la mission elles passent « Non visitée » et sont reproposées automatiquement la semaine suivante."
+    },
     "html_title": "Travail terrain OMS — Manuel Facil",
     "title": "Travail terrain OMS : inspection commerciale bundle + encaissement des paiements + flux MED/scellement",
     "description": "Les agents OMS effectuent des inspections <strong>commerciales</strong> dans les établissements titulaires de licences bundle. L'objectif n'est pas sanitaire — il s'agit de vérifier que le commerçant est à jour de ses <strong>obligations</strong> bundle (les 3 fee_types : <code>tesoro</code>, <code>municipal</code>, <code>chamber</code>) et éventuellement d'encaisser les paiements en attente directement sur le terrain (en espèces ; le mobile money se paie en ligne). Pour ce travail terrain, les agents inspecteurs utilisent l'<strong>application native <code>@facil/inspector</code></strong> (Expo/React Native, paquet <code>packages/inspector/</code>), distincte de l'application citoyenne <code>@facil/mobile</code>. L'app inspector offre le scan QR de licence (<code>expo-camera</code>), une checklist commerciale, la capture de photos géo-étiquetées (EXIF GPS), un formulaire MED + proposition de scellement, et une signature SignaturePad horodatée avec hash SHA-256. L'implémentation backend de l'encaissement terrain se trouve dans <code>packages/backend/app/modules/inspections/services/collection_service.py</code>.",
@@ -5587,6 +5596,18 @@ window.__I18N__.fr = {
     "next": "Suivant : Superviseur Inspections →"
   },
   "page74": {
+    "s9": {
+      "title": "9. Plan hebdomadaire des contrôles, couverture et absences",
+      "intro": "Menu <em>Inspections → Missions</em>, onglet <strong>Plan hebdomadaire</strong>. Chaque semaine (par défaut le jeudi, règle <code>FIELD_PLAN_GENERATION_WEEKDAY</code>) le système <strong>propose</strong> le plan de la semaine suivante pour votre site et vous prévient. <strong>Il n'est jamais approuvé seul</strong> : vous le revoyez, l'ajustez et l'approuvez.",
+      "l1": "<strong>Choix des entreprises</strong> — score de risque expliqué : dette échue envers <em>votre</em> entité, échéancier défaillant ou échéance en retard, mise en demeure ouverte ou expirée, scellé récent, jours depuis le dernier contrôle face à la couverture annuelle (<code>FIELD_COVERAGE_DAYS</code>, 365 jours). Les licences payées sont plafonnées en risque faible. Le taux de conformité des agents n'intervient plus.",
+      "l2": "<strong>Répartition</strong> — voisines regroupées (ville → zone → adresse) et charge équilibrée entre les agents disponibles : jours travaillés, absences, autres missions et limites <code>FIELD_MISSION_DEFAULT_TARGET</code> / <code>FIELD_MISSION_MAX_AGENTS</code>.",
+      "l3": "<strong>Ajuster</strong> — cochez plusieurs entreprises et déplacez-les vers un autre agent ou jour ; retirez ou restaurez une entreprise. Les entreprises sans agent ou jour apparaissent à droite et doivent être placées avant d'approuver.",
+      "l4": "<strong>Approuver</strong> — crée une mission par jour avec les entreprises ordonnées de chaque agent et prévient les agents. Deux approbations simultanées du même plan : une seule prend effet.",
+      "l5": "<strong>Suivi</strong> — quand une inspection de la mission est terminée, l'entreprise passe « Visitée » ; à la clôture de la mission les autres passent « Non visitée » et reviennent dans la proposition suivante.",
+      "l6": "<strong>Couverture</strong> — onglet montrant le pourcentage de licences contrôlées dans la fenêtre annuelle, par ville, et les plus risquées sans contrôle.",
+      "l7": "<strong>Absences</strong> — enregistrez congé, maladie ou formation : l'agent est exclu de la proposition, de l'affectation automatique et de la disponibilité ces jours-là.",
+      "l8": "<strong>Assistant</strong> — l'assistant superviseur peut expliquer le plan, proposer ou recalculer le brouillon, déplacer une entreprise et lister les lacunes de couverture ; l'approbation reste la vôtre."
+    },
     "html_title": "Superviseur Inspections — Manuel Facil",
     "title": "Superviseur Inspections OMS : MED, scellement et validation des paiements terrain",
     "description": "Le superviseur des Inspections OMS (Obligation Management System) encadre les agents qui réalisent des inspections <strong>commerciales bundle</strong> sur le terrain (voir <a href=\"69-trabajo-terreno-oms.html\">page 69</a>) et traite trois workflows critiques définis dans le back-end <code>app/modules/inspections/</code> : approuver/rejeter les <strong>propositions de scellement</strong> émises par les agents (<code>approve_seal</code>), valider les <strong>reconciliations de paiements</strong> collectés sur le terrain (<code>/reconcile/supervisor/{payment_id}/validate</code>), surveiller le live-status des agents en mission. <em>OMS n'a aucun lien avec la santé — il désigne le système de gestion des obligations bundle.</em>",

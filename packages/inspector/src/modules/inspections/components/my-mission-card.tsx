@@ -10,6 +10,7 @@ import React, { useCallback, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { Button, ProgressBar, Text } from 'react-native-paper';
 import { useTranslation } from 'react-i18next';
+import { router } from 'expo-router';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { useAppTheme } from '@core/theme';
@@ -126,6 +127,16 @@ export function MyMissionCard() {
           {error}
         </Text>
       ) : null}
+
+      <Button
+        mode="text"
+        icon="format-list-numbered"
+        style={styles.action}
+        onPress={() => router.push(`/mission/${mission.mission_id}` as never)}
+        accessibilityHint={t('itinerary.openHint')}
+      >
+        {t('itinerary.open')}
+      </Button>
 
       {mission.is_today && mission.my_status === 'assigned' ? (
         <Button

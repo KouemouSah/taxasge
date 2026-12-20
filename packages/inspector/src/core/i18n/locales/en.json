@@ -459,5 +459,41 @@
     "CASH_SESSION_NOT_FOUND": "Drawer not found.",
     "CASH_SESSION_REMITTED": "Drawer already handed over.",
     "MISSION_FIELD_CASH_UNREMITTED": "Hand over your field cash before finishing the mission."
+  },
+  "itinerary": {
+    "title": "My itinerary",
+    "back": "Back",
+    "open": "See my itinerary",
+    "openHint": "Ordered list of the companies to control",
+    "progress": "Companies visited: {{done}}/{{total}}",
+    "offline": "Offline: last saved copy",
+    "empty": "No company is planned in this mission.",
+    "carried": "Carried over from last week",
+    "risk": {
+      "high": "High risk",
+      "medium": "Medium risk",
+      "low": "Low risk"
+    },
+    "status": {
+      "planned": "To visit",
+      "visited": "Visited",
+      "missed": "Not visited",
+      "replanned": "Replanned"
+    },
+    "reason": {
+      "OVERDUE_DEBT": "Overdue debt",
+      "UNPAID_DEBT": "Pending payments",
+      "PLAN_DEFAULTED": "Defaulted payment plan",
+      "INSTALMENT_OVERDUE": "Overdue instalment",
+      "MED_EXPIRED": "Expired formal notice",
+      "MED_OPEN": "Formal notice running",
+      "SEAL_HISTORY": "Recent seal",
+      "NEVER_INSPECTED": "Never controlled",
+      "COVERAGE_DUE": "Yearly control due",
+      "COVERAGE_SOON": "Yearly control soon",
+      "RECENTLY_INSPECTED": "Recently controlled",
+      "LICENCE_PAID": "Licence paid",
+      "CARRIED_OVER": "Not visited last week"
+    }
   }
 }

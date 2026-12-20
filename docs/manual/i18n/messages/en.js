@@ -5067,6 +5067,15 @@ window.__I18N__.en = {
     "next": "Next: OMS field work →"
   },
   "page69": {
+    "s8": {
+      "title": "8. My itinerary: the companies planned for the mission",
+      "intro": "When the supervisor approves the <strong>weekly plan</strong>, each mission carries the ordered list of companies the agent controls that day. On the <em>My mission</em> card of the home screen, tap <strong>See my itinerary</strong> (or open the assignment notification).",
+      "l1": "<strong>Order</strong> — neighbouring companies follow each other (city → zone → address); the next one to visit is highlighted.",
+      "l2": "<strong>Reasons</strong> — each company shows its risk level and why it was chosen (overdue debt, expired formal notice, never controlled, yearly control due…).",
+      "l3": "<strong>Control</strong> — tap the company: the inspection creation opens with the licence and the mission filled in. If the inspection exists, its record opens.",
+      "l4": "<strong>No network</strong> — the last copy of the itinerary stays stored (encrypted) on the device and remains visible offline.",
+      "l5": "<strong>Companies not visited</strong> — when the mission closes they become “Not visited” and are proposed again automatically the following week."
+    },
     "html_title": "OMS field work — Facil Manual",
     "title": "OMS field work: bundle commercial inspection + payment collection + MED / sealing flow",
     "description": "OMS agents carry out <strong>commercial</strong> inspections at establishments holding bundle licences. The goal is not health-related — it is to verify that the merchant is up to date with their bundle <strong>obligations</strong> (the 3 fee_types: <code>tesoro</code>, <code>municipal</code>, <code>chamber</code>) and, if applicable, to collect outstanding amounts directly in the field (cash; mobile money is paid online). For this field work the inspector agents use the <strong>native <code>@facil/inspector</code> app</strong> (Expo/React Native, package <code>packages/inspector/</code>) which is distinct from the citizen app <code>@facil/mobile</code>. The inspector app offers licence QR scan (<code>expo-camera</code>), commercial checklist, geo-tagged photo capture (EXIF GPS), MED form + sealing proposal, time-stamped SignaturePad with SHA-256 hash. The backend implementation of the field collection lives in <code>packages/backend/app/modules/inspections/services/collection_service.py</code>.",
@@ -5571,6 +5580,18 @@ window.__I18N__.en = {
     "next": "Next: Inspections Supervisor →"
   },
   "page74": {
+    "s9": {
+      "title": "9. Weekly control plan, coverage and absences",
+      "intro": "Menu <em>Inspections → Missions</em>, <strong>Weekly plan</strong> tab. Every week (Thursday by default, rule <code>FIELD_PLAN_GENERATION_WEEKDAY</code>) the system <strong>proposes</strong> next week's plan for your site and notifies you. <strong>It is never approved on its own</strong>: you review, adjust and approve it.",
+      "l1": "<strong>Choice of companies</strong> — explained risk score: overdue debt owed to <em>your</em> entity, defaulted payment plan or overdue instalment, open or expired formal notice, recent seal, days since the last control against the yearly coverage (<code>FIELD_COVERAGE_DAYS</code>, 365 days). Paid licences are capped at low risk. The agents' conformity rate is no longer a criterion.",
+      "l2": "<strong>Distribution</strong> — neighbours grouped (city → zone → address) and load balanced across available agents: working days, absences, other missions and the <code>FIELD_MISSION_DEFAULT_TARGET</code> / <code>FIELD_MISSION_MAX_AGENTS</code> limits.",
+      "l3": "<strong>Adjust</strong> — tick several companies and move them to another agent or day; remove or restore a company. Companies without agent or day are listed on the right and must be placed before approval.",
+      "l4": "<strong>Approve</strong> — creates one mission per day with each agent's ordered companies and notifies the agents. Two simultaneous approvals of the same plan: only one takes effect.",
+      "l5": "<strong>Follow-up</strong> — when an inspection of the mission is done, the company becomes “Visited”; when the mission closes the others become “Not visited” and come back in the next proposal.",
+      "l6": "<strong>Coverage</strong> — tab showing the share of licences controlled within the yearly window, per city, and the riskiest uncontrolled ones.",
+      "l7": "<strong>Absences</strong> — record leave, sickness or training: the agent is left out of the proposal, the auto-assignment and the availability on those days.",
+      "l8": "<strong>Assistant</strong> — the supervisor assistant can explain the plan, propose or recompute the draft, move a company and list coverage gaps; approval stays yours."
+    },
     "html_title": "Inspections Supervisor — Facil Manual",
     "title": "OMS Inspections Supervisor: MED, sealing and field payment validation",
     "description": "The OMS Inspections Supervisor (Obligation Management System) oversees the agents who carry out <strong>commercial bundle inspections</strong> in the field (see <a href=\"69-trabajo-terreno-oms.html\">page 69</a>) and handles three critical workflows defined in the backend <code>app/modules/inspections/</code>: approving/rejecting <strong>sealing proposals</strong> raised by agents (<code>approve_seal</code>), validating <strong>reconciliations of payments</strong> collected in the field (<code>/reconcile/supervisor/{payment_id}/validate</code>), and monitoring the live status of agents on mission. <em>OMS is unrelated to health — it refers to the bundle obligation management system.</em>",

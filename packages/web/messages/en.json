@@ -11416,7 +11416,9 @@
         "fri": "Friday",
         "sat": "Saturday",
         "sun": "Sunday"
-      }
+      },
+      "anchorDate": "First week of the cycle",
+      "templateNamePlaceholder": "e.g. Weekly mission zone A1"
     },
     "presets": {
       "title": "Saved filters",
@@ -12501,6 +12503,107 @@
         "refund_required": "The credit becomes disputed and will be refunded.",
         "link": "The credit belongs to another, already completed payment."
       }
+    }
+  },
+  "fieldPlanning": {
+    "tabs": {
+      "plan": "Weekly plan",
+      "coverage": "Coverage",
+      "absences": "Absences"
+    },
+    "error": "Could not load the information",
+    "weekOf": "Week of {date}",
+    "prevWeek": "Previous week",
+    "nextWeek": "Next week",
+    "status": {
+      "draft": "Draft",
+      "approved": "Approved",
+      "discarded": "Discarded"
+    },
+    "summary": "{selected} companies proposed out of {candidates} · {carried} carried over from last week",
+    "generate": "Propose the plan",
+    "regenerate": "Recompute",
+    "discard": "Discard",
+    "approve": "Approve the plan",
+    "generated": "Proposal ready: review it before approving",
+    "approved": "Plan approved: {count} mission(s) created",
+    "moved": "{count} company(ies) moved",
+    "select": "Select {name}",
+    "remove": "Remove from the plan",
+    "restore": "Restore",
+    "carried": "Carried over",
+    "selectedCount": "{count} selected",
+    "moveToAgent": "Agent…",
+    "moveToDay": "Day…",
+    "move": "Move",
+    "clearSelection": "Clear the selection",
+    "empty": "No proposal for this week.",
+    "emptyHint": "The proposal is prepared automatically every week. You can also generate it now: it picks companies by risk and yearly coverage, groups neighbours and balances the load across the available agents.",
+    "agent": "Agent",
+    "noAgents": "No active agent at this site.",
+    "count": "{count} company(ies)",
+    "block": {
+      "off": "Day off",
+      "absent": "Absent",
+      "busy": "Other mission"
+    },
+    "unassigned": "Unassigned ({count})",
+    "noneUnassigned": "Every company has an agent and a day.",
+    "removed": "Removed ({count})",
+    "approveTitle": "Approve the weekly plan",
+    "approveConfirm": "The missions of {days} day(s) with {count} company(ies) will be created and the agents notified. Continue?",
+    "cancel": "Cancel",
+    "coverage": {
+      "empty": "No licence in this site's jurisdiction.",
+      "rate": "Coverage ({days} days)",
+      "covered": "Licences controlled",
+      "never": "Never controlled",
+      "highRisk": "High risk",
+      "byCity": "By city",
+      "gaps": "Licences to control (highest risk first)",
+      "company": "Company",
+      "city": "City · zone",
+      "lastControl": "Last control",
+      "risk": "Risk",
+      "neverShort": "Never"
+    },
+    "absences": {
+      "new": "New absence",
+      "hint": "The agent gets no company or mission on these dates.",
+      "pickAgent": "Pick an agent",
+      "from": "From",
+      "to": "To",
+      "reason": "Reason",
+      "pickReason": "Pick a reason",
+      "add": "Record",
+      "created": "Absence recorded",
+      "empty": "No absence in the period.",
+      "period": "Period",
+      "cancel": "Cancel the absence",
+      "reasons": {
+        "leave": "Leave",
+        "sick": "Sick",
+        "training": "Training",
+        "mission": "Other mission",
+        "other": "Other"
+      },
+      "required": "Required",
+      "badRange": "The end date must follow the start date"
+    },
+    "reason": {
+      "OVERDUE_DEBT": "Overdue debt",
+      "UNPAID_DEBT": "Pending payments",
+      "PLAN_DEFAULTED": "Defaulted payment plan",
+      "INSTALMENT_OVERDUE": "Overdue instalment",
+      "MED_EXPIRED": "Expired formal notice",
+      "MED_OPEN": "Formal notice running",
+      "SEAL_HISTORY": "Recent seal",
+      "NEVER_INSPECTED": "Never controlled",
+      "COVERAGE_DUE": "Yearly control due",
+      "COVERAGE_SOON": "Yearly control soon",
+      "RECENTLY_INSPECTED": "Recently controlled",
+      "LICENCE_PAID": "Licence paid",
+      "CARRIED_OVER": "Not visited last week"
     }
   }
 }

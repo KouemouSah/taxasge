@@ -645,18 +645,25 @@ class MissionService:
     # ============================================================
 
     @staticmethod
-    async def suggest_zones(conn, user_id: UUID) -> List[Dict]:
-        """Suggest zones for mission planning based on coverage gaps.
-
-        Auto-scopes to supervisor's location for city-scoped entities
-        (AYUNTAMIENTO, CAMARA_COMERCIO).
-        """
-        ctx = await InspectionService.resolve_inspector_context(conn, user_id)
-        location_id = ctx.get("entity_location_id")
-        return await MissionRepository.suggest_zones(
-            conn, ctx["entity_id"],
-            entity_location_id=location_id,
+    async def suggest_zones(conn, user_id: UUID, limit: int = 10) -> List[Dict]:
+        """Priority zones of the supervisor's site, from the licences' risk
+        score (M7: beneficiary-entity debt only, site jurisdiction, instalment
+        and MED states, coverage — see field_planning_logic)."""
+        from app.modules.inspections.services.field_planning_service import (
+            FieldPlanningService,
         )
+        from app.modules.inspections.services.field_planning_logic import zones_from_scored
+
+        ctx = await InspectionService.resolve_inspector_context(conn, user_id)
+        site = await FieldPlanningService.site(conn, ctx)
+        scored = await FieldPlanningService.scored_licences(conn, site)
+        zone_ids = sorted({s["zone_id"] for s in scored if s["zone_id"]})
+        rows = await conn.fetch(
+            "SELECT id, zone_code, name_es, zone_tier FROM commerce_zones WHERE id = ANY($1::uuid[])",
+            zone_ids,
+        )
+        zones = {str(r["id"]): dict(r) for r in rows}
+        return zones_from_scored(scored, zones, limit)
 
     @staticmethod
     async def get_agents_availability(
@@ -779,6 +786,12 @@ class MissionService:
             conn, mission.get("zone_ids"),
         )
 
+        # M7: the mission's planned companies (the closing trigger already
+        # turned the unvisited ones into 'missed' — carried to next week).
+        from app.modules.inspections.services.field_planning_service import (
+            FieldPlanningService,
+        )
+        target_stats = await FieldPlanningService.target_counts(conn, mission_id)
         EventBus.publish_nowait(EventType.MISSION_COMPLETED, {
             "user_id": str(user_id),
             "user_email": sup_info.get("user_email"),
@@ -795,6 +808,8 @@ class MissionService:
             "collected_amount": str(stats["collected"] if stats else 0),
             "completion_notes": notes or "",
             "zone_names": zone_names,
+            "targets_visited": str(target_stats.get("visited", 0)),
+            "targets_missed": str(target_stats.get("missed", 0)),
         })
 
         completed = dict(completed)

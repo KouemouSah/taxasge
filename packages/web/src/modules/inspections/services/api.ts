@@ -311,7 +311,7 @@ export const inspectionApi = {
     apiClient.get<import('../types').MissionTemplate[]>('/inspections/missions/templates').then(r => r.data),
 
   createTemplate: (data: {
-    name: string; recurrence: string; day_of_week?: number; day_of_month?: number;
+    name: string; recurrence: string; day_of_week?: number; day_of_month?: number; anchor_date?: string;
     zone_ids?: string[]; default_agent_ids?: string[]; target_inspections_per_agent?: number; notes?: string;
   }) =>
     apiClient.post<import('../types').MissionTemplate>('/inspections/missions/templates', data).then(r => r.data),
@@ -445,4 +445,44 @@ export const inspectionApi = {
     apiClient.get<import('../types').MissionAnalyticsResponse>('/inspections/analytics/missions', {
       params: params ?? undefined,
     }).then(r => r.data),
+
+  // ============================================================
+  // FIELD CONTROL PLANNING (M7) — weekly plan proposal, coverage, absences
+  // ============================================================
+
+  getPlanDraft: (weekStart: string, entityLocationId?: string) =>
+    apiClient.get<{ draft: import('../types').PlanDraft | null }>('/inspections/planning/drafts', {
+      params: { week_start: weekStart, entity_location_id: entityLocationId || undefined },
+    }).then(r => r.data.draft),
+
+  generatePlanDraft: (data: { week_start: string; entity_location_id?: string; regenerate?: boolean }) =>
+    apiClient.post<import('../types').PlanDraft>('/inspections/planning/drafts', data).then(r => r.data),
+
+  updatePlanItem: (draftId: string, itemId: string, data: {
+    agent_id?: string; planned_date?: string; planned_order?: number; removed?: boolean; clear_assignment?: boolean
+  }) =>
+    apiClient.patch<import('../types').PlanDraft>(`/inspections/planning/drafts/${draftId}/items/${itemId}`, data)
+      .then(r => r.data),
+
+  approvePlanDraft: (draftId: string) =>
+    apiClient.post<{ id: string; status: string; missions: { id: string; mission_date: string; agents: number; targets: number }[] }>(
+      `/inspections/planning/drafts/${draftId}/approve`,
+    ).then(r => r.data),
+
+  discardPlanDraft: (draftId: string) =>
+    apiClient.post<{ id: string; status: string }>(`/inspections/planning/drafts/${draftId}/discard`).then(r => r.data),
+
+  getCoverage: (entityLocationId?: string) =>
+    apiClient.get<import('../types').CoverageResponse>('/inspections/planning/coverage', {
+      params: { entity_location_id: entityLocationId || undefined, limit: 50 },
+    }).then(r => r.data),
+
+  listAbsences: (params: { date_from?: string; date_to?: string; entity_location_id?: string }) =>
+    apiClient.get<import('../types').AbsenceListResponse>('/inspections/planning/absences', { params })
+      .then(r => r.data),
+
+  createAbsence: (data: { agent_id: string; date_from: string; date_to: string; reason: string; notes?: string }) =>
+    apiClient.post<import('../types').AgentAbsence>('/inspections/planning/absences', data).then(r => r.data),
+
+  cancelAbsence: (id: string) => apiClient.delete(`/inspections/planning/absences/${id}`),
 }

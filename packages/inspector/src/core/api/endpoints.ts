@@ -65,6 +65,8 @@ export const API_ENDPOINTS = {
     list: '/inspections/missions/',
     mine: '/inspections/missions/mine',
     mineStatus: (id: string) => `/inspections/missions/mine/${id}/status` as const,
+    /** M7: ordered companies of a mission (own itinerary for an agent). */
+    targets: (id: string) => `/inspections/planning/missions/${id}/targets` as const,
     create: '/inspections/missions/',
     suggestZones: '/inspections/missions/suggest-zones',
     agentAvailability: '/inspections/missions/agents/availability',

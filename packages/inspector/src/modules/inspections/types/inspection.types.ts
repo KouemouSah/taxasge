@@ -75,6 +75,39 @@ export interface MyMission {
   usable_today: boolean;
 }
 
+/** M7 — one company of a mission itinerary (planned by the weekly plan). */
+export type MissionTargetStatus = 'planned' | 'visited' | 'missed' | 'replanned';
+
+export interface MissionTarget {
+  id: string;
+  license_id: string;
+  company_id: string;
+  company_name: string;
+  company_nif: string | null;
+  address: string | null;
+  city_name: string | null;
+  zone_code: string | null;
+  license_status: string;
+  agent_id: string | null;
+  agent_name: string | null;
+  planned_order: number;
+  status: MissionTargetStatus;
+  inspection_id: string | null;
+  risk_score: number;
+  risk_level: 'high' | 'medium' | 'low';
+  risk_reasons: { code: string; points: number; value?: number | string }[];
+  carried_over: boolean;
+  visited_at: string | null;
+}
+
+export interface MissionTargetsResponse {
+  items: MissionTarget[];
+  total: number;
+  visited: number;
+  planned: number;
+  missed: number;
+}
+
 export interface MyMissionsResponse {
   items: MyMission[];
   total: number;

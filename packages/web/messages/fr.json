@@ -11416,7 +11416,9 @@
         "fri": "Vendredi",
         "sat": "Samedi",
         "sun": "Dimanche"
-      }
+      },
+      "anchorDate": "Première semaine du cycle",
+      "templateNamePlaceholder": "Ex. : Mission hebdo zone A1"
     },
     "presets": {
       "title": "Filtres sauvegardés",
@@ -12501,6 +12503,107 @@
         "refund_required": "Le crédit passe en litige et sera remboursé.",
         "link": "Le crédit appartient à un autre paiement déjà complété."
       }
+    }
+  },
+  "fieldPlanning": {
+    "tabs": {
+      "plan": "Plan hebdomadaire",
+      "coverage": "Couverture",
+      "absences": "Absences"
+    },
+    "error": "Impossible de charger les informations",
+    "weekOf": "Semaine du {date}",
+    "prevWeek": "Semaine précédente",
+    "nextWeek": "Semaine suivante",
+    "status": {
+      "draft": "Brouillon",
+      "approved": "Approuvé",
+      "discarded": "Écarté"
+    },
+    "summary": "{selected} entreprises proposées sur {candidates} · {carried} reportées de la semaine précédente",
+    "generate": "Proposer le plan",
+    "regenerate": "Recalculer",
+    "discard": "Écarter",
+    "approve": "Approuver le plan",
+    "generated": "Proposition prête : vérifiez-la avant d'approuver",
+    "approved": "Plan approuvé : {count} mission(s) créée(s)",
+    "moved": "{count} entreprise(s) déplacée(s)",
+    "select": "Sélectionner {name}",
+    "remove": "Retirer du plan",
+    "restore": "Restaurer",
+    "carried": "Reportée",
+    "selectedCount": "{count} sélectionnée(s)",
+    "moveToAgent": "Agent…",
+    "moveToDay": "Jour…",
+    "move": "Déplacer",
+    "clearSelection": "Annuler la sélection",
+    "empty": "Aucune proposition pour cette semaine.",
+    "emptyHint": "La proposition est préparée automatiquement chaque semaine. Vous pouvez aussi la générer maintenant : elle choisit les entreprises par risque et couverture annuelle, regroupe les voisines et répartit la charge entre les agents disponibles.",
+    "agent": "Agent",
+    "noAgents": "Aucun agent actif sur ce site.",
+    "count": "{count} entreprise(s)",
+    "block": {
+      "off": "Non travaillé",
+      "absent": "Absent",
+      "busy": "Autre mission"
+    },
+    "unassigned": "Non affectées ({count})",
+    "noneUnassigned": "Toutes les entreprises ont un agent et un jour.",
+    "removed": "Retirées ({count})",
+    "approveTitle": "Approuver le plan hebdomadaire",
+    "approveConfirm": "Les missions de {days} jour(s) avec {count} entreprise(s) seront créées et les agents prévenus. Continuer ?",
+    "cancel": "Annuler",
+    "coverage": {
+      "empty": "Aucune licence dans la juridiction de ce site.",
+      "rate": "Couverture ({days} jours)",
+      "covered": "Licences contrôlées",
+      "never": "Jamais contrôlées",
+      "highRisk": "Risque élevé",
+      "byCity": "Par ville",
+      "gaps": "Licences à contrôler (risque le plus élevé d'abord)",
+      "company": "Entreprise",
+      "city": "Ville · zone",
+      "lastControl": "Dernier contrôle",
+      "risk": "Risque",
+      "neverShort": "Jamais"
+    },
+    "absences": {
+      "new": "Nouvelle absence",
+      "hint": "L'agent ne recevra ni entreprises ni missions à ces dates.",
+      "pickAgent": "Choisissez un agent",
+      "from": "Du",
+      "to": "Au",
+      "reason": "Motif",
+      "pickReason": "Choisissez un motif",
+      "add": "Enregistrer",
+      "created": "Absence enregistrée",
+      "empty": "Aucune absence sur la période.",
+      "period": "Période",
+      "cancel": "Annuler l'absence",
+      "reasons": {
+        "leave": "Congé",
+        "sick": "Maladie",
+        "training": "Formation",
+        "mission": "Autre mission",
+        "other": "Autre"
+      },
+      "required": "Obligatoire",
+      "badRange": "La date de fin doit suivre la date de début"
+    },
+    "reason": {
+      "OVERDUE_DEBT": "Dette échue",
+      "UNPAID_DEBT": "Paiements en attente",
+      "PLAN_DEFAULTED": "Échéancier défaillant",
+      "INSTALMENT_OVERDUE": "Échéance en retard",
+      "MED_EXPIRED": "Mise en demeure expirée",
+      "MED_OPEN": "Mise en demeure en cours",
+      "SEAL_HISTORY": "Scellé récent",
+      "NEVER_INSPECTED": "Jamais contrôlée",
+      "COVERAGE_DUE": "Contrôle annuel dû",
+      "COVERAGE_SOON": "Contrôle annuel proche",
+      "RECENTLY_INSPECTED": "Contrôlée récemment",
+      "LICENCE_PAID": "Licence payée",
+      "CARRIED_OVER": "Non visitée la semaine précédente"
     }
   }
 }

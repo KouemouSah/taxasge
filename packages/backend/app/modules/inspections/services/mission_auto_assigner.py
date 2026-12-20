@@ -3,14 +3,17 @@
 Scoring algorithm:
 1. Zone expertise: +2 pts per past inspection in mission zones
 2. Recent workload: -1 pt per inspection in last 7 days (load-balance)
-3. Performance: +1 pt per 10% conformity rate above 70%
-4. Availability: binary filter (must be available on mission date)
+3. Availability: binary filter — working day of the agent (working_days),
+   no absence (agent_absences), not on another mission that day.
+
+The agents' conformity rate is deliberately NOT a criterion (M7, decision
+2026-12-19): favouring agents who conclude "conforme" would bias the
+controls.
 
 Returns a ranked proposal that the supervisor can accept/modify.
 """
 
 import logging
-from datetime import date, timedelta
 from typing import Dict, List, Optional
 from uuid import UUID
 
@@ -68,6 +71,13 @@ class MissionAutoAssigner:
               AND ap.is_active = true
               AND ap.is_supervisor = false
               AND u.status = 'active'
+              AND EXTRACT(ISODOW FROM $3::date)::int
+                  = ANY(COALESCE(ap.working_days, ARRAY[1, 2, 3, 4, 5]))
+              AND NOT EXISTS (
+                  SELECT 1 FROM agent_absences ab
+                  WHERE ab.agent_id = ap.user_id AND ab.cancelled_at IS NULL
+                    AND $3::date BETWEEN ab.date_from AND ab.date_to
+              )
               AND NOT EXISTS (
                   SELECT 1 FROM field_mission_agents fma
                   JOIN field_missions fm ON fm.id = fma.mission_id
@@ -107,33 +117,14 @@ class MissionAutoAssigner:
         """, agent_ids)
         workload_scores = {r["agent_id"]: r["recent_count"] for r in workload_rows}
 
-        # Score 3: Performance — conformity rate last 30 days
-        perf_rows = await conn.fetch("""
-            SELECT agent_id,
-                   COUNT(*) AS total,
-                   COUNT(*) FILTER (WHERE result = 'conforme') AS conforme
-            FROM field_inspections
-            WHERE agent_id = ANY($1::uuid[])
-              AND inspection_date >= CURRENT_DATE - 30
-              AND result IS NOT NULL
-              AND status != 'cancelled'
-            GROUP BY agent_id
-        """, agent_ids)
-        perf_scores: Dict[UUID, float] = {}
-        for r in perf_rows:
-            if r["total"] > 0:
-                perf_scores[r["agent_id"]] = r["conforme"] / r["total"] * 100
-
         # Calculate composite score per agent
         scored_agents = []
         for agent in agents:
             aid = agent["agent_id"]
             zone_pts = (zone_scores.get(aid, 0) * 2)  # +2 per zone inspection
             workload_pts = -(workload_scores.get(aid, 0))  # -1 per recent inspection
-            conformity = perf_scores.get(aid, 70.0)
-            perf_pts = max(0, (conformity - 70) / 10)  # +1 per 10% above 70%
 
-            total_score = round(zone_pts + workload_pts + perf_pts, 1)
+            total_score = round(zone_pts + workload_pts, 1)
 
             scored_agents.append({
                 "agent_id": str(aid),
@@ -142,7 +133,6 @@ class MissionAutoAssigner:
                 "score": total_score,
                 "zone_expertise": zone_scores.get(aid, 0),
                 "recent_workload": workload_scores.get(aid, 0),
-                "conformity_rate": round(conformity, 1),
                 "target_inspections": default_target,
                 "assigned_zones": [str(z) for z in zone_ids] if zone_ids else [],
             })

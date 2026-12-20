@@ -34,6 +34,10 @@ from app.modules.inspections.models.mission import (
     ZoneSuggestion,
     AgentAvailability,
 )
+from app.modules.inspections.models.planning import (
+    MissionTemplateCreate,
+    MissionTemplateUpdate,
+)
 from app.modules.inspections.services.mission_service import (
     MissionService,
 )
@@ -214,54 +218,67 @@ async def list_templates(
     return [dict(r) for r in rows]
 
 
+async def _validate_template_refs(db, ctx, location_id, zone_ids, agent_ids, current_user):
+    """Zones exist; default agents are active field agents of the template's
+    own site (M7: they used to be stored unchecked, so a template could
+    auto-assign agents of another site)."""
+    if zone_ids:
+        n = await db.fetchval(
+            "SELECT COUNT(*) FROM commerce_zones WHERE id = ANY($1::uuid[])", zone_ids,
+        )
+        if n != len(set(zone_ids)):
+            raise HTTPException(status_code=422, detail="Some zone_ids are invalid")
+    if agent_ids:
+        ok = await db.fetchval("""
+            SELECT COUNT(*) FROM agent_profiles
+            WHERE user_id = ANY($1::uuid[]) AND entity_id = $2 AND entity_location_id = $3
+              AND is_active = true AND COALESCE(is_supervisor, false) = false
+        """, agent_ids, ctx["entity_id"], location_id)
+        if ok != len(set(agent_ids)):
+            raise to_http(FieldError("AGENT_NOT_IN_SITE"), user_lang(current_user))
+
+
 @router.post("/templates", status_code=201)
 async def create_template(
-    data: dict,
+    data: MissionTemplateCreate,
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("inspection.manage_missions")),
 ):
-    """Create a recurring mission template."""
+    """Create a recurring mission template (strict body, M7)."""
     ctx = await InspectionService.resolve_inspector_context(db, UUID(current_user.id))
 
-    recurrence = data.get("recurrence")
-    if recurrence not in ("daily", "weekly", "biweekly", "monthly"):
-        raise HTTPException(status_code=422, detail="Invalid recurrence type")
-
-    if recurrence in ("weekly", "biweekly") and data.get("day_of_week") is None:
-        raise HTTPException(status_code=422, detail="day_of_week required for weekly/biweekly")
-
-    if recurrence == "monthly" and data.get("day_of_month") is None:
-        raise HTTPException(status_code=422, detail="day_of_month required for monthly")
-
-    # Resolve entity_location_id — always use supervisor's own location
-    # Never allow cross-entity location injection (OWASP A01)
+    # Always the supervisor's own location — never a client-given one (OWASP A01).
     location_id = ctx.get("entity_location_id")
     if not location_id:
         raise HTTPException(
             status_code=422,
             detail="Cannot create template: supervisor has no entity_location_id"
         )
+    await _validate_template_refs(
+        db, ctx, location_id, data.zone_ids, data.default_agent_ids, current_user,
+    )
 
     row = await db.fetchrow("""
         INSERT INTO mission_templates (
             entity_id, entity_location_id, created_by,
-            name, recurrence, day_of_week, day_of_month,
+            name, recurrence, day_of_week, day_of_month, anchor_date,
             zone_ids, default_agent_ids, target_inspections_per_agent, notes
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
         RETURNING *
     """,
         ctx["entity_id"],
         location_id,
         UUID(current_user.id),
-        data["name"],
-        recurrence,
-        data.get("day_of_week"),
-        data.get("day_of_month"),
-        data.get("zone_ids"),
-        data.get("default_agent_ids"),
-        data.get("target_inspections_per_agent", 10),
-        data.get("notes"),
+        data.name,
+        data.recurrence,
+        data.day_of_week,
+        data.day_of_month,
+        data.anchor_date or (date.today() if data.recurrence == "biweekly" else None),
+        data.zone_ids,
+        data.default_agent_ids,
+        data.target_inspections_per_agent,
+        data.notes,
     )
     return dict(row)
 
@@ -269,28 +286,37 @@ async def create_template(
 @router.put("/templates/{template_id}")
 async def update_template(
     template_id: UUID,
-    data: dict,
+    data: MissionTemplateUpdate,
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("inspection.manage_missions")),
 ):
-    """Update a mission template (toggle active, change config)."""
+    """Update a mission template (strict body; the merged template is
+    validated again: recurrence fields, zones, default agents of the site)."""
     ctx = await InspectionService.resolve_inspector_context(db, UUID(current_user.id))
 
-    await _scoped_template(
-        db, ctx, template_id, current_user, "entity_id, entity_location_id",
-    )
+    tpl = await _scoped_template(db, ctx, template_id, current_user)
 
-    # Whitelist of updatable columns — prevents SQL injection via column names
-    ALLOWED_COLUMNS = frozenset({
-        "name", "recurrence", "day_of_week", "day_of_month", "zone_ids",
-        "default_agent_ids", "target_inspections_per_agent", "notes", "is_active",
-    })
-    updates = {k: v for k, v in data.items() if k in ALLOWED_COLUMNS}
+    updates = data.model_dump(exclude_unset=True)
     if not updates:
         raise HTTPException(status_code=422, detail="No valid fields to update")
 
-    # Build parameterized SET clause (column names from frozenset, not user input)
+    merged = {**dict(tpl), **updates}
+    try:
+        MissionTemplateCreate(**{
+            k: merged.get(k) for k in (
+                "name", "recurrence", "day_of_week", "day_of_month", "anchor_date",
+                "zone_ids", "default_agent_ids", "target_inspections_per_agent", "notes",
+            )
+        })
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    await _validate_template_refs(
+        db, ctx, tpl["entity_location_id"], merged.get("zone_ids"),
+        merged.get("default_agent_ids"), current_user,
+    )
+
+    # Column names come from the Pydantic model fields, never from user input.
     cols = list(updates.keys())
     set_parts = [f"{col} = ${i+2}" for i, col in enumerate(cols)]
     vals = [updates[col] for col in cols]

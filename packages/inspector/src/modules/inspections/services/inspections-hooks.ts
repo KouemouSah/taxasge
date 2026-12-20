@@ -17,7 +17,13 @@ import {
 } from './inspections-api';
 import { verificationApi } from '@modules/verification/services/verification-api';
 import { appConfig } from '@core/config/app';
-import type { InspectionListFilters, InspectionListResponse, LicenseObligation } from '@modules/inspections/types/inspection.types';
+import { getItem, setItem } from '@core/storage/mmkv';
+import type {
+  InspectionListFilters,
+  InspectionListResponse,
+  LicenseObligation,
+  MissionTargetsResponse,
+} from '@modules/inspections/types/inspection.types';
 
 const KEYS = {
   list: ['inspections', 'list'] as const,
@@ -25,7 +31,16 @@ const KEYS = {
   stats: ['inspections', 'stats'] as const,
   obligations: (licenseId: string) => ['inspections', 'obligations', licenseId] as const,
   myMissions: ['missions', 'mine'] as const,
+  targets: (missionId: string) => ['missions', 'targets', missionId] as const,
 };
+
+/** Offline copy of an itinerary (encrypted MMKV): the field has weak
+ * coverage, the agent must keep their ordered list without network. */
+export const itineraryCacheKey = (missionId: string) => `mission_targets_${missionId}`;
+
+export function readCachedItinerary(missionId: string): MissionTargetsResponse | undefined {
+  return getItem<MissionTargetsResponse>(itineraryCacheKey(missionId)) ?? undefined;
+}
 
 /** Agent: today's / upcoming missions (zones, target, progress, team). */
 export function useMyMissions(enabled = true) {
@@ -34,6 +49,25 @@ export function useMyMissions(enabled = true) {
     queryFn: () => inspectionsApi.myMissions(),
     enabled,
     staleTime: 60_000,
+  });
+}
+
+/** M7: the agent's ordered companies of a mission. Served from the offline
+ * copy first, refreshed from the API when reachable; every fresh answer
+ * replaces the copy. */
+export function useMissionTargets(missionId: string | undefined) {
+  return useQuery({
+    queryKey: KEYS.targets(missionId ?? ''),
+    queryFn: async () => {
+      const data = await inspectionsApi.missionTargets(missionId as string);
+      setItem(itineraryCacheKey(missionId as string), data);
+      return data;
+    },
+    enabled: !!missionId,
+    initialData: () => (missionId ? readCachedItinerary(missionId) : undefined),
+    initialDataUpdatedAt: 0, // always revalidate the offline copy
+    staleTime: 60_000,
+    retry: 1,
   });
 }
 
@@ -109,6 +143,8 @@ function useInvalidateAll(id?: string) {
   return () => {
     qc.invalidateQueries({ queryKey: KEYS.list });
     qc.invalidateQueries({ queryKey: ['dashboard'] });
+    // M7: an inspection closes its itinerary target (DB trigger).
+    qc.invalidateQueries({ queryKey: ['missions', 'targets'] });
     if (id) qc.invalidateQueries({ queryKey: KEYS.detail(id) });
   };
 }

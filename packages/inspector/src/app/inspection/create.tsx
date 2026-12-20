@@ -28,6 +28,8 @@ export default function CreateInspectionScreen() {
     license_id: string;
     company_id: string;
     company_name: string;
+    /** M7: opened from a mission itinerary — the mission is pre-selected. */
+    mission_id?: string;
   }>();
 
   const { location, isLoading: gpsLoading, requestLocation } = useLocation();
@@ -39,7 +41,7 @@ export default function CreateInspectionScreen() {
 
   const [notes, setNotes] = useState('');
   // undefined = not chosen yet (picker pre-selects today's mission); '' = none
-  const [missionId, setMissionId] = useState<string | undefined>(undefined);
+  const [missionId, setMissionId] = useState<string | undefined>(params.mission_id || undefined);
   const [error, setError] = useState('');
 
   // Auto-capture GPS on mount

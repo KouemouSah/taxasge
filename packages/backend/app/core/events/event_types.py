@@ -365,6 +365,12 @@ class EventType(str, Enum):
     MISSION_REMINDER = "mission.reminder"
     """Daily reminder for agents assigned to tomorrow's missions"""
 
+    FIELD_PLAN_DRAFT_READY = "field_plan.draft_ready"
+    """Weekly control plan proposal of a site ready for the supervisor (M7)"""
+
+    FIELD_PLAN_APPROVED = "field_plan.approved"
+    """Weekly control plan approved by a supervisor: missions created (M7)"""
+
     # ==========================================================================
     # SYSTEM EVENTS
     # ==========================================================================

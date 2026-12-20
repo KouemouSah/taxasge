@@ -82,6 +82,7 @@ export default function RootLayout() {
                     <Stack.Screen name="(auth)" />
                     <Stack.Screen name="(tabs)" />
                     <Stack.Screen name="inspection" options={{ presentation: 'modal' }} />
+                    <Stack.Screen name="mission" />
                     <Stack.Screen name="supervisor" options={{ presentation: 'modal' }} />
                   </Stack>
                 </ErrorBoundary>
