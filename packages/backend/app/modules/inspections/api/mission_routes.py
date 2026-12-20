@@ -638,6 +638,26 @@ async def update_agent_mission_status(
     return result
 
 
+@router.get("/{mission_id}/stats")
+async def get_mission_stats(
+    mission_id: UUID,
+    db=Depends(get_database),
+    current_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("inspection.view_reports")),
+):
+    """M6: planned vs visited companies, outcomes, off-site visits, photo
+    evidence, MED, seals and field cash of one mission (supervisor, scoped)."""
+    from app.modules.inspections.models.analytics import MissionFieldStatsResponse
+    from app.modules.inspections.services.mission_stats_service import MissionStatsService
+
+    try:
+        ctx = await InspectionService.resolve_inspector_context(db, UUID(current_user.id))
+        stats = await MissionStatsService.mission_stats(db, ctx, mission_id)
+    except ValueError as e:
+        raise to_http(e, user_lang(current_user))
+    return MissionFieldStatsResponse(**stats)
+
+
 @router.get("/{mission_id}/report")
 async def download_mission_report(
     mission_id: UUID,
@@ -657,13 +677,10 @@ async def download_mission_report(
     except ValueError as e:
         raise to_http(e, user_lang(current_user))
 
+    lang = user_lang(current_user)
     if mission["status"] != "completed":
-        raise HTTPException(
-            status_code=422,
-            detail="Report only available for completed missions",
-        )
+        raise to_http(FieldError("MISSION_REPORT_NOT_READY"), lang)
 
-    lang = getattr(current_user, "preferred_language", "es") or "es"
     pdf_bytes = await inspection_pdf_service.generate_mission_report(
         db, str(mission_id), language=lang,
     )

@@ -82,9 +82,11 @@ jobs:
       # colours replaced by theme tokens in the payment / confirmation screens.
       # 2026-12-20 (field planning M7): web 4040 / 445 (hardcoded placeholder of the
       # mission templates moved to i18n), inspector 47 / 1.
+      # 2026-12-20 (mission statistics M6): web 4012 / 444 (raw colours of the
+      # mission detail actions replaced by tokens).
       - name: audit all packages
         env:
-          WEB_MAX_ERRORS: '4014'
+          WEB_MAX_ERRORS: '4012'
           WEB_MAX_WARNINGS: '444'
           MOBILE_MAX_ERRORS: '288'
           MOBILE_MAX_WARNINGS: '1'

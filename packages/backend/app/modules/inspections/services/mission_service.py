@@ -776,9 +776,10 @@ class MissionService:
             SELECT
                 COUNT(*) FILTER (WHERE result = 'conforme') AS conforme,
                 COUNT(*) FILTER (WHERE result = 'non_conforme') AS non_conforme,
-                COALESCE(SUM(payment_amount) FILTER (WHERE payment_collected), 0) AS collected
+                COALESCE(SUM(payment_amount) FILTER (WHERE payment_collected), 0) AS collected,
+                COUNT(*) FILTER (WHERE off_site) AS off_site
             FROM field_inspections
-            WHERE mission_id = $1
+            WHERE mission_id = $1 AND status <> 'cancelled'
         """, mission_id)
 
         sup_info = await MissionService._get_supervisor_info(conn, user_id)
@@ -810,6 +811,8 @@ class MissionService:
             "zone_names": zone_names,
             "targets_visited": str(target_stats.get("visited", 0)),
             "targets_missed": str(target_stats.get("missed", 0)),
+            # M6: off-site visits to review + link to the mission (report PDF)
+            "off_site_count": str(stats["off_site"] if stats else 0),
         })
 
         completed = dict(completed)

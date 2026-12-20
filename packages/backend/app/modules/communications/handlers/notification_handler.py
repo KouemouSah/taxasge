@@ -514,6 +514,7 @@ _MISSION_KEYS = (
     "conforme_count", "non_conforme_count", "completion_notes", "cancellation_reason",
     "targets_visited", "targets_missed", "site_name", "week_start", "targets_count",
     "agents_count", "carried_count", "missions_count", "draft_id",
+    "off_site_count",
 )
 
 

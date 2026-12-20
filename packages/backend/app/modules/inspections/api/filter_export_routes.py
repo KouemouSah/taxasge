@@ -36,6 +36,26 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/inspections", tags=["Inspection Filters & Export"])
 
 
+async def _export_scope(db, current_user, requested_location: Optional[UUID]):
+    """(ctx, site) of an export: supervisors only, entity + site scope
+    (field_scope.location_filter — a site-bound supervisor exporting another
+    site is refused; it used to export the whole entity)."""
+    from app.modules.inspections.services.inspection_service import InspectionService
+    from app.modules.inspections.services.field_scope import (
+        FieldScopeError, location_filter, to_http, user_lang,
+    )
+    try:
+        ctx = await InspectionService.resolve_inspector_context(db, UUID(current_user.id))
+    except ValueError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    try:
+        if not ctx.get("is_supervisor"):
+            raise FieldScopeError("SUPERVISOR_ONLY")
+        return ctx, location_filter(ctx, requested_location)
+    except ValueError as e:
+        raise to_http(e, user_lang(current_user))
+
+
 # ============================================================
 # Filter Presets — CRUD
 # ============================================================
@@ -134,6 +154,7 @@ async def export_inspections_csv(
     has_med: Optional[bool] = Query(None),
     has_seal: Optional[bool] = Query(None),
     search: Optional[str] = Query(None),
+    entity_location_id: Optional[UUID] = Query(None),
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("inspection.export")),
@@ -147,20 +168,13 @@ async def export_inspections_csv(
     if not allowed:
         raise HTTPException(status_code=429, detail="Rate limit exceeded for export")
 
-    from app.modules.inspections.services.inspection_service import InspectionService
-
-    try:
-        ctx = await InspectionService.resolve_inspector_context(
-            db, UUID(current_user.id),
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=403, detail=str(e))
+    ctx, site = await _export_scope(db, current_user, entity_location_id)
 
     filters = {k: v for k, v in {
         "date_from": date_from, "date_to": date_to, "agent_id": agent_id,
         "zone_code": zone_code, "result": result, "status": status,
         "has_payment": has_payment, "has_med": has_med, "has_seal": has_seal,
-        "search": search,
+        "search": search, "entity_location_id": site,
     }.items() if v is not None}
 
     try:
@@ -183,26 +197,20 @@ async def export_inspections_csv(
 async def export_agents_csv(
     date_from: Optional[date] = Query(None),
     date_to: Optional[date] = Query(None),
+    entity_location_id: Optional[UUID] = Query(None),
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("inspection.export")),
 ):
     """Export agent performance as CSV."""
-    from app.modules.inspections.services.inspection_service import InspectionService
-
-    try:
-        ctx = await InspectionService.resolve_inspector_context(
-            db, UUID(current_user.id),
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=403, detail=str(e))
+    ctx, site = await _export_scope(db, current_user, entity_location_id)
 
     df = date_from or (date.today() - timedelta(days=30))
     dt = date_to or date.today()
 
     try:
         csv_bytes = await InspectionExportService.export_agents_csv(
-            db, ctx["entity_id"], df, dt,
+            db, ctx["entity_id"], df, dt, location_id=site,
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
@@ -225,23 +233,18 @@ async def export_inspections_pdf(
     zone_code: Optional[str] = Query(None),
     result: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
+    entity_location_id: Optional[UUID] = Query(None),
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("inspection.export")),
 ):
     """Export inspection report as PDF."""
-    from app.modules.inspections.services.inspection_service import InspectionService
-
-    try:
-        ctx = await InspectionService.resolve_inspector_context(
-            db, UUID(current_user.id),
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=403, detail=str(e))
+    ctx, site = await _export_scope(db, current_user, entity_location_id)
 
     filters = {k: v for k, v in {
         "date_from": date_from, "date_to": date_to, "agent_id": agent_id,
         "zone_code": zone_code, "result": result, "status": status,
+        "entity_location_id": site,
     }.items() if v is not None}
 
     # Retrieve supervisor's digital signature for PDF signing

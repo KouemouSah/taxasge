@@ -12536,7 +12536,8 @@
     "tabs": {
       "plan": "Plan hebdomadaire",
       "coverage": "Couverture",
-      "absences": "Absences"
+      "absences": "Absences",
+      "stats": "Statistiques"
     },
     "error": "Impossible de charger les informations",
     "weekOf": "Semaine du {date}",
@@ -12631,6 +12632,41 @@
       "RECENTLY_INSPECTED": "Contrôlée récemment",
       "LICENCE_PAID": "Licence payée",
       "CARRIED_OVER": "Non visitée la semaine précédente"
+    }
+  },
+  "fieldStats": {
+    "error": "Impossible de charger les statistiques.",
+    "period": "Période",
+    "lastDays": "{days} derniers jours",
+    "missions": "{total} missions ({completed} terminées, {open} ouvertes)",
+    "coverage": "couverture {rate} sur {days} jours",
+    "remittance": "remise de caisse en {hours} h en moyenne",
+    "export": "Exporter CSV",
+    "empty": "Aucun contrôle ni entreprise planifiée sur cette période.",
+    "byAgent": "Par agent",
+    "bySite": "Par site",
+    "prev": "Page précédente",
+    "next": "Page suivante",
+    "missionTitle": "Plan, preuves et caisse",
+    "report": "Rapport PDF",
+    "kpi": {
+      "inspections": "Contrôles (conf./non conf.)",
+      "plan": "Réalisation du plan",
+      "offSite": "Hors site",
+      "evidence": "Couverture photo",
+      "med": "MED soldées/émises",
+      "seals": "Scellés appliqués/proposés",
+      "cash": "Caisse terrain (XAF)"
+    },
+    "col": {
+      "agent": "Agent",
+      "site": "Site",
+      "inspections": "Contrôles",
+      "plan": "Plan",
+      "nonConforme": "Non conf.",
+      "offSite": "Hors site",
+      "evidence": "Photos",
+      "collected": "Encaissé"
     }
   }
 }

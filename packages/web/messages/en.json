@@ -12536,7 +12536,8 @@
     "tabs": {
       "plan": "Weekly plan",
       "coverage": "Coverage",
-      "absences": "Absences"
+      "absences": "Absences",
+      "stats": "Statistics"
     },
     "error": "Could not load the information",
     "weekOf": "Week of {date}",
@@ -12631,6 +12632,41 @@
       "RECENTLY_INSPECTED": "Recently controlled",
       "LICENCE_PAID": "Licence paid",
       "CARRIED_OVER": "Not visited last week"
+    }
+  },
+  "fieldStats": {
+    "error": "Could not load the statistics.",
+    "period": "Period",
+    "lastDays": "Last {days} days",
+    "missions": "{total} missions ({completed} completed, {open} open)",
+    "coverage": "coverage {rate} over {days} days",
+    "remittance": "cash handed over in {hours} h on average",
+    "export": "Export CSV",
+    "empty": "No control or planned company in this period.",
+    "byAgent": "By agent",
+    "bySite": "By site",
+    "prev": "Previous page",
+    "next": "Next page",
+    "missionTitle": "Plan, evidence and cash",
+    "report": "PDF report",
+    "kpi": {
+      "inspections": "Controls (compl./non-compl.)",
+      "plan": "Plan completion",
+      "offSite": "Off site",
+      "evidence": "Photo coverage",
+      "med": "Notices settled/issued",
+      "seals": "Seals applied/proposed",
+      "cash": "Field cash (XAF)"
+    },
+    "col": {
+      "agent": "Agent",
+      "site": "Site",
+      "inspections": "Controls",
+      "plan": "Plan",
+      "nonConforme": "Non-compl.",
+      "offSite": "Off site",
+      "evidence": "Photos",
+      "collected": "Collected"
     }
   }
 }

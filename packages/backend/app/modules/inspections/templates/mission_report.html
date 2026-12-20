@@ -100,6 +100,27 @@
 </tr>
 </table>
 
+<!-- M6: plan, evidence and cash -->
+{% if m6 %}
+<h2>{{ m6.texts.title }}</h2>
+{% if not m6.has_targets %}<p style="font-size:9px;color:#666">{{ m6.texts.no_targets }}</p>{% endif %}
+<table class="meta-table" style="margin-bottom:12px">
+{% for label, value in m6.rows %}
+<tr><td style="width:40%;font-weight:600">{{ label }}</td><td>{{ value }}</td></tr>
+{% endfor %}
+</table>
+{% if m6.agents %}
+<table style="margin-bottom:12px">
+<thead><tr><th>{{ m6.texts.agent }}</th><th>{{ m6.texts.inspections }}</th><th>{{ m6.texts.visited }}</th><th>{{ m6.texts.off_site }}</th></tr></thead>
+<tbody>
+{% for a in m6.agents %}
+<tr><td>{{ a.name }}</td><td style="text-align:center">{{ a.inspections }}</td><td style="text-align:center">{{ a.visited }}/{{ a.due }}</td><td style="text-align:center">{{ a.off_site }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% endif %}
+
 <!-- Agents -->
 <h2>3. Agentes ({{ agents|length }})</h2>
 <table>

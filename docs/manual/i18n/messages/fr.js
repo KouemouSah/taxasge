@@ -5614,6 +5614,15 @@ window.__I18N__.fr = {
       "l3": "<strong>Position erronée</strong> — si la position enregistrée de l'entreprise est fausse, <strong>Réinitialiser la position</strong> (motif obligatoire, audité) l'efface ; la prochaine visite précise la recapture. Seuls l'entité et le site dont l'inspection a relevé la position peuvent la réinitialiser (sinon, un administrateur). Personne ne peut justifier sa propre visite hors site ni effacer une position liée à son propre travail terrain.",
       "l4": "<strong>Assistant</strong> — l'assistant superviseur peut lister les inspections hors site de votre site (<code>list_off_site_inspections</code>, lecture seule)."
     },
+    "s11": {
+      "title": "11. Statistiques de contrôle terrain et rapport de mission",
+      "intro": "Onglet <em>Missions</em> → <strong>Statistiques</strong>, et bloc <strong>Plan, preuves et caisse</strong> sur la fiche de chaque mission.",
+      "l1": "<strong>Période et site</strong> — 7, 30, 90 ou 365 jours. Un superviseur de site ne voit que son site (tout autre est refusé) ; le superviseur du siège d'une entité nationale voit tous les sites et peut en filtrer un.",
+      "l2": "<strong>Indicateurs</strong> — contrôles par résultat, réalisation du plan (entreprises prévues contre visitées ; les replanifiées comptent comme non visitées), visites hors site (en rouge s'il en reste à justifier), couverture photo sur les résultats qui l'exigent (<code>FIELD_PHOTO_REQUIRED_RESULTS</code>), MED soldées, scellés, caisse terrain (espèces uniquement) avec le délai moyen de remise, et couverture annuelle (<code>FIELD_COVERAGE_DAYS</code>).",
+      "l3": "<strong>Par agent et par site</strong> — tableau paginé ; le bouton <strong>Exporter CSV</strong> télécharge les mêmes chiffres avec une ligne TOTAL égale au résumé. Les cellules texte sont neutralisées contre l'injection de formules.",
+      "l4": "<strong>Rapport PDF de mission</strong> — bouton <strong>Rapport PDF</strong> sur la fiche d'une mission terminée. Le QR code renvoie à la page publique de vérification, qui n'affiche que le site, le nombre de contrôles et les résultats (ni agents, ni entreprises, ni montants). L'e-mail de fin de mission indique les visites hors site et renvoie vers la mission.",
+      "l5": "<strong>Assistant</strong> — l'assistant superviseur peut résumer les statistiques de la période (<code>field_stats</code>, lecture seule)."
+    },
     "s9": {
       "title": "9. Plan hebdomadaire des contrôles, couverture et absences",
       "intro": "Menu <em>Inspections → Missions</em>, onglet <strong>Plan hebdomadaire</strong>. Chaque semaine (par défaut le jeudi, règle <code>FIELD_PLAN_GENERATION_WEEKDAY</code>) le système <strong>propose</strong> le plan de la semaine suivante pour votre site et vous prévient. <strong>Il n'est jamais approuvé seul</strong> : vous le revoyez, l'ajustez et l'approuvez.",

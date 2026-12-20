@@ -197,6 +197,20 @@ def test_lowercase_code_is_normalised(reg):
     assert "title" not in view
 
 
+def test_mission_report_public_summary_is_counts_only(reg):
+    """M6: site + control counts, never agents, companies or amounts."""
+    code = "ABCDEFGHIJKL"
+    db = FakeDB([
+        ("FROM document_verifications", _reg_row("mission_report")),
+        ("FROM field_missions", {"mission_date": None, "status": "completed", "location_name": "Malabo"}),
+        ("FROM field_inspections", {"inspections": 3, "conforme": 2, "non_conforme": 1}),
+    ])
+    view = run(reg.public_view(db, code, reg.document_token(code)))
+    assert view["summary"] == {"site": "Malabo", "inspections": 3, "conforme": 2, "non_conforme": 1}
+    agg = [s for s, _ in db.calls if "FROM field_inspections" in s][0]
+    assert "status <> 'cancelled'" in agg and "payment" not in agg
+
+
 def test_export_summary_is_whitelisted(reg):
     code = "EXPORTCODE23"
     summary = {"period": "p", "inspections": 4, "conforme": 3, "non_conforme": 1,

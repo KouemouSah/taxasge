@@ -194,3 +194,119 @@ class PriorityZonesResponse(BaseModel):
     """Prioritized zones list."""
     items: List[PriorityZoneItem]
     total: int
+
+
+# ============================================================
+# Phase M6 — field control statistics / mission reports
+# ============================================================
+
+class FieldInspectionAggregate(BaseModel):
+    """One aggregate over field_inspections (summary, agent, site, mission)."""
+    inspections: int = 0
+    conforme: int = 0
+    non_conforme: int = 0
+    in_progress: int = 0
+    med_issued: int = 0
+    med_settled: int = 0
+    seals_proposed: int = 0
+    seals_applied: int = 0
+    off_site: int = 0
+    off_site_unreviewed: int = 0
+    photo_required: int = 0
+    photo_ok: int = 0
+    collections: int = 0
+    collected_amount: float = 0
+
+
+class FieldKpis(BaseModel):
+    """Rates in [0, 1] derived from an aggregate."""
+    off_site_rate: float = 0
+    evidence_coverage: float = 1
+    med_conversion_rate: float = 0
+    seal_rate: float = 0
+    non_conformity_rate: float = 0
+
+
+class TargetSummary(BaseModel):
+    """Planned companies (mission_targets); missed includes replanned."""
+    total: int = 0
+    due: int = 0
+    visited: int = 0
+    missed: int = 0
+    pending: int = 0
+    completion_rate: float = 0
+
+
+class FieldCashSummary(BaseModel):
+    """Field cash sessions (phase E): counted by the site supervisor."""
+    sessions: int = 0
+    payments: int = 0
+    expected_cash: float = 0
+    booked_cash: float = 0
+    unremitted: int = 0
+    with_variance: int = 0
+    avg_remittance_hours: Optional[float] = None
+    max_remittance_hours: Optional[float] = None
+
+
+class MissionCounts(BaseModel):
+    total: int = 0
+    completed: int = 0
+    cancelled: int = 0
+    open: int = 0
+
+
+class AgentFieldStats(FieldInspectionAggregate):
+    agent_id: str
+    agent_name: Optional[str] = None
+    agent_status: Optional[str] = None
+    target_inspections: Optional[int] = None
+    targets: TargetSummary = TargetSummary()
+    kpis: FieldKpis = FieldKpis()
+
+
+class SiteFieldStats(FieldInspectionAggregate):
+    entity_location_id: Optional[str] = None
+    site_name: Optional[str] = None
+    kpis: FieldKpis = FieldKpis()
+
+
+class CoverageSummary(BaseModel):
+    site: Dict[str, Optional[str]] = {}
+    coverage_days: int = 365
+    licences_total: int = 0
+    licences_covered: int = 0
+    licences_never_inspected: int = 0
+    coverage_rate: float = 0
+    high_risk: int = 0
+
+
+class FieldStatsResponse(BaseModel):
+    """GET /inspections/analytics/mission-stats"""
+    period: Dict[str, str]
+    entity_location_id: Optional[str] = None
+    summary: FieldInspectionAggregate
+    kpis: FieldKpis
+    missions: MissionCounts
+    targets: TargetSummary
+    field_cash: FieldCashSummary
+    coverage: Optional[CoverageSummary] = None
+    agents: List[AgentFieldStats] = []
+    agents_total: int = 0
+    page: int = 1
+    page_size: int = 50
+    sites: List[SiteFieldStats] = []
+
+
+class MissionFieldStatsResponse(BaseModel):
+    """GET /inspections/missions/{id}/stats"""
+    mission_id: str
+    mission_date: Optional[str] = None
+    status: Optional[str] = None
+    site_name: Optional[str] = None
+    summary: FieldInspectionAggregate
+    kpis: FieldKpis
+    targets: TargetSummary
+    agents: List[AgentFieldStats] = []
+    field_cash: FieldCashSummary
+    generated_at: str

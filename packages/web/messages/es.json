@@ -12536,7 +12536,8 @@
     "tabs": {
       "plan": "Plan semanal",
       "coverage": "Cobertura",
-      "absences": "Ausencias"
+      "absences": "Ausencias",
+      "stats": "Estadísticas"
     },
     "error": "No se pudo cargar la información",
     "weekOf": "Semana del {date}",
@@ -12631,6 +12632,41 @@
       "RECENTLY_INSPECTED": "Controlada recientemente",
       "LICENCE_PAID": "Licencia pagada",
       "CARRIED_OVER": "No visitada la semana anterior"
+    }
+  },
+  "fieldStats": {
+    "error": "No se pudieron cargar las estadísticas.",
+    "period": "Periodo",
+    "lastDays": "Últimos {days} días",
+    "missions": "{total} misiones ({completed} terminadas, {open} abiertas)",
+    "coverage": "cobertura {rate} en {days} días",
+    "remittance": "entrega de caja en {hours} h de media",
+    "export": "Exportar CSV",
+    "empty": "Ningún control ni empresa planificada en este periodo.",
+    "byAgent": "Por agente",
+    "bySite": "Por sede",
+    "prev": "Página anterior",
+    "next": "Página siguiente",
+    "missionTitle": "Plan, pruebas y caja",
+    "report": "Informe PDF",
+    "kpi": {
+      "inspections": "Controles (conf./no conf.)",
+      "plan": "Cumplimiento del plan",
+      "offSite": "Fuera de sitio",
+      "evidence": "Cobertura de fotos",
+      "med": "MED saldadas/emitidas",
+      "seals": "Precintos aplicados/propuestos",
+      "cash": "Caja de campo (XAF)"
+    },
+    "col": {
+      "agent": "Agente",
+      "site": "Sede",
+      "inspections": "Controles",
+      "plan": "Plan",
+      "nonConforme": "No conf.",
+      "offSite": "Fuera sitio",
+      "evidence": "Fotos",
+      "collected": "Cobrado"
     }
   }
 }

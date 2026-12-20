@@ -289,6 +289,77 @@ SEAL_REASON_LABELS = {
 }
 
 
+# Phase M6 — "plan, evidence and cash" section of the mission report.
+MISSION_STATS_TEXTS = {
+    "es": {
+        "title": "Plan, pruebas y caja",
+        "targets": "Empresas previstas", "visited": "Visitadas", "missed": "No visitadas (replanificadas)",
+        "plan_completion": "Cumplimiento del plan", "off_site": "Fuera de sitio",
+        "evidence": "Cobertura de fotos", "med": "MED emitidas / saldadas",
+        "seals": "Precintos propuestos / aplicados", "cash": "Caja de campo",
+        "cash_detail": "{sessions} sesión(es), {payments} cobro(s), {booked} XAF contados, {unremitted} sin entregar",
+        "no_targets": "Misión sin lista de empresas planificadas.",
+        "agent": "Agente", "inspections": "Controles",
+    },
+    "fr": {
+        "title": "Plan, preuves et caisse",
+        "targets": "Entreprises prévues", "visited": "Visitées", "missed": "Non visitées (replanifiées)",
+        "plan_completion": "Réalisation du plan", "off_site": "Hors site",
+        "evidence": "Couverture photo", "med": "MED émises / soldées",
+        "seals": "Scellés proposés / appliqués", "cash": "Caisse terrain",
+        "cash_detail": "{sessions} session(s), {payments} encaissement(s), {booked} XAF comptés, {unremitted} non remise(s)",
+        "no_targets": "Mission sans liste d'entreprises planifiées.",
+        "agent": "Agent", "inspections": "Contrôles",
+    },
+    "en": {
+        "title": "Plan, evidence and cash",
+        "targets": "Planned companies", "visited": "Visited", "missed": "Not visited (replanned)",
+        "plan_completion": "Plan completion", "off_site": "Off site",
+        "evidence": "Photo coverage", "med": "Formal notices issued / settled",
+        "seals": "Seals proposed / applied", "cash": "Field cash",
+        "cash_detail": "{sessions} session(s), {payments} payment(s), {booked} XAF counted, {unremitted} not handed over",
+        "no_targets": "Mission without a list of planned companies.",
+        "agent": "Agent", "inspections": "Controls",
+    },
+}
+
+
+def mission_stats_view(figures: dict, language: str = "es") -> dict:
+    """Printable labels/values of MissionStatsService.mission_figures."""
+    t = MISSION_STATS_TEXTS.get(language, MISSION_STATS_TEXTS["es"])
+    s, k = figures.get("summary") or {}, figures.get("kpis") or {}
+    tg, cash = figures.get("targets") or {}, figures.get("field_cash") or {}
+
+    def pct(v) -> str:
+        return f"{round(float(v or 0) * 100)}%"
+
+    return {
+        "texts": t,
+        "has_targets": bool(tg.get("total")),
+        "rows": [
+            (t["targets"], str(tg.get("due", 0))),
+            (t["visited"], str(tg.get("visited", 0))),
+            (t["missed"], str(tg.get("missed", 0))),
+            (t["plan_completion"], pct(tg.get("completion_rate"))),
+            (t["off_site"], f"{s.get('off_site', 0)} ({pct(k.get('off_site_rate'))})"),
+            (t["evidence"], f"{s.get('photo_ok', 0)}/{s.get('photo_required', 0)} ({pct(k.get('evidence_coverage'))})"),
+            (t["med"], f"{s.get('med_issued', 0)} / {s.get('med_settled', 0)}"),
+            (t["seals"], f"{s.get('seals_proposed', 0)} / {s.get('seals_applied', 0)}"),
+            (t["cash"], t["cash_detail"].format(
+                sessions=cash.get("sessions", 0), payments=cash.get("payments", 0),
+                booked=f"{float(cash.get('booked_cash') or 0):,.0f}",
+                unremitted=cash.get("unremitted", 0))),
+        ],
+        "agents": [{
+            "name": a.get("agent_name") or "",
+            "inspections": a.get("inspections", 0),
+            "visited": (a.get("targets") or {}).get("visited", 0),
+            "due": (a.get("targets") or {}).get("due", 0),
+            "off_site": a.get("off_site", 0),
+        } for a in figures.get("agents") or []],
+    }
+
+
 class InspectionPDFService:
     """Generate PDF reports for inspections, MED, and seals."""
 
@@ -702,6 +773,14 @@ class InspectionPDFService:
         qr_url, verification_code = await self._verification(
             db, "mission_report", mission_id, mission.get("entity_id"))
 
+        # M6: same figures as the mission statistics screen (targets,
+        # off-site visits, photo evidence, MED, seals, field cash).
+        from app.modules.inspections.services.mission_stats_service import (
+            MissionStatsService,
+        )
+        figures = await MissionStatsService.mission_figures(
+            db, {**mission, "id": UUID(mission_id)})
+
         texts = TRANSLATIONS.get(language, TRANSLATIONS["es"])
 
         template = self._get_template("mission_report.html")
@@ -729,6 +808,7 @@ class InspectionPDFService:
             started_at=str(mission.get("started_at") or ""),
             completed_at=str(mission.get("completed_at") or ""),
             notes=mission.get("notes", ""),
+            m6=mission_stats_view(figures, language),
             qr_base64=self._generate_qr(qr_url),
             verification_code=verification_code,
             generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
