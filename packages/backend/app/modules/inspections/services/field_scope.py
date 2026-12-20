@@ -256,6 +256,21 @@ FIELD_ERROR_MESSAGES: Dict[str, tuple] = {
         "La position GPS n'est pas valide.",
         'The GPS position is not valid.',
     ),
+    "EVIDENCE_TOO_MANY_PIXELS": (
+        'La imagen tiene demasiados píxeles.',
+        "L'image comporte trop de pixels.",
+        'The image has too many pixels.',
+    ),
+    "SELF_REVIEW_FORBIDDEN": (
+        'No puede validar su propio trabajo de campo.',
+        'Vous ne pouvez pas valider votre propre travail terrain.',
+        'You cannot review your own field work.',
+    ),
+    "LOCATION_OWNED_BY_OTHER_ENTITY": (
+        'Esta posición fue registrada por otra entidad o sede: contacte a un administrador.',
+        'Cette position a été relevée par une autre entité ou un autre site : contactez un administrateur.',
+        'This position was captured by another entity or site: contact an administrator.',
+    ),
     "SUPERVISOR_ONLY": (
         'Acción reservada al supervisor.',
         'Action réservée au superviseur.',

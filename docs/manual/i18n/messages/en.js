@@ -5595,7 +5595,7 @@ window.__I18N__.en = {
       "intro": "<em>Seals</em> tab → <strong>Off-site inspections</strong> button, and the <strong>Field evidence</strong> block on each inspection.",
       "l1": "<strong>Evidence ledger</strong> — photos and signature file with SHA-256 fingerprint, server reception time, device time and EXIF distance. The ledger is append-only (enforced by the database) and the fingerprints are printed on the PDF report with the signature integrity check.",
       "l2": "<strong>Off site</strong> — an inspection more than <code>FIELD_OFFSITE_DISTANCE_M</code> (150 m) from the company's recorded position is flagged, never blocked. Open it and click <strong>Justify</strong> (at least 10 characters): the action is audited.",
-      "l3": "<strong>Wrong position</strong> — if the company's recorded position is wrong, <strong>Reset position</strong> (mandatory reason, audited) clears it; the next precise visit captures it again.",
+      "l3": "<strong>Wrong position</strong> — if the company's recorded position is wrong, <strong>Reset position</strong> (mandatory reason, audited) clears it; the next precise visit captures it again. Only the entity and site whose inspection captured the position may reset it (otherwise an administrator). Nobody can justify their own off-site visit or clear a position tied to their own field work.",
       "l4": "<strong>Assistant</strong> — the supervisor assistant can list your site's off-site inspections (<code>list_off_site_inspections</code>, read only)."
     },
     "s9": {

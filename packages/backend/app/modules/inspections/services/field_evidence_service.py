@@ -44,7 +44,8 @@ MAX_PHOTO_BYTES = 5 * 1024 * 1024
 MAX_SIGNATURE_BYTES = 300 * 1024
 MAX_PHOTOS_PER_INSPECTION = 10
 MAX_STORED_SIDE = 2560
-MAX_PIXELS = 40_000_000          # decompression-bomb guard
+MAX_PIXELS = 40_000_000          # decompression-bomb guard (photos)
+MAX_SIGNATURE_PIXELS = 4_000_000  # signatures are small canvases
 DEVICE_CLOCK_SKEW = timedelta(minutes=10)
 
 DEFAULT_GPS_MAX_ACCURACY_M = 50.0
@@ -111,7 +112,8 @@ class ProcessedImage:
     exif_longitude: Optional[float]
 
 
-def process_image(content: bytes, max_bytes: int = MAX_PHOTO_BYTES) -> ProcessedImage:
+def process_image(content: bytes, max_bytes: int = MAX_PHOTO_BYTES,
+                  max_pixels: int = MAX_PIXELS) -> ProcessedImage:
     """Validate, read EXIF, strip it and re-encode the stored copy."""
     from PIL import Image, ImageOps
 
@@ -123,12 +125,23 @@ def process_image(content: bytes, max_bytes: int = MAX_PHOTO_BYTES) -> Processed
     if mime is None:
         raise FieldError("EVIDENCE_NOT_AN_IMAGE")
 
+    # Pillow only *errors* above 2x MAX_IMAGE_PIXELS (warns in between), so
+    # the declared dimensions are checked explicitly BEFORE any decoding.
     Image.MAX_IMAGE_PIXELS = MAX_PIXELS
     try:
         with Image.open(io.BytesIO(content)) as probe:
+            width, height = probe.size
+            if width <= 0 or height <= 0:
+                raise FieldError("EVIDENCE_NOT_AN_IMAGE")
+            if width * height > max_pixels:
+                raise FieldError("EVIDENCE_TOO_MANY_PIXELS", extra={"max_pixels": max_pixels})
             probe.verify()
         img = Image.open(io.BytesIO(content))
         img.load()
+    except FieldError:
+        raise
+    except Image.DecompressionBombError:  # > 2x cap: Pillow refuses on open
+        raise FieldError("EVIDENCE_TOO_MANY_PIXELS", extra={"max_pixels": max_pixels})
     except Exception:
         raise FieldError("EVIDENCE_NOT_AN_IMAGE")
     if _PIL_FORMAT[mime] != (img.format or "").upper():
@@ -442,7 +455,8 @@ class FieldEvidenceService:
     async def store_signature(conn, inspection: Dict, user_id: UUID, data_url: str) -> Dict:
         """Store the signature as a file + SHA-256; returns the columns to set."""
         content = decode_signature(data_url)
-        img = process_image(content, max_bytes=MAX_SIGNATURE_BYTES)
+        img = process_image(content, max_bytes=MAX_SIGNATURE_BYTES,
+                            max_pixels=MAX_SIGNATURE_PIXELS)
         filename = f"signature-{uuid.uuid4().hex}.{_MIME_EXT[img.mime_type]}"
         path = await _upload(str(user_id), str(inspection["id"]), filename,
                              img.stored, img.mime_type)
@@ -561,12 +575,16 @@ class FieldEvidenceService:
         if len((note or "").strip()) < 10:
             raise FieldError("REVIEW_NOTE_REQUIRED")
         insp = await conn.fetchrow("""
-            SELECT id, entity_id, entity_location_id, off_site, off_site_reviewed_at
+            SELECT id, agent_id, entity_id, entity_location_id, off_site,
+                   off_site_reviewed_at
             FROM field_inspections WHERE id = $1 FOR UPDATE
         """, inspection_id)
         if not insp:
             raise FieldError("INSPECTION_NOT_FOUND")
         ensure_in_scope(ctx, insp["entity_id"], insp["entity_location_id"])
+        # Separation of duties: nobody justifies their own off-site visit.
+        if str(insp["agent_id"]) == str(user_id):
+            raise FieldScopeError("SELF_REVIEW_FORBIDDEN")
         if not insp["off_site"]:
             raise FieldError("NOT_OFF_SITE")
         if insp["off_site_reviewed_at"] is not None:
@@ -599,15 +617,31 @@ class FieldEvidenceService:
             raise FieldError("COMPANY_NOT_FOUND")
         if company["latitude"] is None:
             raise FieldError("COMPANY_NO_POSITION")
-        # The supervisor must have inspected-in-scope evidence on this company.
-        in_scope = await conn.fetchval("""
+        # The company position is shared by every entity that inspects it:
+        # only the entity (and site) whose inspection captured it may reset
+        # it; anything else goes through an administrator.
+        location_id = location_filter(ctx)
+        source = None
+        if company["geo_inspection_id"] is not None:
+            source = await conn.fetchrow("""
+                SELECT agent_id, entity_id, entity_location_id
+                FROM field_inspections WHERE id = $1
+            """, company["geo_inspection_id"])
+        if (source is None or str(source["entity_id"]) != str(ctx["entity_id"])
+                or (location_id is not None
+                    and str(source["entity_location_id"]) != str(location_id))):
+            raise FieldScopeError("LOCATION_OWNED_BY_OTHER_ENTITY")
+        # Separation of duties: a supervisor cannot erase a reference that
+        # incriminates (or was captured by) their own field work.
+        own_work = await conn.fetchval("""
             SELECT 1 FROM field_inspections
-            WHERE company_id = $1 AND entity_id = $2
-              AND ($3::uuid IS NULL OR entity_location_id = $3)
+            WHERE company_id = $1 AND agent_id = $2
+              AND (id = $3 OR status = 'in_progress'
+                   OR (off_site AND off_site_reviewed_at IS NULL))
             LIMIT 1
-        """, company_id, ctx["entity_id"], location_filter(ctx))
-        if not in_scope:
-            raise FieldScopeError("OTHER_ENTITY")
+        """, company_id, user_id, company["geo_inspection_id"])
+        if own_work:
+            raise FieldScopeError("SELF_REVIEW_FORBIDDEN")
         await conn.execute("""
             UPDATE companies
             SET latitude = NULL, longitude = NULL, geo_accuracy_m = NULL,
@@ -615,10 +649,17 @@ class FieldEvidenceService:
                 updated_at = NOW()
             WHERE id = $1
         """, company_id)
+        # Only in-progress, unreviewed inspections of the caller's scope lose
+        # a distance computed against the wrong reference; reviewed or
+        # closed records (and other entities' records) stay untouched.
         await conn.execute("""
-            UPDATE field_inspections SET distance_m = NULL, off_site = false
+            UPDATE field_inspections SET distance_m = NULL, off_site = false,
+                   updated_at = NOW()
             WHERE company_id = $1 AND status = 'in_progress'
-        """, company_id)
+              AND off_site_reviewed_at IS NULL
+              AND entity_id = $2
+              AND ($3::uuid IS NULL OR entity_location_id = $3)
+        """, company_id, ctx["entity_id"], location_id)
         await _audit(conn, user_id, "COMPANY_LOCATION_RESET", "company", str(company_id), {
             "reason": reason.strip(),
             "previous": {

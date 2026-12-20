@@ -274,6 +274,142 @@ class TestService:
 
 # -------------------------------------------------- inspection service
 
+class _DutyConn:
+    """Fake conn for separation-of-duties / ownership checks."""
+
+    def __init__(self, *, inspection=None, company=None, source=None, own_work=False):
+        self.inspection = inspection
+        self.company = company
+        self.source = source
+        self.own_work = own_work
+        self.executed = []
+
+    async def fetchrow(self, sql, *args):
+        if "FOR UPDATE" in sql and "FROM field_inspections" in sql:
+            return self.inspection
+        if "FROM companies WHERE id" in sql:
+            return self.company
+        if "FROM field_inspections WHERE id" in sql:
+            return self.source
+        if sql.strip().startswith("UPDATE field_inspections"):
+            return {"id": args[0], "off_site_reviewed_at": datetime.now(timezone.utc),
+                    "off_site_review_note": args[2]}
+        return None
+
+    async def fetchval(self, sql, *args):
+        if "agent_id = $2" in sql:
+            return 1 if self.own_work else None
+        return None
+
+    async def execute(self, sql, *args):
+        self.executed.append((sql, args))
+
+
+class TestSecurityHardening:
+    """Findings of the automated security review on PR #164."""
+
+    ENTITY, SITE = uuid4(), uuid4()
+
+    def _ctx(self):
+        return {"is_supervisor": True, "entity_id": self.ENTITY,
+                "entity_location_id": self.SITE, "entity_code": "TESORO",
+                "is_main_office": False}
+
+    @pytest.mark.parametrize("side", [7000, 9000], ids=["49MP-warn-zone", "81MP-pillow-error"])
+    def test_pixel_bomb_refused_before_decoding(self, monkeypatch, side):
+        # 49 MP: Pillow would only warn (cap 40 MP) -> our explicit check.
+        # 81 MP: Pillow raises on open -> mapped to the same code.
+        # Either way load() must never run.
+        buf = io.BytesIO()
+        Image.new("L", (side, side), 0).save(buf, format="PNG")
+        big = buf.getvalue()
+        called = []
+        monkeypatch.setattr(Image.Image, "load", lambda self: called.append(1))
+        with pytest.raises(FieldError) as e:
+            process_image(big, max_bytes=len(big) + 1)
+        assert e.value.code == "EVIDENCE_TOO_MANY_PIXELS"
+        assert not called
+
+    def test_signature_pixel_cap_is_smaller(self):
+        sig = _png(size=(2500, 2000))  # 5 MP: fine for a photo, not a signature
+        process_image(sig, max_bytes=len(sig) + 1)
+        with pytest.raises(FieldError) as e:
+            process_image(sig, max_bytes=len(sig) + 1, max_pixels=fes.MAX_SIGNATURE_PIXELS)
+        assert e.value.code == "EVIDENCE_TOO_MANY_PIXELS"
+
+    def _off_site(self, agent):
+        return {"id": uuid4(), "agent_id": agent, "entity_id": self.ENTITY,
+                "entity_location_id": self.SITE, "off_site": True,
+                "off_site_reviewed_at": None}
+
+    def test_self_review_forbidden(self):
+        me = uuid4()
+        conn = _DutyConn(inspection=self._off_site(me))
+        with pytest.raises(FieldError) as e:
+            run(FieldEvidenceService.review_off_site(
+                conn, self._ctx(), uuid4(), me, "justification longue"))
+        assert e.value.code == "SELF_REVIEW_FORBIDDEN"
+        assert not conn.executed
+
+    def test_review_by_other_supervisor_ok(self, monkeypatch):
+        async def _noop(*a, **k):
+            return None
+        monkeypatch.setattr(fes, "_audit", _noop)
+        conn = _DutyConn(inspection=self._off_site(uuid4()))
+        out = run(FieldEvidenceService.review_off_site(
+            conn, self._ctx(), uuid4(), uuid4(), "justification longue"))
+        assert out["off_site_review_note"] == "justification longue"
+
+    def _company(self):
+        return {"id": uuid4(), "latitude": 3.75, "longitude": 8.78,
+                "geo_accuracy_m": 10, "geo_inspection_id": uuid4()}
+
+    def test_reset_refused_when_position_captured_by_other_entity(self):
+        conn = _DutyConn(company=self._company(),
+                         source={"agent_id": uuid4(), "entity_id": uuid4(),
+                                 "entity_location_id": self.SITE})
+        with pytest.raises(FieldError) as e:
+            run(FieldEvidenceService.reset_company_location(
+                conn, self._ctx(), uuid4(), uuid4(), "position erronée relevée"))
+        assert e.value.code == "LOCATION_OWNED_BY_OTHER_ENTITY"
+        assert not conn.executed
+
+    def test_reset_refused_when_position_captured_by_other_site(self):
+        conn = _DutyConn(company=self._company(),
+                         source={"agent_id": uuid4(), "entity_id": self.ENTITY,
+                                 "entity_location_id": uuid4()})
+        with pytest.raises(FieldError) as e:
+            run(FieldEvidenceService.reset_company_location(
+                conn, self._ctx(), uuid4(), uuid4(), "position erronée relevée"))
+        assert e.value.code == "LOCATION_OWNED_BY_OTHER_ENTITY"
+
+    def test_reset_refused_on_own_field_work(self):
+        conn = _DutyConn(company=self._company(), own_work=True,
+                         source={"agent_id": uuid4(), "entity_id": self.ENTITY,
+                                 "entity_location_id": self.SITE})
+        with pytest.raises(FieldError) as e:
+            run(FieldEvidenceService.reset_company_location(
+                conn, self._ctx(), uuid4(), uuid4(), "position erronée relevée"))
+        assert e.value.code == "SELF_REVIEW_FORBIDDEN"
+        assert not conn.executed
+
+    def test_reset_only_touches_own_scope_unreviewed(self, monkeypatch):
+        async def _noop(*a, **k):
+            return None
+        monkeypatch.setattr(fes, "_audit", _noop)
+        conn = _DutyConn(company=self._company(),
+                         source={"agent_id": uuid4(), "entity_id": self.ENTITY,
+                                 "entity_location_id": self.SITE})
+        out = run(FieldEvidenceService.reset_company_location(
+            conn, self._ctx(), uuid4(), uuid4(), "position erronée relevée"))
+        assert out["reset"] is True
+        upd = [(q, a) for q, a in conn.executed if "UPDATE field_inspections" in q]
+        assert len(upd) == 1
+        q, a = upd[0]
+        assert "off_site_reviewed_at IS NULL" in q and "entity_id = $2" in q
+        assert a[1] == self.ENTITY and a[2] == self.SITE
+
+
 class TestInspectionServiceGuards:
     def test_client_photo_urls_refused(self, monkeypatch):
         from app.modules.inspections.services import inspection_service as svc

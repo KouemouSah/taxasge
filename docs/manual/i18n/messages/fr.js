@@ -5611,7 +5611,7 @@ window.__I18N__.fr = {
       "intro": "Onglet <em>Scellés</em> → bouton <strong>Inspections hors site</strong>, et bloc <strong>Preuves terrain</strong> dans la fiche de chaque inspection.",
       "l1": "<strong>Registre des preuves</strong> — photos et fichier de signature avec empreinte SHA-256, heure de réception serveur, heure de l'appareil et distance EXIF. Le registre est en ajout seul (garanti par la base de données) et les empreintes figurent sur le rapport PDF avec le contrôle d'intégrité de la signature.",
       "l2": "<strong>Hors site</strong> — une inspection à plus de <code>FIELD_OFFSITE_DISTANCE_M</code> (150 m) de la position enregistrée de l'entreprise est signalée, jamais bloquée. Ouvrez-la et touchez <strong>Justifier</strong> (10 caractères minimum) : l'action est tracée dans l'audit.",
-      "l3": "<strong>Position erronée</strong> — si la position enregistrée de l'entreprise est fausse, <strong>Réinitialiser la position</strong> (motif obligatoire, audité) l'efface ; la prochaine visite précise la recapture.",
+      "l3": "<strong>Position erronée</strong> — si la position enregistrée de l'entreprise est fausse, <strong>Réinitialiser la position</strong> (motif obligatoire, audité) l'efface ; la prochaine visite précise la recapture. Seuls l'entité et le site dont l'inspection a relevé la position peuvent la réinitialiser (sinon, un administrateur). Personne ne peut justifier sa propre visite hors site ni effacer une position liée à son propre travail terrain.",
       "l4": "<strong>Assistant</strong> — l'assistant superviseur peut lister les inspections hors site de votre site (<code>list_off_site_inspections</code>, lecture seule)."
     },
     "s9": {
