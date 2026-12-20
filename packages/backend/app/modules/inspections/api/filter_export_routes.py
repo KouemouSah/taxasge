@@ -247,20 +247,16 @@ async def export_inspections_pdf(
         "entity_location_id": site,
     }.items() if v is not None}
 
-    # Retrieve supervisor's digital signature for PDF signing
-    # Uses the last captured signature from their field inspections
+    # No handwritten signature is reused here: a signature captured for one
+    # field inspection never authenticates another document. The export is
+    # authenticated by its registered snapshot (QR + verification code) and
+    # names the issuing supervisor.
     supervisor_name = current_user.full_name or ""
-    supervisor_sig = await db.fetchval("""
-        SELECT agent_signature FROM field_inspections
-        WHERE agent_id = $1 AND agent_signature IS NOT NULL
-        ORDER BY created_at DESC LIMIT 1
-    """, UUID(current_user.id))
 
     try:
         pdf_bytes = await InspectionExportService.export_inspections_pdf(
             db, ctx["entity_id"], filters, ctx["entity_code"],
             supervisor_name=supervisor_name,
-            supervisor_signature=supervisor_sig,
             issued_by=current_user.id,
         )
     except ValueError as e:

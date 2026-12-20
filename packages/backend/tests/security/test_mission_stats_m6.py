@@ -436,7 +436,7 @@ class TestReportAndWiring:
 
     def test_template_renders_section(self):
         from app.modules.inspections.services.inspection_pdf_service import (
-            InspectionPDFService, mission_stats_view,
+            TRANSLATIONS, InspectionPDFService, mission_stats_view,
         )
         tpl = InspectionPDFService()._get_template("mission_report.html")
         values = {k: "" for k in (
@@ -444,7 +444,7 @@ class TestReportAndWiring:
             "conforme", "conformity_rate", "generated_at", "location_name", "logo_base64",
             "mission_date", "mission_id", "mission_title", "non_conforme", "notes", "qr_base64",
             "started_at", "status", "supervisor_name", "target_total", "verification_code")}
-        html = tpl.render(texts={}, m6=mission_stats_view(self.FIG, "fr"), agents=[],
+        html = tpl.render(texts=TRANSLATIONS["fr"], m6=mission_stats_view(self.FIG, "fr"), agents=[],
                           inspections=[], zone_names=[], **values)
         assert "Plan, preuves et caisse" in html and "Hors site" in html
 

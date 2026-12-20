@@ -58,6 +58,7 @@ from app.modules.inspections.services.field_scope import (
     location_filter,
     to_http,
     user_lang,
+    pdf_language,
 )
 from app.modules.inspections.repositories.inspection_repository import (
     InspectionRepository,
@@ -859,7 +860,7 @@ async def reset_company_location(
 @router.get("/{inspection_id}/download-report")
 async def download_inspection_report(
     inspection_id: UUID,
-    language: str = Query("es", pattern="^(es|fr|en)$"),
+    language: Optional[str] = Query(None, pattern="^(es|fr|en)$"),
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("inspection.view_own")),
@@ -873,7 +874,7 @@ async def download_inspection_report(
 
     try:
         pdf_bytes = await inspection_pdf_service.generate_inspection_report(
-            db, str(inspection_id), language,
+            db, str(inspection_id), language or pdf_language(current_user),
         )
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -893,7 +894,7 @@ async def download_inspection_report(
 @router.get("/{inspection_id}/download-med")
 async def download_med_pdf(
     inspection_id: UUID,
-    language: str = Query("es", pattern="^(es|fr|en)$"),
+    language: Optional[str] = Query(None, pattern="^(es|fr|en)$"),
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("inspection.mise_en_demeure")),
@@ -907,7 +908,7 @@ async def download_med_pdf(
 
     try:
         pdf_bytes = await inspection_pdf_service.generate_med_pdf(
-            db, str(inspection_id), language,
+            db, str(inspection_id), language or pdf_language(current_user),
         )
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -927,7 +928,7 @@ async def download_med_pdf(
 @router.get("/{inspection_id}/download-seal")
 async def download_seal_pdf(
     inspection_id: UUID,
-    language: str = Query("es", pattern="^(es|fr|en)$"),
+    language: Optional[str] = Query(None, pattern="^(es|fr|en)$"),
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("inspection.seal_approve")),
@@ -941,7 +942,7 @@ async def download_seal_pdf(
 
     try:
         pdf_bytes = await inspection_pdf_service.generate_seal_pdf(
-            db, str(inspection_id), language,
+            db, str(inspection_id), language or pdf_language(current_user),
         )
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))

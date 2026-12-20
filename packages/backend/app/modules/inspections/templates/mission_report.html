@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="{{ language }}">
 <head>
 <meta charset="utf-8"/>
 <style>
@@ -47,26 +47,26 @@
 {% if logo_base64 %}<img src="data:image/png;base64,{{ logo_base64 }}" style="width:80px"/>{% endif %}
 </td>
 <td style="border:none;text-align:right;vertical-align:middle">
-<div style="font-size:18px;font-weight:700;color:#1B5E20">Informe de Mision de Campo</div>
+<div style="font-size:18px;font-weight:700;color:#1B5E20">{{ texts.mr_title }}</div>
 <div style="font-size:10px;color:#666">{{ mission_date }} | {{ location_name }}</div>
 </td>
 </tr>
 </table>
 
 <!-- Mission Info -->
-<h2>1. Informacion General</h2>
+<h2>{{ texts.mr_general }}</h2>
 <table class="meta-table" style="margin-bottom:12px">
-<tr><td>Titulo</td><td><strong>{{ mission_title }}</strong></td></tr>
-<tr><td>Fecha</td><td>{{ mission_date }}</td></tr>
-<tr><td>Supervisor</td><td>{{ supervisor_name }}</td></tr>
-<tr><td>Ubicacion</td><td>{{ location_name }}</td></tr>
-<tr><td>Estado</td><td><span class="badge badge-{{ status }}">{{ status }}</span></td></tr>
-<tr><td>Inicio</td><td>{{ started_at }}</td></tr>
-<tr><td>Finalizacion</td><td>{{ completed_at }}</td></tr>
+<tr><td>{{ texts.mr_mission_title }}</td><td><strong>{{ mission_title }}</strong></td></tr>
+<tr><td>{{ texts.date }}</td><td>{{ mission_date }}</td></tr>
+<tr><td>{{ texts.supervisor }}</td><td>{{ supervisor_name }}</td></tr>
+<tr><td>{{ texts.mr_location }}</td><td>{{ location_name }}</td></tr>
+<tr><td>{{ texts.mr_status }}</td><td><span class="badge badge-{{ status }}">{{ texts.mr_status_labels.get(status, status) }}</span></td></tr>
+<tr><td>{{ texts.mr_started }}</td><td>{{ started_at }}</td></tr>
+<tr><td>{{ texts.mr_completed }}</td><td>{{ completed_at }}</td></tr>
 </table>
 
 {% if zone_names %}
-<h3>Zonas asignadas</h3>
+<h3>{{ texts.mr_zones }}</h3>
 <ul>
 {% for z in zone_names %}
 <li>{{ z }}</li>
@@ -75,27 +75,27 @@
 {% endif %}
 
 <!-- KPIs -->
-<h2>2. Resultados</h2>
+<h2>{{ texts.mr_results }}</h2>
 <table style="border:none">
 <tr style="border:none">
 <td style="border:1px solid #ddd;border-radius:6px;padding:10px;text-align:center;width:25%">
 <div class="kpi-value blue">{{ actual_total }}/{{ target_total }}</div>
-<div class="kpi-label">Inspecciones</div>
+<div class="kpi-label">{{ texts.mr_inspections }}</div>
 <div class="progress-bar"><div class="progress-fill" style="width:{{ completion_pct }}%"></div></div>
-<div style="font-size:9px;color:#666">{{ completion_pct }}% completado</div>
+<div style="font-size:9px;color:#666">{{ completion_pct }}% {{ texts.mr_completion }}</div>
 </td>
 <td style="border:1px solid #ddd;border-radius:6px;padding:10px;text-align:center;width:25%">
 <div class="kpi-value green">{{ conformity_rate }}%</div>
-<div class="kpi-label">Conformidad</div>
-<div style="font-size:9px;margin-top:4px">{{ conforme }} conformes / {{ non_conforme }} no conformes</div>
+<div class="kpi-label">{{ texts.mr_conformity }}</div>
+<div style="font-size:9px;margin-top:4px">{{ conforme }} {{ texts.mr_conformes }} / {{ non_conforme }} {{ texts.mr_non_conformes }}</div>
 </td>
 <td style="border:1px solid #ddd;border-radius:6px;padding:10px;text-align:center;width:25%">
 <div class="kpi-value orange">{{ collected_amount }}</div>
-<div class="kpi-label">XAF Recaudados</div>
+<div class="kpi-label">{{ texts.mr_collected }}</div>
 </td>
 <td style="border:1px solid #ddd;border-radius:6px;padding:10px;text-align:center;width:25%">
 <div class="kpi-value">{{ avg_duration }}</div>
-<div class="kpi-label">Min. Promedio</div>
+<div class="kpi-label">{{ texts.mr_avg_min }}</div>
 </td>
 </tr>
 </table>
@@ -122,23 +122,23 @@
 {% endif %}
 
 <!-- Agents -->
-<h2>3. Agentes ({{ agents|length }})</h2>
+<h2>{{ texts.mr_agents }} ({{ agents|length }})</h2>
 <table>
 <thead>
 <tr>
-<th>Agente</th>
-<th>Estado</th>
-<th>Objetivo</th>
-<th>Realizadas</th>
+<th>{{ texts.mr_agent }}</th>
+<th>{{ texts.mr_status }}</th>
+<th>{{ texts.mr_target }}</th>
+<th>{{ texts.mr_done }}</th>
 <th>%</th>
-<th>Zonas</th>
+<th>{{ texts.mr_zones_col }}</th>
 </tr>
 </thead>
 <tbody>
 {% for a in agents %}
 <tr>
 <td>{{ a.get('agent_name', a.get('first_name', '') + ' ' + a.get('last_name', '')) }}</td>
-<td><span class="badge badge-{{ a.status }}">{{ a.status }}</span></td>
+<td><span class="badge badge-{{ a.status }}">{{ texts.mr_status_labels.get(a.status, a.status) }}</span></td>
 <td style="text-align:center">{{ a.target_inspections }}</td>
 <td style="text-align:center">{{ a.actual_inspections }}</td>
 <td style="text-align:center">
@@ -152,17 +152,17 @@
 </table>
 
 <!-- Inspections -->
-<h2>4. Inspecciones Realizadas ({{ inspections|length }})</h2>
+<h2>{{ texts.mr_inspections_done }} ({{ inspections|length }})</h2>
 {% if inspections %}
 <table>
 <thead>
 <tr>
-<th>Empresa</th>
-<th>NIF</th>
-<th>Zona</th>
-<th>Agente</th>
-<th>Resultado</th>
-<th>Pago</th>
+<th>{{ texts.mr_company }}</th>
+<th>{{ texts.mr_nif }}</th>
+<th>{{ texts.zone }}</th>
+<th>{{ texts.mr_agent }}</th>
+<th>{{ texts.mr_result }}</th>
+<th>{{ texts.mr_payment }}</th>
 </tr>
 </thead>
 <tbody>
@@ -172,18 +172,18 @@
 <td style="font-size:9px">{{ i.company_nif }}</td>
 <td>{{ i.zone_code or '-' }}</td>
 <td>{{ i.agent_name }}</td>
-<td><span class="badge badge-{{ i.result or 'in_progress' }}">{{ i.result or 'pending' }}</span></td>
+<td><span class="badge badge-{{ i.result or 'in_progress' }}">{{ texts.mr_status_labels.get(i.result or 'pending', i.result) }}</span></td>
 <td>{% if i.payment_collected %}{{ i.payment_amount|default(0, true) }} XAF{% else %}-{% endif %}</td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
 {% else %}
-<p style="color:#666;font-style:italic">Aucune inspection realisee.</p>
+<p style="color:#666;font-style:italic">{{ texts.mr_none }}</p>
 {% endif %}
 
 {% if notes %}
-<h2>5. Notas</h2>
+<h2>{{ texts.mr_notes }}</h2>
 <p style="white-space:pre-wrap;background:#f9f9f9;padding:10px;border-radius:4px;font-size:10px">{{ notes }}</p>
 {% endif %}
 
@@ -192,10 +192,10 @@
 <table style="border:none;width:100%">
 <tr style="border:none">
 <td style="border:none;text-align:left;vertical-align:middle">
-Ref: MISSION-{{ mission_id[:8]|upper }} | Generado: {{ generated_at }}
+Ref: MISSION-{{ mission_id[:8]|upper }} | {{ texts.generated }}: {{ generated_at }}
 </td>
 <td style="border:none;text-align:center;vertical-align:middle">
-Facil - Plataforma de Servicios Fiscales de Guinea Ecuatorial
+{{ texts.mr_platform }}
 </td>
 <td style="border:none;text-align:right;vertical-align:middle">
 {% if qr_base64 %}<img src="data:image/png;base64,{{ qr_base64 }}" class="qr"/>{% if verification_code %}<br><span style="font-size:7pt;font-family:monospace;">{{ verification_code }}</span>{% endif %}{% endif %}

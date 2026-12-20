@@ -40,7 +40,7 @@ td { border-bottom: 1px solid #ddd; }
 
 <!-- Header -->
 <div class="header">
-    <div class="republic">REPÚBLICA DE GUINEA ECUATORIAL</div>
+    <div class="republic">{{ texts.republic }}</div>
     {% if logo_base64 %}<img src="data:image/png;base64,{{ logo_base64 }}" alt="Logo">{% endif %}
     <h1>{{ texts.title }}</h1>
     <h2>{{ texts.subtitle }}</h2>
@@ -67,7 +67,7 @@ td { border-bottom: 1px solid #ddd; }
     <div class="grid">
         <div class="grid-row">
             <div class="grid-cell"><span class="label">{{ texts.company_name }}:</span> <span class="value">{{ company_name }}</span></div>
-            <div class="grid-cell"><span class="label">{% if company_nif and company_nif[:2] == 'PE' %}N° Reg:{% else %}NIF:{% endif %}</span> <span class="value">{{ company_nif }}</span></div>
+            <div class="grid-cell"><span class="label">{% if company_nif and company_nif[:2] == 'PE' %}{{ texts.reg_no }}:{% else %}NIF:{% endif %}</span> <span class="value">{{ company_nif }}</span></div>
         </div>
         {% if zone_code %}
         <div class="grid-row">
@@ -144,7 +144,7 @@ td { border-bottom: 1px solid #ddd; }
 {% if gps_latitude %}
 <div class="section">
     <div class="section-title">{{ texts.location }}</div>
-    <span class="label">GPS:</span> {{ "%.6f"|format(gps_latitude) }}, {{ "%.6f"|format(gps_longitude) }}
+    <span class="label">{{ texts.gps }}:</span> {{ "%.6f"|format(gps_latitude) }}, {{ "%.6f"|format(gps_longitude) }}
     {% if gps_accuracy %}(±{{ "%.0f"|format(gps_accuracy) }}m){% endif %}
     {% if distance_m is not none %}<br><span class="label">{{ texts.distance_label }}:</span> {{ "%.0f"|format(distance_m) }} m{% endif %}
     {% if off_site %}<br><strong>{{ texts.off_site_flag }}</strong>{% endif %}
@@ -190,7 +190,7 @@ td { border-bottom: 1px solid #ddd; }
 </div>
 
 <div class="footer">
-    Facil — Plataforma Digital de Guinea Ecuatorial — Generado {{ generated_at }}
+    {{ texts.platform_footer }} — {{ texts.generated }} {{ generated_at }}
 </div>
 
 </body>

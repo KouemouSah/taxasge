@@ -5621,7 +5621,8 @@ window.__I18N__.fr = {
       "l2": "<strong>Indicateurs</strong> — contrôles par résultat, réalisation du plan (entreprises prévues contre visitées ; les replanifiées comptent comme non visitées), visites hors site (en rouge s'il en reste à justifier), couverture photo sur les résultats qui l'exigent (<code>FIELD_PHOTO_REQUIRED_RESULTS</code>), MED soldées, scellés, caisse terrain (espèces uniquement) avec le délai moyen de remise, et couverture annuelle (<code>FIELD_COVERAGE_DAYS</code>).",
       "l3": "<strong>Par agent et par site</strong> — tableau paginé ; le bouton <strong>Exporter CSV</strong> télécharge les mêmes chiffres avec une ligne TOTAL égale au résumé. Les cellules texte sont neutralisées contre l'injection de formules.",
       "l4": "<strong>Rapport PDF de mission</strong> — bouton <strong>Rapport PDF</strong> sur la fiche d'une mission terminée. Le QR code renvoie à la page publique de vérification, qui n'affiche que le site, le nombre de contrôles et les résultats (ni agents, ni entreprises, ni montants). L'e-mail de fin de mission indique les visites hors site et renvoie vers la mission.",
-      "l5": "<strong>Assistant</strong> — l'assistant superviseur peut résumer les statistiques de la période (<code>field_stats</code>, lecture seule)."
+      "l5": "<strong>Assistant</strong> — l'assistant superviseur peut résumer les statistiques de la période (<code>field_stats</code>, lecture seule).",
+      "l6": "<strong>Langue et authenticité</strong> — les PDF d'inspection, de mise en demeure, de scellé et de mission, ainsi que les e-mails de mission et de plan hebdomadaire, sont produits dans la langue préférée du destinataire (espagnol à défaut). Le rapport PDF d'inspections exporté ne porte plus aucune signature manuscrite réutilisée : il indique qui l'a émis et s'authentifie par son code QR."
     },
     "s9": {
       "title": "9. Plan hebdomadaire des contrôles, couverture et absences",
