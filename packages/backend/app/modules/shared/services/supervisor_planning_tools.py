@@ -156,12 +156,57 @@ async def list_off_site_inspections(db, **kwargs) -> dict:
     }
 
 
+def _date(value: Any, default: date) -> date:
+    if value:
+        try:
+            return date.fromisoformat(str(value)[:10])
+        except ValueError:
+            pass
+    return default
+
+
+async def field_stats(db, **kwargs) -> dict:
+    """M6: field control figures of the caller's scope over a period (read
+    only) — same service as the Missions > Statistics tab."""
+    from datetime import timedelta
+    from app.modules.inspections.services.mission_stats_service import MissionStatsService
+
+    ctx = await _ctx(db, kwargs)
+    d_to = _date(kwargs.get("date_to"), date.today())
+    d_from = _date(kwargs.get("date_from"), d_to - timedelta(days=29))
+    try:
+        data = await MissionStatsService.period_stats(
+            db, ctx, d_from, d_to, page=1, page_size=_limit(kwargs.get("limit"), 10),
+        )
+    except ValueError as e:
+        raise ScopeDenied(str(e))
+    cov = data.get("coverage") or {}
+    return {
+        "period": data["period"],
+        "summary": data["summary"],
+        "kpis": data["kpis"],
+        "missions": data["missions"],
+        "targets": data["targets"],
+        "field_cash": data["field_cash"],
+        "coverage_rate": cov.get("coverage_rate"),
+        "coverage_days": cov.get("coverage_days"),
+        "agents": [{
+            "agent": a.get("agent_name"), "inspections": a.get("inspections"),
+            "visited": a["targets"]["visited"], "due": a["targets"]["due"],
+            "off_site": a.get("off_site"), "photo_missing": a.get("photo_required", 0) - a.get("photo_ok", 0),
+        } for a in data["agents"]],
+        "sites": [{"site": x.get("site_name"), "inspections": x.get("inspections"),
+                   "off_site": x.get("off_site")} for x in data["sites"][:20]],
+    }
+
+
 PLANNING_FUNCTION_MAP = {
     "explain_plan": explain_plan,
     "propose_plan": propose_plan,
     "adjust_targets": adjust_targets,
     "coverage_gaps": coverage_gaps,
     "list_off_site_inspections": list_off_site_inspections,
+    "field_stats": field_stats,
 }
 
 PLANNING_FUNC_DECLS: list = []
@@ -172,6 +217,7 @@ if _VERTEX:
         FunctionDeclaration(name="adjust_targets", description="Ajusta una empresa del borrador: retirar/restaurar, cambiar de agente o de día", parameters={"type": "object", "properties": {"draft_id": {"type": "string"}, "item_id": {"type": "string"}, "agent_id": {"type": "string"}, "day": {"type": "string", "description": "AAAA-MM-DD"}, "removed": {"type": "boolean"}}, "required": ["draft_id", "item_id"]}),
         FunctionDeclaration(name="coverage_gaps", description="Cobertura de control de la sede (licencias controladas en la ventana de cobertura) y empresas de mayor riesgo sin control", parameters={"type": "object", "properties": {"limit": {"type": "integer"}}}),
         FunctionDeclaration(name="list_off_site_inspections", description="Inspecciones realizadas lejos de la posición registrada de la empresa (fuera de sitio), por revisar o revisadas", parameters={"type": "object", "properties": {"reviewed": {"type": "boolean"}, "limit": {"type": "integer"}}}),
+        FunctionDeclaration(name="field_stats", description="Estadísticas de control de campo del periodo: empresas previstas vs visitadas, resultados, fuera de sitio, cobertura de fotos, MED saldadas, precintos, caja de campo y cobertura anual, por agente y por sede", parameters={"type": "object", "properties": {"date_from": {"type": "string", "description": "AAAA-MM-DD (por defecto hace 30 días)"}, "date_to": {"type": "string", "description": "AAAA-MM-DD (por defecto hoy)"}, "limit": {"type": "integer"}}}),
     ]
 
 PLANNING_PROMPT_FRAGMENT = """
@@ -183,6 +229,7 @@ HERRAMIENTAS DE PLANIFICACION DE CONTROLES (plan semanal de su sede):
 | adjust_targets | Retira, restaura o mueve una empresa del borrador |
 | coverage_gaps | Cobertura anual y empresas de mayor riesgo sin control |
 | list_off_site_inspections | Inspecciones fuera de sitio (distancia > umbral); la revisión la hace el supervisor con motivo |
+| field_stats | Estadísticas del periodo: plan vs realizado, fuera de sitio, fotos, MED, precintos, caja de campo, cobertura |
 La aprobacion del plan la hace siempre el supervisor en la pantalla Misiones > Plan semanal.
 Motivos de riesgo: OVERDUE_DEBT, UNPAID_DEBT, PLAN_DEFAULTED, INSTALMENT_OVERDUE, MED_EXPIRED,
 MED_OPEN, SEAL_HISTORY, NEVER_INSPECTED, COVERAGE_DUE, COVERAGE_SOON, RECENTLY_INSPECTED,

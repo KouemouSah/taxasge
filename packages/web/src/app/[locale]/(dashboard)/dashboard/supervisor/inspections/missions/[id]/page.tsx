@@ -27,6 +27,7 @@ import {
   AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { inspectionApi } from '@/modules/inspections/services/api'
+import { MissionStatsCard } from '@/modules/inspections/components/MissionStatsCard'
 import { extractApiError } from '@/core/api/errors'
 import { INSPECTION_STATUS_CONFIG, fmtXAF } from '@/modules/inspections/utils/formatters'
 import type {
@@ -359,13 +360,13 @@ export default function MissionDetailPage() {
             </Button>
           )}
           {canTransition.includes('completed') && (
-            <Button size="sm" className="h-8 gap-1 text-xs bg-green-600 hover:bg-green-700"
+            <Button size="sm" className="h-8 gap-1 text-xs bg-success text-success-foreground hover:bg-success/90"
               onClick={() => setStatusAction('completed')}>
               <Flag className="h-3 w-3" /> {t('mission.completeMission')}
             </Button>
           )}
           {canTransition.includes('cancelled') && (
-            <Button size="sm" variant="outline" className="h-8 gap-1 text-xs text-red-600 hover:text-red-700"
+            <Button size="sm" variant="outline" className="h-8 gap-1 text-xs text-destructive hover:text-destructive/80"
               onClick={() => setStatusAction('cancelled')}>
               <XCircle className="h-3 w-3" /> {t('mission.cancelMission')}
             </Button>
@@ -393,6 +394,10 @@ export default function MissionDetailPage() {
               </div>
             </CardContent>
           </Card>
+
+          {mission.status !== 'planned' && (
+            <MissionStatsCard missionId={mission.id} status={mission.status} missionDate={mission.mission_date} />
+          )}
 
           {/* Agents list */}
           <Card>

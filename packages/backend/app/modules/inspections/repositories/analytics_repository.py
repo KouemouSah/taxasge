@@ -24,33 +24,26 @@ class AnalyticsRepository:
         conn, entity_id: UUID,
         date_from: date, date_to: date,
         page: int = 1, page_size: int = 50,
-        city_id: Optional[UUID] = None,
+        location_id: Optional[UUID] = None,
     ) -> Tuple[List[Dict], int]:
         """Aggregate inspection metrics per agent for an entity and date range.
 
-        city_id: if provided, filters inspections by entity_location's city.
-        Only supervisors at main office pass city_id=None (global scope).
+        location_id: the caller's site scope (field_scope.location_filter);
+        None only for a main-office supervisor of a national entity.
 
         Returns paginated list of agent stats + total count.
         """
-        # Build city filter
-        city_join = ""
-        city_cond = ""
-        params_base = [entity_id, date_from, date_to]
-        if city_id is not None:
-            city_join = "JOIN entity_locations el ON el.id = fi.entity_location_id"
-            city_cond = f"AND el.city_id = ${len(params_base) + 1}"
-            params_base.append(city_id)
+        loc_cond = "AND ($4::uuid IS NULL OR fi.entity_location_id = $4)"
+        params_base = [entity_id, date_from, date_to, location_id]
 
         # Count distinct agents first
         count_row = await conn.fetchrow(f"""
             SELECT COUNT(DISTINCT fi.agent_id)
             FROM field_inspections fi
-            {city_join}
             WHERE fi.entity_id = $1
               AND fi.inspection_date BETWEEN $2 AND $3
               AND fi.status != 'cancelled'
-              {city_cond}
+              {loc_cond}
         """, *params_base)
         total = count_row["count"]
 
@@ -76,11 +69,10 @@ class AnalyticsRepository:
                 FROM field_inspections fi
                 JOIN users u ON u.id = fi.agent_id
                 JOIN entities e ON e.id = fi.entity_id
-                {city_join}
-                WHERE fi.entity_id = $1
+                    WHERE fi.entity_id = $1
                   AND fi.inspection_date BETWEEN $2 AND $3
                   AND fi.status != 'cancelled'
-                  {city_cond}
+                  {loc_cond}
                 GROUP BY fi.agent_id, u.full_name, e.code
             )
             SELECT
@@ -109,6 +101,7 @@ class AnalyticsRepository:
     async def get_agent_detail(
         conn, agent_id: UUID, entity_id: UUID,
         date_from: date, date_to: date,
+        location_id: Optional[UUID] = None,
     ) -> Dict:
         """Detailed performance for a single agent with sub-breakdowns.
 
@@ -140,8 +133,9 @@ class AnalyticsRepository:
                   AND fi.entity_id = $2
                   AND fi.inspection_date BETWEEN $3 AND $4
                   AND fi.status != 'cancelled'
+                  AND ($5::uuid IS NULL OR fi.entity_location_id = $5)
                 GROUP BY fi.agent_id, u.full_name, e.code
-            """, agent_id, entity_id, date_from, date_to)
+            """, agent_id, entity_id, date_from, date_to, location_id)
             if not row:
                 return None
             result = dict(row)
@@ -164,9 +158,10 @@ class AnalyticsRepository:
                   AND fi.entity_id = $2
                   AND fi.inspection_date BETWEEN $3 AND $4
                   AND fi.status != 'cancelled'
+                  AND ($5::uuid IS NULL OR fi.entity_location_id = $5)
                 ORDER BY fi.inspection_date DESC, fi.created_at DESC
                 LIMIT 20
-            """, agent_id, entity_id, date_from, date_to)
+            """, agent_id, entity_id, date_from, date_to, location_id)
             return [dict(r) for r in rows]
 
         # Zone breakdown
@@ -183,9 +178,10 @@ class AnalyticsRepository:
                   AND fi.entity_id = $2
                   AND fi.inspection_date BETWEEN $3 AND $4
                   AND fi.status != 'cancelled'
+                  AND ($5::uuid IS NULL OR fi.entity_location_id = $5)
                 GROUP BY cz.zone_code, cz.name_es
                 ORDER BY inspections DESC
-            """, agent_id, entity_id, date_from, date_to)
+            """, agent_id, entity_id, date_from, date_to, location_id)
             return [dict(r) for r in rows]
 
         # Weekly trend
@@ -202,9 +198,10 @@ class AnalyticsRepository:
                   AND fi.entity_id = $2
                   AND fi.inspection_date BETWEEN $3 AND $4
                   AND fi.status != 'cancelled'
+                  AND ($5::uuid IS NULL OR fi.entity_location_id = $5)
                 GROUP BY DATE_TRUNC('week', fi.inspection_date)::DATE
                 ORDER BY week_start ASC
-            """, agent_id, entity_id, date_from, date_to)
+            """, agent_id, entity_id, date_from, date_to, location_id)
             return [dict(r) for r in rows]
 
         # Sequential execution — asyncpg does not support concurrent queries
@@ -248,14 +245,21 @@ class AnalyticsRepository:
     async def get_zone_analytics(
         conn, entity_id: UUID,
         date_from: date, date_to: date,
-        city_id: Optional[UUID] = None,
+        location_id: Optional[UUID] = None,
     ) -> List[Dict]:
         """Zone-level analytics using mv_inspection_zone_analytics (if available).
+
+        The materialized view has no site column: a site-scoped caller
+        always gets the direct (site-filtered) query.
 
         Falls back to direct query on field_inspections if the materialized view
         does not exist (e.g. first deploy before REFRESH).
         Adds days_since_last_inspection and coverage_status per zone.
         """
+        if location_id is not None:
+            return await AnalyticsRepository._zone_analytics_fallback(
+                conn, entity_id, date_from, date_to, location_id,
+            )
         try:
             rows = await conn.fetch("""
                 WITH zone_agg AS (
@@ -304,15 +308,16 @@ class AnalyticsRepository:
                 f"mv_inspection_zone_analytics query failed, using fallback: {e}"
             )
             return await AnalyticsRepository._zone_analytics_fallback(
-                conn, entity_id, date_from, date_to
+                conn, entity_id, date_from, date_to, None,
             )
 
     @staticmethod
     async def _zone_analytics_fallback(
         conn, entity_id: UUID,
         date_from: date, date_to: date,
+        location_id: Optional[UUID] = None,
     ) -> List[Dict]:
-        """Direct query fallback when materialized view is unavailable."""
+        """Direct query (site-scoped callers, or materialized view missing)."""
         rows = await conn.fetch("""
             WITH zone_agg AS (
                 SELECT
@@ -334,12 +339,14 @@ class AnalyticsRepository:
                 WHERE fi.entity_id = $1
                   AND fi.inspection_date BETWEEN $2 AND $3
                   AND fi.status != 'cancelled'
+                  AND ($4::uuid IS NULL OR fi.entity_location_id = $4)
                 GROUP BY fi.zone_id, cz.zone_code, cz.name_es, cz.zone_tier
             ),
             last_inspection AS (
                 SELECT zone_id, MAX(inspection_date) AS last_date
                 FROM field_inspections
                 WHERE entity_id = $1 AND status != 'cancelled'
+                  AND ($4::uuid IS NULL OR entity_location_id = $4)
                 GROUP BY zone_id
             )
             SELECT
@@ -358,7 +365,7 @@ class AnalyticsRepository:
             FROM zone_agg za
             LEFT JOIN last_inspection li ON li.zone_id = za.zone_id
             ORDER BY za.inspections DESC
-        """, entity_id, date_from, date_to)
+        """, entity_id, date_from, date_to, location_id)
         return [dict(r) for r in rows]
 
     # ============================================================
@@ -370,7 +377,7 @@ class AnalyticsRepository:
         conn, entity_id: UUID,
         date_from: date, date_to: date,
         granularity: str = "weekly",
-        city_id: Optional[UUID] = None,
+        location_id: Optional[UUID] = None,
     ) -> List[Dict]:
         """Time series of inspection metrics with gap-filling via generate_series.
 
@@ -409,11 +416,10 @@ class AnalyticsRepository:
                     COUNT(*) FILTER (WHERE fi.mise_en_demeure_issued)::INT AS med_count,
                     COUNT(*) FILTER (WHERE fi.seal_applied)::INT AS seal_count
                 FROM field_inspections fi
-                {"JOIN entity_locations el ON el.id = fi.entity_location_id" if city_id else ""}
                 WHERE fi.entity_id = $1
                   AND fi.inspection_date BETWEEN $2 AND $3
                   AND fi.status != 'cancelled'
-                  {"AND el.city_id = $4" if city_id else ""}
+                  AND ($4::uuid IS NULL OR fi.entity_location_id = $4)
                 GROUP BY DATE_TRUNC('{trunc}', fi.inspection_date)::DATE
             )
             SELECT
@@ -434,7 +440,7 @@ class AnalyticsRepository:
             FROM series s
             LEFT JOIN agg a ON a.period_start = s.period_start
             ORDER BY s.period_start ASC
-        """, entity_id, date_from, date_to, *([city_id] if city_id else []))
+        """, entity_id, date_from, date_to, location_id)
 
         return [dict(r) for r in rows]
 
@@ -447,6 +453,7 @@ class AnalyticsRepository:
         conn, entity_id: UUID,
         compare_type: str, ids: List[str],
         date_from: date, date_to: date,
+        location_id: Optional[UUID] = None,
     ) -> List[Dict]:
         """Side-by-side comparison of agents, zones, or time periods.
 
@@ -479,9 +486,10 @@ class AnalyticsRepository:
                   AND fi.agent_id = ANY($2::UUID[])
                   AND fi.inspection_date BETWEEN $3 AND $4
                   AND fi.status != 'cancelled'
+                  AND ($5::uuid IS NULL OR fi.entity_location_id = $5)
                 GROUP BY fi.agent_id, u.full_name
                 ORDER BY inspections DESC
-            """, entity_id, agent_ids, date_from, date_to)
+            """, entity_id, agent_ids, date_from, date_to, location_id)
             return [dict(r) for r in rows]
 
         elif compare_type == "zones":
@@ -508,9 +516,10 @@ class AnalyticsRepository:
                   AND fi.zone_id = ANY($2::UUID[])
                   AND fi.inspection_date BETWEEN $3 AND $4
                   AND fi.status != 'cancelled'
+                  AND ($5::uuid IS NULL OR fi.entity_location_id = $5)
                 GROUP BY fi.zone_id, cz.name_es
                 ORDER BY inspections DESC
-            """, entity_id, zone_ids, date_from, date_to)
+            """, entity_id, zone_ids, date_from, date_to, location_id)
             return [dict(r) for r in rows]
 
         elif compare_type == "periods":
@@ -534,6 +543,7 @@ class AnalyticsRepository:
                     FROM field_inspections fi
                     WHERE fi.entity_id = $1
                       AND fi.status != 'cancelled'
+                      AND ($6::uuid IS NULL OR fi.entity_location_id = $6)
                       AND (
                           fi.inspection_date BETWEEN $2 AND $3
                           OR fi.inspection_date BETWEEN $4 AND $5
@@ -557,7 +567,7 @@ class AnalyticsRepository:
                 WHERE period_label IS NOT NULL
                 GROUP BY period_label
                 ORDER BY period_label ASC
-            """, entity_id, period1_start, period1_end, period2_start, period2_end)
+            """, entity_id, period1_start, period1_end, period2_start, period2_end, location_id)
 
             items = []
             for r in rows:
@@ -580,8 +590,14 @@ class AnalyticsRepository:
     @staticmethod
     async def get_priority_zones(
         conn, entity_id: UUID, limit: int = 20,
+        location_id: Optional[UUID] = None,
+        fee_types: Optional[List[str]] = None,
     ) -> List[Dict]:
         """Score and rank zones by inspection priority.
+
+        Scoped (M6): last inspection of the caller's site only; obligations
+        of the caller's entity only (fee_types it validates) and, for a
+        site-bound caller, of licences in the site's city.
 
         Priority score = (pending_amount / 10000) * (days_since_last / 30) + penalty_weight.
         Higher score = more urgent to inspect.
@@ -596,6 +612,7 @@ class AnalyticsRepository:
                 FROM field_inspections fi
                 WHERE fi.entity_id = $1
                   AND fi.status != 'cancelled'
+                  AND ($3::uuid IS NULL OR fi.entity_location_id = $3)
                 GROUP BY fi.zone_id
             ),
             zone_obligations AS (
@@ -611,6 +628,9 @@ class AnalyticsRepository:
                 FROM license_obligations lo
                 JOIN commercial_licenses cl ON cl.id = lo.license_id
                 WHERE cl.zone_id IS NOT NULL
+                  AND ($4::text[] IS NULL OR lo.fee_type = ANY($4::text[]))
+                  AND ($3::uuid IS NULL OR cl.city_id = (
+                      SELECT city_id FROM entity_locations WHERE id = $3))
                 GROUP BY cl.zone_id
             )
             SELECT
@@ -630,6 +650,6 @@ class AnalyticsRepository:
             LEFT JOIN zone_obligations zo ON zo.zone_id = az.zone_id
             ORDER BY priority_score DESC
             LIMIT $2
-        """, entity_id, limit)
+        """, entity_id, limit, location_id, fee_types)
 
         return [dict(r) for r in rows]

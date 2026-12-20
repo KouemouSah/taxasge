@@ -64,6 +64,12 @@ class InspectionExportService:
         params: list = [entity_id]
         idx = 2
 
+        # --- Site scope (M6, field_scope.location_filter applied by the route)
+        if filters.get("entity_location_id"):
+            conditions.append(f"fi.entity_location_id = ${idx}")
+            params.append(filters["entity_location_id"])
+            idx += 1
+
         # Exclude cancelled unless explicitly requested
         if not filters.get("status"):
             conditions.append("fi.status != 'cancelled'")
@@ -168,17 +174,17 @@ class InspectionExportService:
         for r in rows:
             writer.writerow([
                 r["inspection_date"].isoformat() if r["inspection_date"] else "",
-                r["agent_name"] or "",
-                r["company_name"] or "",
-                r["company_nif"] or "",
-                r["zone_code"] or "",
+                _cell(r["agent_name"]),
+                _cell(r["company_name"]),
+                _cell(r["company_nif"]),
+                _cell(r["zone_code"]),
                 r["result"] or "",
                 r["status"] or "",
                 f"{float(r['payment_amount']):.0f}" if r["payment_amount"] else "0",
                 "Sí" if r["mise_en_demeure_issued"] else "No",
                 "Sí" if r["seal_applied"] else "No",
                 str(r["duration_minutes"]) if r["duration_minutes"] else "",
-                (r["notes"] or "").replace("\n", " "),
+                _cell((r["notes"] or "").replace("\n", " ")),
             ])
 
         content = output.getvalue()
@@ -194,6 +200,7 @@ class InspectionExportService:
         entity_id: UUID,
         date_from: date,
         date_to: date,
+        location_id: Optional[UUID] = None,
     ) -> bytes:
         """Export agent performance aggregates as CSV.
 
@@ -241,9 +248,10 @@ class InspectionExportService:
               AND fi.inspection_date >= $2
               AND fi.inspection_date <= $3
               AND fi.status != 'cancelled'
+              AND ($4::uuid IS NULL OR fi.entity_location_id = $4)
             GROUP BY u.id, u.full_name
             ORDER BY total_inspections DESC
-        """, entity_id, date_from, date_to)
+        """, entity_id, date_from, date_to, location_id)
 
         output = io.StringIO()
         writer = csv.writer(output, delimiter=";", quoting=csv.QUOTE_MINIMAL)
@@ -257,7 +265,7 @@ class InspectionExportService:
 
         for r in rows:
             writer.writerow([
-                r["agent_name"] or "",
+                _cell(r["agent_name"]),
                 r["total_inspections"],
                 r["conforme"],
                 r["non_conforme"],
@@ -314,6 +322,12 @@ class InspectionExportService:
         conditions = ["fi.entity_id = $1"]
         params: list = [entity_id]
         idx = 2
+
+        # --- Site scope (M6, field_scope.location_filter applied by the route)
+        if filters.get("entity_location_id"):
+            conditions.append(f"fi.entity_location_id = ${idx}")
+            params.append(filters["entity_location_id"])
+            idx += 1
 
         if filters.get("date_from"):
             conditions.append(f"fi.inspection_date >= ${idx}")
@@ -713,3 +727,45 @@ def _build_inspections_pdf_html(
     </body>
     </html>
     """
+
+
+
+def _cell(value) -> str:
+    """Text cell safe for spreadsheets (OWASP CSV injection)."""
+    from app.modules.service_requests.services.treasury_export_service import (
+        neutralize_formula,
+    )
+    return neutralize_formula(str(value)) if value not in (None, "") else ""
+
+
+FIELD_STATS_CSV_HEADER = [
+    "Agente", "Inspecciones", "Conformes", "No conformes", "En curso",
+    "Empresas previstas", "Visitadas", "No visitadas", "Cumplimiento plan (%)",
+    "Fuera de sitio", "Fotos requeridas", "Con foto", "MED emitidas", "MED saldadas",
+    "Precintos propuestos", "Precintos aplicados", "Cobros", "Monto cobrado (XAF)",
+]
+
+
+def field_stats_csv(agents: List[Dict], summary: Dict) -> bytes:
+    """M6 per-agent statistics + a TOTAL row equal to the summary."""
+    out = io.StringIO()
+    w = csv.writer(out, delimiter=";", quoting=csv.QUOTE_MINIMAL)
+    w.writerow(FIELD_STATS_CSV_HEADER)
+
+    def row(label, a: Dict, t: Optional[Dict]):
+        t = t or {}
+        return [
+            _cell(label), a.get("inspections", 0), a.get("conforme", 0),
+            a.get("non_conforme", 0), a.get("in_progress", 0),
+            t.get("due", ""), t.get("visited", ""), t.get("missed", ""),
+            f"{float(t['completion_rate']) * 100:.1f}" if t.get("due") else "",
+            a.get("off_site", 0), a.get("photo_required", 0), a.get("photo_ok", 0),
+            a.get("med_issued", 0), a.get("med_settled", 0),
+            a.get("seals_proposed", 0), a.get("seals_applied", 0),
+            a.get("collections", 0), f"{float(a.get('collected_amount') or 0):.0f}",
+        ]
+
+    for a in agents:
+        w.writerow(row(a.get("agent_name") or "", a, a.get("targets")))
+    w.writerow(row("TOTAL", summary or {}, None))
+    return b"\xef\xbb\xbf" + out.getvalue().encode("utf-8")

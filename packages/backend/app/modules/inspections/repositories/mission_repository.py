@@ -401,17 +401,16 @@ class MissionRepository:
                 COALESCE(SUM(agg.target), 0) AS total_inspections_target,
                 COALESCE(SUM(agg.collected), 0) AS total_collected
             FROM field_missions fm
+            -- M6: the mission's collected amount is summed ONCE per mission
+            -- (it used to be repeated for every agent of the mission).
             LEFT JOIN LATERAL (
-                SELECT
-                    SUM(fma.actual_inspections)::int AS actual,
-                    SUM(fma.target_inspections)::int AS target,
-                    COALESCE(SUM(fi_agg.collected), 0) AS collected
+                SELECT SUM(fma.actual_inspections)::int AS actual,
+                       SUM(fma.target_inspections)::int AS target,
+                       (SELECT COALESCE(SUM(fi.payment_amount), 0)
+                        FROM field_inspections fi
+                        WHERE fi.mission_id = fm.id AND fi.payment_collected
+                          AND fi.status <> 'cancelled') AS collected
                 FROM field_mission_agents fma
-                LEFT JOIN LATERAL (
-                    SELECT COALESCE(SUM(payment_amount), 0) AS collected
-                    FROM field_inspections
-                    WHERE mission_id = fm.id AND payment_collected
-                ) fi_agg ON true
                 WHERE fma.mission_id = fm.id
             ) agg ON true
             WHERE fm.entity_id = $1
@@ -434,24 +433,34 @@ class MissionRepository:
             WHERE fm.entity_id = $1
               AND fm.mission_date BETWEEN $2 AND $3
               AND fi.result IS NOT NULL
+              AND fi.status != 'cancelled'
               {loc_filter}
         """, *params)
         conf_total = conformity_row["total"] or 0
         conformity_rate = round(conformity_row["conforme"] / conf_total * 100, 1) if conf_total > 0 else 0
 
         # Weekly trends (last 8 weeks or within range)
+        # M6: per-mission aggregates first — joining agents AND inspections
+        # in one level multiplied both counts (agents x inspections).
         trends = await conn.fetch(f"""
             SELECT
                 date_trunc('week', fm.mission_date)::date AS week,
-                COUNT(DISTINCT fm.id) AS missions,
-                COALESCE(SUM(fma.actual_inspections), 0)::int AS inspections,
+                COUNT(*) AS missions,
+                COALESCE(SUM(a.actual), 0)::int AS inspections,
                 ROUND(
-                    COUNT(*) FILTER (WHERE fi.result = 'conforme')::numeric
-                    / NULLIF(COUNT(*) FILTER (WHERE fi.result IS NOT NULL), 0) * 100, 1
+                    SUM(i.conforme)::numeric / NULLIF(SUM(i.with_result), 0) * 100, 1
                 ) AS conformity
             FROM field_missions fm
-            LEFT JOIN field_mission_agents fma ON fma.mission_id = fm.id
-            LEFT JOIN field_inspections fi ON fi.mission_id = fm.id
+            LEFT JOIN LATERAL (
+                SELECT SUM(fma.actual_inspections) AS actual
+                FROM field_mission_agents fma WHERE fma.mission_id = fm.id
+            ) a ON true
+            LEFT JOIN LATERAL (
+                SELECT COUNT(*) FILTER (WHERE fi.result = 'conforme') AS conforme,
+                       COUNT(*) FILTER (WHERE fi.result IS NOT NULL) AS with_result
+                FROM field_inspections fi
+                WHERE fi.mission_id = fm.id AND fi.status <> 'cancelled'
+            ) i ON true
             WHERE fm.entity_id = $1
               AND fm.mission_date BETWEEN $2 AND $3
               {loc_filter}
@@ -488,20 +497,32 @@ class MissionRepository:
             stale_loc_filter = "AND fi.entity_location_id = $2"
             stale_params.append(entity_location_id)
 
+        # M6: pending obligations counted in a separate aggregate — the
+        # former join licences x obligations x inspections multiplied it by
+        # the number of inspections of the zone.
         stale_zones = await conn.fetch(f"""
+            WITH last_insp AS (
+                SELECT fi.zone_id, MAX(fi.inspection_date) AS last_date
+                FROM field_inspections fi
+                WHERE fi.entity_id = $1 AND fi.status != 'cancelled'
+                  AND fi.zone_id IS NOT NULL
+                  {stale_loc_filter}
+                GROUP BY fi.zone_id
+            ), pending AS (
+                SELECT cl.zone_id, COUNT(*) AS pending_count
+                FROM license_obligations lo
+                JOIN commercial_licenses cl ON cl.id = lo.license_id
+                WHERE lo.status IN ('pending', 'overdue') AND cl.zone_id IS NOT NULL
+                GROUP BY cl.zone_id
+            )
             SELECT
                 cz.zone_code, cz.name_es AS zone_name,
-                (CURRENT_DATE - MAX(fi.inspection_date))::int AS days_since,
-                COUNT(lo.id) FILTER (WHERE lo.status IN ('pending','overdue')) AS pending_count
+                (CURRENT_DATE - li.last_date)::int AS days_since,
+                COALESCE(p.pending_count, 0) AS pending_count
             FROM commerce_zones cz
-            LEFT JOIN field_inspections fi ON fi.zone_id = cz.id
-                AND fi.entity_id = $1 AND fi.status != 'cancelled'
-                {stale_loc_filter}
-            LEFT JOIN commercial_licenses cl ON cl.zone_id = cz.id
-            LEFT JOIN license_obligations lo ON lo.license_id = cl.id
-            GROUP BY cz.id, cz.zone_code, cz.name_es
-            HAVING MAX(fi.inspection_date) IS NULL
-                OR (CURRENT_DATE - MAX(fi.inspection_date)) > 30
+            LEFT JOIN last_insp li ON li.zone_id = cz.id
+            LEFT JOIN pending p ON p.zone_id = cz.id
+            WHERE li.last_date IS NULL OR (CURRENT_DATE - li.last_date) > 30
             ORDER BY days_since DESC NULLS FIRST
             LIMIT 10
         """, *stale_params)
@@ -575,12 +596,11 @@ class MissionRepository:
             LEFT JOIN LATERAL (
                 SELECT SUM(fma.actual_inspections)::int AS actual,
                        SUM(fma.target_inspections)::int AS target,
-                       COALESCE(SUM(fi_agg.collected), 0) AS collected
+                       (SELECT COALESCE(SUM(fi.payment_amount), 0)
+                        FROM field_inspections fi
+                        WHERE fi.mission_id = fm.id AND fi.payment_collected
+                          AND fi.status <> 'cancelled') AS collected
                 FROM field_mission_agents fma
-                LEFT JOIN LATERAL (
-                    SELECT COALESCE(SUM(payment_amount), 0) AS collected
-                    FROM field_inspections WHERE mission_id = fm.id AND payment_collected
-                ) fi_agg ON true
                 WHERE fma.mission_id = fm.id
             ) agg ON true
             WHERE fm.entity_id = $1

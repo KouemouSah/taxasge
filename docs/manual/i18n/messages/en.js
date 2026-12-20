@@ -5598,6 +5598,15 @@ window.__I18N__.en = {
       "l3": "<strong>Wrong position</strong> — if the company's recorded position is wrong, <strong>Reset position</strong> (mandatory reason, audited) clears it; the next precise visit captures it again. Only the entity and site whose inspection captured the position may reset it (otherwise an administrator). Nobody can justify their own off-site visit or clear a position tied to their own field work.",
       "l4": "<strong>Assistant</strong> — the supervisor assistant can list your site's off-site inspections (<code>list_off_site_inspections</code>, read only)."
     },
+    "s11": {
+      "title": "11. Field control statistics and mission report",
+      "intro": "<em>Missions</em> tab → <strong>Statistics</strong>, and the <strong>Plan, evidence and cash</strong> block on each mission page.",
+      "l1": "<strong>Period and site</strong> — 7, 30, 90 or 365 days. A site supervisor only sees their own site (any other is refused); the main-office supervisor of a national entity sees every site and can filter one.",
+      "l2": "<strong>Indicators</strong> — controls by result, plan completion (planned vs visited companies; replanned ones count as not visited), off-site visits (red while some remain to be justified), photo coverage on the results that require it (<code>FIELD_PHOTO_REQUIRED_RESULTS</code>), settled formal notices, seals, field cash (cash only) with the average hand-over delay, and yearly coverage (<code>FIELD_COVERAGE_DAYS</code>).",
+      "l3": "<strong>By agent and by site</strong> — paginated table; the <strong>Export CSV</strong> button downloads the same figures with a TOTAL row equal to the summary. Text cells are neutralised against formula injection.",
+      "l4": "<strong>Mission PDF report</strong> — <strong>PDF report</strong> button on a completed mission. The QR code leads to the public verification page, which only shows the site, the number of controls and the outcomes (no agents, companies or amounts). The end-of-mission e-mail states the off-site visits and links to the mission.",
+      "l5": "<strong>Assistant</strong> — the supervisor assistant can summarise the period's statistics (<code>field_stats</code>, read only)."
+    },
     "s9": {
       "title": "9. Weekly control plan, coverage and absences",
       "intro": "Menu <em>Inspections → Missions</em>, <strong>Weekly plan</strong> tab. Every week (Thursday by default, rule <code>FIELD_PLAN_GENERATION_WEEKDAY</code>) the system <strong>proposes</strong> next week's plan for your site and notifies you. <strong>It is never approved on its own</strong>: you review, adjust and approve it.",

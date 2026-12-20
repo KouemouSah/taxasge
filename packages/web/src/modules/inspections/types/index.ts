@@ -807,3 +807,103 @@ export interface AbsenceListResponse {
   total: number
   reasons: string[]
 }
+
+// ============================================================
+// FIELD CONTROL STATISTICS (M6) — mirrors models/analytics.py
+// ============================================================
+
+export interface FieldInspectionAggregate {
+  inspections: number
+  conforme: number
+  non_conforme: number
+  in_progress: number
+  med_issued: number
+  med_settled: number
+  seals_proposed: number
+  seals_applied: number
+  off_site: number
+  off_site_unreviewed: number
+  photo_required: number
+  photo_ok: number
+  collections: number
+  collected_amount: number
+}
+
+export interface FieldKpis {
+  off_site_rate: number
+  evidence_coverage: number
+  med_conversion_rate: number
+  seal_rate: number
+  non_conformity_rate: number
+}
+
+export interface TargetSummary {
+  total: number
+  due: number
+  visited: number
+  missed: number
+  pending: number
+  completion_rate: number
+}
+
+export interface FieldCashSummary {
+  sessions: number
+  payments: number
+  expected_cash: number
+  booked_cash: number
+  unremitted: number
+  with_variance: number
+  avg_remittance_hours: number | null
+  max_remittance_hours: number | null
+}
+
+export interface AgentFieldStats extends FieldInspectionAggregate {
+  agent_id: string
+  agent_name: string | null
+  agent_status: string | null
+  target_inspections: number | null
+  targets: TargetSummary
+  kpis: FieldKpis
+}
+
+export interface SiteFieldStats extends FieldInspectionAggregate {
+  entity_location_id: string | null
+  site_name: string | null
+  kpis: FieldKpis
+}
+
+export interface FieldStatsResponse {
+  period: { date_from: string; date_to: string }
+  entity_location_id: string | null
+  summary: FieldInspectionAggregate
+  kpis: FieldKpis
+  missions: { total: number; completed: number; cancelled: number; open: number }
+  targets: TargetSummary
+  field_cash: FieldCashSummary
+  coverage: {
+    coverage_days: number
+    licences_total: number
+    licences_covered: number
+    licences_never_inspected: number
+    coverage_rate: number
+    high_risk: number
+  } | null
+  agents: AgentFieldStats[]
+  agents_total: number
+  page: number
+  page_size: number
+  sites: SiteFieldStats[]
+}
+
+export interface MissionFieldStatsResponse {
+  mission_id: string
+  mission_date: string | null
+  status: string | null
+  site_name: string | null
+  summary: FieldInspectionAggregate
+  kpis: FieldKpis
+  targets: TargetSummary
+  agents: AgentFieldStats[]
+  field_cash: FieldCashSummary
+  generated_at: string
+}

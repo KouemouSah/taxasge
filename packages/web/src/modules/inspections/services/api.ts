@@ -465,6 +465,28 @@ export const inspectionApi = {
       params: params ?? undefined,
     }).then(r => r.data),
 
+  // --- Field control statistics & mission report (M6) ---
+  getFieldStats: (params: {
+    date_from?: string; date_to?: string; entity_location_id?: string; page?: number; page_size?: number
+  }) =>
+    apiClient.get<import('../types').FieldStatsResponse>('/inspections/analytics/mission-stats', {
+      params: { ...params, entity_location_id: params.entity_location_id || undefined },
+    }).then(r => r.data),
+
+  exportFieldStatsCsv: (params: { date_from?: string; date_to?: string; entity_location_id?: string }) =>
+    apiClient.get('/inspections/analytics/mission-stats/export', {
+      params: { ...params, entity_location_id: params.entity_location_id || undefined },
+      responseType: 'blob',
+    }).then(r => r.data as Blob),
+
+  getMissionStats: (missionId: string) =>
+    apiClient.get<import('../types').MissionFieldStatsResponse>(`/inspections/missions/${missionId}/stats`)
+      .then(r => r.data),
+
+  downloadMissionReport: (missionId: string) =>
+    apiClient.get(`/inspections/missions/${missionId}/report`, { responseType: 'blob' })
+      .then(r => r.data as Blob),
+
   // ============================================================
   // FIELD CONTROL PLANNING (M7) — weekly plan proposal, coverage, absences
   // ============================================================

@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { useToast } from '@/hooks/use-toast'
-import { ArrowLeft, CalendarDays, Users, BarChart3, Clock, ListChecks, ShieldCheck, UserX } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Users, BarChart3, Clock, ListChecks, ShieldCheck, UserX, PieChart } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { inspectionApi } from '@/modules/inspections/services/api'
@@ -24,6 +24,7 @@ import { MissionTemplatesTab } from '@/modules/inspections/components/MissionTem
 import { FieldPlanTab } from '@/modules/inspections/components/FieldPlanTab'
 import { FieldCoverageTab } from '@/modules/inspections/components/FieldCoverageTab'
 import { AgentAbsencesTab } from '@/modules/inspections/components/AgentAbsencesTab'
+import { MissionStatsTab } from '@/modules/inspections/components/MissionStatsTab'
 import { LocationFilter, useLocationFilterState } from '@/modules/inspections/components/LocationFilter'
 import { useAgentProfile } from '@/modules/agent-dashboard/hooks/useAgentDashboard'
 import type { MissionListItem } from '@/modules/inspections/types'
@@ -179,6 +180,10 @@ export default function MissionsPage() {
             <ShieldCheck className="h-3.5 w-3.5" />
             {tp('tabs.coverage')}
           </TabsTrigger>
+          <TabsTrigger value="stats" className="gap-1.5">
+            <PieChart className="h-3.5 w-3.5" />
+            {tp('tabs.stats')}
+          </TabsTrigger>
           <TabsTrigger value="absences" className="gap-1.5">
             <UserX className="h-3.5 w-3.5" />
             {tp('tabs.absences')}
@@ -223,6 +228,10 @@ export default function MissionsPage() {
 
         <TabsContent value="coverage" className="flex-1 overflow-hidden mt-3">
           {activeTab === 'coverage' && <FieldCoverageTab locationFilter={locationFilter || undefined} />}
+        </TabsContent>
+
+        <TabsContent value="stats" className="flex-1 overflow-hidden mt-3">
+          {activeTab === 'stats' && <MissionStatsTab locationFilter={locationFilter || undefined} />}
         </TabsContent>
 
         <TabsContent value="absences" className="flex-1 overflow-hidden mt-3">

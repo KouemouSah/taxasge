@@ -271,6 +271,16 @@ FIELD_ERROR_MESSAGES: Dict[str, tuple] = {
         'Cette position a été relevée par une autre entité ou un autre site : contactez un administrateur.',
         'This position was captured by another entity or site: contact an administrator.',
     ),
+    "MISSION_REPORT_NOT_READY": (
+        "El informe solo está disponible para las misiones terminadas.",
+        "Le rapport n'est disponible que pour les missions terminées.",
+        "The report is only available for completed missions.",
+    ),
+    "STATS_PERIOD_INVALID": (
+        'Periodo no válido: la fecha de inicio debe preceder a la de fin (máximo 366 días).',
+        'Période invalide : la date de début doit précéder la date de fin (366 jours maximum).',
+        'Invalid period: the start date must precede the end date (366 days maximum).',
+    ),
     "SUPERVISOR_ONLY": (
         'Acción reservada al supervisor.',
         'Action réservée au superviseur.',

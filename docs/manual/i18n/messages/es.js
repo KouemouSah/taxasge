@@ -5286,6 +5286,15 @@ window.__I18N__.es = {
       "l3": "<strong>Posición errónea</strong> — si la posición registrada de la empresa es falsa, <strong>Restablecer la posición</strong> (motivo obligatorio, auditado) la borra; la próxima visita precisa la vuelve a capturar. Solo la entidad y la sede cuya inspección registró la posición pueden restablecerla (si no, un administrador). Nadie puede justificar su propia visita fuera de sitio ni borrar una posición ligada a su propio trabajo de campo.",
       "l4": "<strong>Asistente</strong> — el asistente supervisor puede listar las inspecciones fuera del sitio de su sede (<code>list_off_site_inspections</code>, solo lectura)."
     },
+    "s11": {
+      "title": "11. Estadísticas de control de campo e informe de misión",
+      "intro": "Pestaña <em>Misiones</em> → <strong>Estadísticas</strong>, y bloque <strong>Plan, pruebas y caja</strong> en la ficha de cada misión.",
+      "l1": "<strong>Periodo y sede</strong> — 7, 30, 90 o 365 días. Un supervisor de sede solo ve su sede (cualquier otra se rechaza); el supervisor de la sede central de una entidad nacional ve todas las sedes y puede filtrar una.",
+      "l2": "<strong>Indicadores</strong> — controles por resultado, cumplimiento del plan (empresas previstas frente a visitadas; las replanificadas cuentan como no visitadas), visitas fuera del sitio (en rojo si quedan por justificar), cobertura de fotos sobre los resultados que la exigen (<code>FIELD_PHOTO_REQUIRED_RESULTS</code>), MED saldadas, precintos, caja de campo (solo efectivo) con el plazo medio de entrega, y cobertura anual (<code>FIELD_COVERAGE_DAYS</code>).",
+      "l3": "<strong>Por agente y por sede</strong> — tabla paginada; el botón <strong>Exportar CSV</strong> descarga las mismas cifras con una línea TOTAL igual al resumen. Las celdas de texto se neutralizan contra la inyección de fórmulas.",
+      "l4": "<strong>Informe PDF de misión</strong> — botón <strong>Informe PDF</strong> en la ficha de una misión terminada. El código QR remite a la página pública de verificación, que solo muestra la sede, el número de controles y los resultados (ni agentes, ni empresas, ni importes). El correo de fin de misión indica las visitas fuera del sitio y enlaza a la misión.",
+      "l5": "<strong>Asistente</strong> — el asistente supervisor puede resumir las estadísticas del periodo (<code>field_stats</code>, solo lectura)."
+    },
       "s9": {
         "title": "9. Plan semanal de controles, cobertura y ausencias",
         "intro": "Menú <em>Inspecciones → Misiones</em>, pestaña <strong>Plan semanal</strong>. Cada semana (por defecto el jueves, regla <code>FIELD_PLAN_GENERATION_WEEKDAY</code>) el sistema <strong>propone</strong> el plan de la semana siguiente para su sede y le avisa. <strong>Nunca se aprueba solo</strong>: usted lo revisa, lo ajusta y lo aprueba.",

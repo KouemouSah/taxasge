@@ -326,14 +326,38 @@ async def public_view(db: asyncpg.Connection, code: str, token: Optional[str]) -
         return view
     if doc_type == "mission_report":
         row = await db.fetchrow(
-            "SELECT mission_date, status FROM field_missions WHERE id = $1",
+            """
+            SELECT fm.mission_date, fm.status, el.location_name
+            FROM field_missions fm
+            LEFT JOIN entity_locations el ON el.id = fm.entity_location_id
+            WHERE fm.id = $1
+            """,
             reg["source_id"],
         )
         if not row:
             return None
+        # M6: aggregated counts only (site, controls, outcomes) — no agent,
+        # company or amount on the public page. One indexed aggregate
+        # (field_inspections.mission_id): this endpoint is unauthenticated.
+        counts = await db.fetchrow(
+            """
+            SELECT COUNT(*) AS inspections,
+                   COUNT(*) FILTER (WHERE result = 'conforme') AS conforme,
+                   COUNT(*) FILTER (WHERE result = 'non_conforme') AS non_conforme
+            FROM field_inspections
+            WHERE mission_id = $1 AND status <> 'cancelled'
+            """,
+            reg["source_id"],
+        ) or {}
+        from app.modules.inspections.services.mission_stats_service import (
+            MissionStatsService,
+        )
         view.update({
             "document_date": _iso(row["mission_date"]),
             "state": row["status"],
+            "summary": MissionStatsService.public_summary({
+                "site_name": row.get("location_name"), "summary": dict(counts),
+            }),
         })
         return view
     detail = await _inspection_view(db, doc_type, reg["source_id"])
