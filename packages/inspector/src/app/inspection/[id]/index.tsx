@@ -12,10 +12,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { useAppTheme } from '@core/theme';
+import { useLocation } from '@core/hooks/use-location';
+import { GPS_MAX_ACCURACY_M, gpsQuality } from '@modules/inspections/services/evidence-utils';
 import { formatDate, formatCurrency } from '@core/utils/format';
 import { StatusBadge } from '@components/ui/status-badge';
 import { SkeletonInspectionDetail } from '@components/ui/skeleton';
-import { useInspectionDetail, useUpdateInspection, useUploadPhoto } from '@modules/inspections/services/inspections-hooks';
+import { useDeletePhoto, useInspectionDetail, useUpdateInspection, useUploadPhoto } from '@modules/inspections/services/inspections-hooks';
 import { ActionButtons } from '@modules/inspections/components/action-buttons';
 import { CancelInspectionPanel } from '@modules/inspections/components/cancel-inspection-panel';
 import { PhotoGallery } from '@modules/camera/components/photo-gallery';
@@ -30,9 +32,34 @@ export default function InspectionDetailScreen() {
   const { data: inspection, isLoading } = useInspectionDetail(id ?? '');
   const updateMutation = useUpdateInspection(id ?? '');
   const uploadPhotoMutation = useUploadPhoto(id ?? '');
+  const deletePhotoMutation = useDeletePhoto(id ?? '');
+  const [removeError, setRemoveError] = useState(false);
+  const removePhoto = useCallback(async (evidenceId: string) => {
+    setRemoveError(false);
+    try {
+      await deletePhotoMutation.mutateAsync(evidenceId);
+    } catch {
+      setRemoveError(true);
+    }
+  }, [deletePhotoMutation]);
 
   const [localPhotos, setLocalPhotos] = useState<PhotoCapture[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState(false);
+  const { requestLocation, isLoading: gpsLoading } = useLocation();
+
+  // M3: recapture the position (accuracy shown; the server computes the
+  // distance to the company and flags an off-site visit).
+  const recaptureGps = useCallback(async () => {
+    const fix = await requestLocation();
+    if (!fix) return;
+    await updateMutation.mutateAsync({
+      gps_latitude: fix.latitude,
+      gps_longitude: fix.longitude,
+      gps_accuracy: fix.accuracy ?? undefined,
+      gps_captured_at: fix.timestamp,
+    });
+  }, [requestLocation, updateMutation]);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -61,12 +88,16 @@ export default function InspectionDetailScreen() {
           type: 'image/jpeg',
           name: filename,
         } as unknown as Blob);
+        // Device capture time: the server keeps its own reception time too.
+        if (photo.capturedAt) formData.append('captured_at', String(photo.capturedAt));
 
+        setUploadError(false);
         await uploadPhotoMutation.mutateAsync({ formData });
         // Remove from local after successful upload
         setLocalPhotos((prev) => prev.filter((p) => p.uri !== photo.uri));
       } catch {
-        // Keep in localPhotos so user can retry — don't silently lose
+        // Keep in localPhotos so user can retry — never silently lost
+        setUploadError(true);
       } finally {
         setIsUploading(false);
       }
@@ -189,6 +220,10 @@ export default function InspectionDetailScreen() {
         <View style={styles.section}>
           <PhotoGallery
             photos={inspection.photos}
+            remotePhotos={inspection.evidence
+              ?.filter((e) => e.kind === 'photo' && e.url)
+              .map((e) => ({ id: e.id, url: e.url as string }))}
+            onRemoveRemote={removePhoto}
             localPhotos={localPhotos}
             onLocalPhotosChange={handleLocalPhotosChange}
             readonly={!isEditable}
@@ -196,6 +231,16 @@ export default function InspectionDetailScreen() {
           {isUploading && (
             <Text variant="bodySmall" style={{ color: colors.primary, paddingHorizontal: 16 }}>
               {t('common.loading')}
+            </Text>
+          )}
+          {removeError && (
+            <Text variant="bodySmall" accessibilityRole="alert" style={{ color: colors.error, paddingHorizontal: 16 }}>
+              {t('evidence.removeFailed')}
+            </Text>
+          )}
+          {uploadError && !isUploading && (
+            <Text variant="bodySmall" accessibilityRole="alert" style={{ color: colors.error, paddingHorizontal: 16 }}>
+              {t('evidence.uploadFailed')}
             </Text>
           )}
         </View>
@@ -215,6 +260,42 @@ export default function InspectionDetailScreen() {
                 : t('inspection.gpsNotRecorded')}
             </Text>
           </View>
+          {(() => {
+            const q = gpsQuality(inspection.gps_accuracy, inspection.gps_latitude != null);
+            return (
+              <>
+                {q === 'imprecise' && (
+                  <Text variant="bodySmall" style={{ color: colors.error, marginTop: 4 }}>
+                    {t('evidence.gpsImprecise', { max: GPS_MAX_ACCURACY_M })}
+                  </Text>
+                )}
+                {inspection.distance_m != null && !inspection.off_site && (
+                  <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant, marginTop: 4 }}>
+                    {t('evidence.distance', { distance: Math.round(Number(inspection.distance_m)) })}
+                  </Text>
+                )}
+                {inspection.off_site && (
+                  <Text variant="bodySmall" accessibilityRole="alert" style={{ color: colors.error, marginTop: 4 }}>
+                    {t('evidence.offSite', { distance: Math.round(Number(inspection.distance_m ?? 0)) })}
+                  </Text>
+                )}
+                {isEditable && q !== 'precise' && (
+                  <Button
+                    mode="outlined"
+                    icon="crosshairs-gps"
+                    compact
+                    onPress={recaptureGps}
+                    loading={gpsLoading || updateMutation.isPending}
+                    disabled={gpsLoading || updateMutation.isPending}
+                    style={{ marginTop: 8, alignSelf: 'flex-start' }}
+                    contentStyle={{ minHeight: 44 }}
+                  >
+                    {t('evidence.gpsRecapture')}
+                  </Button>
+                )}
+              </>
+            );
+          })()}
         </View>
         <Divider />
 

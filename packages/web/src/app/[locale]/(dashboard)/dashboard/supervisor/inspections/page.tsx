@@ -50,6 +50,7 @@ export default function SupervisorInspectionDashboard() {
   const router = useRouter()
   const { toast } = useToast()
   const t = useTranslations('inspection')
+  const tEvidence = useTranslations('inspection.evidence')
 
   // --- Agent profile for location filter ---
   const { data: agentProfile } = useAgentProfile()
@@ -516,9 +517,15 @@ export default function SupervisorInspectionDashboard() {
                 <CardTitle className="text-sm flex items-center gap-2">
                   <AlertTriangle className="h-4 w-4 text-red-600" /> {t('supervisor.pendingSeals')}
                 </CardTitle>
-                <Badge variant={data.pending_seals.length > 0 ? 'destructive' : 'secondary'}>
-                  {data.pending_seals.length}
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="outline" className="h-8 text-xs"
+                    onClick={() => router.push(`/${locale}/dashboard/supervisor/inspections/off-site`)}>
+                    {tEvidence('queueTitle')}
+                  </Button>
+                  <Badge variant={data.pending_seals.length > 0 ? 'destructive' : 'secondary'}>
+                    {data.pending_seals.length}
+                  </Badge>
+                </div>
               </div>
             </CardHeader>
             <CardContent className="px-3 pb-3">

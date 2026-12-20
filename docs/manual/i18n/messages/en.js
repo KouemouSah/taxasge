@@ -5067,6 +5067,16 @@ window.__I18N__.en = {
     "next": "Next: OMS field work →"
   },
   "page69": {
+    "s9": {
+      "title": "9. Field evidence: photos, GPS and signature",
+      "intro": "Every inspection leaves <strong>verifiable evidence</strong>. The server stores it with its SHA-256 fingerprint and its own reception time; nothing can be deleted or changed afterwards.",
+      "l1": "<strong>Mandatory photo</strong> — at least one photo before completing a <em>non-compliant</em> inspection, issuing a formal notice or proposing a seal (rule <code>FIELD_PHOTO_REQUIRED_RESULTS</code>). Without a photo the button stays disabled and a notice takes you back to the inspection to take one.",
+      "l2": "<strong>Verified photos</strong> — only real images are accepted (JPEG, PNG, WebP, 5 MB max., 10 per inspection). The EXIF position and time are compared with the inspection GPS, then removed from the stored copy.",
+      "l3": "<strong>GPS</strong> — the accuracy is shown on the inspection. Above 50 m (<code>FIELD_GPS_MAX_ACCURACY_M</code>), tap <strong>Capture GPS again</strong> outdoors.",
+      "l4": "<strong>Company position</strong> — the first precise visit records the company's position; it is never overwritten afterwards.",
+      "l5": "<strong>Off site</strong> — more than 150 m (<code>FIELD_OFFSITE_DISTANCE_M</code>) from that position, the inspection is flagged \"off site\" to the supervisor. It is not blocked.",
+      "l6": "<strong>Signature</strong> — the signature is stored as a file with its SHA-256 fingerprint; both are printed on the PDF report."
+    },
     "s8": {
       "title": "8. My itinerary: the companies planned for the mission",
       "intro": "When the supervisor approves the <strong>weekly plan</strong>, each mission carries the ordered list of companies the agent controls that day. On the <em>My mission</em> card of the home screen, tap <strong>See my itinerary</strong> (or open the assignment notification).",
@@ -5580,6 +5590,14 @@ window.__I18N__.en = {
     "next": "Next: Inspections Supervisor →"
   },
   "page74": {
+    "s10": {
+      "title": "10. Field evidence and off-site inspections",
+      "intro": "<em>Seals</em> tab → <strong>Off-site inspections</strong> button, and the <strong>Field evidence</strong> block on each inspection.",
+      "l1": "<strong>Evidence ledger</strong> — photos and signature file with SHA-256 fingerprint, server reception time, device time and EXIF distance. The ledger is append-only (enforced by the database) and the fingerprints are printed on the PDF report with the signature integrity check.",
+      "l2": "<strong>Off site</strong> — an inspection more than <code>FIELD_OFFSITE_DISTANCE_M</code> (150 m) from the company's recorded position is flagged, never blocked. Open it and click <strong>Justify</strong> (at least 10 characters): the action is audited.",
+      "l3": "<strong>Wrong position</strong> — if the company's recorded position is wrong, <strong>Reset position</strong> (mandatory reason, audited) clears it; the next precise visit captures it again. Only the entity and site whose inspection captured the position may reset it (otherwise an administrator). Nobody can justify their own off-site visit or clear a position tied to their own field work.",
+      "l4": "<strong>Assistant</strong> — the supervisor assistant can list your site's off-site inspections (<code>list_off_site_inspections</code>, read only)."
+    },
     "s9": {
       "title": "9. Weekly control plan, coverage and absences",
       "intro": "Menu <em>Inspections → Missions</em>, <strong>Weekly plan</strong> tab. Every week (Thursday by default, rule <code>FIELD_PLAN_GENERATION_WEEKDAY</code>) the system <strong>proposes</strong> next week's plan for your site and notifies you. <strong>It is never approved on its own</strong>: you review, adjust and approve it.",

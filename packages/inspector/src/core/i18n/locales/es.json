@@ -353,7 +353,27 @@
     "MISSION_NOT_IN_PROGRESS": "La misión no está en curso.",
     "AGENT_STATUS_TRANSITION": "Cambio de estado no permitido.",
     "SEAL_NOT_APPLIED": "No hay precinto aplicado que levantar.",
-    "SEAL_LIFT_REASON_REQUIRED": "El requerimiento no está saldado: indique la justificación (al menos 10 caracteres)."
+    "SEAL_LIFT_REASON_REQUIRED": "El requerimiento no está saldado: indique la justificación (al menos 10 caracteres).",
+    "INSPECTION_CLOSED": "La inspección ya no admite cambios.",
+    "PHOTO_LIMIT": "Se alcanzó el número máximo de fotos.",
+    "PHOTO_REQUIRED": "Se requiere al menos una foto para este resultado (no conforme, requerimiento o precinto).",
+    "EVIDENCE_EMPTY": "El archivo está vacío.",
+    "EVIDENCE_TOO_LARGE": "El archivo es demasiado grande.",
+    "EVIDENCE_NOT_AN_IMAGE": "El archivo no es una imagen JPEG, PNG o WebP válida.",
+    "EVIDENCE_DUPLICATE": "Esta foto ya fue registrada.",
+    "EVIDENCE_NOT_FOUND": "Prueba no encontrada.",
+    "EVIDENCE_URL_NOT_ALLOWED": "Las fotos se envían como archivo, no como enlace.",
+    "SIGNATURE_INVALID": "La firma no es una imagen válida.",
+    "DEVICE_TIME_INVALID": "La hora del dispositivo no es válida.",
+    "GPS_INCOMPLETE": "La posición GPS está incompleta.",
+    "GPS_OUT_OF_RANGE": "La posición GPS no es válida.",
+    "SUPERVISOR_ONLY": "Acción reservada al supervisor.",
+    "REVIEW_NOTE_REQUIRED": "Indique un motivo de al menos 10 caracteres.",
+    "NOT_OFF_SITE": "Esta inspección no está marcada fuera de sitio.",
+    "ALREADY_REVIEWED": "Ya fue revisada.",
+    "COMPANY_NOT_FOUND": "Empresa no encontrada.",
+    "COMPANY_NO_POSITION": "La empresa no tiene posición registrada.",
+    "STORAGE_UNAVAILABLE": "El almacenamiento no está disponible; reintente."
   },
   "mission": {
     "myMission": "Mi misión",
@@ -495,5 +515,19 @@
       "LICENCE_PAID": "Licencia pagada",
       "CARRIED_OVER": "No visitada la semana anterior"
     }
+  },
+  "evidence": {
+    "photoRequired": "Se requiere al menos una foto antes de este paso. Tome una foto del establecimiento.",
+    "takePhoto": "Tomar una foto",
+    "gpsRecapture": "Volver a capturar GPS",
+    "gpsImprecise": "Precisión insuficiente (> {{max}} m): acérquese al exterior y reintente.",
+    "gpsPrecise": "Posición precisa",
+    "offSite": "Fuera del sitio: {{distance}} m de la posición registrada de la empresa. El supervisor será informado.",
+    "distance": "Distancia a la empresa: {{distance}} m",
+    "uploadFailed": "Fallo de envío de la foto. Se reintentará.",
+    "removeTitle": "Retirar la foto",
+    "removeBody": "La foto se retirará de la inspección. Su huella se conserva en el registro de pruebas.",
+    "removeConfirm": "Retirar",
+    "removeFailed": "No se pudo retirar la foto. Inténtelo de nuevo."
   }
 }

@@ -12,8 +12,17 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useAppTheme } from '@core/theme';
 import { capturePhoto, pickPhoto, type PhotoCapture } from '@modules/camera/services/photo-service';
 
+/** Server-stored photo that can be withdrawn (M3 evidence ledger). */
+export interface RemotePhoto {
+  id: string;
+  url: string;
+}
+
 interface Props {
   photos: string[];
+  /** When given, replaces `photos` and enables withdrawal of stored photos. */
+  remotePhotos?: RemotePhoto[];
+  onRemoveRemote?: (id: string) => void;
   onPhotosChange?: (photos: string[]) => void;
   localPhotos?: PhotoCapture[];
   onLocalPhotosChange?: (photos: PhotoCapture[]) => void;
@@ -23,6 +32,8 @@ interface Props {
 
 export function PhotoGallery({
   photos,
+  remotePhotos,
+  onRemoveRemote,
   onPhotosChange,
   localPhotos = [],
   onLocalPhotosChange,
@@ -33,7 +44,8 @@ export function PhotoGallery({
   const { colors } = useAppTheme();
 
   const [zoomUri, setZoomUri] = useState<string | null>(null);
-  const totalPhotos = photos.length + localPhotos.length;
+  const remote: RemotePhoto[] = remotePhotos ?? photos.map((url) => ({ id: '', url }));
+  const totalPhotos = remote.length + localPhotos.length;
   const canAdd = !readonly && totalPhotos < maxPhotos;
 
   const handleAdd = useCallback(() => {
@@ -72,6 +84,14 @@ export function PhotoGallery({
     );
   }, [localPhotos, onLocalPhotosChange, t]);
 
+  const confirmRemoveRemote = useCallback((id: string) => {
+    if (!onRemoveRemote || !id) return;
+    Alert.alert(t('evidence.removeTitle'), t('evidence.removeBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('evidence.removeConfirm'), style: 'destructive', onPress: () => onRemoveRemote(id) },
+    ]);
+  }, [onRemoveRemote, t]);
+
   const handleRemoveLocal = useCallback((index: number) => {
     if (onLocalPhotosChange) {
       const updated = [...localPhotos];
@@ -89,9 +109,19 @@ export function PhotoGallery({
       </View>
       <View style={styles.grid}>
         {/* Remote photos (already uploaded) — tap to zoom */}
-        {photos.map((uri) => (
-          <Pressable key={uri} style={styles.photoWrapper} onPress={() => setZoomUri(uri)}>
-            <Image source={{ uri }} style={styles.photo} resizeMode="cover" />
+        {remote.map((p) => (
+          <Pressable key={p.id || p.url} style={styles.photoWrapper} onPress={() => setZoomUri(p.url)}>
+            <Image source={{ uri: p.url }} style={styles.photo} resizeMode="cover" />
+            {!readonly && onRemoveRemote && p.id ? (
+              <IconButton
+                icon="close-circle"
+                size={20}
+                iconColor={colors.error}
+                style={styles.removeButton}
+                accessibilityLabel={t('evidence.removeTitle')}
+                onPress={() => confirmRemoveRemote(p.id)}
+              />
+            ) : null}
           </Pressable>
         ))}
         {/* Local photos (not yet uploaded) */}

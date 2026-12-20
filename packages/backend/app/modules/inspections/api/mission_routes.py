@@ -6,7 +6,7 @@ Prefix: /api/v1/inspections/missions
 """
 
 import logging
-from typing import Optional
+from typing import Optional, get_args
 from uuid import UUID
 from datetime import date
 
@@ -37,6 +37,7 @@ from app.modules.inspections.models.mission import (
 from app.modules.inspections.models.planning import (
     MissionTemplateCreate,
     MissionTemplateUpdate,
+    Recurrence,
 )
 from app.modules.inspections.services.mission_service import (
     MissionService,
@@ -197,6 +198,24 @@ async def _scoped_template(db, ctx, template_id: UUID, current_user, columns: st
     except FieldError as e:
         raise to_http(e, user_lang(current_user))
     return tpl
+
+
+@router.get("/templates/options")
+async def template_options(
+    current_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("inspection.manage_missions")),
+):
+    """Referential of the template form (recurrences of the strict model,
+    days of week 0 = Monday, day-of-month bounds): the screen no longer
+    hard-codes them."""
+    return {
+        "recurrences": list(get_args(Recurrence)),
+        "days_of_week": list(range(7)),
+        "day_of_month": {"min": 1, "max": 28},
+        "needs_day_of_week": ["weekly", "biweekly"],
+        "needs_day_of_month": ["monthly"],
+        "needs_anchor_date": ["biweekly"],
+    }
 
 
 @router.get("/templates")

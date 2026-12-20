@@ -252,7 +252,7 @@ export function useUploadPhoto(id: string) {
 export function useDeletePhoto(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (photoIndex: number) => inspectionsApi.deletePhoto(id, photoIndex),
+    mutationFn: (evidenceId: string) => inspectionsApi.deletePhoto(id, evidenceId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEYS.detail(id) });
     },

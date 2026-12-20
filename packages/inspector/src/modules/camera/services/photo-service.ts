@@ -16,6 +16,8 @@ export interface PhotoCapture {
     latitude: number;
     longitude: number;
   };
+  /** Device time of a camera shot (epoch ms); unknown for a gallery pick. */
+  capturedAt?: number;
 }
 
 const IMAGE_OPTIONS: ImagePicker.ImagePickerOptions = {
@@ -38,6 +40,7 @@ export async function capturePhoto(): Promise<PhotoCapture | null> {
   const asset = result.assets[0];
   return {
     uri: asset.uri,
+    capturedAt: Date.now(),
     width: asset.width,
     height: asset.height,
     gps: asset.exif?.GPSLatitude && asset.exif?.GPSLongitude

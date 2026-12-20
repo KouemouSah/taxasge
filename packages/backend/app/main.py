@@ -3,25 +3,24 @@
 Optimized for Firebase Functions + Direct FastAPI deployment
 """
 
+import importlib
 import os
 import sys
-import asyncio
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import uvicorn
 # Note: functions_framework removed in v1.1.8 - Cloud Run uses uvicorn directly
-from fastapi import FastAPI, Request, HTTPException, Depends, status
+from fastapi import FastAPI, Request, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPBearer
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError, ResponseValidationError
 from pydantic import ValidationError
 from loguru import logger
 import asyncpg
 import redis.asyncio as redis
-import json
 
 # Single source of truth for backend settings — see app/config.py.
 # main.py used to define a duplicate local Settings(BaseSettings) class with
@@ -269,13 +268,14 @@ async def lifespan(app: FastAPI):
             EventBus.initialize()
 
             # Register event handlers
-            notification_handler = register_notification_handlers()
-            audit_handler = register_audit_handlers()
-            agent_queue_handler = register_agent_queue_handlers()
+            # Called for their side effect (subscription to the EventBus).
+            register_notification_handlers()
+            register_audit_handlers()
+            register_agent_queue_handlers()
             logger.info("✅ Agent queue event handlers registered")
 
             # Register payment assignment handler (auto-assign manual payments to Treasury)
-            payment_assignment_handler = register_payment_assignment_handlers()
+            register_payment_assignment_handlers()
             logger.info("✅ Payment assignment event handlers registered")
 
             # Register license counter refresh handler (async post-commit)
@@ -305,7 +305,6 @@ async def lifespan(app: FastAPI):
             # (licence fully paid) and licence certificate (ministries done).
             async def _handle_bundle_pdf(payload):
                 """Generate + store bundle PDF (proforma / attestation / certificate) post-commit."""
-                from uuid import UUID
                 event_type = payload.get("event_type", "")
                 license_id = payload.get("license_id")
                 workflow_code = payload.get("workflow_code")
@@ -749,7 +748,6 @@ class SecurityHeadersMiddleware:
 
         async def send_with_headers(message):
             if message["type"] == "http.response.start":
-                headers = dict(message.get("headers", []))
                 extra_headers = [
                     (b"x-content-type-options", b"nosniff"),
                     (b"x-frame-options", b"DENY"),
@@ -1170,6 +1168,19 @@ async def debug_routers(request: Request):
     }
 
 
+def _import_attrs(module: str, *names: str) -> tuple:
+    """Debug import probes: import `module` and fetch `names` (an attribute,
+    or a submodule as `from pkg import sub` would). Raises like an import."""
+    mod = importlib.import_module(module)
+    found = []
+    for name in names:
+        try:
+            found.append(getattr(mod, name))
+        except AttributeError:
+            found.append(importlib.import_module(f"{module}.{name}"))
+    return tuple(found)
+
+
 @app.get("/api/v1/debug/communications-import", dependencies=DEBUG_ENDPOINT_DEPENDENCIES)
 async def debug_communications_import(request: Request):
     """Debug endpoint to diagnose communications router import errors"""
@@ -1179,37 +1190,37 @@ async def debug_communications_import(request: Request):
 
     # Test each import in the communications chain
     try:
-        from app.modules.communications.models.communication import EmailTemplate
+        _import_attrs("app.modules.communications.models.communication", "EmailTemplate")
         import_success.append("models.communication.EmailTemplate")
     except Exception as e:
         import_errors.append({"module": "models.communication", "error": str(e), "type": type(e).__name__})
 
     try:
-        from app.modules.communications.services.template_service import get_template_service
+        _import_attrs("app.modules.communications.services.template_service", "get_template_service")
         import_success.append("services.template_service")
     except Exception as e:
         import_errors.append({"module": "services.template_service", "error": str(e), "type": type(e).__name__})
 
     try:
-        from app.modules.communications.services.email_service import EmailService
+        _import_attrs("app.modules.communications.services.email_service", "EmailService")
         import_success.append("services.email_service.EmailService")
     except Exception as e:
         import_errors.append({"module": "services.email_service", "error": str(e), "type": type(e).__name__})
 
     try:
-        from app.modules.communications.services.communication_service import CommunicationService
+        _import_attrs("app.modules.communications.services.communication_service", "CommunicationService")
         import_success.append("services.communication_service.CommunicationService")
     except Exception as e:
         import_errors.append({"module": "services.communication_service", "error": str(e), "type": type(e).__name__})
 
     try:
-        from app.modules.communications.api.communication_routes import router
+        _import_attrs("app.modules.communications.api.communication_routes", "router")
         import_success.append("api.communication_routes.router")
     except Exception as e:
         import_errors.append({"module": "api.communication_routes", "error": str(e), "type": type(e).__name__})
 
     try:
-        from app.modules.communications.api import router as main_router
+        _import_attrs("app.modules.communications.api", "router")
         import_success.append("api.router (main)")
     except Exception as e:
         import_errors.append({"module": "api (main router)", "error": str(e), "type": type(e).__name__})
@@ -1232,33 +1243,34 @@ async def debug_enum_import(request: Request):
 
     # Test each import in the chain
     try:
-        from app.modules.translations.repositories.translation_repository import TranslationRepository
+        _import_attrs("app.modules.translations.repositories.translation_repository", "TranslationRepository")
         import_success.append("translation_repository.TranslationRepository")
     except Exception as e:
         import_errors.append({"module": "translation_repository.TranslationRepository", "error": str(e), "type": type(e).__name__})
 
     try:
-        from app.modules.translations.repositories.enum_repository import EnumRepository, MODIFIABLE_ENUMS
+        _attrs = _import_attrs("app.modules.translations.repositories.enum_repository", "EnumRepository", "MODIFIABLE_ENUMS")
+        MODIFIABLE_ENUMS = _attrs[1]
         import_success.append("enum_repository.EnumRepository")
         import_success.append(f"MODIFIABLE_ENUMS: {MODIFIABLE_ENUMS}")
     except Exception as e:
         import_errors.append({"module": "enum_repository.EnumRepository", "error": str(e), "type": type(e).__name__})
 
     try:
-        from app.modules.translations.services.enum_service import EnumService
+        _import_attrs("app.modules.translations.services.enum_service", "EnumService")
         import_success.append("enum_service.EnumService")
     except Exception as e:
         import_errors.append({"module": "enum_service.EnumService", "error": str(e), "type": type(e).__name__})
 
     try:
-        from app.modules.auth.middleware.auth_middleware import get_current_user, get_current_admin_user
+        _import_attrs("app.modules.auth.middleware.auth_middleware", "get_current_user", "get_current_admin_user")
         import_success.append("auth_middleware.get_current_user")
         import_success.append("auth_middleware.get_current_admin_user")
     except Exception as e:
         import_errors.append({"module": "auth_middleware", "error": str(e), "type": type(e).__name__})
 
     try:
-        from app.modules.translations.api.enum_routes import router as enum_router
+        _import_attrs("app.modules.translations.api.enum_routes", "router")
         import_success.append("enum_routes.router")
     except Exception as e:
         import_errors.append({"module": "enum_routes.router", "error": str(e), "type": type(e).__name__})
@@ -1281,31 +1293,31 @@ async def debug_support_import(request: Request):
 
     # Test each import in the support module chain
     try:
-        from app.modules.support.models.support import SupportCategoryCreate
+        _import_attrs("app.modules.support.models.support", "SupportCategoryCreate")
         import_success.append("models.support.SupportCategoryCreate")
     except Exception as e:
         import_errors.append({"module": "models.support.SupportCategoryCreate", "error": str(e), "type": type(e).__name__})
 
     try:
-        from app.modules.support.repositories.support_repository import SupportRepository
+        _import_attrs("app.modules.support.repositories.support_repository", "SupportRepository")
         import_success.append("repositories.support_repository.SupportRepository")
     except Exception as e:
         import_errors.append({"module": "repositories.support_repository", "error": str(e), "type": type(e).__name__})
 
     try:
-        from app.modules.support.services.support_service import SupportService
+        _import_attrs("app.modules.support.services.support_service", "SupportService")
         import_success.append("services.support_service.SupportService")
     except Exception as e:
         import_errors.append({"module": "services.support_service", "error": str(e), "type": type(e).__name__})
 
     try:
-        from app.modules.support.api.support_routes import router as support_router
+        _import_attrs("app.modules.support.api.support_routes", "router")
         import_success.append("api.support_routes.router")
     except Exception as e:
         import_errors.append({"module": "api.support_routes.router", "error": str(e), "type": type(e).__name__})
 
     try:
-        from app.modules.support.api import router
+        _import_attrs("app.modules.support.api", "router")
         import_success.append("api.__init__.router")
     except Exception as e:
         import_errors.append({"module": "api.__init__.router", "error": str(e), "type": type(e).__name__})
@@ -1328,49 +1340,49 @@ async def debug_service_requests_import(request: Request):
 
     # Test each import in the service_requests module chain
     try:
-        from app.modules.service_requests.models.enums import WorkflowCode, WorkflowCategory, EntityCode
+        _import_attrs("app.modules.service_requests.models.enums", "WorkflowCode", "WorkflowCategory", "EntityCode")
         import_success.append("models.enums (WorkflowCode, WorkflowCategory, EntityCode)")
     except Exception as e:
         import traceback
         import_errors.append({"module": "models.enums", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.service_requests.workflows.workflow_interface import PredefinedWorkflow
+        _import_attrs("app.modules.service_requests.workflows.workflow_interface", "PredefinedWorkflow")
         import_success.append("workflows.workflow_interface.PredefinedWorkflow")
     except Exception as e:
         import traceback
         import_errors.append({"module": "workflows.workflow_interface", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.service_requests.workflows.generic_workflow import GenericWorkflowStandard
+        _import_attrs("app.modules.service_requests.workflows.generic_workflow", "GenericWorkflowStandard")
         import_success.append("workflows.generic_workflow.GenericWorkflowStandard")
     except Exception as e:
         import traceback
         import_errors.append({"module": "workflows.generic_workflow", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.service_requests.services.workflow_engine import WorkflowEngine
+        _import_attrs("app.modules.service_requests.services.workflow_engine", "WorkflowEngine")
         import_success.append("services.workflow_engine.WorkflowEngine")
     except Exception as e:
         import traceback
         import_errors.append({"module": "services.workflow_engine", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.service_requests.services.service_request_service import service_request_service
+        _import_attrs("app.modules.service_requests.services.service_request_service", "service_request_service")
         import_success.append("services.service_request_service")
     except Exception as e:
         import traceback
         import_errors.append({"module": "services.service_request_service", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.service_requests.api.admin_routes import router as admin_router
+        _import_attrs("app.modules.service_requests.api.admin_routes", "router")
         import_success.append("api.admin_routes.router")
     except Exception as e:
         import traceback
         import_errors.append({"module": "api.admin_routes", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.service_requests.api import router, agent_router, admin_router
+        _import_attrs("app.modules.service_requests.api", "router", "agent_router", "admin_router")
         import_success.append("api.__init__ (router, agent_router, admin_router)")
     except Exception as e:
         import traceback
@@ -1395,40 +1407,36 @@ async def debug_entity_locations_import(request: Request):
 
     # Test each import in the entity_locations module chain
     try:
-        from app.modules.entity_locations.models.entity_location import (
-            EntityLocationCreate,
-            EntityLocationResponse,
-            VALID_ENTITY_CODES,
-            VALID_CITIES,
-        )
+        _attrs = _import_attrs("app.modules.entity_locations.models.entity_location", "EntityLocationCreate", "EntityLocationResponse", "VALID_ENTITY_CODES", "VALID_CITIES")
+        VALID_ENTITY_CODES = _attrs[2]
         import_success.append(f"models.entity_location (VALID_ENTITY_CODES={VALID_ENTITY_CODES})")
     except Exception as e:
         import traceback
         import_errors.append({"module": "models.entity_location", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.entity_locations.repositories.entity_location_repository import EntityLocationRepository
+        _import_attrs("app.modules.entity_locations.repositories.entity_location_repository", "EntityLocationRepository")
         import_success.append("repositories.entity_location_repository.EntityLocationRepository")
     except Exception as e:
         import traceback
         import_errors.append({"module": "repositories.entity_location_repository", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.entity_locations.services.entity_location_service import EntityLocationService
+        _import_attrs("app.modules.entity_locations.services.entity_location_service", "EntityLocationService")
         import_success.append("services.entity_location_service.EntityLocationService")
     except Exception as e:
         import traceback
         import_errors.append({"module": "services.entity_location_service", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.entity_locations.api.entity_location_routes import router
+        _import_attrs("app.modules.entity_locations.api.entity_location_routes", "router")
         import_success.append("api.entity_location_routes.router")
     except Exception as e:
         import traceback
         import_errors.append({"module": "api.entity_location_routes", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.entity_locations.api import router as entity_locations_router
+        _import_attrs("app.modules.entity_locations.api", "router")
         import_success.append("api.__init__.router")
     except Exception as e:
         import traceback
@@ -1452,42 +1460,42 @@ async def debug_funcionario_import(request: Request):
 
     # Test each import in the funcionario module chain
     try:
-        from app.modules.auth.dependencies import get_current_user
+        _import_attrs("app.modules.auth.dependencies", "get_current_user")
         import_success.append("auth.dependencies.get_current_user")
     except Exception as e:
         import traceback
         import_errors.append({"module": "auth.dependencies.get_current_user", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.auth.dependencies import require_permissions
+        _import_attrs("app.modules.auth.dependencies", "require_permissions")
         import_success.append("auth.dependencies.require_permissions")
     except Exception as e:
         import traceback
         import_errors.append({"module": "auth.dependencies.require_permissions", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.funcionario.models.verificacion import VerificacionCreate
+        _import_attrs("app.modules.funcionario.models.verificacion", "VerificacionCreate")
         import_success.append("funcionario.models.verificacion.VerificacionCreate")
     except Exception as e:
         import traceback
         import_errors.append({"module": "funcionario.models.verificacion", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.funcionario.services.verificacion_service import verificacion_service
+        _import_attrs("app.modules.funcionario.services.verificacion_service", "verificacion_service")
         import_success.append("funcionario.services.verificacion_service")
     except Exception as e:
         import traceback
         import_errors.append({"module": "funcionario.services.verificacion_service", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.funcionario.api.verificacion_routes import router
+        _import_attrs("app.modules.funcionario.api.verificacion_routes", "router")
         import_success.append("funcionario.api.verificacion_routes.router")
     except Exception as e:
         import traceback
         import_errors.append({"module": "funcionario.api.verificacion_routes", "error": str(e), "type": type(e).__name__, "traceback": traceback.format_exc()})
 
     try:
-        from app.modules.funcionario.api import router as funcionario_router
+        _import_attrs("app.modules.funcionario.api", "router")
         import_success.append("funcionario.api.__init__.router")
     except Exception as e:
         import traceback
@@ -1547,7 +1555,7 @@ try:
 
     # Check if we got the real router or the fallback dummy router
     if _auth_import_error:
-        logger.error(f"⚠️ WARNING: Auth router loaded but with FALLBACK endpoints!")
+        logger.error("⚠️ WARNING: Auth router loaded but with FALLBACK endpoints!")
         logger.error(f"⚠️ Original import error: {_auth_import_error}")
         logger.error("⚠️ Login/Register will return 503 instead of 404, but still NOT functional!")
         routers_loaded.append("auth_FALLBACK")

@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Union
 from uuid import UUID
 from enum import Enum
 
@@ -58,12 +58,27 @@ class InspectionUpdate(BaseModel):
     activity_conforme: Optional[bool] = None
     activity_declared: Optional[str] = Field(None, max_length=200)
     activity_observed: Optional[str] = Field(None, max_length=200)
-    photos: Optional[List[str]] = None  # URLs from Supabase Storage
-    gps_latitude: Optional[Decimal] = None
-    gps_longitude: Optional[Decimal] = None
-    gps_accuracy: Optional[Decimal] = None
+    # M3: photos are uploaded as files (POST /{id}/photos). Kept only so an
+    # old client sending URLs gets the coded EVIDENCE_URL_NOT_ALLOWED.
+    photos: Optional[List[str]] = None
+    gps_latitude: Optional[Decimal] = Field(None, ge=-90, le=90)
+    gps_longitude: Optional[Decimal] = Field(None, ge=-180, le=180)
+    gps_accuracy: Optional[Decimal] = Field(None, ge=0, le=100000)
+    # Device fix time (ISO 8601 or epoch milliseconds); server time is kept apart.
+    gps_captured_at: Optional[Union[str, float]] = None
     notes: Optional[str] = Field(None, max_length=2000)
-    agent_signature: Optional[str] = None  # Base64 PNG data URL from SignaturePad
+    # Base64 PNG data URL from SignaturePad (stored as file + SHA-256 by M3).
+    agent_signature: Optional[str] = Field(None, max_length=450_000)
+
+
+class OffSiteReviewRequest(BaseModel):
+    """Supervisor acknowledgement of an off-site inspection (M3)."""
+    note: str = Field(..., min_length=10, max_length=1000)
+
+
+class CompanyLocationResetRequest(BaseModel):
+    """Clear a wrong company position (M3), audited."""
+    reason: str = Field(..., min_length=10, max_length=1000)
 
 
 class InspectionCompleteRequest(BaseModel):
@@ -129,6 +144,25 @@ class FieldCollectRequest(BaseModel):
 # ============================================================
 # Response Models
 # ============================================================
+
+class EvidenceItem(BaseModel):
+    """One stored evidence file (photo or signature) — M3."""
+    id: UUID
+    kind: str
+    sha256: str
+    original_sha256: str
+    mime_type: str
+    size_bytes: int
+    width: Optional[int] = None
+    height: Optional[int] = None
+    exif_taken_at: Optional[datetime] = None
+    exif_latitude: Optional[Decimal] = None
+    exif_longitude: Optional[Decimal] = None
+    exif_distance_m: Optional[Decimal] = None
+    device_captured_at: Optional[datetime] = None
+    server_received_at: datetime
+    url: Optional[str] = None
+
 
 class InspectionResponse(BaseModel):
     """Full inspection response."""
@@ -212,6 +246,15 @@ class InspectionResponse(BaseModel):
     agent_signature: Optional[str] = None
     signature_hash: Optional[str] = None
     signature_signed_at: Optional[datetime] = None
+    # M3 evidence
+    signature_sha256: Optional[str] = None
+    gps_captured_at: Optional[datetime] = None
+    gps_received_at: Optional[datetime] = None
+    distance_m: Optional[Decimal] = None
+    off_site: bool = False
+    off_site_reviewed_at: Optional[datetime] = None
+    off_site_review_note: Optional[str] = None
+    evidence: List[EvidenceItem] = []
 
     created_at: datetime
     updated_at: datetime

@@ -363,6 +363,17 @@
           </ul>
         </section>
 
+        <section>
+          <h2 data-i18n="page74.s10.title">10. Pruebas de terreno e inspecciones fuera del sitio</h2>
+          <p data-i18n-html="page74.s10.intro">Pestaña <em>Precintos</em> → botón <strong>Inspecciones fuera del sitio</strong>, y bloque <strong>Pruebas de terreno</strong> en la ficha de cada inspección.</p>
+          <ul>
+            <li data-i18n-html="page74.s10.l1"><strong>Registro de pruebas</strong> — fotos y archivo de firma con huella SHA-256, hora de recepción del servidor, hora del dispositivo y distancia EXIF. El registro es de solo adición (garantizado por la base de datos) y las huellas figuran en el informe PDF con el control de integridad de la firma.</li>
+            <li data-i18n-html="page74.s10.l2"><strong>Fuera del sitio</strong> — una inspección a más de <code>FIELD_OFFSITE_DISTANCE_M</code> (150 m) de la posición registrada de la empresa se señala, nunca se bloquea. Ábrala y pulse <strong>Justificar</strong> (mínimo 10 caracteres): la acción queda en la auditoría.</li>
+            <li data-i18n-html="page74.s10.l3"><strong>Posición errónea</strong> — si la posición registrada de la empresa es falsa, <strong>Restablecer la posición</strong> (motivo obligatorio, auditado) la borra; la próxima visita precisa la vuelve a capturar. Solo la entidad y la sede cuya inspección registró la posición pueden restablecerla (si no, un administrador). Nadie puede justificar su propia visita fuera de sitio ni borrar una posición ligada a su propio trabajo de campo.</li>
+            <li data-i18n-html="page74.s10.l4"><strong>Asistente</strong> — el asistente supervisor puede listar las inspecciones fuera del sitio de su sede (<code>list_off_site_inspections</code>, solo lectura).</li>
+          </ul>
+        </section>
+
       </div>
 
       <nav class="pagination">

@@ -113,6 +113,25 @@ export interface MyMissionsResponse {
   total: number;
 }
 
+/** One stored evidence file (M3). */
+export interface EvidenceItem {
+  id: string;
+  kind: 'photo' | 'signature';
+  sha256: string;
+  original_sha256: string;
+  mime_type: string;
+  size_bytes: number;
+  width: number | null;
+  height: number | null;
+  exif_taken_at: string | null;
+  exif_latitude: number | null;
+  exif_longitude: number | null;
+  exif_distance_m: number | null;
+  device_captured_at: string | null;
+  server_received_at: string;
+  url: string | null;
+}
+
 export interface InspectionDetail {
   id: string;
   agent_id: string;
@@ -160,6 +179,19 @@ export interface InspectionDetail {
   /** SHA-256 of the signature, signer and server time (tamper evidence). */
   signature_hash?: string | null;
   signature_signed_at?: string | null;
+  /** M3: SHA-256 of the stored signature file. */
+  signature_sha256?: string | null;
+  /** M3: device fix time / server reception time of the GPS position. */
+  gps_captured_at?: string | null;
+  gps_received_at?: string | null;
+  /** M3: distance to the company's recorded position (metres). */
+  distance_m?: number | null;
+  /** M3: farther than the off-site threshold — flagged to the supervisor, never blocked. */
+  off_site?: boolean;
+  off_site_reviewed_at?: string | null;
+  off_site_review_note?: string | null;
+  /** M3: append-only evidence ledger (photos + signature file). */
+  evidence?: EvidenceItem[];
   payment_collected: boolean;
   payment_id: string | null;
   payment_receipt_number: string | null;

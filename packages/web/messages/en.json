@@ -11537,6 +11537,33 @@
       "forceReason": "Forced completion reason (min. 10 characters)",
       "force": "Force completion",
       "cashWarning": "Field cash not handed over: {count} collection(s), {amount}"
+    },
+    "evidence": {
+      "title": "Field evidence",
+      "noPhotos": "No photo recorded.",
+      "photoAlt": "Inspection photo",
+      "signature": "Signature (file)",
+      "received": "Received by the server",
+      "device": "Device time",
+      "exifDistance": "Photo taken {distance} m from the inspection position",
+      "offSite": "Off site: {distance} m from the company's recorded position",
+      "distance": "{distance} m from the company",
+      "meters": "{distance} m",
+      "reviewedOn": "Justified on {date}",
+      "reviewAction": "Justify",
+      "reviewHint": "Explain why this off-site visit is acceptable (at least 10 characters). The action is audited.",
+      "resetAction": "Reset position",
+      "resetHint": "The company's recorded position is wrong: it will be cleared and captured again at the next precise visit. Audited action.",
+      "reason": "Justification",
+      "reasonTooShort": "At least {min} characters.",
+      "reviewDone": "Off-site visit justified",
+      "resetDone": "Company position reset",
+      "ledgerHint": "Append-only ledger: the SHA-256 fingerprints are also printed on the PDF report.",
+      "queueTitle": "Off-site inspections",
+      "queueOpen": "To justify",
+      "queueReviewed": "Justified",
+      "queueHint": "Flagged when the GPS position is too far from the company's. Never blocked: open the inspection to justify.",
+      "queueEmpty": "No off-site inspection."
     }
   },
   "paymentResult": {

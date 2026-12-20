@@ -8,9 +8,9 @@ Prefix: /api/v1/inspections
 import logging
 from typing import Optional
 from uuid import UUID
-from datetime import date, timezone
+from datetime import date
 
-from fastapi import APIRouter, HTTPException, Depends, Query, Request, UploadFile, File
+from fastapi import APIRouter, HTTPException, Depends, Query, Request, UploadFile, File, Form
 from fastapi.responses import JSONResponse
 
 from app.core.idempotency import (
@@ -42,9 +42,15 @@ from app.modules.inspections.models.inspection import (
     SupervisorDashboardResponse,
     ReconciliationResponse,
     ReconciliationItem,
+    OffSiteReviewRequest,
+    CompanyLocationResetRequest,
 )
 from app.modules.inspections.services.inspection_service import (
     InspectionService,
+)
+from app.modules.inspections.services.field_evidence_service import (
+    FieldEvidenceService,
+    signed_url as signed_url_for,
 )
 from app.modules.inspections.services.field_scope import (
     FieldError,
@@ -64,6 +70,16 @@ router = APIRouter(prefix="/inspections", tags=["Field Inspections"])
 
 # Centralized cron authentication (fail-closed)
 from app.core.cron_auth import verify_cron_auth  # noqa: F401 — used as Depends()
+
+
+async def _respond(db, row) -> InspectionResponse:
+    """Inspection response with live evidence: photos as short-lived signed
+    URLs generated now (the DB keeps storage paths only) + evidence ledger."""
+    data = dict(row)
+    evidence = await FieldEvidenceService.list_evidence(db, data["id"])
+    data["evidence"] = evidence
+    data["photos"] = [e["url"] for e in evidence if e["kind"] == "photo" and e["url"]]
+    return InspectionResponse(**data)
 
 
 # ============================================================
@@ -120,11 +136,12 @@ async def create_inspection(
 
     # Store result for future replay (24h)
     # Serialize Pydantic response once for JSON caching
-    response_body = InspectionResponse(**result).model_dump(mode="json")
+    response = await _respond(db, result)
     await store_idempotency_result(
-        request, user_uuid, endpoint_key="create_inspection", result=response_body,
+        request, user_uuid, endpoint_key="create_inspection",
+        result=response.model_dump(mode="json"),
     )
-    return InspectionResponse(**result)
+    return response
 
 
 @router.get("/", response_model=InspectionListResponse)
@@ -477,7 +494,7 @@ async def get_inspection(
 ):
     """Get inspection detail — IDOR-protected (agent sees own, supervisor sees entity)."""
     inspection = await _authorize_inspection_read(db, inspection_id, current_user)
-    return InspectionResponse(**inspection)
+    return await _respond(db, inspection)
 
 
 @router.put("/{inspection_id}", response_model=InspectionResponse)
@@ -497,7 +514,7 @@ async def update_inspection(
             )
     except ValueError as e:
         raise to_http(e, user_lang(current_user))
-    return InspectionResponse(**result)
+    return await _respond(db, result)
 
 
 @router.post("/{inspection_id}/complete", response_model=InspectionResponse)
@@ -517,7 +534,7 @@ async def complete_inspection(
             )
     except ValueError as e:
         raise to_http(e, user_lang(current_user))
-    return InspectionResponse(**result)
+    return await _respond(db, result)
 
 
 @router.post("/{inspection_id}/mise-en-demeure", response_model=InspectionResponse)
@@ -539,7 +556,7 @@ async def issue_mise_en_demeure(
             )
     except ValueError as e:
         raise to_http(e, user_lang(current_user))
-    return InspectionResponse(**result)
+    return await _respond(db, result)
 
 
 @router.post("/{inspection_id}/seal", response_model=InspectionResponse)
@@ -561,7 +578,7 @@ async def propose_seal(
             )
     except ValueError as e:
         raise to_http(e, user_lang(current_user))
-    return InspectionResponse(**result)
+    return await _respond(db, result)
 
 
 @router.post("/{inspection_id}/seal/approve", response_model=InspectionResponse)
@@ -582,7 +599,7 @@ async def approve_seal(
             )
     except ValueError as e:
         raise to_http(e, user_lang(current_user))
-    return InspectionResponse(**result)
+    return await _respond(db, result)
 
 
 @router.post("/{inspection_id}/cancel", response_model=InspectionResponse)
@@ -602,7 +619,7 @@ async def cancel_inspection(
             )
     except ValueError as e:
         raise to_http(e, user_lang(current_user))
-    return InspectionResponse(**result)
+    return await _respond(db, result)
 
 
 @router.post("/{inspection_id}/seal/lift", response_model=InspectionResponse)
@@ -622,7 +639,7 @@ async def lift_seal(
             )
     except ValueError as e:
         raise to_http(e, user_lang(current_user))
-    return InspectionResponse(**result)
+    return await _respond(db, result)
 
 
 @router.post("/{inspection_id}/collect")
@@ -707,133 +724,131 @@ async def collect_payment(
 async def upload_inspection_photo(
     inspection_id: UUID,
     file: UploadFile = File(...),
+    captured_at: Optional[str] = Form(None),
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("inspection.create")),
 ):
-    """Upload a photo for an inspection to Firebase Storage.
+    """Upload one photo (M3 evidence).
 
-    Photos are uploaded immediately to Firebase (not deferred) to prevent
-    data loss if the agent loses connection during field work.
-    Registered in uploaded_files table with related_to_type='field_inspection'.
+    The server sniffs the bytes (real JPEG/PNG/WebP, the declared type is
+    ignored), extracts then strips EXIF, stores the copy under a unique
+    server-side path, records SHA-256 + server time in the append-only
+    evidence ledger. Uploaded immediately during field work so nothing is
+    lost if the connection drops later.
     """
-    inspection = await InspectionRepository.get_by_id(db, inspection_id)
-    if not inspection:
-        raise HTTPException(status_code=404, detail="Inspection not found")
-    if inspection["agent_id"] != UUID(current_user.id):
-        raise HTTPException(status_code=403, detail="Cannot upload to another agent's inspection")
-    if inspection["status"] != "in_progress":
-        raise HTTPException(status_code=422, detail="Cannot upload photos to completed inspection")
-
-    # Limit number of photos per inspection
-    MAX_PHOTOS = 10
-    current_photos = inspection.get("photos") or []
-    if len(current_photos) >= MAX_PHOTOS:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Maximum {MAX_PHOTOS} photos per inspection"
-        )
-
-    if not file.content_type or file.content_type not in ("image/jpeg", "image/png", "image/webp"):
-        raise HTTPException(status_code=422, detail="Only JPEG, PNG, WebP images allowed")
-
-    content = await file.read()
-    if len(content) > 5 * 1024 * 1024:
-        raise HTTPException(status_code=422, detail="Photo must be under 5MB")
-
+    content = await file.read(5 * 1024 * 1024 + 1)
     try:
-        from app.modules.documents.services.storage_service import (
-            firebase_storage_service, ensure_storage_initialized,
-        )
-        import hashlib
-        from datetime import datetime as dt
-
-        await ensure_storage_initialized()
-
-        photo_index = len(inspection.get("photos") or []) + 1
-        result = await firebase_storage_service.upload_user_document(
-            user_id=current_user.id,
-            application_id=str(inspection_id),
-            file=content,
-            metadata={
-                "filename": f"inspection-photo-{photo_index}.jpg",
-                "mime_type": file.content_type,
-                "uploadedBy": current_user.id,
-                "uploadedAt": dt.now(timezone.utc).isoformat(),
-                "applicationId": str(inspection_id),
-                "documentType": "inspection_photo",
-            }
-        )
-
-        file_hash = hashlib.sha256(content).hexdigest()
-        await db.execute("""
-            INSERT INTO uploaded_files (
-                user_id, file_path, file_name, file_size_bytes, mime_type,
-                file_url, file_hash, related_to_type, related_to_id,
-                access_level, uploaded_at
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'field_inspection', $8, 'private', NOW())
-            ON CONFLICT (file_path) DO NOTHING
-        """,
-            UUID(current_user.id), result.file_path,
-            f"inspection-photo-{photo_index}.jpg", len(content),
-            file.content_type, result.file_url, file_hash, inspection_id,
-        )
-
-        current_photos = inspection.get("photos") or []
-        current_photos.append(result.file_url)
-        await InspectionRepository.update(db, inspection_id, {"photos": current_photos})
-
-        return {
-            "url": result.file_url,
-            "file_path": result.file_path,
-            "file_size": len(content),
-            "photo_index": photo_index,
-        }
-
-    except Exception as e:
-        logger.error(f"Photo upload failed: {e}")
-        raise HTTPException(status_code=500, detail="Photo upload failed")
+        async with db.transaction():
+            row = await FieldEvidenceService.add_photo(
+                db, inspection_id, UUID(current_user.id), content,
+                device_captured_at=captured_at,
+            )
+            count = await FieldEvidenceService.photo_count(db, inspection_id)
+    except ValueError as e:
+        raise to_http(e, user_lang(current_user))
+    url = await signed_url_for(row["file_path"])
+    return {
+        "evidence_id": str(row["id"]),
+        "url": url,
+        "sha256": row["sha256"],
+        "file_size": row["size_bytes"],
+        "server_received_at": row["server_received_at"].isoformat(),
+        "exif_distance_m": float(row["exif_distance_m"]) if row["exif_distance_m"] is not None else None,
+        "photo_count": count,
+    }
 
 
-@router.delete("/{inspection_id}/photos/{photo_index}")
+@router.delete("/{inspection_id}/photos/{evidence_id}")
 async def delete_inspection_photo(
     inspection_id: UUID,
-    photo_index: int,
+    evidence_id: UUID,
     db=Depends(get_database),
     current_user: UserResponse = Depends(get_current_user),
     _: None = Depends(permission_required("inspection.create")),
 ):
-    """Delete a photo from an inspection by index (0-based)."""
-    inspection = await InspectionRepository.get_by_id(db, inspection_id)
-    if not inspection:
-        raise HTTPException(status_code=404, detail="Inspection not found")
-    if inspection["agent_id"] != UUID(current_user.id):
-        raise HTTPException(status_code=403, detail="Not your inspection")
-    if inspection["status"] != "in_progress":
-        raise HTTPException(status_code=422, detail="Cannot modify completed inspection")
-
-    photos = list(inspection.get("photos") or [])
-    if photo_index < 0 or photo_index >= len(photos):
-        raise HTTPException(status_code=404, detail="Photo index out of range")
-
-    removed_url = photos.pop(photo_index)
-
-    # Remove from Firebase Storage
+    """Withdraw a photo while the inspection is in progress. The evidence
+    ledger keeps the row and its hash (soft delete, append-only)."""
     try:
-        from app.modules.documents.services.storage_service import (
-            firebase_storage_service, ensure_storage_initialized,
-        )
-        await ensure_storage_initialized()
-        # Extract file_path from URL and delete
-        await db.execute(
-            "DELETE FROM uploaded_files WHERE file_url = $1 AND user_id = $2",
-            removed_url, UUID(current_user.id),
-        )
-    except Exception as e:
-        logger.warning(f"Failed to cleanup photo from storage: {e}")
+        async with db.transaction():
+            remaining = await FieldEvidenceService.remove_photo(
+                db, inspection_id, UUID(current_user.id), evidence_id,
+            )
+    except ValueError as e:
+        raise to_http(e, user_lang(current_user))
+    return {"removed": str(evidence_id), "remaining": remaining}
 
-    await InspectionRepository.update(db, inspection_id, {"photos": photos})
-    return {"removed": removed_url, "remaining": len(photos)}
+
+# ============================================================
+# M3 — Off-site review & company position (supervisor)
+# ============================================================
+
+
+async def _supervisor_ctx(db, current_user) -> dict:
+    try:
+        ctx = await InspectionService.resolve_inspector_context(db, UUID(current_user.id))
+    except ValueError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    if not ctx["is_supervisor"]:
+        raise to_http(FieldError("SUPERVISOR_ONLY"), user_lang(current_user))
+    return ctx
+
+
+@router.get("/supervisor/off-site")
+async def list_off_site_inspections(
+    reviewed: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    db=Depends(get_database),
+    current_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("inspection.view_entity")),
+):
+    """Inspections farther than FIELD_OFFSITE_DISTANCE_M from the recorded
+    company position, in the caller's scope (to review / reviewed)."""
+    ctx = await _supervisor_ctx(db, current_user)
+    try:
+        items = await FieldEvidenceService.off_site_list(db, ctx, reviewed=reviewed, limit=limit)
+    except ValueError as e:
+        raise to_http(e, user_lang(current_user))
+    return {"items": items, "total": len(items)}
+
+
+@router.post("/{inspection_id}/off-site/review")
+async def review_off_site_inspection(
+    inspection_id: UUID,
+    data: OffSiteReviewRequest,
+    db=Depends(get_database),
+    current_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("inspection.seal_approve")),
+):
+    """Supervisor acknowledges an off-site flag with a justification."""
+    ctx = await _supervisor_ctx(db, current_user)
+    try:
+        async with db.transaction():
+            return await FieldEvidenceService.review_off_site(
+                db, ctx, inspection_id, UUID(current_user.id), data.note,
+            )
+    except ValueError as e:
+        raise to_http(e, user_lang(current_user))
+
+
+@router.post("/companies/{company_id}/location/reset")
+async def reset_company_location(
+    company_id: UUID,
+    data: CompanyLocationResetRequest,
+    db=Depends(get_database),
+    current_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("inspection.seal_approve")),
+):
+    """Clear a wrong company position (audited); the next precise visit
+    captures it again."""
+    ctx = await _supervisor_ctx(db, current_user)
+    try:
+        async with db.transaction():
+            return await FieldEvidenceService.reset_company_location(
+                db, ctx, company_id, UUID(current_user.id), data.reason,
+            )
+    except ValueError as e:
+        raise to_http(e, user_lang(current_user))
 
 
 # ============================================================

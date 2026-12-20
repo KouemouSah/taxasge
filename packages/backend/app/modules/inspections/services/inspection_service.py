@@ -335,17 +335,41 @@ class InspectionService:
                 f"Cannot update inspection in status '{inspection['status']}'"
             )
 
+        from app.modules.inspections.services.field_evidence_service import (
+            FieldEvidenceService,
+        )
+
+        # M3: photos are uploaded as files (POST /photos) by the server only;
+        # a client-supplied URL list is refused, never stored.
+        if data.get("photos") is not None:
+            raise FieldError("EVIDENCE_URL_NOT_ALLOWED")
+        data.pop("photos", None)
+
+        now = datetime.now(timezone.utc)
+        gps_sent = any(k in data for k in ("gps_latitude", "gps_longitude"))
+        gps = FieldEvidenceService.gps_columns(data, now) if gps_sent else {}
+        for k in ("gps_latitude", "gps_longitude", "gps_accuracy", "gps_captured_at"):
+            data.pop(k, None)
+        data.update(gps)
+
         # OWASP A08: a signature is hashed (signature + agent + server time)
         # for tamper detection. The hash has its own columns: it used to be
-        # appended to notes, which complete(notes) then erased (M2).
+        # appended to notes, which complete(notes) then erased (M2). M3: the
+        # signature is also stored as a file with the SHA-256 of its bytes.
         if "agent_signature" in data and data["agent_signature"]:
-            signed_at = datetime.now(timezone.utc)
             data["signature_hash"] = signature_hash(
-                data["agent_signature"], user_id, signed_at,
+                data["agent_signature"], user_id, now,
             )
-            data["signature_signed_at"] = signed_at
+            data["signature_signed_at"] = now
+            data.update(await FieldEvidenceService.store_signature(
+                conn, inspection, user_id, data["agent_signature"],
+            ))
 
-        return await InspectionRepository.update(conn, inspection_id, data)
+        updated = await InspectionRepository.update(conn, inspection_id, data)
+        if gps:
+            await FieldEvidenceService.evaluate_location(conn, inspection_id, capture=False)
+            updated = await InspectionRepository.get_by_id(conn, inspection_id)
+        return updated
 
     # ============================================================
     # COMPLETE (conforme)
@@ -357,6 +381,9 @@ class InspectionService:
         notes: Optional[str] = None,
     ) -> Dict:
         """Complete an inspection as conforme."""
+        await conn.execute(
+            "SELECT 1 FROM field_inspections WHERE id = $1 FOR UPDATE", inspection_id,
+        )
         inspection = await InspectionRepository.get_by_id(conn, inspection_id)
         if not inspection:
             raise ValueError(f"Inspection {inspection_id} not found")
@@ -383,6 +410,15 @@ class InspectionService:
             conn, inspection["license_id"], inspection["agent_id"],
         )
         result = completion_result(inspection["activity_conforme"], live["unpaid"])
+
+        # M3: a non-compliant outcome needs photographic evidence; the
+        # company position is captured at this first verified visit.
+        from app.modules.inspections.services.field_evidence_service import (
+            FieldEvidenceService,
+        )
+        if result == "non_conforme":
+            await FieldEvidenceService.require_photo(conn, inspection_id, "non_conforme")
+        await FieldEvidenceService.evaluate_location(conn, inspection_id, capture=True)
 
         update_data = {
             "status": "completed",
@@ -513,6 +549,12 @@ class InspectionService:
             await agent_obligation_scope(conn, user_id),
         ):
             raise FieldScopeError("OBLIGATIONS_OUT_OF_SCOPE")
+
+        from app.modules.inspections.services.field_evidence_service import (
+            FieldEvidenceService,
+        )
+        await FieldEvidenceService.require_photo(conn, inspection_id, "mise_en_demeure")
+        await FieldEvidenceService.evaluate_location(conn, inspection_id, capture=True)
 
         deadline = datetime.now(timezone.utc) + timedelta(hours=deadline_hours)
 
@@ -658,6 +700,21 @@ class InspectionService:
 
         if reason == "non_paiement_apres_med":
             await InspectionService._ensure_unpaid_expired_med(conn, inspection)
+
+        # M3: the seal photo is the latest photo uploaded through the server
+        # (client-supplied URLs refused); at least one photo is mandatory.
+        from app.modules.inspections.services.field_evidence_service import (
+            FieldEvidenceService,
+        )
+        if photo:
+            raise FieldError("EVIDENCE_URL_NOT_ALLOWED")
+        await FieldEvidenceService.require_photo(conn, inspection_id, "seal")
+        await FieldEvidenceService.evaluate_location(conn, inspection_id, capture=True)
+        photo = await conn.fetchval("""
+            SELECT file_path FROM field_inspection_evidence
+            WHERE inspection_id = $1 AND kind = 'photo' AND deleted_at IS NULL
+            ORDER BY server_received_at DESC LIMIT 1
+        """, inspection_id)
 
         updated = await conn.fetchrow("""
             UPDATE field_inspections

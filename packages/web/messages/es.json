@@ -11537,6 +11537,33 @@
       "forceReason": "Motivo del cierre forzado (mín. 10 caracteres)",
       "force": "Forzar el cierre",
       "cashWarning": "Efectivo de campo pendiente de entrega: {count} cobro(s), {amount}"
+    },
+    "evidence": {
+      "title": "Evidencias de campo",
+      "noPhotos": "Ninguna foto registrada.",
+      "photoAlt": "Foto de la inspección",
+      "signature": "Firma (archivo)",
+      "received": "Recibido por el servidor",
+      "device": "Hora del dispositivo",
+      "exifDistance": "Foto tomada a {distance} m de la posición de la inspección",
+      "offSite": "Fuera del sitio: {distance} m de la posición registrada de la empresa",
+      "distance": "A {distance} m de la empresa",
+      "meters": "{distance} m",
+      "reviewedOn": "Justificado el {date}",
+      "reviewAction": "Justificar",
+      "reviewHint": "Explique por qué esta visita fuera del sitio es aceptable (mínimo 10 caracteres). La acción queda registrada.",
+      "resetAction": "Restablecer la posición",
+      "resetHint": "La posición registrada de la empresa es errónea: se borrará y se volverá a capturar en la próxima visita precisa. Acción registrada.",
+      "reason": "Justificación",
+      "reasonTooShort": "Mínimo {min} caracteres.",
+      "reviewDone": "Visita fuera del sitio justificada",
+      "resetDone": "Posición de la empresa restablecida",
+      "ledgerHint": "Registro de solo adición: las huellas SHA-256 figuran también en el informe PDF.",
+      "queueTitle": "Inspecciones fuera del sitio",
+      "queueOpen": "Por justificar",
+      "queueReviewed": "Justificadas",
+      "queueHint": "Señaladas cuando la posición GPS está demasiado lejos de la de la empresa. Nunca bloqueadas: abra la inspección para justificar.",
+      "queueEmpty": "Ninguna inspección fuera del sitio."
     }
   },
   "paymentResult": {

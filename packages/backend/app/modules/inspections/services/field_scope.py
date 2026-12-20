@@ -191,6 +191,121 @@ FIELD_ERROR_MESSAGES: Dict[str, tuple] = {
         "La mise en demeure a déjà été soldée par le paiement de l'entreprise.",
         "The formal notice was already settled by the company's payment.",
     ),
+    "INSPECTION_CLOSED": (
+        'La inspección ya no admite cambios.',
+        "L'inspection n'accepte plus de modification.",
+        'The inspection no longer accepts changes.',
+    ),
+    "PHOTO_LIMIT": (
+        'Se alcanzó el número máximo de fotos.',
+        'Le nombre maximal de photos est atteint.',
+        'The maximum number of photos was reached.',
+    ),
+    "PHOTO_REQUIRED": (
+        'Se requiere al menos una foto para este resultado (no conforme, requerimiento o precinto).',
+        'Au moins une photo est obligatoire pour ce résultat (non conforme, mise en demeure ou scellé).',
+        'At least one photo is required for this outcome (non-compliant, formal notice or seal).',
+    ),
+    "EVIDENCE_EMPTY": (
+        'El archivo está vacío.',
+        'Le fichier est vide.',
+        'The file is empty.',
+    ),
+    "EVIDENCE_TOO_LARGE": (
+        'El archivo es demasiado grande.',
+        'Le fichier est trop volumineux.',
+        'The file is too large.',
+    ),
+    "EVIDENCE_NOT_AN_IMAGE": (
+        'El archivo no es una imagen JPEG, PNG o WebP válida.',
+        "Le fichier n'est pas une image JPEG, PNG ou WebP valide.",
+        'The file is not a valid JPEG, PNG or WebP image.',
+    ),
+    "EVIDENCE_DUPLICATE": (
+        'Esta foto ya fue registrada.',
+        'Cette photo est déjà enregistrée.',
+        'This photo is already recorded.',
+    ),
+    "EVIDENCE_NOT_FOUND": (
+        'Prueba no encontrada.',
+        'Preuve introuvable.',
+        'Evidence not found.',
+    ),
+    "EVIDENCE_URL_NOT_ALLOWED": (
+        'Las fotos se envían como archivo, no como enlace.',
+        "Les photos s'envoient comme fichier, pas comme lien.",
+        'Photos must be uploaded as files, not links.',
+    ),
+    "SIGNATURE_INVALID": (
+        'La firma no es una imagen válida.',
+        "La signature n'est pas une image valide.",
+        'The signature is not a valid image.',
+    ),
+    "DEVICE_TIME_INVALID": (
+        'La hora del dispositivo no es válida.',
+        "L'heure de l'appareil n'est pas valide.",
+        'The device time is not valid.',
+    ),
+    "GPS_INCOMPLETE": (
+        'La posición GPS está incompleta.',
+        'La position GPS est incomplète.',
+        'The GPS position is incomplete.',
+    ),
+    "GPS_OUT_OF_RANGE": (
+        'La posición GPS no es válida.',
+        "La position GPS n'est pas valide.",
+        'The GPS position is not valid.',
+    ),
+    "EVIDENCE_TOO_MANY_PIXELS": (
+        'La imagen tiene demasiados píxeles.',
+        "L'image comporte trop de pixels.",
+        'The image has too many pixels.',
+    ),
+    "SELF_REVIEW_FORBIDDEN": (
+        'No puede validar su propio trabajo de campo.',
+        'Vous ne pouvez pas valider votre propre travail terrain.',
+        'You cannot review your own field work.',
+    ),
+    "LOCATION_OWNED_BY_OTHER_ENTITY": (
+        'Esta posición fue registrada por otra entidad o sede: contacte a un administrador.',
+        'Cette position a été relevée par une autre entité ou un autre site : contactez un administrateur.',
+        'This position was captured by another entity or site: contact an administrator.',
+    ),
+    "SUPERVISOR_ONLY": (
+        'Acción reservada al supervisor.',
+        'Action réservée au superviseur.',
+        'Supervisor-only action.',
+    ),
+    "REVIEW_NOTE_REQUIRED": (
+        'Indique un motivo de al menos 10 caracteres.',
+        "Indiquez un motif d'au moins 10 caractères.",
+        'Give a reason of at least 10 characters.',
+    ),
+    "NOT_OFF_SITE": (
+        'Esta inspección no está marcada fuera de sitio.',
+        "Cette inspection n'est pas signalée hors site.",
+        'This inspection is not flagged off site.',
+    ),
+    "ALREADY_REVIEWED": (
+        'Ya fue revisada.',
+        'Déjà examinée.',
+        'Already reviewed.',
+    ),
+    "COMPANY_NOT_FOUND": (
+        'Empresa no encontrada.',
+        'Entreprise introuvable.',
+        'Company not found.',
+    ),
+    "COMPANY_NO_POSITION": (
+        'La empresa no tiene posición registrada.',
+        "L'entreprise n'a pas de position enregistrée.",
+        'The company has no recorded position.',
+    ),
+    "STORAGE_UNAVAILABLE": (
+        'El almacenamiento no está disponible; reintente.',
+        'Le stockage est indisponible ; réessayez.',
+        'Storage is unavailable; retry.',
+    ),
 }
 
 

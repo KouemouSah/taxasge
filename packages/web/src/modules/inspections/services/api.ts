@@ -105,12 +105,28 @@ export const inspectionApi = {
   }) =>
     apiClient.post<Inspection>(`/inspections/${id}/mise-en-demeure`, data).then(r => r.data),
 
+  /** The seal photo is the latest photo stored through POST /photos (M3). */
   proposeSeal: (id: string, data: {
     reason: string
     notes?: string
-    photo?: string
   }) =>
     apiClient.post<Inspection>(`/inspections/${id}/seal`, data).then(r => r.data),
+
+  // --- M3: field evidence (supervisor) ---
+  listOffSite: (reviewed = false, limit = 100) =>
+    apiClient.get<import('../types').OffSiteInspection[]>('/inspections/supervisor/off-site', {
+      params: { reviewed, limit },
+    }).then(r => r.data),
+
+  reviewOffSite: (id: string, note: string) =>
+    apiClient.post<Pick<import('../types').OffSiteInspection, 'id' | 'off_site_reviewed_at' | 'off_site_review_note'>>(
+      `/inspections/${id}/off-site/review`, { note },
+    ).then(r => r.data),
+
+  resetCompanyLocation: (companyId: string, reason: string) =>
+    apiClient.post<{ company_id: string; reset: boolean }>(
+      `/inspections/companies/${companyId}/location/reset`, { reason },
+    ).then(r => r.data),
 
   approveSeal: (id: string, data: { approved: boolean; notes?: string }) =>
     apiClient.post<Inspection>(`/inspections/${id}/seal/approve`, data).then(r => r.data),
@@ -306,6 +322,9 @@ export const inspectionApi = {
   // ============================================================
   // TEMPLATES
   // ============================================================
+
+  templateOptions: () =>
+    apiClient.get<import('../types').MissionTemplateOptions>('/inspections/missions/templates/options').then(r => r.data),
 
   listTemplates: () =>
     apiClient.get<import('../types').MissionTemplate[]>('/inspections/missions/templates').then(r => r.data),
