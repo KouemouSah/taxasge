@@ -32,8 +32,12 @@ concurrency:
 
 permissions:
   contents: write        # push bot/i18n-sync
-  pull-requests: write   # open / update the PR
-  actions: write         # dispatch ci.yml on the branch
+  pull-requests: read    # detect an already open PR
+  # Repository policy (post-incident hardening): GitHub Actions may NOT
+  # create or approve pull requests. The bot only pushes the branch; a
+  # maintainer opens the PR from the link in the run summary (a human-opened
+  # PR triggers CI by itself).
+  actions: write         # re-run ci.yml when the bot refreshes an open PR
 
 env:
   BRANCH: bot/i18n-sync
@@ -71,7 +75,7 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Push branch and open / refresh the pull request
+      - name: Push branch (and refresh an open pull request)
         if: steps.export.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -84,15 +88,16 @@ jobs:
           git push --force origin "$BRANCH"
 
           PR=$(gh pr list --head "$BRANCH" --base develop --state open --json number --jq '.[0].number')
-          if [ -z "$PR" ]; then
-            gh pr create --head "$BRANCH" --base develop \
-              --title "chore(i18n): sync frontend messages from database" \
-              --body "Automatic export of the \`translations\` table (frontend.*) by publish-translations.yml. Database values win; keys only present in the files are kept. Merging deploys the frontend."
-          else
+          if [ -n "$PR" ]; then
+            echo "pr_state=refreshed #$PR" >> "$GITHUB_ENV"
             echo "PR #$PR refreshed with the new export."
+            # Pushes made with GITHUB_TOKEN do not trigger pull_request runs.
+            gh workflow run ci.yml --ref "$BRANCH"
+          else
+            URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/develop...$BRANCH?expand=1"
+            echo "pr_state=to open: $URL" >> "$GITHUB_ENV"
+            echo "::notice title=Translations ready::Open the PR: $URL"
           fi
-
-          gh workflow run ci.yml --ref "$BRANCH"
 
       - name: Summary
         if: always()
@@ -100,7 +105,7 @@ jobs:
           {
             echo "## Publish translations"
             if [ "${{ steps.export.outputs.changed }}" = "true" ]; then
-              echo "Changed: $(tr '\n' ' ' < "$RUNNER_TEMP/changed.txt") — PR from \`$BRANCH\` opened/refreshed, CI dispatched."
+              echo "Changed: $(tr '\n' ' ' < "$RUNNER_TEMP/changed.txt") — branch \`$BRANCH\` pushed; PR ${pr_state:-unknown}."
             else
               echo "Message files already match the database — nothing to publish."
             fi

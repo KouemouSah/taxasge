@@ -70,7 +70,7 @@ concurrency:
   cancel-in-progress: false # never cancel a paid build mid-flight
 
 env:
-  NODE_VERSION: '20'
+  NODE_VERSION: '22'  # eas-cli requires Node >= 22 (Node 20 EOL April 2026)
   WORKING_DIR: packages/inspector
 
 jobs:
