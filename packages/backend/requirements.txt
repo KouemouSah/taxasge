@@ -29,7 +29,7 @@ psycopg2-binary>=2.9.9  # scripts/ (smoke checks, data tools)
 
 # Authentication & Security
 PyJWT[crypto]>=2.10.1  # app/modules/auth/services/jwt_service.py, app/core/rate_limit.py
-bcrypt>=4.2.0          # app/modules/auth/services/password_service.py
+bcrypt>=5.1.0          # app/modules/auth/services/password_service.py
 python-multipart>=0.0.18
 cryptography>=44.0.1
 pyotp==2.9.0
