@@ -50,7 +50,7 @@ email-validator>=2.1.0
 phonenumbers>=8.13.47
 
 # Monitoring & Logging
-loguru>=0.7.2
+loguru>=0.8.0
 sentry-sdk[fastapi]>=2.58,<3  # 3.x removed transaction_style, profiles_sample_rate, send_default_pii (startup crash 2026-12-15)
 
 # OpenTelemetry (AI Observability — Phase A.2 / mig 325)
