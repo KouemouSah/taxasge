@@ -19,6 +19,9 @@ class BatchStatus(str, Enum):
     CLASSIFYING = "CLASSIFYING"
     REVIEW = "REVIEW"
     PAYMENT_PENDING = "PAYMENT_PENDING"
+    # Electronic payment failed / cancelled / expired (F3): the citizen pays
+    # again (POST /batch-requests/{id}/retry-payment) → PAYMENT_PENDING.
+    PAYMENT_FAILED = "PAYMENT_FAILED"
     PAID = "PAID"
     IN_PROGRESS = "IN_PROGRESS"
     COMPLETED = "COMPLETED"
@@ -187,6 +190,35 @@ class BatchRequestDetailResponse(BatchRequestResponse):
     # True while ≥1 cash/check payment of the batch awaits agent validation:
     # the citizen can then download the batch payment slip (phase D).
     has_pending_manual_payment: bool = False
+
+
+class BatchPaymentStatusResponse(BaseModel):
+    """GET /batch-requests/{id}/payment-status (F3) — the batch waiting
+    screen: one provider transaction for every request of the batch."""
+    batch_id: UUID
+    batch_status: BatchStatus
+    # completed | pending | processing | failed | cancelled | not_required
+    status: str
+    paid: bool = False
+    # Status of the latest payment attempt (None when nothing was ever paid)
+    last_payment_status: Optional[str] = None
+    payment_method: Optional[str] = None
+    gateway_flow: Optional[str] = None
+    expires_at: Optional[datetime] = None
+    amount: Optional[Decimal] = None
+    currency: str = "XAF"
+    # Wallet instructions rebuilt server-side (open wallet payment only)
+    instructions: Optional[Dict[str, Any]] = None
+    can_retry: bool = False
+    # Routed citizen method list, sent only when the batch can be paid again
+    payment_methods: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class BatchRetryPaymentRequest(BaseModel):
+    """POST /batch-requests/{id}/retry-payment — same contract as submit."""
+    payment_method: str = Field(..., min_length=1, max_length=30)
+    phone_number: Optional[str] = Field(None, max_length=32)
+    provider_code: Optional[str] = Field(None, pattern=r"^[A-Z][A-Z0-9_]{1,29}$")
 
 
 class BatchRequestListResponse(BaseModel):

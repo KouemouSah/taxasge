@@ -176,6 +176,23 @@ PERMISSIONS = [
         "Gestionar configuración de tesorería (bancos, métodos de pago)",
         True  # Critical - affects payment processing
     ),
+    # =========================================================================
+    # REVERSEMENTS (phase F3, migration 363) — four eyes
+    # =========================================================================
+    (
+        "treasury.prepare_reversement",
+        "treasury",
+        "prepare_reversement",
+        "Preparar, enviar y ejecutar lotes de reversión a las entidades beneficiarias",
+        True
+    ),
+    (
+        "treasury.approve_reversement",
+        "treasury",
+        "approve_reversement",
+        "Aprobar o anular lotes de reversión (cuatro ojos: nunca el preparador)",
+        True
+    ),
 ]
 
 
@@ -268,5 +285,8 @@ ROLE_PERMISSIONS = {
         "treasury_export.download",
         # Settings management (SUPERVISOR ONLY)
         "treasury.manage_settings",
+        # Reversements (F3): a batch needs two different supervisors
+        "treasury.prepare_reversement",
+        "treasury.approve_reversement",
     ],
 }

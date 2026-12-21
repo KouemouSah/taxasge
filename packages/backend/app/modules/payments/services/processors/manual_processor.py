@@ -10,7 +10,7 @@ Instead, they create a record in 'pending_agent_review' status
 and wait for a Treasury agent to validate.
 """
 
-from typing import Any, Awaitable, Callable, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -336,6 +336,22 @@ class ManualValidationProcessor(PaymentProcessorBase):
                         location_id=payment.get("treasury_location_id"),
                         agent_profile_id=UUID(str(agent_profile_id)),
                     )
+                if payment.get("batch_id"):
+                    # A batch is paid ONCE at the counter for all its
+                    # requests: lock the batch, then all its payments in id
+                    # order (lock order session → batch → payments, the
+                    # reconciliation's batch → payments): two agents on two
+                    # rows of the same batch serialize, the second gets
+                    # ALREADY_PROCESSED.
+                    await db.execute(
+                        "SELECT id FROM batch_requests WHERE id = $1 FOR UPDATE",
+                        payment["batch_id"],
+                    )
+                    await db.fetch(
+                        "SELECT id FROM service_payments WHERE batch_id = $1 "
+                        "ORDER BY id FOR UPDATE",
+                        payment["batch_id"],
+                    )
                 updated = await db.fetchrow(
                     update_query,
                     payment_id,
@@ -351,14 +367,18 @@ class ManualValidationProcessor(PaymentProcessorBase):
                         error="Payment was already processed by another action",
                         error_code=ALREADY_PROCESSED,
                     )
-                if session is not None:
-                    await CashSessionService.attach_payment(
-                        db, session, updated["id"], method,
-                        updated["total_amount"], UUID(agent_user_id),
-                    )
-                await self._sync_request_after_validation(
+                siblings = await self._sync_request_after_validation(
                     db, payment, paid_at, agent_profile_id
                 )
+                if session is not None:
+                    # The drawer receives what the citizen handed over: this
+                    # payment AND every batch sibling completed with it, each
+                    # with its own amount (accounting_status set the same way).
+                    for row in [updated, *siblings]:
+                        await CashSessionService.attach_payment(
+                            db, session, row["id"], method,
+                            row["total_amount"], UUID(agent_user_id),
+                        )
                 if in_tx is not None:
                     # Any exception here rolls the whole validation back.
                     await in_tx(db, updated)
@@ -376,6 +396,15 @@ class ManualValidationProcessor(PaymentProcessorBase):
                 receipt_pdf_bytes = receipt["pdf_bytes"]
             except Exception as e:
                 logger.error(f"Receipt issuance failed for validated payment {payment_id}: {e}")
+            # Each batch sibling is an official payment of its own request:
+            # same receipt path (idempotent, never raises for a PDF failure).
+            for sib in siblings:
+                try:
+                    await receipt_service.issue_receipt_for_validated_payment(
+                        db, str(sib["id"]), agent_profile_id, paid_at,
+                    )
+                except Exception as e:
+                    logger.error(f"Receipt issuance failed for batch payment {sib['id']}: {e}")
 
             # Note: notification event is published by admin_routes.validate_payment()
             # (PAYMENT_CASH_VALIDATED) — do NOT publish here to avoid duplicate emails.
@@ -410,12 +439,13 @@ class ManualValidationProcessor(PaymentProcessorBase):
         db: asyncpg.Connection,
         payment,
         paid_at: datetime,
-        agent_profile_id: str,
-    ) -> None:
+        agent_profile_id: Optional[str],
+    ) -> List[Dict[str, Any]]:
         """Propagate a validated payment to its service request / batch.
 
         Runs inside the caller's transaction so the payment and its request
-        never disagree.
+        never disagree. Returns the batch siblings completed with it
+        ({id, total_amount, payment_method}; empty outside a batch).
         """
         # 6b. Update service_requests to keep tables in sync.
         # For bundles: only transition to PAID when ALL splits are completed.
@@ -463,28 +493,27 @@ class ManualValidationProcessor(PaymentProcessorBase):
             logger.info(f"SR {sr_id}: payment validated → PAID")
 
         # 6c. Batch fan-out: if this payment belongs to a batch,
-        # update ALL sibling payments and service_requests to PAID
+        # update ALL sibling payments and service_requests to PAID.
+        # No swallowing savepoint (F3): the siblings are paid by the same
+        # money as this payment — a fan-out failure rolls the whole
+        # validation back instead of leaving the batch half paid.
         if payment.get("batch_id"):
-            try:
-                from app.modules.batch_requests.services.batch_persist_service import (
-                    BatchPersistService,
-                )
-                # Savepoint: a fan-out failure is logged without aborting the
-                # enclosing validation transaction.
-                async with db.transaction():
-                    fan_result = await BatchPersistService.fan_out_batch_completion(
-                        db=db,
-                        batch_id=payment["batch_id"],
-                        paid_at=paid_at,
-                        agent_profile_id=agent_profile_id,
-                    )
-                logger.info(
-                    f"Batch fan-out for batch {payment['batch_id']}: "
-                    f"payments={fan_result['payments_updated']}, "
-                    f"requests={fan_result['requests_updated']}"
-                )
-            except Exception as e:
-                logger.error(f"Batch fan-out failed for {payment.get('batch_id')}: {e}")
+            from app.modules.batch_requests.services.batch_persist_service import (
+                BatchPersistService,
+            )
+            fan_result = await BatchPersistService.fan_out_batch_completion(
+                db=db,
+                batch_id=payment["batch_id"],
+                paid_at=paid_at,
+                agent_profile_id=agent_profile_id,
+            )
+            logger.info(
+                f"Batch fan-out for batch {payment['batch_id']}: "
+                f"payments={fan_result['payments_updated']}, "
+                f"requests={fan_result['requests_updated']}"
+            )
+            return fan_result.get("payments", [])
+        return []
 
     # Public name: the gateway reconciliation (phase F1) completes electronic
     # payments with exactly the same request / bundle / batch propagation.
@@ -562,14 +591,8 @@ class ManualValidationProcessor(PaymentProcessorBase):
             )
             agent_user_id = str(agent_user_id) if agent_user_id else None
 
-            # Get payment with user data for notification
+            # Notification is published by the route (admin_routes), not here.
             payment = await self._get_payment(db, payment_id)
-            user_data = None
-            if payment:
-                user_data = await db.fetchrow(
-                    "SELECT email, phone_number as phone, preferred_language FROM users WHERE id = $1",
-                    payment["user_id"]
-                )
 
             query = """
                 UPDATE service_payments

@@ -4784,6 +4784,7 @@
       "CLASSIFYING": "Classifying",
       "REVIEW": "Under review",
       "PAYMENT_PENDING": "Payment pending",
+      "PAYMENT_FAILED": "Payment failed",
       "PAID": "Paid",
       "IN_PROGRESS": "In progress",
       "COMPLETED": "Completed"
@@ -4943,7 +4944,9 @@
       "methodDesc_cash": "In-person payment (agent validation required)",
       "retry": "Retry",
       "switchToCash": "Pay with cash",
-      "sessionExpired": "Session has expired. Please start a new batch."
+      "sessionExpired": "Session has expired. Please start a new batch.",
+      "freeSubmitted": "Requests sent: this batch requires no payment.",
+      "submitError": "The batch could not be sent. Please try again."
     },
     "itemStatus": {
       "PENDING": "Pending",
@@ -4976,6 +4979,14 @@
       "request": "Request",
       "missing": "missing",
       "view": "View"
+    },
+    "paymentStatus": {
+      "title": "Batch payment",
+      "failedHint": "Choose a payment method to pay the batch again. You have not been charged.",
+      "payAgain": "Pay again {amount}",
+      "retryStarted": "New payment started.",
+      "retryError": "The new payment could not be started. Please try again.",
+      "noMethod": "No payment method is available right now."
     }
   },
   "auth": {
@@ -7495,7 +7506,8 @@
       "cashReports": "Cash reports",
       "gatewayReview": "Payments to review",
       "collectionAccounts": "Collection accounts",
-      "paymentProviders": "Payment providers"
+      "paymentProviders": "Payment providers",
+      "reversements": "Reversements"
     },
     "stats": {
       "pendingValidation": "Pending Validation",
@@ -8711,6 +8723,261 @@
       "period7d": "7 days",
       "period30d": "30 days",
       "period90d": "90 days"
+    },
+    "reversements": {
+      "common": {
+        "loading": "Loading…",
+        "refresh": "Refresh",
+        "cancel": "Cancel",
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Page {page} / {pages}"
+      },
+      "errors": {
+        "title": "Operation refused",
+        "network": "No connection to the server.",
+        "forbidden": "You are not allowed to perform this action.",
+        "codes": {
+          "FORBIDDEN": "You have no access to reversements.",
+          "ENTITY_NOT_FOUND": "Entity not found or inactive.",
+          "INVALID_ENTITY": "Invalid entity code.",
+          "SAME_ENTITY": "Debtor and beneficiary must differ.",
+          "INVALID_STATUS": "The batch status changed meanwhile: the action is no longer possible.",
+          "FOUR_EYES": "Four eyes: an approver other than the preparer must decide.",
+          "BATCH_ALREADY_EXISTS_FOR_PERIOD": "A batch already exists for this beneficiary and period.",
+          "SHARES_ALREADY_IN_BATCH": "These shares are already in another live batch.",
+          "SHARES_CHANGED": "Some payments of the batch changed (reversed or no longer held): refresh the draft.",
+          "NOTHING_TO_TRANSFER": "Nothing to transfer for this period.",
+          "NEGATIVE_BALANCE": "Reversals exceed the amount owed: the balance stays pending.",
+          "NO_REVERSEMENT_ACCOUNT": "The beneficiary has no active reversement account.",
+          "MOCK_ACCOUNT_IN_PRODUCTION": "Fictitious (MOCK) account forbidden in production: register the real account.",
+          "BENEFICIARY_NOT_TRANSFER": "This entity is funded by the State budget: no reversement.",
+          "TREASURY_IS_STATE_BUDGET": "The Treasury is always State budget.",
+          "INVALID_POLICY": "Invalid policy.",
+          "INVALID_PERIOD": "Invalid period: the end must follow the start.",
+          "PERIOD_NOT_CLOSED": "The period must be closed (end before today).",
+          "PERIOD_TOO_LONG": "The period cannot exceed 366 days.",
+          "TRANSFER_REFERENCE_REQUIRED": "Transfer reference required (4 characters min.).",
+          "INVALID_VALUE_DATE": "Invalid value date: not before the period end, nor more than 60 days back or 5 days ahead.",
+          "INVALID_SOURCE_ACCOUNT": "The source account does not belong to the debtor or is inactive.",
+          "PROOF_REQUIRED": "The transfer proof is required.",
+          "PROOF_TYPE_NOT_ALLOWED": "Accepted proof: PDF, PNG or JPEG.",
+          "PROOF_TOO_LARGE": "Proof too large (5 MB max.).",
+          "PROOF_NOT_FOUND": "This batch has no proof.",
+          "REASON_REQUIRED": "Reason required (10 characters min.).",
+          "STORAGE_UNAVAILABLE": "File storage unavailable, try again later.",
+          "DOCUMENT_GENERATION_FAILED": "The document could not be generated.",
+          "REVERSEMENT_NOT_FOUND": "Batch not found."
+        }
+      },
+      "toast": {
+        "created": "Draft batch created.",
+        "refresh": "Draft refreshed.",
+        "submit": "Batch submitted for approval.",
+        "approve": "Batch approved.",
+        "return": "Batch returned to draft.",
+        "cancel": "Batch cancelled.",
+        "confirm": "Receipt confirmed.",
+        "execute": "Execution recorded.",
+        "policy": "Policy updated."
+      },
+      "status": {
+        "draft": "Draft",
+        "submitted": "Submitted",
+        "approved": "Approved",
+        "executed": "Executed",
+        "confirmed": "Confirmed",
+        "cancelled": "Cancelled"
+      },
+      "origin": {
+        "manual": "Manual",
+        "auto": "Auto"
+      },
+      "account": {
+        "mock": "Fictitious account"
+      },
+      "page": {
+        "title": "Reversements",
+        "subtitle": "Shares collected for entities with their own budget: preparation, approval (four eyes), transfer, confirmation.",
+        "subtitleEntity": "Your entity's reversements: follow the transfers and confirm their receipt.",
+        "policies": "Policies"
+      },
+      "kpi": {
+        "title": "Reversement indicators",
+        "owed": "Net owed",
+        "live": "Live batches",
+        "toApprove": "To approve",
+        "overdue": "Overdue",
+        "toConfirm": "To confirm"
+      },
+      "pending": {
+        "title": "To transfer",
+        "subtitle": "Shares held up to yesterday, per beneficiary.",
+        "empty": "Nothing to transfer.",
+        "pair": "{debtor} → {beneficiary}",
+        "detail": "{shares} share(s) · oldest {oldest}",
+        "reversals": "{n} reversal(s) {amount}",
+        "live": "{n} live batch(es)",
+        "noAccount": "No reversement account: the batch cannot be submitted.",
+        "create": "Prepare a batch"
+      },
+      "batches": {
+        "title": "Batches ({n})",
+        "filter": "Filter by status",
+        "all": "All",
+        "empty": "No batch.",
+        "reference": "Reference",
+        "beneficiary": "Beneficiary",
+        "period": "Period",
+        "status": "Status",
+        "amount": "Amount",
+        "open": "Open batch {reference}",
+        "overdue": "Execution overdue",
+        "search": "Search a batch",
+        "searchPlaceholder": "Batch or transfer ref.…",
+        "beneficiaryFilter": "Filter by beneficiary",
+        "allBeneficiaries": "All beneficiaries"
+      },
+      "create": {
+        "title": "Prepare a reversement batch",
+        "description": "{beneficiary} (debtor {debtor}) — current net owed {amount}.",
+        "required": "Required.",
+        "periodStart": "Period start",
+        "periodEnd": "Period end",
+        "hint": "Closed periods only. The batch takes every owed share held up to the period end.",
+        "notes": "Note (optional)",
+        "submit": "Create the draft"
+      },
+      "dialogs": {
+        "reasonMin": "At least {min} characters.",
+        "reasonHint": "Written reason, {min} characters minimum, kept in the history.",
+        "submit": {
+          "title": "Submit the batch",
+          "description": "{reference} — {amount} for {beneficiary}. Another approver will have to approve it.",
+          "submit": "Submit"
+        },
+        "approve": {
+          "title": "Approve the batch",
+          "description": "Approve the transfer of {amount} to {beneficiary} ({reference})?",
+          "submit": "Approve"
+        },
+        "return": {
+          "title": "Return to draft",
+          "description": "{reference} — {amount} for {beneficiary}.",
+          "label": "Reason for returning",
+          "submit": "Return"
+        },
+        "cancel": {
+          "title": "Cancel the batch",
+          "description": "{reference} — {amount} for {beneficiary}. The shares will be released.",
+          "label": "Reason for cancelling",
+          "submit": "Cancel the batch"
+        },
+        "confirm": {
+          "title": "Confirm receipt",
+          "description": "Confirm that {beneficiary} received {amount} ({reference}).",
+          "label": "Note (optional)",
+          "submit": "Confirm receipt"
+        }
+      },
+      "execute": {
+        "title": "Record the execution",
+        "description": "{reference} — transfer of {amount} to {beneficiary}.",
+        "reference": "Transfer reference",
+        "valueDate": "Value date",
+        "sourceAccount": "Debited account (optional)",
+        "noSourceAccount": "Not specified",
+        "accountsError": "Debtor's accounts unavailable.",
+        "noAccounts": "The debtor has no active account.",
+        "proof": "Transfer proof",
+        "proofHint": "PDF, PNG or JPEG, {max} MB max.",
+        "submit": "Record the execution",
+        "referenceMin": "At least {min} characters."
+      },
+      "detail": {
+        "title": "Reversement batch",
+        "subtitle": "Batch detail, history and documents.",
+        "noAction": "No action available to you on this batch.",
+        "fourEyesApprove": "Four eyes: you prepared or submitted this batch, another approver must approve or return it.",
+        "fourEyesConfirm": "Four eyes: you executed this transfer, someone else must confirm its receipt.",
+        "noLines": "No line.",
+        "noEvents": "No event.",
+        "beneficiary": "Beneficiary",
+        "debtor": "Debtor",
+        "period": "Period",
+        "origin": "Origin",
+        "destination": "Destination account",
+        "noDestination": "No reversement account",
+        "source": "Debited account",
+        "transferReference": "Transfer ref.",
+        "valueDate": "Value date",
+        "createdBy": "Prepared by",
+        "approvedBy": "Approved by",
+        "executedBy": "Executed by",
+        "confirmedBy": "Confirmed by",
+        "linesCount": "{n} line(s)",
+        "stale": "{n} line(s) changed since preparation: refresh the draft before submitting.",
+        "overdue": "Approved for longer than the execution deadline.",
+        "tabLines": "Lines ({n})",
+        "tabHistory": "History ({n})"
+      },
+      "actions": {
+        "submit": "Submit",
+        "approve": "Approve",
+        "execute": "Execute",
+        "confirm": "Confirm receipt",
+        "refresh": "Refresh",
+        "return": "Return",
+        "cancel": "Cancel batch"
+      },
+      "lines": {
+        "payment": "Payment",
+        "request": "Request",
+        "heldAt": "Held on",
+        "amount": "Amount",
+        "reversal": "Reversal"
+      },
+      "events": {
+        "created": "Created",
+        "refreshed": "Refreshed",
+        "submitted": "Submitted",
+        "returned": "Returned",
+        "approved": "Approved",
+        "executed": "Executed",
+        "confirmed": "Receipt confirmed",
+        "cancelled": "Cancelled",
+        "overdue_alert": "Overdue alert",
+        "system": "System"
+      },
+      "documents": {
+        "title": "Documents",
+        "transferOrder": "Transfer order",
+        "statementPdf": "Statement PDF",
+        "statementXlsx": "Statement Excel",
+        "proof": "Proof"
+      },
+      "policies": {
+        "tab": "Reversements",
+        "title": "Reversement policy",
+        "subtitle": "Entities with their own budget (transfer) or funded by the State budget.",
+        "parent": "parent {parent}",
+        "own": "Own policy of {entity}",
+        "choice": {
+          "inherit": "Inherit from parent",
+          "transfer": "Transfer",
+          "state_budget": "State budget"
+        },
+        "inheritedFrom": "Inherited from {parent}",
+        "default": "Default (State budget)",
+        "noAccount": "No reversement account",
+        "help": "An entity set to \"Transfer\" receives the shares collected for it; without its own policy it inherits from its parent. The Treasury always stays State budget.",
+        "missingBanner": "{n} transfer entity(ies) without a reversement account: their batches cannot be submitted.",
+        "empty": "No entity.",
+        "entity": "Entity",
+        "ownPolicy": "Own policy",
+        "effective": "Effective policy",
+        "updated": "Updated"
+      }
     }
   },
   "agent": {

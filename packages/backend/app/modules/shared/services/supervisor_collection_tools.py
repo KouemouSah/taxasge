@@ -144,28 +144,33 @@ async def get_field_collections_pending(db, **kwargs) -> dict:
 
 
 async def get_beneficiary_allocations(db, **kwargs) -> dict:
-    """Licence money due to the entity (as beneficiary), whoever collected it."""
+    """Money due to the entity as beneficiary (licence shares and its own
+    services), whoever collected it — F3 shares view: received = money held
+    by the collector (cash counted, electronic completed)."""
     scope = scope_of(kwargs)
     days = _int_arg(kwargs.get("days", 30), 30, 1, 366)
-    e_sql, e_params = scope.entity_clause("pa.beneficiary_entity_code", 1)
+    e_sql, e_params = scope.entity_clause("s.beneficiary_entity_code", 1)
     rows = await db.fetch(f"""
-        SELECT pa.beneficiary_entity_code AS beneficiary,
-               sp.entity_code AS collector,
-               COUNT(DISTINCT pa.payment_id) FILTER (WHERE pa.applied_at IS NOT NULL) AS payments_received,
-               COALESCE(SUM(pa.amount + pa.penalty_amount)
-                        FILTER (WHERE pa.applied_at IS NOT NULL), 0) AS received,
-               COUNT(DISTINCT pa.payment_id) FILTER (
-                   WHERE pa.applied_at IS NULL AND sp.status::text IN ('pending', 'processing')
+        SELECT s.beneficiary_entity_code AS beneficiary,
+               s.collector_entity_code AS collector,
+               entity_reversement_policy(s.beneficiary_entity_code) AS policy,
+               COUNT(DISTINCT s.payment_id) FILTER (WHERE s.is_held AND NOT s.is_reversed) AS payments_received,
+               COALESCE(SUM(s.amount) FILTER (WHERE s.is_held AND NOT s.is_reversed), 0) AS received,
+               COUNT(DISTINCT s.payment_id) FILTER (
+                   WHERE NOT s.is_held AND NOT s.is_reversed
+                     AND s.payment_status IN ('pending', 'processing', 'completed')
                ) AS payments_in_flight,
-               COALESCE(SUM(pa.amount + pa.penalty_amount) FILTER (
-                   WHERE pa.applied_at IS NULL AND sp.status::text IN ('pending', 'processing')
+               COALESCE(SUM(s.amount) FILTER (
+                   WHERE NOT s.is_held AND NOT s.is_reversed
+                     AND s.payment_status IN ('pending', 'processing', 'completed')
                ), 0) AS in_flight
-        FROM payment_allocations pa
-        JOIN service_payments sp ON sp.id = pa.payment_id
-        WHERE COALESCE(pa.applied_at, pa.created_at) >= NOW() - make_interval(days => $1)
+        FROM v_payment_shares s
+        JOIN service_payments sp ON sp.id = s.payment_id
+        WHERE COALESCE(s.held_at, sp.created_at) >= NOW() - make_interval(days => $1)
           {e_sql}
-        GROUP BY 1, 2
+        GROUP BY 1, 2, 3
         ORDER BY received DESC
+        LIMIT 200
     """, days, *e_params)
     lines = _rows(rows)
     return {
@@ -173,9 +178,46 @@ async def get_beneficiary_allocations(db, **kwargs) -> dict:
         "by_collector": lines,
         "total_received": sum(r["received"] for r in lines),
         "total_in_flight": sum(r["in_flight"] for r in lines),
+        # Only own-budget entities receive transfers; the rest is State budget.
         "to_be_transferred": sum(
-            r["received"] for r in lines if r["collector"] != r["beneficiary"]
+            r["received"] for r in lines
+            if r["collector"] != r["beneficiary"] and r["policy"] == "transfer"
         ),
+    }
+
+
+async def get_reversement_status(db, **kwargs) -> dict:
+    """Reversement batches of the entity (as beneficiary or debtor): live
+    batches by status, overdue approvals, last transfers (phase F3)."""
+    scope = scope_of(kwargs)
+    if scope.is_admin:
+        where, params = "", []
+    else:
+        where = (" AND (b.beneficiary_entity_code = ANY($1::text[])"
+                 " OR b.debtor_entity_code = ANY($1::text[]))")
+        params = [list(scope.entity_codes)]
+    rows = await db.fetch(f"""
+        SELECT b.reference, b.debtor_entity_code AS debtor, b.beneficiary_entity_code AS beneficiary,
+               b.period_start, b.period_end, b.status, b.total_amount, b.lines_count,
+               b.approved_at, b.executed_at, b.value_date, b.confirmed_at,
+               (b.status = 'approved' AND b.approved_at < NOW() - make_interval(days => COALESCE(
+                    (SELECT (r.rule_value #>> '{{}}')::int FROM system_rules r
+                     WHERE r.rule_code = 'REVERSEMENT_EXECUTION_SLA_DAYS' AND r.is_active), 10)))
+                   AS overdue
+        FROM reversement_batches b
+        WHERE (b.status IN ('draft', 'submitted', 'approved', 'executed')
+               OR b.updated_at > NOW() - interval '90 days'){where}
+        ORDER BY b.updated_at DESC
+        LIMIT 50
+    """, *params)
+    batches = _rows(rows)
+    live = [b for b in batches if b["status"] in ("draft", "submitted", "approved")]
+    return {
+        "batches": batches,
+        "live_count": len(live),
+        "live_amount": sum(b["total_amount"] for b in live),
+        "overdue": [b["reference"] for b in batches if b["overdue"]],
+        "awaiting_confirmation": [b["reference"] for b in batches if b["status"] == "executed"],
     }
 
 
@@ -184,6 +226,7 @@ COLLECTION_FUNCTION_MAP: Dict[str, Any] = {
     "get_collections_by_agent": get_collections_by_agent,
     "get_field_collections_pending": get_field_collections_pending,
     "get_beneficiary_allocations": get_beneficiary_allocations,
+    "get_reversement_status": get_reversement_status,
 }
 
 COLLECTION_FUNC_DECLS: list = []
@@ -192,7 +235,8 @@ if _VERTEX:
         FunctionDeclaration(name="get_pending_manual_payments", description="Pagos en efectivo/cheque pendientes de validacion por ventanilla (antiguedad, SLA, escalados)", parameters={"type": "object", "properties": {}}),
         FunctionDeclaration(name="get_collections_by_agent", description="Pagos validados y rechazados por agente en los ultimos N dias", parameters={"type": "object", "properties": {"days": {"type": "integer", "description": "Periodo en dias (default 7)"}}}),
         FunctionDeclaration(name="get_field_collections_pending", description="Cobros de campo pendientes de conciliacion por el supervisor, por cobrador", parameters={"type": "object", "properties": {}}),
-        FunctionDeclaration(name="get_beneficiary_allocations", description="Importes de licencias que corresponden a tu entidad como beneficiaria (cobrados por la ventanilla unica u otra entidad): recibido, en curso y por transferir", parameters={"type": "object", "properties": {"days": {"type": "integer", "description": "Periodo en dias (default 30)"}}}),
+        FunctionDeclaration(name="get_beneficiary_allocations", description="Importes que corresponden a tu entidad como beneficiaria (licencias y servicios propios, cobrados por la ventanilla unica u otra entidad): recibido (dinero contado/confirmado), en curso y por transferir", parameters={"type": "object", "properties": {"days": {"type": "integer", "description": "Periodo en dias (default 30)"}}}),
+        FunctionDeclaration(name="get_reversement_status", description="Lotes de reversion de tu entidad (beneficiaria o deudora): en preparacion, por aprobar, aprobados sin ejecutar (retrasos), transferidos por confirmar", parameters={"type": "object", "properties": {}}),
     ]
 
 COLLECTION_PROMPT_FRAGMENT = """
@@ -202,5 +246,6 @@ HERRAMIENTAS DE CAJA (tu entidad cobra directamente):
 | get_pending_manual_payments | Pagos efectivo/cheque pendientes por ventanilla |
 | get_collections_by_agent | Validaciones y rechazos por agente |
 | get_field_collections_pending | Cobros de campo pendientes de arqueo (fuera de plazo) |
-| get_beneficiary_allocations | Cuota de licencias cobradas para tu entidad (ventanilla unica) |
+| get_beneficiary_allocations | Importes cobrados para tu entidad por otra entidad (ventanilla unica) |
+| get_reversement_status | Lotes de reversion: por aprobar, retrasados, por confirmar |
 """

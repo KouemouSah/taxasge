@@ -1,9 +1,13 @@
-"""Payment allocations — beneficiary visibility and reversement basis (phase L2).
+"""Beneficiary visibility and reversement basis (phases L2 + F3).
 
-A licence is paid ONCE at the collector entity (guichet unique). Each payment
-is split by beneficiary in `payment_allocations`; an allocation counts as
-received once its payment completed (`applied_at` set by
-LicencePaymentService.apply_completed_payment).
+A licence is paid ONCE at the collector entity (guichet unique) and split by
+beneficiary in `payment_allocations`. Since F3 every other payment is one
+share for the entity of its service request: both come from the view
+`v_payment_shares` (migration 363). A share counts as received once the
+money is really held by the collector (`is_held`: cash counted by a
+supervisor, electronic completed) — never at the counter agent's validation.
+The reversement basis only counts beneficiaries whose policy is `transfer`
+(own budget); State-budget entities are reported as such.
 
 Read-only. Access (`resolve_access`):
   - treasury.view_all            → every beneficiary
@@ -85,28 +89,27 @@ def _num(v: Any) -> Any:
 async def beneficiary_totals(
     db, *, start: datetime, end: datetime, beneficiary: Optional[str],
 ) -> List[Dict[str, Any]]:
-    """Per beneficiary: received (completed payments) and in flight, by collector."""
+    """Per beneficiary: received (money held) and in flight, by collector."""
     rows = await db.fetch("""
-        SELECT pa.beneficiary_entity_code AS beneficiary,
-               COALESCE(e.name, pa.beneficiary_entity_code) AS beneficiary_name,
-               COALESCE(sp.collector_entity_code, sp.entity_code) AS collector,
-               COUNT(DISTINCT sp.id) FILTER (WHERE pa.applied_at IS NOT NULL) AS payments_received,
-               COALESCE(SUM(pa.amount) FILTER (WHERE pa.applied_at IS NOT NULL), 0) AS principal_received,
-               COALESCE(SUM(pa.penalty_amount) FILTER (WHERE pa.applied_at IS NOT NULL), 0) AS penalty_received,
-               COUNT(DISTINCT sp.id) FILTER (
-                   WHERE pa.applied_at IS NULL
-                     AND sp.status::text IN ('pending', 'processing')
+        SELECT s.beneficiary_entity_code AS beneficiary,
+               COALESCE(e.name, s.beneficiary_entity_code) AS beneficiary_name,
+               s.collector_entity_code AS collector,
+               COUNT(DISTINCT s.payment_id) FILTER (WHERE s.is_held AND NOT s.is_reversed) AS payments_received,
+               COALESCE(SUM(s.amount) FILTER (WHERE s.is_held AND NOT s.is_reversed), 0) AS amount_received,
+               COUNT(DISTINCT s.payment_id) FILTER (
+                   WHERE NOT s.is_held AND NOT s.is_reversed
+                     AND s.payment_status IN ('pending', 'processing', 'completed')
                ) AS payments_in_flight,
-               COALESCE(SUM(pa.amount + pa.penalty_amount) FILTER (
-                   WHERE pa.applied_at IS NULL
-                     AND sp.status::text IN ('pending', 'processing')
+               COALESCE(SUM(s.amount) FILTER (
+                   WHERE NOT s.is_held AND NOT s.is_reversed
+                     AND s.payment_status IN ('pending', 'processing', 'completed')
                ), 0) AS amount_in_flight
-        FROM payment_allocations pa
-        JOIN service_payments sp ON sp.id = pa.payment_id
-        LEFT JOIN entities e ON e.code = pa.beneficiary_entity_code
-        WHERE COALESCE(pa.applied_at, pa.created_at) >= $1
-          AND COALESCE(pa.applied_at, pa.created_at) < $2
-          AND ($3::text IS NULL OR pa.beneficiary_entity_code = $3)
+        FROM v_payment_shares s
+        LEFT JOIN entities e ON e.code = s.beneficiary_entity_code
+        JOIN service_payments sp ON sp.id = s.payment_id
+        WHERE COALESCE(s.held_at, sp.created_at) >= $1
+          AND COALESCE(s.held_at, sp.created_at) < $2
+          AND ($3::text IS NULL OR s.beneficiary_entity_code = $3)
         GROUP BY 1, 2, 3
         ORDER BY 1, 3
     """, start, end, beneficiary)
@@ -115,14 +118,11 @@ async def beneficiary_totals(
         b = out.setdefault(r["beneficiary"], {
             "beneficiary_entity_code": r["beneficiary"],
             "beneficiary_name": r["beneficiary_name"],
-            "received": 0.0, "principal_received": 0.0, "penalty_received": 0.0,
-            "payments_received": 0, "in_flight": 0.0, "payments_in_flight": 0,
+            "received": 0.0, "payments_received": 0, "in_flight": 0.0, "payments_in_flight": 0,
             "by_collector": [],
         })
-        received = float(r["principal_received"]) + float(r["penalty_received"])
+        received = float(r["amount_received"])
         b["received"] += received
-        b["principal_received"] += float(r["principal_received"])
-        b["penalty_received"] += float(r["penalty_received"])
         b["payments_received"] += r["payments_received"]
         b["in_flight"] += float(r["amount_in_flight"])
         b["payments_in_flight"] += r["payments_in_flight"]
@@ -138,51 +138,56 @@ async def beneficiary_totals(
 async def reversement_basis(
     db, *, start: datetime, end: datetime, beneficiary: Optional[str], period: str,
 ) -> List[Dict[str, Any]]:
-    """Amounts to transfer per beneficiary per period: allocations of completed
-    payments, net of what the beneficiary collected itself (collector = beneficiary).
-    Collector = the frozen service_payments.collector_entity_code (F2), else
-    entity_code for rows older than migration 356."""
+    """Amounts per beneficiary per period from the shares whose money is held
+    (held_at in the window), net of what the beneficiary collected itself.
+    `to_transfer` is only owed to `transfer` beneficiaries; for State-budget
+    entities the same amount is reported as `state_budget`. What is already
+    in a reversement batch is shown as `in_batches` (F3)."""
     if period not in PERIODS:
         raise ValueError("INVALID_PERIOD")
     rows = await db.fetch("""
-        SELECT date_trunc($4, pa.applied_at AT TIME ZONE 'UTC')::date AS period_start,
-               pa.beneficiary_entity_code AS beneficiary,
-               COALESCE(e.name, pa.beneficiary_entity_code) AS beneficiary_name,
-               COUNT(DISTINCT pa.payment_id) AS payments,
-               COUNT(*) AS allocations,
-               COALESCE(SUM(pa.amount), 0) AS principal,
-               COALESCE(SUM(pa.penalty_amount), 0) AS penalty,
-               COALESCE(SUM(pa.amount + pa.penalty_amount), 0) AS total,
-               COALESCE(SUM(pa.amount + pa.penalty_amount)
-                        FILTER (WHERE COALESCE(sp.collector_entity_code, sp.entity_code) = pa.beneficiary_entity_code), 0)
+        SELECT date_trunc($4, s.held_at AT TIME ZONE 'UTC')::date AS period_start,
+               s.beneficiary_entity_code AS beneficiary,
+               COALESCE(e.name, s.beneficiary_entity_code) AS beneficiary_name,
+               entity_reversement_policy(s.beneficiary_entity_code) AS policy,
+               COUNT(DISTINCT s.payment_id) AS payments,
+               COUNT(*) AS shares,
+               COALESCE(SUM(s.amount), 0) AS total,
+               COALESCE(SUM(s.amount) FILTER (WHERE s.collector_entity_code = s.beneficiary_entity_code), 0)
                    AS collected_directly,
-               COALESCE(SUM(pa.amount + pa.penalty_amount)
-                        FILTER (WHERE COALESCE(sp.collector_entity_code, sp.entity_code) <> pa.beneficiary_entity_code), 0)
-                   AS to_transfer,
-               array_agg(DISTINCT COALESCE(sp.collector_entity_code, sp.entity_code)) AS collectors
-        FROM payment_allocations pa
-        JOIN service_payments sp ON sp.id = pa.payment_id
-        LEFT JOIN entities e ON e.code = pa.beneficiary_entity_code
-        WHERE pa.applied_at IS NOT NULL
-          AND sp.workflow_status::text = 'completed'
-          AND pa.applied_at >= $1 AND pa.applied_at < $2
-          AND ($3::text IS NULL OR pa.beneficiary_entity_code = $3)
-        GROUP BY 1, 2, 3
+               COALESCE(SUM(s.amount) FILTER (WHERE s.collector_entity_code <> s.beneficiary_entity_code), 0)
+                   AS collected_by_others,
+               COALESCE(SUM(s.amount) FILTER (
+                   WHERE s.collector_entity_code <> s.beneficiary_entity_code
+                     AND EXISTS (SELECT 1 FROM reversement_lines l
+                                 WHERE l.share_kind = s.share_kind AND l.share_id = s.share_id
+                                   AND l.line_type = 'share' AND l.line_status = 'active')), 0)
+                   AS in_batches,
+               array_agg(DISTINCT s.collector_entity_code) AS collectors
+        FROM v_payment_shares s
+        LEFT JOIN entities e ON e.code = s.beneficiary_entity_code
+        WHERE s.is_held AND NOT s.is_reversed
+          AND s.held_at >= $1 AND s.held_at < $2
+          AND ($3::text IS NULL OR s.beneficiary_entity_code = $3)
+        GROUP BY 1, 2, 3, 4
         ORDER BY 1, 2
     """, start, end, beneficiary, period)
-    return [
-        {
+    out = []
+    for r in rows:
+        transfer = r["policy"] == "transfer"
+        others = _num(r["collected_by_others"])
+        out.append({
             "period_start": r["period_start"].isoformat(),
             "beneficiary_entity_code": r["beneficiary"],
             "beneficiary_name": r["beneficiary_name"],
+            "policy": r["policy"],
             "payments": r["payments"],
-            "allocations": r["allocations"],
-            "principal": _num(r["principal"]),
-            "penalty": _num(r["penalty"]),
+            "allocations": r["shares"],
             "total": _num(r["total"]),
             "collected_directly": _num(r["collected_directly"]),
-            "to_transfer": _num(r["to_transfer"]),
+            "to_transfer": others if transfer else 0,
+            "state_budget": 0 if transfer else others,
+            "in_batches": _num(r["in_batches"]),
             "collectors": sorted(c for c in (r["collectors"] or []) if c),
-        }
-        for r in rows
-    ]
+        })
+    return out

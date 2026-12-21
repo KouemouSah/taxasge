@@ -39,6 +39,9 @@ import type {
   SessionBeneficiary,
   BackendSessionBeneficiary,
   BatchWorkflowsResponse,
+  BackendBatchPaymentStatus,
+  BatchPaymentStatus,
+  RetryPaymentRequest,
 } from '../types'
 import {
   transformBatchRequest,
@@ -55,6 +58,8 @@ import {
   toBackendBeneficiaryCreate,
   toBackendBeneficiaryUpdate,
   toBackendSubmit,
+  toBackendRetryPayment,
+  transformBatchPaymentStatus,
 } from '../types'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
@@ -658,6 +663,29 @@ class BatchApiClient {
       `/sessions/${sessionId}/submit`,
       { method: 'POST', body: JSON.stringify(toBackendSubmit(data)) }
     )
+    return transformSubmitResult(raw)
+  }
+
+  /**
+   * Payment status of a submitted batch (waiting screen, F3). The server
+   * re-checks the provider (throttled) while an electronic payment is open.
+   * BACKEND: GET /api/v1/batch-requests/{batch_id}/payment-status
+   */
+  async getPaymentStatus(batchId: string): Promise<BatchPaymentStatus> {
+    const raw = await this.request<BackendBatchPaymentStatus>(`/${batchId}/payment-status`)
+    return transformBatchPaymentStatus(raw)
+  }
+
+  /**
+   * Pay again a batch whose electronic payment failed / expired (F3).
+   * Same method / wallet / phone contract and response as submit.
+   * BACKEND: POST /api/v1/batch-requests/{batch_id}/retry-payment
+   */
+  async retryPayment(batchId: string, data: RetryPaymentRequest): Promise<SubmitResult> {
+    const raw = await this.request<BackendSubmitResponse>(`/${batchId}/retry-payment`, {
+      method: 'POST',
+      body: JSON.stringify(toBackendRetryPayment(data)),
+    })
     return transformSubmitResult(raw)
   }
 

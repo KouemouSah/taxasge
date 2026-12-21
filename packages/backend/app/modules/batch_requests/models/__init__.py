@@ -12,6 +12,8 @@ from .batch_request import (
     BatchRequestDetailResponse,
     BatchRequestListResponse,
     BatchRequestItemResponse,
+    BatchPaymentStatusResponse,
+    BatchRetryPaymentRequest,
 )
 
 __all__ = [
@@ -27,4 +29,6 @@ __all__ = [
     "BatchRequestDetailResponse",
     "BatchRequestListResponse",
     "BatchRequestItemResponse",
+    "BatchPaymentStatusResponse",
+    "BatchRetryPaymentRequest",
 ]

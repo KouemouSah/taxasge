@@ -137,6 +137,7 @@ class ReconcileOutcome:
     # post-commit work, filled under the transaction
     _completed: Optional[Dict[str, Any]] = None
     _review: Optional[Dict[str, Any]] = None
+    _batch_completed: Optional[Dict[str, Any]] = None
 
     @property
     def duplicate(self) -> bool:
@@ -392,17 +393,49 @@ class GatewayReconciliationService:
     # ============================================================ unmatched
     @classmethod
     async def _unmatched(cls, conn, ev: GatewayEvent) -> ReconcileOutcome:
-        if ev.status != "succeeded":
-            return ReconcileOutcome("ignored", detail="no_matching_payment")
-
+        """No single payment matches: a batch reference (ONE provider
+        transaction for N payments, stored on batch_requests) or money to
+        review. Batch rules mirror the single payment (F3): success completes
+        all open payments, failed / cancelled releases them (batch
+        PAYMENT_FAILED, the citizen pays again), anything else changes
+        nothing. Replays are no-ops (the batch is no longer PAYMENT_PENDING)."""
         refs = [r for r in (ev.provider_reference, ev.merchant_reference) if r]
         batch = await conn.fetchrow("""
-            SELECT id, total_amount, currency FROM batch_requests
+            SELECT id, reference, status, total_amount, currency FROM batch_requests
             WHERE gateway_transaction_id = ANY($1::text[])
-              AND status = 'PAYMENT_PENDING'
+               OR gateway_reference = ANY($1::text[])
             ORDER BY id LIMIT 1
             FOR UPDATE
         """, refs)
+
+        if ev.status in ("failed", "cancelled"):
+            if batch is None:
+                return ReconcileOutcome("ignored", detail="no_matching_payment")
+            if batch["status"] != "PAYMENT_PENDING":
+                return ReconcileOutcome("ignored", detail=f"batch={batch['id']} {batch['status']}")
+            from app.modules.batch_requests.services.batch_persist_service import (
+                BatchPersistService,
+            )
+            released = await BatchPersistService.release_batch_payment(
+                conn, batch["id"], ev.status, reason=f"gateway_{ev.status}")
+            return ReconcileOutcome("released",
+                                    detail=f"batch={batch['id']} payments_released={released}")
+
+        if ev.status != "succeeded":
+            if batch is not None:
+                await cls._touch_batch_checked(conn, batch["id"])
+            return ReconcileOutcome("ignored", detail=f"status_{ev.status}" if batch
+                                    else "no_matching_payment")
+
+        if batch is not None and batch["status"] != "PAYMENT_PENDING":
+            if batch["status"] == "PAYMENT_FAILED":
+                # Money after the batch payment was failed / expired: kept in
+                # the bank ledger and reviewed, never applied silently.
+                out = await cls._to_review(conn, ev, None, "late_payment")
+            else:
+                out = ReconcileOutcome("ignored")
+            out.detail = f"batch={batch['id']} {batch['status']}"
+            return out
         if batch:
             reason = cls._integrity_problem(ev, batch)
             if reason:
@@ -414,11 +447,17 @@ class GatewayReconciliationService:
             )
             bt_id = await cls._insert_bank_transaction(conn, ev, None, reconciled=True) \
                 if ev.source == "webhook" else None
-            await BatchPersistService.fan_out_batch_completion(
-                db=conn, batch_id=batch["id"], paid_at=datetime.now(timezone.utc),
-            )
-            return ReconcileOutcome("batch_completed", bank_transaction_id=bt_id,
-                                    detail=f"batch={batch['id']}")
+            paid_at = datetime.now(timezone.utc)
+            fan = await BatchPersistService.fan_out_batch_completion(
+                db=conn, batch_id=batch["id"], paid_at=paid_at,
+            ) or {}
+            return ReconcileOutcome(
+                "batch_completed", bank_transaction_id=bt_id, detail=f"batch={batch['id']}",
+                _batch_completed={
+                    "batch_id": batch["id"], "batch_reference": batch.get("reference"),
+                    "payment_ids": [p["id"] for p in fan.get("payments", [])],
+                    "paid_at": paid_at,
+                })
         return await cls._to_review(conn, ev, None, "unmatched")
 
     # ============================================================ helpers
@@ -443,6 +482,12 @@ class GatewayReconciliationService:
                 SELECT id FROM commercial_licenses
                 WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE
             """, ids)
+
+    @staticmethod
+    async def _touch_batch_checked(conn, batch_id) -> None:
+        await conn.execute(
+            "UPDATE service_payments SET gateway_checked_at = NOW() "
+            "WHERE batch_id = $1 AND status IN ('pending', 'processing')", batch_id)
 
     @staticmethod
     async def _touch_checked(conn, payment_id) -> None:
@@ -477,6 +522,8 @@ class GatewayReconciliationService:
         if out._completed and out._completed.get("payment"):
             await cls.completion_side_effects(conn, out._completed["payment"],
                                               out._completed["paid_at"])
+        if out._batch_completed:
+            await cls.batch_completion_side_effects(conn, out._batch_completed)
         if out._review:
             await cls.alert_review(conn, out._review)
 
@@ -487,19 +534,101 @@ class GatewayReconciliationService:
         the payment is committed; a missing receipt PDF is regenerated by the
         receipt-pdf-regeneration job."""
         from app.core.events import EventBus, EventType
-        from app.modules.payments.services.receipt_service import receipt_service
 
         payment_id = str(payment["id"])
-        user = None
+        user = await cls._payer(conn, payment)
+        receipt_number, receipt_url = await cls._issue_receipt(conn, payment, user)
+
+        if payment.get("service_request_id"):
+            await cls.confirm_appointment(conn, payment_id)
+
         try:
-            user = await conn.fetchrow("""
+            await EventBus.publish(EventType.PAYMENT_COMPLETED, {
+                "payment_id": payment_id,
+                "user_id": str(payment["user_id"]),
+                "service_request_id": str(payment["service_request_id"])
+                if payment.get("service_request_id") else None,
+                "amount": float(payment["total_amount"]),
+                "currency": payment["currency"],
+                "payment_method": str(payment["payment_method"]),
+                "receipt_number": receipt_number,
+                "receipt_url": receipt_url,
+                "gateway_transaction_id": payment.get("gateway_transaction_id"),
+                "user_email": user["email"] if user else None,
+                "user_phone": user["phone"] if user else None,
+                "preferred_language": (user["preferred_language"] or "es") if user else "es",
+                "date": paid_at.strftime("%d/%m/%Y"),
+            })
+        except Exception as e:
+            logger.error(f"PAYMENT_COMPLETED not published for {payment_id}: {e}")
+
+    @classmethod
+    async def batch_completion_side_effects(cls, conn, data: Dict[str, Any]) -> None:
+        """After a batch reference was paid (F3): one official receipt PER
+        payment (each request is paid on its own, same receipt path as a
+        single gateway payment — reversements and the request pages read
+        them) and ONE PAYMENT_COMPLETED for the batch (one notification for
+        one payer action, like BATCH_SUBMITTED; no service_request_id, the
+        requests were queued by the fan-out outbox). Batches hold no
+        appointment. Never raises."""
+        from app.core.events import EventBus, EventType
+
+        payments = []
+        for pid in data.get("payment_ids") or []:
+            try:
+                row = await conn.fetchrow("SELECT * FROM service_payments WHERE id = $1", pid)
+            except Exception as e:
+                logger.error(f"Batch payment {pid} not reloaded for its receipt: {e}")
+                continue
+            if row is not None:
+                payments.append(dict(row))
+        if not payments:
+            return
+        user = await cls._payer(conn, payments[0])
+        for p in payments:
+            await cls._issue_receipt(conn, p, user)
+        paid_at = data.get("paid_at") or datetime.now(timezone.utc)
+        try:
+            await EventBus.publish(EventType.PAYMENT_COMPLETED, {
+                "payment_id": str(payments[0]["id"]),
+                "user_id": str(payments[0]["user_id"]),
+                "service_request_id": None,
+                "batch_id": str(data["batch_id"]),
+                "batch_reference": data.get("batch_reference"),
+                "reference": data.get("batch_reference"),
+                "items_count": len(payments),
+                "amount": float(sum(Decimal(str(p["total_amount"])) for p in payments)),
+                "currency": payments[0]["currency"],
+                "payment_method": str(payments[0]["payment_method"]),
+                "receipt_number": None,
+                "receipt_url": None,
+                "user_email": user["email"] if user else None,
+                "user_phone": user["phone"] if user else None,
+                "preferred_language": (user["preferred_language"] or "es") if user else "es",
+                "date": paid_at.strftime("%d/%m/%Y"),
+            })
+        except Exception as e:
+            logger.error(f"PAYMENT_COMPLETED not published for batch {data.get('batch_id')}: {e}")
+
+    @staticmethod
+    async def _payer(conn, payment: Dict[str, Any]):
+        try:
+            return await conn.fetchrow("""
                 SELECT id, email, phone_number AS phone, first_name, last_name,
                        document_number, preferred_language
                 FROM users WHERE id = $1
             """, payment["user_id"])
         except Exception as e:
-            logger.warning(f"Payment {payment_id}: payer not loaded: {e}")
+            logger.warning(f"Payment {payment['id']}: payer not loaded: {e}")
+            return None
 
+    @staticmethod
+    async def _issue_receipt(conn, payment: Dict[str, Any], user):
+        """(receipt_number, receipt_url) of a completed gateway payment; an
+        official number is allocated even when the PDF fails. Never raises."""
+        from app.modules.payments.services.receipt_service import receipt_service
+
+        payment_id = str(payment["id"])
         receipt_number = receipt_url = None
         try:
             service = None
@@ -525,29 +654,7 @@ class GatewayReconciliationService:
                     receipt_number, payment_id)
             except Exception as e2:
                 logger.error(f"Receipt number fallback failed for {payment_id}: {e2}")
-
-        if payment.get("service_request_id"):
-            await cls.confirm_appointment(conn, payment_id)
-
-        try:
-            await EventBus.publish(EventType.PAYMENT_COMPLETED, {
-                "payment_id": payment_id,
-                "user_id": str(payment["user_id"]),
-                "service_request_id": str(payment["service_request_id"])
-                if payment.get("service_request_id") else None,
-                "amount": float(payment["total_amount"]),
-                "currency": payment["currency"],
-                "payment_method": str(payment["payment_method"]),
-                "receipt_number": receipt_number,
-                "receipt_url": receipt_url,
-                "gateway_transaction_id": payment.get("gateway_transaction_id"),
-                "user_email": user["email"] if user else None,
-                "user_phone": user["phone"] if user else None,
-                "preferred_language": (user["preferred_language"] or "es") if user else "es",
-                "date": paid_at.strftime("%d/%m/%Y"),
-            })
-        except Exception as e:
-            logger.error(f"PAYMENT_COMPLETED not published for {payment_id}: {e}")
+        return receipt_number, receipt_url
 
     @staticmethod
     async def confirm_appointment(conn, payment_id: str) -> None:
@@ -843,7 +950,9 @@ class GatewayReconciliationService:
             )
             registry = PaymentProcessorRegistry()
 
-        stats = {"checked": 0, "completed": 0, "expired": 0, "unverified": 0}
+        stats = {"checked": 0, "completed": 0, "expired": 0, "unverified": 0,
+                 "batches_checked": 0, "batches_completed": 0, "batches_failed": 0,
+                 "batches_unverified": 0}
         rows = await conn.fetch("""
             SELECT sp.id,
                    CASE WHEN sp.gateway_flow = 'push_request' AND sp.expires_at IS NOT NULL
@@ -855,8 +964,8 @@ class GatewayReconciliationService:
             WHERE sp.status IN ('pending', 'processing')
               AND sp.payment_method NOT IN ('cash', 'check')
               -- Batch payments share ONE provider reference held by
-              -- batch_requests: they are completed by the batch fan-out and
-              -- must never be expired one by one.
+              -- batch_requests: polled per BATCH below (F3), never expired
+              -- one by one.
               AND sp.batch_id IS NULL
               AND (sp.created_at < NOW() - make_interval(mins => $2)
                    OR (sp.gateway_flow = 'push_request' AND sp.expires_at < NOW()))
@@ -891,9 +1000,152 @@ class GatewayReconciliationService:
             except Exception as e:
                 stats["unverified"] += 1
                 logger.warning(f"Gateway sweep: payment {pid} not handled: {e}")
+
+        # Open electronic batches: ONE provider status call per batch
+        # reference, least recently checked first (F3).
+        batches = await conn.fetch("""
+            SELECT sp.batch_id
+            FROM batch_requests br
+            JOIN service_payments sp ON sp.batch_id = br.id
+            WHERE br.status = 'PAYMENT_PENDING' AND br.gateway_transaction_id IS NOT NULL
+              AND sp.status IN ('pending', 'processing')
+              AND sp.payment_method NOT IN ('cash', 'check')
+            GROUP BY sp.batch_id
+            HAVING MIN(sp.created_at) < NOW() - make_interval(mins => $1)
+                OR BOOL_OR(sp.gateway_flow = 'push_request' AND sp.expires_at < NOW())
+            ORDER BY MIN(sp.gateway_checked_at) NULLS FIRST, MIN(sp.created_at)
+            LIMIT $2
+        """, SWEEP_MIN_AGE_MINUTES, limit)
+        for b in batches:
+            stats["batches_checked"] += 1
+            try:
+                res = await cls.refresh_batch(conn, b["batch_id"], registry, sweep=True)
+            except Exception as e:
+                res = "unverified"
+                logger.warning(f"Gateway sweep: batch {b['batch_id']} not handled: {e}")
+            if res == "batch_completed":
+                stats["batches_completed"] += 1
+            elif res in ("released", "expired"):
+                stats["batches_failed"] += 1
+            elif res == "unverified":
+                stats["batches_unverified"] += 1
         if any(stats.values()):
             logger.info(f"Gateway payment sweep: {stats}")
         return stats
+
+    # ============================================================ batch poll
+    @staticmethod
+    async def claim_batch_check(conn, batch_id) -> bool:
+        """Throttle of the citizen-driven batch refresh: an atomic claim on
+        the batch's first open payment (one row, no lock-order risk) — many
+        clients polling at once trigger at most one provider call per batch
+        every 10 s, as for a single payment."""
+        return bool(await conn.fetchval("""
+            UPDATE service_payments SET gateway_checked_at = NOW()
+            WHERE id = (
+                SELECT id FROM service_payments
+                WHERE batch_id = $1 AND status IN ('pending', 'processing')
+                ORDER BY id LIMIT 1)
+              AND created_at < NOW() - INTERVAL '5 seconds'
+              AND (gateway_checked_at IS NULL OR gateway_checked_at < NOW() - INTERVAL '10 seconds')
+            RETURNING id
+        """, batch_id))
+
+    @classmethod
+    async def refresh_batch(cls, conn, batch_id, registry=None, *, sweep: bool = False) -> str:
+        """Ask the provider that opened an electronic batch for the status of
+        its ONE transaction and apply the answer through process_event (the
+        same rules as a webhook). Returns the outcome: batch_completed |
+        released | review | ignored | pending | expired | unverified | closed.
+
+        Never cancels on doubt: unreachable provider / unknown status → left
+        open. A phone request past its deadline that the provider confirms
+        still pending is cancelled (citizen refresh and sweep, like a single
+        payment); a checkout abandoned past GATEWAY_ABANDON_HOURS (or the
+        gateway's own expiry) is cancelled with the provider by the sweep."""
+        from app.modules.payments.services.connectors.routing import processor_for_payment
+
+        if registry is None:
+            from app.modules.payments.services.processors import payment_processor_registry
+            registry = payment_processor_registry
+        b = await conn.fetchrow("""
+            SELECT br.id, br.gateway_transaction_id, br.gateway_reference,
+                   (array_agg(sp.gateway_provider ORDER BY sp.created_at DESC))[1] AS gateway_provider,
+                   BOOL_OR(sp.gateway_flow = 'push_request') AS is_push,
+                   BOOL_OR(sp.gateway_flow = 'push_request' AND sp.expires_at < NOW()) AS push_expired,
+                   (GREATEST(MIN(sp.created_at) + make_interval(hours => $2),
+                             COALESCE(MAX(sp.expires_at), MIN(sp.created_at))) < NOW()) AS abandoned
+            FROM batch_requests br
+            JOIN service_payments sp ON sp.batch_id = br.id
+            WHERE br.id = $1 AND br.status = 'PAYMENT_PENDING'
+              AND br.gateway_transaction_id IS NOT NULL
+              AND sp.status IN ('pending', 'processing')
+              AND sp.payment_method NOT IN ('cash', 'check')
+            GROUP BY br.id
+        """, batch_id, GATEWAY_ABANDON_HOURS)
+        if b is None:
+            return "closed"
+        processor = await processor_for_payment(conn, b["gateway_provider"], registry)
+        if processor is None:
+            return "unverified"      # provider no longer usable here: never cancel
+        ref = str(b["gateway_transaction_id"])
+        try:
+            gw = await processor.gateway.verify_payment(ref)
+        except Exception as e:
+            logger.warning(f"Batch {batch_id} status check failed: {type(e).__name__}")
+            gw = None
+        if gw is None or getattr(gw, "error", None):
+            await cls._touch_batch_checked(conn, batch_id)
+            return "unverified"
+
+        status = normalize_gateway_status(getattr(gw, "status", None))
+        if status in ("succeeded", "failed", "cancelled"):
+            out = await cls.process_event(conn, GatewayEvent(
+                provider=processor.gateway.bank_code, provider_reference=ref,
+                status=status, source="poll",
+                merchant_reference=b["gateway_reference"],
+                amount=getattr(gw, "amount", None),
+                currency=getattr(gw, "currency", None) or "XAF",
+                occurred_at=getattr(gw, "paid_at", None),
+                raw=getattr(gw, "raw_data", None) or {},
+            ))
+            return out.outcome
+        if status == "pending":
+            expire = b["push_expired"] or (sweep and b["abandoned"] and not b["is_push"])
+            if expire:
+                if not b["push_expired"]:
+                    # Abandoned checkout: closed at the provider first; a
+                    # refusal / error leaves it for the next run.
+                    try:
+                        await processor.gateway.cancel_payment(ref, "abandoned_checkout")
+                    except Exception as e:
+                        logger.warning(f"Batch {batch_id} provider cancel failed: {type(e).__name__}")
+                        await cls._touch_batch_checked(conn, batch_id)
+                        return "unverified"
+                reason = "push_request_expired" if b["push_expired"] else "abandoned_checkout"
+                if await cls.expire_batch(conn, batch_id, reason):
+                    return "expired"
+                return "closed"
+        await cls._touch_batch_checked(conn, batch_id)
+        return "pending"
+
+    @staticmethod
+    async def expire_batch(conn, batch_id, reason: str) -> bool:
+        """Cancel the open electronic payment of a batch (own transaction,
+        batch locked, PAYMENT_PENDING only — a replay or a concurrent
+        completion makes it a no-op)."""
+        from app.modules.batch_requests.services.batch_persist_service import (
+            BatchPersistService,
+        )
+        async with conn.transaction():
+            await conn.execute("SET LOCAL lock_timeout = '3s'")
+            row = await conn.fetchrow(
+                "SELECT id FROM batch_requests WHERE id = $1 AND status = 'PAYMENT_PENDING' FOR UPDATE",
+                batch_id)
+            if row is None:
+                return False
+            await BatchPersistService.release_batch_payment(conn, batch_id, "cancelled", reason)
+            return True
 
     # ============================================================ poll adapter
     @classmethod

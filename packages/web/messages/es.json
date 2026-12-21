@@ -4784,6 +4784,7 @@
       "CLASSIFYING": "Clasificando",
       "REVIEW": "En revisión",
       "PAYMENT_PENDING": "Pendiente de pago",
+      "PAYMENT_FAILED": "Pago fallido",
       "PAID": "Pagado",
       "IN_PROGRESS": "En proceso",
       "COMPLETED": "Completado"
@@ -4943,7 +4944,9 @@
       "methodDesc_cash": "Pago en ventanilla (validación por agente)",
       "retry": "Reintentar",
       "switchToCash": "Pagar en efectivo",
-      "sessionExpired": "La sesión ha expirado. Por favor inicie un nuevo lote."
+      "sessionExpired": "La sesión ha expirado. Por favor inicie un nuevo lote.",
+      "freeSubmitted": "Solicitudes enviadas: este lote no requiere pago.",
+      "submitError": "No se pudo enviar el lote. Inténtelo de nuevo."
     },
     "itemStatus": {
       "PENDING": "Pendiente",
@@ -4976,6 +4979,14 @@
       "request": "Solicitud",
       "missing": "faltante(s)",
       "view": "Ver"
+    },
+    "paymentStatus": {
+      "title": "Pago del lote",
+      "failedHint": "Elija un método de pago para pagar de nuevo el lote. No se le ha cobrado nada.",
+      "payAgain": "Pagar de nuevo {amount}",
+      "retryStarted": "Nuevo pago iniciado.",
+      "retryError": "No se pudo iniciar el nuevo pago. Inténtelo de nuevo.",
+      "noMethod": "No hay ningún método de pago disponible en este momento."
     }
   },
   "auth": {
@@ -7495,7 +7506,8 @@
       "cashReports": "Informes de caja",
       "gatewayReview": "Pagos a revisar",
       "collectionAccounts": "Cuentas de cobro",
-      "paymentProviders": "Proveedores de pago"
+      "paymentProviders": "Proveedores de pago",
+      "reversements": "Reversiones"
     },
     "stats": {
       "pendingValidation": "Pendientes Validacion",
@@ -8711,6 +8723,261 @@
       "period7d": "7 días",
       "period30d": "30 días",
       "period90d": "90 días"
+    },
+    "reversements": {
+      "common": {
+        "loading": "Cargando…",
+        "refresh": "Actualizar",
+        "cancel": "Cancelar",
+        "previous": "Anterior",
+        "next": "Siguiente",
+        "page": "Página {page} / {pages}"
+      },
+      "errors": {
+        "title": "Operación rechazada",
+        "network": "Sin conexión con el servidor.",
+        "forbidden": "No tiene permiso para esta acción.",
+        "codes": {
+          "FORBIDDEN": "No tiene acceso a las reversiones.",
+          "ENTITY_NOT_FOUND": "Entidad no encontrada o inactiva.",
+          "INVALID_ENTITY": "Código de entidad no válido.",
+          "SAME_ENTITY": "El deudor y el beneficiario deben ser distintos.",
+          "INVALID_STATUS": "El lote cambió de estado entretanto: la acción ya no es posible.",
+          "FOUR_EYES": "Cuatro ojos: debe decidir un aprobador distinto del preparador.",
+          "BATCH_ALREADY_EXISTS_FOR_PERIOD": "Ya existe un lote para este beneficiario y este período.",
+          "SHARES_ALREADY_IN_BATCH": "Estas cuotas ya están en otro lote en curso.",
+          "SHARES_CHANGED": "Algunos pagos del lote cambiaron (anulados o no cobrados): actualice el borrador.",
+          "NOTHING_TO_TRANSFER": "Nada que revertir en este período.",
+          "NEGATIVE_BALANCE": "Las anulaciones superan el importe adeudado: el saldo queda pendiente.",
+          "NO_REVERSEMENT_ACCOUNT": "El beneficiario no tiene ninguna cuenta de reversión activa.",
+          "MOCK_ACCOUNT_IN_PRODUCTION": "Cuenta ficticia (MOCK) prohibida en producción: registre la cuenta real.",
+          "BENEFICIARY_NOT_TRANSFER": "Esta entidad depende del presupuesto del Estado: sin reversión.",
+          "TREASURY_IS_STATE_BUDGET": "El Tesoro depende siempre del presupuesto del Estado.",
+          "INVALID_POLICY": "Política no válida.",
+          "INVALID_PERIOD": "Período no válido: el fin debe seguir al inicio.",
+          "PERIOD_NOT_CLOSED": "El período debe estar cerrado (fin anterior a hoy).",
+          "PERIOD_TOO_LONG": "El período no puede superar 366 días.",
+          "TRANSFER_REFERENCE_REQUIRED": "Referencia de la transferencia obligatoria (mín. 4 caracteres).",
+          "INVALID_VALUE_DATE": "Fecha valor no válida: no antes del fin del período, ni más de 60 días atrás o 5 días adelante.",
+          "INVALID_SOURCE_ACCOUNT": "La cuenta de origen no pertenece al deudor o está inactiva.",
+          "PROOF_REQUIRED": "El justificante de la transferencia es obligatorio.",
+          "PROOF_TYPE_NOT_ALLOWED": "Justificante aceptado: PDF, PNG o JPEG.",
+          "PROOF_TOO_LARGE": "Justificante demasiado grande (máx. 5 MB).",
+          "PROOF_NOT_FOUND": "Este lote no tiene justificante.",
+          "REASON_REQUIRED": "Motivo obligatorio (mín. 10 caracteres).",
+          "STORAGE_UNAVAILABLE": "Almacenamiento de archivos no disponible, inténtelo más tarde.",
+          "DOCUMENT_GENERATION_FAILED": "No se pudo generar el documento.",
+          "REVERSEMENT_NOT_FOUND": "Lote no encontrado."
+        }
+      },
+      "toast": {
+        "created": "Borrador de lote creado.",
+        "refresh": "Borrador actualizado.",
+        "submit": "Lote enviado a aprobación.",
+        "approve": "Lote aprobado.",
+        "return": "Lote devuelto a borrador.",
+        "cancel": "Lote anulado.",
+        "confirm": "Recepción confirmada.",
+        "execute": "Ejecución registrada.",
+        "policy": "Política actualizada."
+      },
+      "status": {
+        "draft": "Borrador",
+        "submitted": "Enviado",
+        "approved": "Aprobado",
+        "executed": "Ejecutado",
+        "confirmed": "Confirmado",
+        "cancelled": "Anulado"
+      },
+      "origin": {
+        "manual": "Manual",
+        "auto": "Auto"
+      },
+      "account": {
+        "mock": "Cuenta ficticia"
+      },
+      "page": {
+        "title": "Reversiones",
+        "subtitle": "Cuotas cobradas para las entidades con presupuesto propio: preparación, aprobación (cuatro ojos), transferencia, confirmación.",
+        "subtitleEntity": "Reversiones de su entidad: siga las transferencias y confirme su recepción.",
+        "policies": "Políticas"
+      },
+      "kpi": {
+        "title": "Indicadores de reversiones",
+        "owed": "Adeudado neto",
+        "live": "Lotes en curso",
+        "toApprove": "Por aprobar",
+        "overdue": "Atrasados",
+        "toConfirm": "Por confirmar"
+      },
+      "pending": {
+        "title": "Por revertir",
+        "subtitle": "Cuotas cobradas hasta ayer, por beneficiario.",
+        "empty": "Nada que revertir.",
+        "pair": "{debtor} → {beneficiary}",
+        "detail": "{shares} cuota(s) · más antigua {oldest}",
+        "reversals": "{n} anulación(es) {amount}",
+        "live": "{n} lote(s) en curso",
+        "noAccount": "Sin cuenta de reversión: el lote no podrá enviarse.",
+        "create": "Preparar un lote"
+      },
+      "batches": {
+        "title": "Lotes ({n})",
+        "filter": "Filtrar por estado",
+        "all": "Todos",
+        "empty": "Ningún lote.",
+        "reference": "Referencia",
+        "beneficiary": "Beneficiario",
+        "period": "Período",
+        "status": "Estado",
+        "amount": "Importe",
+        "open": "Abrir el lote {reference}",
+        "overdue": "Ejecución atrasada",
+        "search": "Buscar un lote",
+        "searchPlaceholder": "Ref. del lote o de la transferencia…",
+        "beneficiaryFilter": "Filtrar por beneficiario",
+        "allBeneficiaries": "Todos los beneficiarios"
+      },
+      "create": {
+        "title": "Preparar un lote de reversión",
+        "description": "{beneficiary} (deudor {debtor}) — adeudado neto actual {amount}.",
+        "required": "Obligatorio.",
+        "periodStart": "Inicio del período",
+        "periodEnd": "Fin del período",
+        "hint": "Solo períodos cerrados. El lote recoge todas las cuotas adeudadas cobradas hasta el fin del período.",
+        "notes": "Nota (opcional)",
+        "submit": "Crear el borrador"
+      },
+      "dialogs": {
+        "reasonMin": "Al menos {min} caracteres.",
+        "reasonHint": "Motivo escrito, mínimo {min} caracteres, conservado en el historial.",
+        "submit": {
+          "title": "Enviar el lote",
+          "description": "{reference} — {amount} para {beneficiary}. Otro aprobador deberá validarlo.",
+          "submit": "Enviar"
+        },
+        "approve": {
+          "title": "Aprobar el lote",
+          "description": "¿Aprobar la reversión de {amount} a {beneficiary} ({reference})?",
+          "submit": "Aprobar"
+        },
+        "return": {
+          "title": "Devolver a borrador",
+          "description": "{reference} — {amount} para {beneficiary}.",
+          "label": "Motivo de la devolución",
+          "submit": "Devolver"
+        },
+        "cancel": {
+          "title": "Anular el lote",
+          "description": "{reference} — {amount} para {beneficiary}. Las cuotas quedarán liberadas.",
+          "label": "Motivo de la anulación",
+          "submit": "Anular el lote"
+        },
+        "confirm": {
+          "title": "Confirmar la recepción",
+          "description": "Confirme que {beneficiary} recibió {amount} ({reference}).",
+          "label": "Nota (opcional)",
+          "submit": "Confirmar la recepción"
+        }
+      },
+      "execute": {
+        "title": "Registrar la ejecución",
+        "description": "{reference} — transferencia de {amount} a {beneficiary}.",
+        "reference": "Referencia de la transferencia",
+        "valueDate": "Fecha valor",
+        "sourceAccount": "Cuenta debitada (opcional)",
+        "noSourceAccount": "No indicada",
+        "accountsError": "Cuentas del deudor no disponibles.",
+        "noAccounts": "El deudor no tiene cuentas activas.",
+        "proof": "Justificante de la transferencia",
+        "proofHint": "PDF, PNG o JPEG, máximo {max} MB.",
+        "submit": "Registrar la ejecución",
+        "referenceMin": "Al menos {min} caracteres."
+      },
+      "detail": {
+        "title": "Lote de reversión",
+        "subtitle": "Detalle, historial y documentos del lote.",
+        "noAction": "No tiene acciones disponibles en este lote.",
+        "fourEyesApprove": "Cuatro ojos: usted preparó o envió este lote, otro aprobador debe aprobarlo o devolverlo.",
+        "fourEyesConfirm": "Cuatro ojos: usted ejecutó esta transferencia, otra persona debe confirmar su recepción.",
+        "noLines": "Ninguna línea.",
+        "noEvents": "Ningún evento.",
+        "beneficiary": "Beneficiario",
+        "debtor": "Deudor",
+        "period": "Período",
+        "origin": "Origen",
+        "destination": "Cuenta de destino",
+        "noDestination": "Sin cuenta de reversión",
+        "source": "Cuenta debitada",
+        "transferReference": "Ref. transferencia",
+        "valueDate": "Fecha valor",
+        "createdBy": "Preparado por",
+        "approvedBy": "Aprobado por",
+        "executedBy": "Ejecutado por",
+        "confirmedBy": "Confirmado por",
+        "linesCount": "{n} línea(s)",
+        "stale": "{n} línea(s) cambiaron desde la preparación: actualice el borrador antes de enviarlo.",
+        "overdue": "Aprobado desde hace más tiempo que el plazo de ejecución.",
+        "tabLines": "Líneas ({n})",
+        "tabHistory": "Historial ({n})"
+      },
+      "actions": {
+        "submit": "Enviar",
+        "approve": "Aprobar",
+        "execute": "Ejecutar",
+        "confirm": "Confirmar la recepción",
+        "refresh": "Actualizar",
+        "return": "Devolver",
+        "cancel": "Anular el lote"
+      },
+      "lines": {
+        "payment": "Pago",
+        "request": "Solicitud",
+        "heldAt": "Cobrado el",
+        "amount": "Importe",
+        "reversal": "Anulación"
+      },
+      "events": {
+        "created": "Creado",
+        "refreshed": "Actualizado",
+        "submitted": "Enviado",
+        "returned": "Devuelto",
+        "approved": "Aprobado",
+        "executed": "Ejecutado",
+        "confirmed": "Recepción confirmada",
+        "cancelled": "Anulado",
+        "overdue_alert": "Alerta de retraso",
+        "system": "Sistema"
+      },
+      "documents": {
+        "title": "Documentos",
+        "transferOrder": "Orden de transferencia",
+        "statementPdf": "Extracto PDF",
+        "statementXlsx": "Extracto Excel",
+        "proof": "Justificante"
+      },
+      "policies": {
+        "tab": "Reversiones",
+        "title": "Política de reversión",
+        "subtitle": "Entidades con presupuesto propio (reversión) o dependientes del presupuesto del Estado.",
+        "parent": "padre {parent}",
+        "own": "Política propia de {entity}",
+        "choice": {
+          "inherit": "Heredar del padre",
+          "transfer": "Reversión",
+          "state_budget": "Presupuesto del Estado"
+        },
+        "inheritedFrom": "Heredado de {parent}",
+        "default": "Por defecto (presupuesto del Estado)",
+        "noAccount": "Sin cuenta de reversión",
+        "help": "Una entidad en «Reversión» recibe las cuotas cobradas para ella; sin política propia hereda de su padre. El Tesoro siempre queda en el presupuesto del Estado.",
+        "missingBanner": "{n} entidad(es) en reversión sin cuenta de reversión: sus lotes no podrán enviarse.",
+        "empty": "Ninguna entidad.",
+        "entity": "Entidad",
+        "ownPolicy": "Política propia",
+        "effective": "Política efectiva",
+        "updated": "Modificada"
+      }
     }
   },
   "agent": {

@@ -344,6 +344,19 @@ class EventType(str, Enum):
     mismatch, late payment, unknown reference) — treasury supervisors"""
 
     # ==========================================================================
+    # REVERSEMENTS (phase F3)
+    # ==========================================================================
+
+    REVERSEMENT_TO_APPROVE = "treasury.reversement.to_approve"
+    """A reversement batch was submitted — treasury approvers (four eyes)"""
+
+    REVERSEMENT_EXECUTED = "treasury.reversement.executed"
+    """The transfer of a batch was ordered — beneficiary entity supervisors"""
+
+    REVERSEMENT_OVERDUE = "treasury.reversement.overdue"
+    """An approved batch exceeds the execution deadline — treasury approvers"""
+
+    # ==========================================================================
     # FIELD MISSION EVENTS
     # ==========================================================================
 

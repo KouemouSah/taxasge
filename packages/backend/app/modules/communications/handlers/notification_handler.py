@@ -430,6 +430,27 @@ EVENT_NOTIFICATION_MAP: Dict[EventType, NotificationConfig] = {
         subject_key="notifications.payment.review.subject",
         requires_user_prefs=False,
     ),
+    EventType.REVERSEMENT_TO_APPROVE: NotificationConfig(
+        template_code="reversement_to_approve",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.PUSH],
+        priority="high",
+        subject_key="notifications.reversement.to_approve.subject",
+        requires_user_prefs=False,
+    ),
+    EventType.REVERSEMENT_EXECUTED: NotificationConfig(
+        template_code="reversement_executed",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.PUSH],
+        priority="high",
+        subject_key="notifications.reversement.executed.subject",
+        requires_user_prefs=False,
+    ),
+    EventType.REVERSEMENT_OVERDUE: NotificationConfig(
+        template_code="reversement_overdue",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.PUSH],
+        priority="high",
+        subject_key="notifications.reversement.overdue.subject",
+        requires_user_prefs=False,
+    ),
 
     # Field Mission Events
     EventType.MISSION_AGENT_ASSIGNED: NotificationConfig(
@@ -579,6 +600,9 @@ _TEMPLATE_TO_PUSH_TYPE: Dict[str, str] = {
     "cash_session_booked": "CASH_SESSION_BOOKED",
     "cash_remittance_late": "CASH_REMITTANCE_LATE",
     "payment_review_required": "PAYMENT_REVIEW_REQUIRED",
+    "reversement_to_approve": "REVERSEMENT_TO_APPROVE",
+    "reversement_executed": "REVERSEMENT_EXECUTED",
+    "reversement_overdue": "REVERSEMENT_OVERDUE",
 }
 
 

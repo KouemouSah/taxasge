@@ -18,6 +18,7 @@ from app.database.connection import get_database
 from app.modules.auth.dependencies import get_current_user
 from app.modules.permissions.middleware.permission_middleware import permission_required
 from app.core.agent_scope import AgentScope, get_agent_scope
+from app.core.rate_limit import rate_limit_dep
 from app.modules.service_requests.models.enums import WorkflowCode
 
 from ..models.batch_request import (
@@ -33,6 +34,8 @@ from ..models.batch_request import (
     AgentBatchDetailResponse,
     BulkDecisionRequest,
     BulkDecisionResponse,
+    BatchPaymentStatusResponse,
+    BatchRetryPaymentRequest,
     CITIZEN_ALLOWED_STATUS_TRANSITIONS,
 )
 from ..repositories.batch_repository import batch_repository
@@ -839,8 +842,8 @@ async def session_classify_documents(
         )
 
     try:
-        # Validate session ownership
-        session = await batch_session_service.get_session(session_id, current_user.id)
+        # Validate session ownership (raises when not the owner)
+        await batch_session_service.get_session(session_id, current_user.id)
 
         # Upload to Firebase + prepare for classification
         from app.modules.documents.services.storage_service import firebase_storage_service
@@ -1137,13 +1140,39 @@ async def session_prepare_payment(
     return result
 
 
+# Payment initiation is a provider call: same budget for submit and retry.
+_PAYMENT_RATE_LIMIT = dict(user_max=10, user_window=600, ip_max=30, ip_window=600)
+
+# Business refusals of submit / retry → HTTP status (detail = {message, code, details}).
+_PERSIST_422 = {
+    "PAYMENT_FAILED", "INVALID_PAYMENT_METHOD", "PHONE_REQUIRED",
+    "NO_READY_ITEMS", "NOT_READY", "NO_TARIFF",
+    "PHONE_INVALID", "PROVIDER_REQUIRED", "PAYMENT_METHOD_REQUIRED",
+}
+_PERSIST_409 = {
+    "METHOD_NOT_AVAILABLE", "PROVIDER_NOT_AVAILABLE", "NO_PAYMENT_REQUIRED",
+    "ALREADY_SUBMITTING", "BATCH_NOT_RETRYABLE", "BATCH_ITEMS_CHANGED",
+}
+
+
+def _persist_http_error(e: BatchPersistError) -> HTTPException:
+    status_code = (422 if e.code in _PERSIST_422 else 409 if e.code in _PERSIST_409
+                   else 404 if e.code == "BATCH_NOT_FOUND" else 500)
+    return HTTPException(
+        status_code=status_code,
+        detail={"message": e.message, "code": e.code, "details": e.details},
+    )
+
+
 @router.post(
     "/sessions/{session_id}/submit",
     summary="Submit batch: atomic persist + payment",
+    dependencies=[rate_limit_dep(endpoint="batch_payment_initiate", **_PAYMENT_RATE_LIMIT)],
 )
 async def session_submit_batch(
     session_id: str = Path(...),
-    payment_method: str = Body(..., embed=True),
+    # Omitted for a free batch (total 0); required otherwise (F3).
+    payment_method: Optional[str] = Body(None, embed=True),
     phone_number: Optional[str] = Body(None, embed=True),
     provider_code: Optional[str] = Body(None, embed=True, pattern=r"^[A-Z][A-Z0-9_]{1,29}$"),
     user_email: Optional[str] = Body(None, embed=True),
@@ -1165,6 +1194,12 @@ async def session_submit_batch(
     Returns batch details + payment instructions: action_type redirect
     (redirect_url), wait_confirmation / payer_instructions (instructions)
     or manual validation for cash/check.
+
+    Free batch (total 0): send NO payment_method — no payment is created,
+    the requests are SUBMITTED (payment_status not_required), the batch is
+    PAID, action_type "none". A method sent for a free batch is refused
+    409 NO_PAYMENT_REQUIRED; a paid batch without method 422
+    PAYMENT_METHOD_REQUIRED.
     """
     try:
         result = await batch_persist_service.submit_batch(
@@ -1187,21 +1222,117 @@ async def session_submit_batch(
         return result
 
     except BatchPersistError as e:
-        status_code = 422 if e.code in {
-            "PAYMENT_FAILED", "INVALID_PAYMENT_METHOD", "PHONE_REQUIRED",
-            "NO_READY_ITEMS", "NO_PAYMENT_REQUIRED", "NOT_READY", "NO_TARIFF",
-            "PHONE_INVALID", "PROVIDER_REQUIRED",
-        } else 409 if e.code in {"METHOD_NOT_AVAILABLE", "PROVIDER_NOT_AVAILABLE"} else 500
-        raise HTTPException(
-            status_code=status_code,
-            detail={
-                "message": e.message,
-                "code": e.code,
-                "details": e.details,
-            }
-        )
+        raise _persist_http_error(e)
     except BatchSessionError as e:
         _handle_session_error(e)
+
+
+@router.post(
+    "/{batch_id}/retry-payment",
+    summary="Pay again a batch whose electronic payment failed (F3)",
+    dependencies=[rate_limit_dep(endpoint="batch_payment_initiate", **_PAYMENT_RATE_LIMIT)],
+)
+async def retry_batch_payment(
+    body: BatchRetryPaymentRequest,
+    batch_id: UUID = Path(...),
+    db: asyncpg.Connection = Depends(get_database),
+    current_user=Depends(get_current_user), _=Depends(permission_required("batch_requests.create")),
+):
+    """Submitter only (404 unknown / 403 foreign, like every batch route).
+    The batch must be PAYMENT_FAILED (409 otherwise). Same method / wallet /
+    phone contract and same response shape as submit."""
+    await _get_batch_or_404(db, batch_id, current_user.id)
+    try:
+        result = await batch_persist_service.retry_payment(
+            db=db,
+            batch_id=batch_id,
+            user_id=current_user.id,
+            payment_method=body.payment_method,
+            phone_number=body.phone_number,
+            provider_code=body.provider_code,
+            user_email=getattr(current_user, "email", None),
+            user_phone=getattr(current_user, "phone_number", None),
+        )
+    except BatchPersistError as e:
+        raise _persist_http_error(e)
+    logger.info(f"[BatchRoutes] retry-payment: batch={result.get('batch_reference')}")
+    return result
+
+
+@router.get(
+    "/{batch_id}/payment-status",
+    response_model=BatchPaymentStatusResponse,
+    summary="Payment status of a batch (waiting screen, F3)",
+)
+async def get_batch_payment_status(
+    batch_id: UUID = Path(...),
+    db: asyncpg.Connection = Depends(get_database),
+    current_user=Depends(get_current_user), _=Depends(permission_required("batch_requests.read")),
+):
+    """Submitter only. While an electronic payment is open, the provider is
+    re-checked (throttled: one call per batch every 10 s, shared code with
+    the sweep and the webhooks). Wallet instructions are rebuilt
+    server-side; the routed method list comes with a PAYMENT_FAILED batch
+    so the citizen can pay again."""
+    from app.modules.payments.services.connectors.provider_service import citizen_methods_info
+    from app.modules.payments.services.connectors.routing import payment_instructions
+    from app.modules.payments.services.processors.registry import payment_processor_registry
+
+    batch = await _get_batch_or_404(db, batch_id, current_user.id)
+    latest_sql = """
+        SELECT status::text AS status, payment_method::text AS payment_method,
+               gateway_flow, gateway_provider, expires_at
+        FROM service_payments
+        WHERE batch_id = $1
+        ORDER BY created_at DESC, id
+        LIMIT 1
+    """
+    latest = await db.fetchrow(latest_sql, batch_id)
+    if (batch["status"] == "PAYMENT_PENDING" and latest is not None
+            and latest["status"] in ("pending", "processing")
+            and latest["payment_method"] not in ("cash", "check")):
+        await payment_processor_registry.refresh_open_batch(db, batch_id)
+        batch = await batch_repository.find_batch_by_id(db, batch_id)
+        latest = await db.fetchrow(latest_sql, batch_id)
+    return await _batch_payment_status(db, batch, latest, citizen_methods_info,
+                                       payment_instructions, payment_processor_registry)
+
+
+async def _batch_payment_status(db, batch, latest, citizen_methods_info,
+                                payment_instructions, registry) -> Dict[str, Any]:
+    batch_status = batch["status"]
+    settled = batch_status in ("PAID", "IN_PROGRESS", "COMPLETED")
+    if settled:
+        status = "completed" if latest is not None else "not_required"
+    elif latest is None:
+        status = "pending"
+    else:
+        status = latest["status"]
+    is_open = latest is not None and latest["status"] in ("pending", "processing")
+    instructions = None
+    if is_open and batch_status == "PAYMENT_PENDING":
+        instructions = await payment_instructions(db, {
+            "gateway_flow": latest["gateway_flow"],
+            "gateway_provider": latest["gateway_provider"],
+            # the payer's reference is the batch's merchant reference
+            "payment_reference": batch.get("gateway_reference"),
+        })
+    can_retry = batch_status == "PAYMENT_FAILED"
+    return {
+        "batch_id": batch["id"],
+        "batch_status": batch_status,
+        "status": status,
+        "paid": settled,
+        "last_payment_status": latest["status"] if latest is not None else None,
+        "payment_method": latest["payment_method"] if latest is not None else None,
+        "gateway_flow": latest["gateway_flow"] if latest is not None else None,
+        "expires_at": latest["expires_at"] if is_open else None,
+        "amount": batch.get("total_amount"),
+        "currency": batch.get("currency") or "XAF",
+        "instructions": instructions,
+        "can_retry": can_retry,
+        "payment_methods": await citizen_methods_info(db, registry) if can_retry else [],
+    }
 
 
 # =============================================================================

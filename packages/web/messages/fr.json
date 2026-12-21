@@ -4784,6 +4784,7 @@
       "CLASSIFYING": "Classification",
       "REVIEW": "En révision",
       "PAYMENT_PENDING": "Paiement en attente",
+      "PAYMENT_FAILED": "Paiement échoué",
       "PAID": "Payé",
       "IN_PROGRESS": "En cours",
       "COMPLETED": "Terminé"
@@ -4943,7 +4944,9 @@
       "methodDesc_cash": "Paiement au guichet (validation par agent)",
       "retry": "Réessayer",
       "switchToCash": "Payer en espèces",
-      "sessionExpired": "La session a expiré. Veuillez créer un nouveau lot."
+      "sessionExpired": "La session a expiré. Veuillez créer un nouveau lot.",
+      "freeSubmitted": "Demandes envoyées : ce lot ne nécessite aucun paiement.",
+      "submitError": "Le lot n'a pas pu être envoyé. Réessayez."
     },
     "itemStatus": {
       "PENDING": "En attente",
@@ -4976,6 +4979,14 @@
       "request": "Demande",
       "missing": "manquant(s)",
       "view": "Voir"
+    },
+    "paymentStatus": {
+      "title": "Paiement du lot",
+      "failedHint": "Choisissez un mode de paiement pour payer à nouveau le lot. Rien ne vous a été débité.",
+      "payAgain": "Payer à nouveau {amount}",
+      "retryStarted": "Nouveau paiement lancé.",
+      "retryError": "Le nouveau paiement n'a pas pu être lancé. Réessayez.",
+      "noMethod": "Aucun mode de paiement n'est disponible pour le moment."
     }
   },
   "auth": {
@@ -7495,7 +7506,8 @@
       "cashReports": "Rapports caisse",
       "gatewayReview": "Paiements à revoir",
       "collectionAccounts": "Comptes d'encaissement",
-      "paymentProviders": "Prestataires de paiement"
+      "paymentProviders": "Prestataires de paiement",
+      "reversements": "Reversements"
     },
     "stats": {
       "pendingValidation": "En Attente Validation",
@@ -8711,6 +8723,261 @@
       "period7d": "7 jours",
       "period30d": "30 jours",
       "period90d": "90 jours"
+    },
+    "reversements": {
+      "common": {
+        "loading": "Chargement…",
+        "refresh": "Actualiser",
+        "cancel": "Annuler",
+        "previous": "Précédent",
+        "next": "Suivant",
+        "page": "Page {page} / {pages}"
+      },
+      "errors": {
+        "title": "Opération refusée",
+        "network": "Pas de connexion au serveur.",
+        "forbidden": "Vous n'avez pas la permission pour cette action.",
+        "codes": {
+          "FORBIDDEN": "Vous n'avez pas accès aux reversements.",
+          "ENTITY_NOT_FOUND": "Entité introuvable ou inactive.",
+          "INVALID_ENTITY": "Code d'entité invalide.",
+          "SAME_ENTITY": "Le débiteur et le bénéficiaire doivent être différents.",
+          "INVALID_STATUS": "Le lot a changé de statut entre-temps : l'action n'est plus possible.",
+          "FOUR_EYES": "Quatre yeux : un autre approbateur que le préparateur doit décider.",
+          "BATCH_ALREADY_EXISTS_FOR_PERIOD": "Un lot existe déjà pour ce bénéficiaire et cette période.",
+          "SHARES_ALREADY_IN_BATCH": "Ces quotes-parts sont déjà dans un autre lot en cours.",
+          "SHARES_CHANGED": "Des paiements du lot ont changé (annulés ou non encaissés) : actualisez le brouillon.",
+          "NOTHING_TO_TRANSFER": "Rien à reverser pour cette période.",
+          "NEGATIVE_BALANCE": "Les annulations dépassent le montant dû : le solde reste en attente.",
+          "NO_REVERSEMENT_ACCOUNT": "Le bénéficiaire n'a aucun compte de reversement actif.",
+          "MOCK_ACCOUNT_IN_PRODUCTION": "Compte fictif (MOCK) interdit en production : enregistrez le compte réel.",
+          "BENEFICIARY_NOT_TRANSFER": "Cette entité relève du budget de l'État : pas de reversement.",
+          "TREASURY_IS_STATE_BUDGET": "Le Trésor relève toujours du budget de l'État.",
+          "INVALID_POLICY": "Politique invalide.",
+          "INVALID_PERIOD": "Période invalide : la fin doit suivre le début.",
+          "PERIOD_NOT_CLOSED": "La période doit être close (fin avant aujourd'hui).",
+          "PERIOD_TOO_LONG": "La période ne peut dépasser 366 jours.",
+          "TRANSFER_REFERENCE_REQUIRED": "Référence du virement obligatoire (4 caractères min.).",
+          "INVALID_VALUE_DATE": "Date de valeur invalide : pas avant la fin de période, ni plus de 60 jours en arrière ou 5 jours en avance.",
+          "INVALID_SOURCE_ACCOUNT": "Le compte source n'appartient pas au débiteur ou est inactif.",
+          "PROOF_REQUIRED": "Le justificatif du virement est obligatoire.",
+          "PROOF_TYPE_NOT_ALLOWED": "Justificatif accepté : PDF, PNG ou JPEG.",
+          "PROOF_TOO_LARGE": "Justificatif trop volumineux (5 Mo max.).",
+          "PROOF_NOT_FOUND": "Aucun justificatif pour ce lot.",
+          "REASON_REQUIRED": "Motif obligatoire (10 caractères min.).",
+          "STORAGE_UNAVAILABLE": "Stockage des fichiers indisponible, réessayez plus tard.",
+          "DOCUMENT_GENERATION_FAILED": "Le document n'a pas pu être généré.",
+          "REVERSEMENT_NOT_FOUND": "Lot introuvable."
+        }
+      },
+      "toast": {
+        "created": "Brouillon de lot créé.",
+        "refresh": "Brouillon actualisé.",
+        "submit": "Lot soumis à approbation.",
+        "approve": "Lot approuvé.",
+        "return": "Lot renvoyé en brouillon.",
+        "cancel": "Lot annulé.",
+        "confirm": "Réception confirmée.",
+        "execute": "Exécution enregistrée.",
+        "policy": "Politique mise à jour."
+      },
+      "status": {
+        "draft": "Brouillon",
+        "submitted": "Soumis",
+        "approved": "Approuvé",
+        "executed": "Exécuté",
+        "confirmed": "Confirmé",
+        "cancelled": "Annulé"
+      },
+      "origin": {
+        "manual": "Manuel",
+        "auto": "Auto"
+      },
+      "account": {
+        "mock": "Compte fictif"
+      },
+      "page": {
+        "title": "Reversements",
+        "subtitle": "Quotes-parts collectées pour les entités à budget propre : préparation, approbation (quatre yeux), virement, confirmation.",
+        "subtitleEntity": "Reversements de votre entité : suivez les virements et confirmez leur réception.",
+        "policies": "Politiques"
+      },
+      "kpi": {
+        "title": "Indicateurs des reversements",
+        "owed": "Dû net",
+        "live": "Lots en cours",
+        "toApprove": "À approuver",
+        "overdue": "En retard",
+        "toConfirm": "À confirmer"
+      },
+      "pending": {
+        "title": "À reverser",
+        "subtitle": "Quotes-parts encaissées jusqu'à hier, par bénéficiaire.",
+        "empty": "Rien à reverser.",
+        "pair": "{debtor} → {beneficiary}",
+        "detail": "{shares} quote(s)-part(s) · plus ancienne {oldest}",
+        "reversals": "{n} annulation(s) {amount}",
+        "live": "{n} lot(s) en cours",
+        "noAccount": "Aucun compte de reversement : le lot ne pourra pas être soumis.",
+        "create": "Préparer un lot"
+      },
+      "batches": {
+        "title": "Lots ({n})",
+        "filter": "Filtrer par statut",
+        "all": "Tous",
+        "empty": "Aucun lot.",
+        "reference": "Référence",
+        "beneficiary": "Bénéficiaire",
+        "period": "Période",
+        "status": "Statut",
+        "amount": "Montant",
+        "open": "Ouvrir le lot {reference}",
+        "overdue": "En retard d'exécution",
+        "search": "Rechercher un lot",
+        "searchPlaceholder": "Réf. du lot ou du virement…",
+        "beneficiaryFilter": "Filtrer par bénéficiaire",
+        "allBeneficiaries": "Tous les bénéficiaires"
+      },
+      "create": {
+        "title": "Préparer un lot de reversement",
+        "description": "{beneficiary} (débiteur {debtor}) — dû net actuel {amount}.",
+        "required": "Obligatoire.",
+        "periodStart": "Début de période",
+        "periodEnd": "Fin de période",
+        "hint": "Période close uniquement. Le lot reprend toutes les quotes-parts dues encaissées jusqu'à la fin de période.",
+        "notes": "Note (facultatif)",
+        "submit": "Créer le brouillon"
+      },
+      "dialogs": {
+        "reasonMin": "Au moins {min} caractères.",
+        "reasonHint": "Motif écrit, {min} caractères minimum, conservé dans l'historique.",
+        "submit": {
+          "title": "Soumettre le lot",
+          "description": "{reference} — {amount} pour {beneficiary}. Un autre approbateur devra le valider.",
+          "submit": "Soumettre"
+        },
+        "approve": {
+          "title": "Approuver le lot",
+          "description": "Approuver le reversement de {amount} à {beneficiary} ({reference}) ?",
+          "submit": "Approuver"
+        },
+        "return": {
+          "title": "Renvoyer en brouillon",
+          "description": "{reference} — {amount} pour {beneficiary}.",
+          "label": "Motif du renvoi",
+          "submit": "Renvoyer"
+        },
+        "cancel": {
+          "title": "Annuler le lot",
+          "description": "{reference} — {amount} pour {beneficiary}. Les quotes-parts seront libérées.",
+          "label": "Motif de l'annulation",
+          "submit": "Annuler le lot"
+        },
+        "confirm": {
+          "title": "Confirmer la réception",
+          "description": "Confirmez que {amount} ({reference}) a bien été reçu par {beneficiary}.",
+          "label": "Note (facultatif)",
+          "submit": "Confirmer la réception"
+        }
+      },
+      "execute": {
+        "title": "Enregistrer l'exécution",
+        "description": "{reference} — virement de {amount} à {beneficiary}.",
+        "reference": "Référence du virement",
+        "valueDate": "Date de valeur",
+        "sourceAccount": "Compte débité (facultatif)",
+        "noSourceAccount": "Non précisé",
+        "accountsError": "Comptes du débiteur indisponibles.",
+        "noAccounts": "Aucun compte actif du débiteur.",
+        "proof": "Justificatif du virement",
+        "proofHint": "PDF, PNG ou JPEG, {max} Mo maximum.",
+        "submit": "Enregistrer l'exécution",
+        "referenceMin": "Au moins {min} caractères."
+      },
+      "detail": {
+        "title": "Lot de reversement",
+        "subtitle": "Détail, historique et documents du lot.",
+        "noAction": "Aucune action disponible pour vous sur ce lot.",
+        "fourEyesApprove": "Quatre yeux : vous avez préparé ou soumis ce lot, un autre approbateur doit l'approuver ou le renvoyer.",
+        "fourEyesConfirm": "Quatre yeux : vous avez exécuté ce virement, sa réception doit être confirmée par quelqu'un d'autre.",
+        "noLines": "Aucune ligne.",
+        "noEvents": "Aucun événement.",
+        "beneficiary": "Bénéficiaire",
+        "debtor": "Débiteur",
+        "period": "Période",
+        "origin": "Origine",
+        "destination": "Compte destinataire",
+        "noDestination": "Aucun compte de reversement",
+        "source": "Compte débité",
+        "transferReference": "Réf. virement",
+        "valueDate": "Date de valeur",
+        "createdBy": "Préparé par",
+        "approvedBy": "Approuvé par",
+        "executedBy": "Exécuté par",
+        "confirmedBy": "Confirmé par",
+        "linesCount": "{n} ligne(s)",
+        "stale": "{n} ligne(s) ont changé depuis la préparation : actualisez le brouillon avant de soumettre.",
+        "overdue": "Approuvé depuis plus longtemps que le délai d'exécution.",
+        "tabLines": "Lignes ({n})",
+        "tabHistory": "Historique ({n})"
+      },
+      "actions": {
+        "submit": "Soumettre",
+        "approve": "Approuver",
+        "execute": "Exécuter",
+        "confirm": "Confirmer la réception",
+        "refresh": "Actualiser",
+        "return": "Renvoyer",
+        "cancel": "Annuler le lot"
+      },
+      "lines": {
+        "payment": "Paiement",
+        "request": "Demande",
+        "heldAt": "Encaissé le",
+        "amount": "Montant",
+        "reversal": "Annulation"
+      },
+      "events": {
+        "created": "Créé",
+        "refreshed": "Actualisé",
+        "submitted": "Soumis",
+        "returned": "Renvoyé",
+        "approved": "Approuvé",
+        "executed": "Exécuté",
+        "confirmed": "Réception confirmée",
+        "cancelled": "Annulé",
+        "overdue_alert": "Alerte de retard",
+        "system": "Système"
+      },
+      "documents": {
+        "title": "Documents",
+        "transferOrder": "Ordre de virement",
+        "statementPdf": "Relevé PDF",
+        "statementXlsx": "Relevé Excel",
+        "proof": "Justificatif"
+      },
+      "policies": {
+        "tab": "Reversements",
+        "title": "Politique de reversement",
+        "subtitle": "Entités à budget propre (reversement) ou relevant du budget de l'État.",
+        "parent": "parent {parent}",
+        "own": "Politique propre de {entity}",
+        "choice": {
+          "inherit": "Hériter du parent",
+          "transfer": "Reversement",
+          "state_budget": "Budget de l'État"
+        },
+        "inheritedFrom": "Hérité de {parent}",
+        "default": "Par défaut (budget de l'État)",
+        "noAccount": "Aucun compte de reversement",
+        "help": "Une entité en « Reversement » reçoit les quotes-parts collectées pour elle ; sans politique propre elle hérite de son parent. Le Trésor reste toujours au budget de l'État.",
+        "missingBanner": "{n} entité(s) en reversement sans compte de reversement : leurs lots ne pourront pas être soumis.",
+        "empty": "Aucune entité.",
+        "entity": "Entité",
+        "ownPolicy": "Politique propre",
+        "effective": "Politique effective",
+        "updated": "Modifiée"
+      }
     }
   },
   "agent": {
