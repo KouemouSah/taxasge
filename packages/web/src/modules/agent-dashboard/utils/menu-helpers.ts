@@ -56,6 +56,8 @@ import {
   ShieldAlert,
   FileSpreadsheet,
   Banknote,
+  ArrowRightLeft,
+  Landmark,
   // Escalation icons
   AlertTriangle,
   List,
@@ -109,6 +111,8 @@ const ICON_MAP: Record<string, LucideIcon> = {
   TrendingUp,
   BarChart3,
   Banknote,
+  ArrowRightLeft,
+  Landmark,
   RefreshCw,
   Activity,
 

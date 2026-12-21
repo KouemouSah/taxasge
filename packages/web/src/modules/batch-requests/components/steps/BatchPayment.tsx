@@ -24,6 +24,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { toast } from 'sonner'
 import type { UseBatchSessionReturn } from '../../hooks/useBatchSession'
 import { WalletProviderFields } from '@/modules/payments/components/WalletProviderFields'
 import { citizenMethodLabel, isRoutingErrorCode } from '@/modules/payments/types/routing'
@@ -31,7 +32,7 @@ import {
   canSubmitElectronic,
   phoneToSend,
   providerCodeToSend,
-  walletWaitUrl,
+  storeMaskedPhone,
 } from '@/modules/payments/utils/payment-flow'
 
 /** Methods with labels under batch.payment.method_* / methodDesc_* */
@@ -95,12 +96,31 @@ export function BatchPayment({ hook, onSuccess }: BatchPaymentProps) {
     }
   }, [preparePaymentResult, preparePayment])
 
+  // Free batch (F3): no method is sent, the backend creates no payment.
+  // (only once the tariff is known — never before it is calculated)
+  const isFree = !!preparePaymentResult && preparePaymentResult.totalAmount <= 0
+
+  const handleFreeSubmit = async () => {
+    setSubmitError(null)
+    const outcome = await submitBatch({})
+    if (outcome.ok) {
+      toast.success(t('payment.freeSubmitted'))
+      onSuccess(outcome.result.batchId)
+    } else {
+      setSubmitError(outcome.message || t('payment.submitError'))
+    }
+  }
+
   const handleSubmit = async () => {
-    if (!selectedMethod) return
     if (isExpired) {
       setSubmitError(t('payment.sessionExpired'))
       return
     }
+    if (isFree) {
+      await handleFreeSubmit()
+      return
+    }
+    if (!selectedMethod) return
 
     // Only a method of the routed list; wallet / phone per its routing
     if (!selectedMethodInfo) return
@@ -116,18 +136,10 @@ export function BatchPayment({ hook, onSuccess }: BatchPaymentProps) {
 
     if (outcome.ok) {
       const { result } = outcome
-      // Mobile wallet (phone approval / merchant code): waiting screen on
-      // the first request of the batch (one shared payment for all).
-      const waitUrl = walletWaitUrl({
-        locale,
-        requestId: result.serviceRequestIds[0],
-        initiation: result,
-        backPath: `/${locale}/dashboard/batch-requests/${result.batchId}`,
-      })
-      if (waitUrl) {
-        window.location.assign(waitUrl)
-        return
-      }
+      // Mobile wallet (phone approval / merchant code): the batch page polls
+      // the BATCH payment status (one provider transaction for all its
+      // requests, F3). Only the masked phone is handed over.
+      storeMaskedPhone(result.batchId, result.instructions?.payerPhoneMasked)
       onSuccess(result.batchId, result.redirectUrl)
     } else {
       setSubmitError(
@@ -342,7 +354,7 @@ export function BatchPayment({ hook, onSuccess }: BatchPaymentProps) {
                   {t('payment.retry')}
                 </Button>
               )}
-              {selectedMethod !== 'cash' && cashOffered && (
+              {!isFree && selectedMethod !== 'cash' && cashOffered && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -379,7 +391,7 @@ export function BatchPayment({ hook, onSuccess }: BatchPaymentProps) {
               <Loader2 className="h-4 w-4 animate-spin mr-2" />
               {t('payment.processing')}
             </>
-          ) : totalAmount === 0 ? (
+          ) : isFree ? (
             <>
               {t('payment.sendRequests')}
               <ArrowRight className="h-4 w-4 ml-2" />

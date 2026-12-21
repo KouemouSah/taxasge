@@ -665,7 +665,8 @@ def test_reversement_basis_only_completed_and_period_checked():
     now = datetime.now(timezone.utc)
     run(pas.reversement_basis(conn, start=now, end=now, beneficiary="CAMARA_COMERCIO", period="month"))
     sql, args = conn.sql[0]
-    assert "pa.applied_at IS NOT NULL" in sql and "workflow_status::text = 'completed'" in sql
+    # F3: shares view, money really held (cash counted / electronic completed)
+    assert "FROM v_payment_shares s" in sql and "s.is_held AND NOT s.is_reversed" in sql
     assert args[2] == "CAMARA_COMERCIO" and args[3] == "month"
 
 
@@ -679,7 +680,7 @@ def test_analyst_beneficiary_tool_scoped_and_fail_closed():
     conn = FakeConn()
     run(fn(conn, _scope=AnalystScope(user_id="u", is_admin=False, entity_codes=("AYUNTAMIENTO",))))
     sql, args = conn.sql[0]
-    assert "pa.beneficiary_entity_code = ANY(" in sql and ["AYUNTAMIENTO"] in args
+    assert "s.beneficiary_entity_code = ANY(" in sql and ["AYUNTAMIENTO"] in args
 
 
 def test_routes_registered():

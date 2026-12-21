@@ -253,7 +253,7 @@ class BatchPersistService:
         session_id: str,
         user_id: UUID,
         db: asyncpg.Connection,
-        payment_method: str,
+        payment_method: Optional[str],
         phone_number: Optional[str] = None,
         user_email: Optional[str] = None,
         user_phone: Optional[str] = None,
@@ -270,6 +270,9 @@ class BatchPersistService:
         - N service_payments created directly with correct schema
         - Electronic: ONE routed provider call for the total, all N linked (F6b)
         - Manual: all N created with pending_agent_review status
+        - Free (total 0, F3): NO payment method and NO service_payments; the
+          requests go straight to SUBMITTED / not_required, batch PAID.
+          A method sent for a free batch is refused (NO_PAYMENT_REQUIRED).
         - Webhook/validation fan-out: call fan_out_batch_completion() separately
         """
         # B-020: Track processing time metrics
@@ -303,26 +306,21 @@ class BatchPersistService:
                 "NO_READY_ITEMS"
             )
 
-        # Validate payment method
-        from app.modules.payments.models.payment import PaymentMethod as PM
-        try:
-            payment_method_enum = PM(payment_method)
-        except ValueError:
-            raise BatchPersistError(
-                f"Método de pago no válido: {payment_method}",
-                "INVALID_PAYMENT_METHOD"
-            )
-
-        is_manual = payment_method_enum in (PM.CASH, PM.CHECK)
-
-        if payment_method_enum == PM.MOBILE_MONEY and not phone_number:
-            raise BatchPersistError(
-                "Número de teléfono requerido para Mobile Money.",
-                "PHONE_REQUIRED"
-            )
-
         total_amount = session.get("total_amount", 0)
         currency = session.get("currency", "XAF")
+
+        # Free batch (F3): nothing to pay — no method, no payment rows.
+        is_free = total_amount <= 0
+        if is_free:
+            if payment_method:
+                raise BatchPersistError(
+                    "Este lote no requiere pago: envíelo sin método de pago.",
+                    "NO_PAYMENT_REQUIRED",
+                )
+            payment_method_enum, is_manual = None, False
+        else:
+            payment_method_enum, is_manual = self._validate_payment_method(
+                payment_method, phone_number)
 
         # Anti double-submit: atomic Redis lock (SET NX EX)
         lock_key = f"batch_submit_lock:{session_id}"
@@ -390,7 +388,6 @@ class BatchPersistService:
                 # Step B: Loop over ready beneficiaries
                 # ---------------------------------------------------------------
                 created_requests = []
-                payment_ids = []
 
                 for item_idx, ben in enumerate(
                     (b for b in beneficiaries if b["id"] in ready_ids)
@@ -479,43 +476,23 @@ class BatchPersistService:
                         )
 
                     # B6: Create service_payment with CORRECT schema
-                    # (no processor — avoids N+1 bug, uses proper columns)
-                    payment_id = str(uuid4())
-                    payment_ref = self._generate_payment_reference(
-                        batch_reference, item_idx, is_manual
-                    )
-
-                    await db.execute(
-                        """
-                        INSERT INTO service_payments (
-                            id, payment_reference, user_id, service_request_id,
-                            payment_type, payment_method, base_amount, total_amount,
-                            currency, calculation_details,
-                            status, workflow_status, requires_agent_validation,
-                            batch_id, created_at, updated_at
-                        ) VALUES (
-                            $1::uuid, $2, $3::uuid, $4::uuid,
-                            'full', $5, $6, $7,
-                            $8, $9::jsonb,
-                            $10, $11, $12,
-                            $13, NOW(), NOW()
+                    # (no processor — avoids N+1 bug, uses proper columns).
+                    # A free batch creates none (F3): nothing is left open.
+                    if not is_free:
+                        await self._insert_batch_payment(
+                            db,
+                            batch_id=batch_id,
+                            batch_reference=batch_reference,
+                            item_index=item_idx,
+                            user_id=user_id,
+                            service_request_id=sr_id,
+                            payment_method=payment_method_enum.value,
+                            base_amount=ben_base,
+                            total_amount=ben_total,
+                            currency=currency,
+                            calculation_details=json.dumps(ben_tariff),
+                            is_manual=is_manual,
                         )
-                        """,
-                        payment_id,
-                        payment_ref,
-                        user_id,
-                        sr_id,
-                        payment_method,
-                        Decimal(str(ben_base)),
-                        Decimal(str(ben_total)),
-                        currency,
-                        json.dumps(ben_tariff),
-                        "processing" if not is_manual else "pending",
-                        "submitted" if not is_manual else "pending_agent_review",
-                        is_manual,
-                        batch_id,
-                    )
-                    payment_ids.append(payment_id)
 
                     # B7: Create batch_request_item directly (no sub-transaction overhead)
                     await db.fetchrow(
@@ -578,11 +555,12 @@ class BatchPersistService:
                 # ---------------------------------------------------------------
                 # Step D: Payment initiation (NO processor — direct handling)
                 # ---------------------------------------------------------------
-                if total_amount <= 0:
-                    # Free workflow — skip payment, mark as SUBMITTED directly
+                if is_free:
+                    # Free workflow (F3): no payment row, requests SUBMITTED
+                    # and queued for the entity now; nothing left to pay → PAID
+                    # (the agents' batch list shows PAID/IN_PROGRESS/COMPLETED).
                     payment_result = self._build_free_result(batch_reference)
-                    new_batch_status = "SUBMITTED"
-                    # Update all SRs to SUBMITTED (not PAYMENT_PENDING)
+                    new_batch_status = "PAID"
                     await db.execute(
                         """
                         UPDATE service_requests
@@ -592,6 +570,7 @@ class BatchPersistService:
                         """,
                         batch_id,
                     )
+                    await self._enqueue_submitted_requests(db, batch_id)
                 elif is_manual:
                     # Cash/Check: payments already created with pending_agent_review
                     payment_result = self._build_manual_result(
@@ -599,27 +578,9 @@ class BatchPersistService:
                         payment_method_enum, len(created_requests),
                     )
                     new_batch_status = "PAYMENT_PENDING"
-                    # Shared counter queue (phase D): the batch's payments
-                    # belong to the collecting entity's queue from the start
-                    # (the post-commit event carries no payment_id, so the
-                    # handler never set entity_code: they were invisible to
-                    # every non-global agent).
-                    from app.modules.payments.handlers.payment_assignment_handler import (
-                        PaymentAssignmentHandler,
-                        resolve_treasury_location,
-                    )
-                    collecting = PaymentAssignmentHandler.DEFAULT_VALIDATOR_ENTITY_CODE
-                    counter = await resolve_treasury_location(
-                        db, created_requests[0]["service_request_id"] if created_requests else None, collecting,
-                    )
-                    await db.execute(
-                        """
-                        UPDATE service_payments
-                        SET entity_code = COALESCE(entity_code, $2),
-                            treasury_location_id = COALESCE(treasury_location_id, $3::uuid)
-                        WHERE batch_id = $1 AND workflow_status = 'pending_agent_review'
-                        """,
-                        batch_id, collecting, counter,
+                    await self._queue_manual_payments(
+                        db, batch_id,
+                        created_requests[0]["service_request_id"] if created_requests else None,
                     )
                     # NOTE: manual event published AFTER commit (see post-commit below)
                 else:
@@ -641,17 +602,7 @@ class BatchPersistService:
                         workflow=workflow_engine.get_workflow_by_string(workflow_code),
                         items_count=len(created_requests),
                     )
-                    if not payment_result.get("success"):
-                        from app.modules.payments.services.connectors.routing import (
-                            ROUTING_MESSAGES_ES,
-                        )
-                        err = payment_result.get("error") or "PAYMENT_FAILED"
-                        raise BatchPersistError(
-                            ROUTING_MESSAGES_ES.get(
-                                err, "Error al conectar con el sistema de pago. Intente nuevamente."),
-                            err if err in ROUTING_MESSAGES_ES else "PAYMENT_FAILED",
-                            {"payment_error": err}
-                        )
+                    self._raise_if_initiation_failed(payment_result)
                     new_batch_status = "PAYMENT_PENDING"
 
                 # ---------------------------------------------------------------
@@ -698,7 +649,7 @@ class BatchPersistService:
                 total_items=len(created_requests),
                 total_amount=total_amount,
                 currency=currency,
-                payment_method=payment_method,
+                payment_method=payment_method or "not_required",
                 beneficiary_names=[
                     b.get("name", "")
                     for b in beneficiaries
@@ -754,6 +705,272 @@ class BatchPersistService:
             await redis_client.delete(f"batch_submit_lock:{session_id}")
         except Exception as e:
             logger.warning(f"[BatchPersist] Failed to release submit lock: {e}")
+
+    # =========================================================================
+    # PAYMENT RETRY (F3)
+    # =========================================================================
+
+    async def retry_payment(
+        self,
+        db: asyncpg.Connection,
+        batch_id: UUID,
+        user_id: UUID,
+        payment_method: Optional[str],
+        phone_number: Optional[str] = None,
+        provider_code: Optional[str] = None,
+        user_email: Optional[str] = None,
+        user_phone: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Pay again a batch whose electronic payment failed / expired.
+
+        One transaction, batch row locked (lock order batch → payments, the
+        same as the reconciliation): only a PAYMENT_FAILED batch with no open
+        payment left. New payment rows are created for the requests still
+        waiting for payment (the failed rows stay as history), then the
+        payment is initiated with the SAME code as submit (routed provider
+        call or counter queue) and the batch goes back to PAYMENT_PENDING.
+        """
+        payment_method_enum, is_manual = self._validate_payment_method(
+            payment_method, phone_number)
+
+        async with db.transaction():
+            await db.execute("SET LOCAL lock_timeout = '3s'")
+            batch = await db.fetchrow("""
+                SELECT id, reference, submitted_by, status, workflow_code,
+                       total_amount, currency
+                FROM batch_requests WHERE id = $1 FOR UPDATE
+            """, batch_id)
+            if batch is None or str(batch["submitted_by"]) != str(user_id):
+                raise BatchPersistError("Lote no encontrado.", "BATCH_NOT_FOUND")
+            if batch["status"] != "PAYMENT_FAILED":
+                raise BatchPersistError(
+                    "Solo un lote con pago fallido puede pagarse de nuevo.",
+                    "BATCH_NOT_RETRYABLE",
+                )
+            still_open = await db.fetchval("""
+                SELECT COUNT(*) FROM service_payments
+                WHERE batch_id = $1 AND status IN ('pending', 'processing')
+            """, batch_id)
+            if still_open:
+                raise BatchPersistError(
+                    "Un pago de este lote sigue en curso.", "BATCH_NOT_RETRYABLE")
+
+            # Latest attempt of every request still waiting for payment.
+            rows = await db.fetch("""
+                SELECT DISTINCT ON (sp.service_request_id)
+                       sp.service_request_id, sp.base_amount, sp.total_amount,
+                       sp.currency, sp.calculation_details::text AS calculation_details,
+                       bri.item_order
+                FROM service_payments sp
+                JOIN service_requests sr
+                  ON sr.id = sp.service_request_id AND sr.status = 'PAYMENT_PENDING'
+                LEFT JOIN batch_request_items bri
+                  ON bri.batch_id = sp.batch_id AND bri.service_request_id = sp.service_request_id
+                WHERE sp.batch_id = $1
+                ORDER BY sp.service_request_id, sp.created_at DESC
+            """, batch_id)
+            items = sorted(rows, key=lambda r: (r["item_order"] is None, r["item_order"] or 0))
+            total = sum((Decimal(str(r["total_amount"])) for r in items), Decimal("0"))
+            # The gateway amount is checked against batch_requests.total_amount:
+            # a request closed meanwhile would make every notification a
+            # mismatch — refuse instead of charging a wrong total.
+            if not items or total != Decimal(str(batch["total_amount"] or 0)):
+                raise BatchPersistError(
+                    "Las solicitudes del lote han cambiado; contacte con soporte.",
+                    "BATCH_ITEMS_CHANGED",
+                )
+
+            currency = batch["currency"] or "XAF"
+            for idx, r in enumerate(items):
+                await self._insert_batch_payment(
+                    db,
+                    batch_id=batch_id,
+                    batch_reference=batch["reference"],
+                    item_index=r["item_order"] if r["item_order"] is not None else idx,
+                    user_id=user_id,
+                    service_request_id=r["service_request_id"],
+                    payment_method=payment_method_enum.value,
+                    base_amount=r["base_amount"],
+                    total_amount=r["total_amount"],
+                    currency=r["currency"] or currency,
+                    calculation_details=r["calculation_details"] or "{}",
+                    is_manual=is_manual,
+                )
+
+            if is_manual:
+                # The previous provider transaction is over: forget it, so a
+                # late notification of it is reviewed instead of paying the
+                # counter payments.
+                await db.execute("""
+                    UPDATE batch_requests
+                    SET gateway_transaction_id = NULL, gateway_reference = NULL,
+                        updated_at = NOW()
+                    WHERE id = $1
+                """, batch_id)
+                await self._queue_manual_payments(db, batch_id, items[0]["service_request_id"])
+                payment_result = self._build_manual_result(
+                    batch["reference"], float(total), currency, payment_method_enum, len(items))
+            else:
+                workflow_code = batch["workflow_code"]
+                payment_result = await self._initiate_gateway_batch(
+                    db=db,
+                    batch_id=batch_id,
+                    batch_reference=batch["reference"],
+                    total_amount=total,
+                    currency=currency,
+                    payment_method=payment_method_enum.value,
+                    provider_code=provider_code,
+                    user_email=user_email,
+                    user_phone=phone_number or user_phone,
+                    workflow_code=workflow_code,
+                    workflow=workflow_engine.get_workflow_by_string(workflow_code),
+                    items_count=len(items),
+                )
+                self._raise_if_initiation_failed(payment_result)
+
+            await batch_repository.update_batch_status(
+                db=db, batch_id=batch_id, status="PAYMENT_PENDING")
+
+        if is_manual:
+            self._publish_manual_event(
+                batch_id, batch["reference"], user_id, float(total), currency,
+                payment_method_enum, user_email, phone_number or user_phone, len(items),
+            )
+        logger.info(
+            f"[BatchPersist] payment retried: batch={batch['reference']} "
+            f"method={payment_method_enum.value} items={len(items)}"
+        )
+        return {
+            "batch_id": str(batch_id),
+            "batch_reference": batch["reference"],
+            "payment_id": payment_result.get("payment_id"),
+            "payment_reference": payment_result.get("external_reference"),
+            "redirect_url": payment_result.get("redirect_url"),
+            "requires_action": payment_result.get("requires_action", False),
+            "action_type": payment_result.get("action_type"),
+            "message_es": payment_result.get("message_es"),
+            "expires_at": payment_result.get("expires_at"),
+            "instructions": payment_result.get("instructions"),
+            "total_amount": float(total),
+            "currency": currency,
+            "items_count": len(items),
+        }
+
+    # =========================================================================
+    # PAYMENT HELPERS (shared by submit and retry)
+    # =========================================================================
+
+    @staticmethod
+    def _validate_payment_method(payment_method: Optional[str], phone_number: Optional[str]):
+        """(PaymentMethod, is_manual) of a paid batch, or BatchPersistError."""
+        from app.modules.payments.models.payment import PaymentMethod as PM
+        if not payment_method:
+            raise BatchPersistError(
+                "Seleccione un método de pago.", "PAYMENT_METHOD_REQUIRED")
+        try:
+            method = PM(payment_method)
+        except ValueError:
+            raise BatchPersistError(
+                f"Método de pago no válido: {payment_method}",
+                "INVALID_PAYMENT_METHOD"
+            )
+        if method == PM.MOBILE_MONEY and not phone_number:
+            raise BatchPersistError(
+                "Número de teléfono requerido para Mobile Money.",
+                "PHONE_REQUIRED"
+            )
+        return method, method in (PM.CASH, PM.CHECK)
+
+    async def _insert_batch_payment(
+        self,
+        db: asyncpg.Connection,
+        *,
+        batch_id: UUID,
+        batch_reference: str,
+        item_index: int,
+        user_id: UUID,
+        service_request_id: Any,
+        payment_method: str,
+        base_amount: Any,
+        total_amount: Any,
+        currency: str,
+        calculation_details: str,
+        is_manual: bool,
+    ) -> str:
+        """One service_payment of a batch item (entity_code is filled from the
+        request by trigger calculate_payment_ministry, like a single payment)."""
+        payment_id = str(uuid4())
+        await db.execute(
+            """
+            INSERT INTO service_payments (
+                id, payment_reference, user_id, service_request_id,
+                payment_type, payment_method, base_amount, total_amount,
+                currency, calculation_details,
+                status, workflow_status, requires_agent_validation,
+                batch_id, created_at, updated_at
+            ) VALUES (
+                $1::uuid, $2, $3::uuid, $4::uuid,
+                'full', $5, $6, $7,
+                $8, $9::jsonb,
+                $10, $11, $12,
+                $13, NOW(), NOW()
+            )
+            """,
+            payment_id,
+            self._generate_payment_reference(batch_reference, item_index, is_manual),
+            user_id,
+            service_request_id,
+            payment_method,
+            Decimal(str(base_amount)),
+            Decimal(str(total_amount)),
+            currency,
+            calculation_details,
+            "processing" if not is_manual else "pending",
+            "submitted" if not is_manual else "pending_agent_review",
+            is_manual,
+            batch_id,
+        )
+        return payment_id
+
+    @staticmethod
+    async def _queue_manual_payments(db: asyncpg.Connection, batch_id: UUID,
+                                     first_request_id: Any) -> None:
+        """Shared counter queue (phase D): the batch's counter payments belong
+        to the collecting entity's queue from the start — exactly what
+        PaymentAssignmentHandler records for a single cash payment
+        (entity_code = collecting entity, expected counter). entity_code is
+        overwritten, not COALESCEd: the insert trigger already filled it with
+        the request's entity, which hid the payments from the counter."""
+        from app.modules.payments.handlers.payment_assignment_handler import (
+            PaymentAssignmentHandler,
+            resolve_treasury_location,
+        )
+        collecting = PaymentAssignmentHandler.DEFAULT_VALIDATOR_ENTITY_CODE
+        counter = await resolve_treasury_location(db, first_request_id, collecting)
+        await db.execute(
+            """
+            UPDATE service_payments
+            SET entity_code = $2,
+                treasury_location_id = COALESCE(treasury_location_id, $3::uuid),
+                updated_at = NOW()
+            WHERE batch_id = $1 AND workflow_status = 'pending_agent_review'
+              AND status = 'pending'
+            """,
+            batch_id, collecting, counter,
+        )
+
+    @staticmethod
+    def _raise_if_initiation_failed(payment_result: Dict[str, Any]) -> None:
+        if payment_result.get("success"):
+            return
+        from app.modules.payments.services.connectors.routing import ROUTING_MESSAGES_ES
+        err = payment_result.get("error") or "PAYMENT_FAILED"
+        raise BatchPersistError(
+            ROUTING_MESSAGES_ES.get(
+                err, "Error al conectar con el sistema de pago. Intente nuevamente."),
+            err if err in ROUTING_MESSAGES_ES else "PAYMENT_FAILED",
+            {"payment_error": err}
+        )
 
     # =========================================================================
     # PAYMENT HELPERS (replace processor calls)
@@ -846,14 +1063,20 @@ class BatchPersistService:
         if route.flow == "push_request":
             deadline = datetime.now(timezone.utc) + timedelta(seconds=route.profile.push_timeout_seconds)
             expires_at = min(expires_at, deadline) if expires_at else deadline
-        await batch_repository.update_batch(
-            db=db, batch_id=batch_id, gateway_transaction_id=response.external_id,
-        )
+        # Provider id AND our merchant reference (the one a payer_initiated
+        # wallet notification carries, and the one the payer types): both
+        # identify the batch for the reconciliation (F3).
+        await db.execute("""
+            UPDATE batch_requests
+            SET gateway_transaction_id = $2, gateway_reference = $3, updated_at = NOW()
+            WHERE id = $1
+        """, batch_id, response.external_id, batch_ref)
+        # Only this attempt's open rows: a retried batch keeps its failed rows.
         await db.execute("""
             UPDATE service_payments
             SET gateway_provider = $2, gateway_flow = $3,
                 expires_at = COALESCE($4, expires_at), updated_at = NOW()
-            WHERE batch_id = $1
+            WHERE batch_id = $1 AND status IN ('pending', 'processing')
         """, batch_id, code, route.flow, expires_at)
         logger.info(f"[BatchPersist] {code} payment initiated: batch={batch_reference} ({route.flow})")
 
@@ -1021,6 +1244,7 @@ class BatchPersistService:
         short_id = str(uuid4())[:6].upper()
         return f"{prefix}-{batch_reference}-{item_index:03d}-{short_id}"
 
+
     # =========================================================================
     # FAN-OUT: Batch payment completion
     # =========================================================================
@@ -1031,70 +1255,47 @@ class BatchPersistService:
         batch_id: UUID,
         paid_at: datetime,
         agent_profile_id: Optional[str] = None,
-    ) -> Dict[str, int]:
+    ) -> Dict[str, Any]:
         """
-        Update ALL service_payments and service_requests in a batch to PAID.
+        Complete the OPEN payments of a batch and move its requests on.
 
-        Called from:
-        - BANGE webhook handler (when webhook detects batch_id in metadata
-          or finds batch_requests.gateway_transaction_id match)
-        - Manual validate_payment (when agent validates a batch payment)
+        Called (caller's transaction, batch payments locked by the caller) from:
+        - the gateway reconciliation (electronic batch reference succeeded)
+        - the counter validation of a batch cash/cheque payment
 
-        This is the batch equivalent of _mark_payment_completed() in processors.
-
-        Args:
-            db: Database connection (should be inside a transaction)
-            batch_id: Batch request UUID
-            paid_at: Payment timestamp
-            agent_profile_id: Agent who validated (Manual payments only)
+        Only open rows (pending / processing) are completed: a retried batch
+        keeps its failed attempt as history, never "completed".
 
         Returns:
-            {"payments_updated": int, "requests_updated": int}
+            {"payments_updated", "requests_updated",
+             "payments": [{id, total_amount, payment_method}, ...]} — the rows
+            completed here (the counter attaches them to the agent's drawer).
         """
         import time as _time
         _t_fanout = _time.monotonic()
 
-        # Resolve user_id from agent_profile_id (validated_by_agent_id stores user_id)
-        agent_user_id = agent_profile_id
-        if agent_profile_id:
-            resolved = await db.fetchval(
-                "SELECT user_id FROM agent_profiles WHERE id = $1::uuid",
-                agent_profile_id
-            )
-            if resolved:
-                agent_user_id = str(resolved)
-
-        # Update all service_payments in the batch
-        if agent_user_id:
-            payments_result = await db.execute(
-                """
-                UPDATE service_payments
-                SET status = 'completed',
-                    workflow_status = 'completed',
-                    paid_at = $2,
-                    validated_by_agent_id = $3::uuid,
-                    validated_at = $2,
-                    updated_at = NOW()
-                WHERE batch_id = $1 AND status != 'completed'
-                """,
-                batch_id,
-                paid_at,
-                agent_user_id,
-            )
-        else:
-            payments_result = await db.execute(
-                """
-                UPDATE service_payments
-                SET status = 'completed',
-                    workflow_status = 'completed',
-                    paid_at = $2,
-                    updated_at = NOW()
-                WHERE batch_id = $1 AND status != 'completed'
-                """,
-                batch_id,
-                paid_at,
-            )
-        payments_updated = int(payments_result.split()[-1]) if payments_result else 0
+        # validated_by_agent_id is a FK to agent_profiles(id): it stores the
+        # agent PROFILE id (was the user id → FK violation, siblings never
+        # completed).
+        completed = await db.fetch(
+            """
+            UPDATE service_payments
+            SET status = 'completed',
+                workflow_status = 'completed',
+                paid_at = $2,
+                validated_by_agent_id = COALESCE($3::uuid, validated_by_agent_id),
+                validated_at = CASE WHEN $3::uuid IS NULL THEN validated_at ELSE $2 END,
+                claimed_by_agent_id = NULL,
+                claim_expires_at = NULL,
+                updated_at = NOW()
+            WHERE batch_id = $1 AND status IN ('pending', 'processing')
+            RETURNING id, total_amount, payment_method::text AS payment_method
+            """,
+            batch_id,
+            paid_at,
+            str(agent_profile_id) if agent_profile_id else None,
+        )
+        payments_updated = len(completed)
 
         # Update all service_requests in the batch to SUBMITTED
         # (not PAID — agents' pending queue filters on SUBMITTED/UNDER_REVIEW)
@@ -1112,8 +1313,37 @@ class BatchPersistService:
         )
         requests_updated = int(requests_result.split()[-1]) if requests_result else 0
 
-        # Add batch service_requests to assignment outbox for guaranteed processing
-        # (outbox cron handles: add_to_queue + auto_assign + status transition)
+        queue_inserted = await BatchPersistService._enqueue_submitted_requests(db, batch_id)
+
+        # Update batch status
+        await db.execute(
+            """
+            UPDATE batch_requests
+            SET status = 'PAID', updated_at = NOW()
+            WHERE id = $1 AND status != 'PAID'
+            """,
+            batch_id,
+        )
+
+        _fanout_elapsed = _time.monotonic() - _t_fanout
+        logger.info(
+            f"[BatchPersist] fan_out_batch_completion: batch={batch_id}, "
+            f"payments={payments_updated}, requests={requests_updated}, "
+            f"queue_items={queue_inserted}, elapsed={_fanout_elapsed:.2f}s"
+        )
+        return {
+            "payments_updated": payments_updated,
+            "requests_updated": requests_updated,
+            "payments": [dict(r) for r in completed],
+        }
+
+    @staticmethod
+    async def _enqueue_submitted_requests(db: asyncpg.Connection, batch_id: UUID) -> int:
+        """Assignment outbox for the SUBMITTED requests of a batch (guaranteed
+        processing: the cron adds them to the queue and auto-assigns)."""
+        from app.modules.service_requests.services.assignment_outbox_service import (
+            assignment_outbox_service,
+        )
         batch_srs = await db.fetch(
             """
             SELECT sr.id, sr.workflow_code, sr.entity_code, sr.entity_location_id
@@ -1122,11 +1352,6 @@ class BatchPersistService:
             """,
             batch_id,
         )
-
-        from app.modules.service_requests.services.assignment_outbox_service import (
-            assignment_outbox_service,
-        )
-
         queue_inserted = 0
         enqueue_failures = 0
         for sr in batch_srs:
@@ -1155,33 +1380,58 @@ class BatchPersistService:
                     f"Batch fan-out: failed to enqueue SR {sr['id']} "
                     f"(entity={entity_code}): {e}"
                 )
-
         if enqueue_failures > 0:
             logger.error(
                 f"Batch fan-out: {enqueue_failures}/{len(batch_srs)} SRs failed to enqueue "
                 f"for batch {batch_id}. Health check cron will catch orphans."
             )
+        return queue_inserted
 
-        # Update batch status
+    # =========================================================================
+    # RELEASE: Batch electronic payment failed / cancelled / expired (F3)
+    # =========================================================================
+
+    @staticmethod
+    async def release_batch_payment(
+        db: asyncpg.Connection,
+        batch_id: UUID,
+        status: str,
+        reason: str,
+    ) -> int:
+        """The provider transaction of the batch failed (or was cancelled /
+        expired): its open electronic payments → failed / cancelled and the
+        batch → PAYMENT_FAILED, so the citizen can pay again (retry-payment).
+
+        Caller's transaction, batch row locked FOR UPDATE by the caller with
+        status PAYMENT_PENDING (lock order batch → payments). The requests
+        are left untouched — exactly like a single failed payment (the
+        request stays PAYMENT_PENDING, waiting for a new payment). Returns
+        the number of payments released (0 on a replay).
+        """
+        status = "cancelled" if status == "cancelled" else "failed"
+        res = await db.execute(
+            """
+            UPDATE service_payments
+            SET status = $2::payment_status_enum, gateway_checked_at = NOW(),
+                updated_at = NOW()
+            WHERE batch_id = $1 AND status IN ('pending', 'processing')
+              AND payment_method NOT IN ('cash', 'check')
+            """,
+            batch_id, status,
+        )
+        released = int(res.split()[-1]) if res else 0
         await db.execute(
             """
-            UPDATE batch_requests
-            SET status = 'PAID', updated_at = NOW()
-            WHERE id = $1 AND status != 'PAID'
+            UPDATE batch_requests SET status = 'PAYMENT_FAILED', updated_at = NOW()
+            WHERE id = $1 AND status = 'PAYMENT_PENDING'
             """,
             batch_id,
         )
-
-        _fanout_elapsed = _time.monotonic() - _t_fanout
         logger.info(
-            f"[BatchPersist] fan_out_batch_completion: batch={batch_id}, "
-            f"payments={payments_updated}, requests={requests_updated}, "
-            f"queue_items={queue_inserted}, elapsed={_fanout_elapsed:.2f}s"
+            f"[BatchPersist] batch {batch_id} payment {status} ({reason}): "
+            f"{released} payments released, batch PAYMENT_FAILED"
         )
-        return {
-            "payments_updated": payments_updated,
-            "requests_updated": requests_updated,
-        }
+        return released
 
 
 # Singleton

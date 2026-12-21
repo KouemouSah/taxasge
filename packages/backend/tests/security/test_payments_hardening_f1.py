@@ -368,12 +368,12 @@ def test_unmatched_batch_payment_checks_amount(spy, monkeypatch):
     monkeypatch.setattr(bps.BatchPersistService, "fan_out_batch_completion", staticmethod(fan_out))
     bid = uuid4()
     conn = _conn_for(None)
-    conn.rows["FROM batch_requests"] = {"id": bid, "total_amount": Decimal("90000"), "currency": "XAF"}
+    conn.rows["FROM batch_requests"] = {"id": bid, "status": "PAYMENT_PENDING", "total_amount": Decimal("90000"), "currency": "XAF"}
     out = run(GRS.process_event(conn, _event(amount="90000")))
     assert out.outcome == "batch_completed" and fan == [bid]
 
     conn2 = _conn_for(None)
-    conn2.rows["FROM batch_requests"] = {"id": bid, "total_amount": Decimal("90000"), "currency": "XAF"}
+    conn2.rows["FROM batch_requests"] = {"id": bid, "status": "PAYMENT_PENDING", "total_amount": Decimal("90000"), "currency": "XAF"}
     out2 = run(GRS.process_event(conn2, _event(amount="10")))
     assert out2.review_reason == "amount_mismatch" and fan == [bid]
 

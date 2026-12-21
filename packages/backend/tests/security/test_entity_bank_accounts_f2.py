@@ -340,8 +340,11 @@ class TestRoutesAndBasis:
         assert 'extra="forbid"' in src
 
     def test_reversement_reads_frozen_collector(self):
+        # F3: the basis reads v_payment_shares, whose collector is the frozen one.
         src = _src("modules/payments/services/payment_allocation_service.py")
-        assert src.count("COALESCE(sp.collector_entity_code, sp.entity_code)") == 4
+        assert "FROM v_payment_shares s" in src and "s.collector_entity_code" in src
+        mig = (BACKEND / "database" / "migrations" / "363_reversements.sql").read_text(encoding="utf-8")
+        assert mig.count("upper(COALESCE(sp.collector_entity_code, sp.entity_code))") == 2
 
     def test_simulator_never_registered_in_production(self):
         src = _src("modules/payments/services/processors/registry.py")

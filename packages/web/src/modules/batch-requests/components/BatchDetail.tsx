@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useCallback, useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import {
@@ -34,7 +34,9 @@ import {
 } from '@/components/ui/table'
 import { batchApi } from '../services/batch-api'
 import type { BatchDetail as BatchDetailType } from '../types'
+import { BatchPaymentPanel } from './BatchPaymentPanel'
 import {
+  BatchStatus,
   getBatchStatusColor,
   getBatchStatusKey,
   getItemStatusColor,
@@ -56,20 +58,30 @@ export function BatchDetail({ batchId }: BatchDetailProps) {
   const [batch, setBatch] = useState<BatchDetailType | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const load = async () => {
-      setIsLoading(true)
+  const load = useCallback(
+    async (silent = false) => {
+      if (!silent) setIsLoading(true)
       try {
         const result = await batchApi.getBatch(batchId)
         setBatch(result)
       } catch (err) {
         setError((err as Error).message)
       } finally {
-        setIsLoading(false)
+        if (!silent) setIsLoading(false)
       }
-    }
+    },
+    [batchId],
+  )
+
+  useEffect(() => {
     load()
-  }, [batchId])
+  }, [load])
+
+  // F3: once the batch payment settles (paid, or moved to a counter payment),
+  // reload the batch quietly — the page keeps its layout.
+  const reloadQuietly = useCallback(() => {
+    load(true)
+  }, [load])
 
   if (isLoading) {
     return (
@@ -179,6 +191,12 @@ export function BatchDetail({ batchId }: BatchDetailProps) {
           </div>
         )}
       </div>
+
+      {/* F3: electronic batch payment waiting / failed → pay again */}
+      {(batch.status === BatchStatus.PAYMENT_FAILED ||
+        (batch.status === BatchStatus.PAYMENT_PENDING && !batch.hasPendingManualPayment)) && (
+        <BatchPaymentPanel batchId={batchId} batchStatus={batch.status} onSettled={reloadQuietly} />
+      )}
 
       {/* Summary cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">

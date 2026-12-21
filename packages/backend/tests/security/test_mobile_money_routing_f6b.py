@@ -725,10 +725,13 @@ class TestBatchRouting:
 
 # ===================================================================== sweep
 class TestSweepAndWiring:
-    def test_sweep_expires_push_requests_and_skips_batches(self):
+    def test_sweep_expires_push_requests_and_polls_batches_per_batch(self):
+        """F3: batch rows are never polled / expired one by one, the sweep
+        polls each open batch ONCE (see test_batch_payments_f3)."""
         src = _src("modules/payments/services/gateway_reconciliation_service.py")
         assert "AND sp.batch_id IS NULL" in src
         assert "WHEN sp.gateway_flow = 'push_request' AND sp.expires_at IS NOT NULL" in src
+        assert "GROUP BY sp.batch_id" in src and "cls.refresh_batch(conn, b[\"batch_id\"], registry, sweep=True)" in src
 
     def test_no_env_primary_method_routing_left(self):
         assert "PRIMARY_METHODS" not in _src("modules/payments/services/processors/registry.py")
@@ -829,19 +832,28 @@ class TestBatchWalletContract:
         assert 'result["payment_methods"] = await citizen_methods_info(db, payment_processor_registry)' in prep
 
     def test_routing_refusals_are_client_errors_not_500(self):
-        src = _src("modules/batch_requests/api/batch_routes.py")
-        assert '"PHONE_INVALID", "PROVIDER_REQUIRED",' in src
-        assert '409 if e.code in {"METHOD_NOT_AVAILABLE", "PROVIDER_NOT_AVAILABLE"}' in src
+        from app.modules.batch_requests.api import batch_routes as br
+        from app.modules.batch_requests.services.batch_persist_service import BatchPersistError
+        for code, status in [("PHONE_INVALID", 422), ("PROVIDER_REQUIRED", 422),
+                             ("METHOD_NOT_AVAILABLE", 409), ("PROVIDER_NOT_AVAILABLE", 409)]:
+            assert br._persist_http_error(BatchPersistError("m", code)).status_code == status
 
-    def test_batch_payment_is_never_polled_per_payment(self, monkeypatch):
+    def test_batch_payment_is_refreshed_per_batch_never_per_payment(self, monkeypatch):
+        """F3: a batch row refreshes its BATCH (one provider call for all)."""
         reg = _registry()
 
         async def check(*a, **k):
             raise AssertionError("no provider call without the batch reference")
+        seen = []
+
+        async def refresh_batch(db, batch_id):
+            seen.append(batch_id)
+            return "pending"
         monkeypatch.setattr(reg, "check_status", check)
+        monkeypatch.setattr(reg, "refresh_open_batch", refresh_batch)
         row = {"id": uuid4(), "status": "processing", "gateway_provider": "MUNI_DINERO",
                "gateway_flow": "push_request", "expires_at": None, "payment_reference": "B-1",
                "batch_id": uuid4()}
         conn = RecConn(rows={"FROM service_payments": row}, val=row["id"])
         assert run(reg.refresh_open_payment(conn, uuid4()))["status"] == "processing"
-        assert not any("UPDATE" in sql for sql, _ in conn.sql)
+        assert seen == [row["batch_id"]]

@@ -9,6 +9,7 @@ import {
   type BackendCitizenPaymentMethod,
   type BackendPaymentInstructions,
   type CitizenPaymentMethod,
+  type PaymentFlow,
   type PaymentInstructions,
 } from '@/modules/payments/types/routing'
 
@@ -19,6 +20,7 @@ import {
 /**
  * BatchStatus - Matches backend BatchStatus enum
  * DRAFT → UPLOADING → CLASSIFYING → REVIEW → PAYMENT_PENDING → PAID → IN_PROGRESS → COMPLETED
+ * PAYMENT_PENDING → PAYMENT_FAILED (electronic payment failed / expired) → PAYMENT_PENDING (retry)
  */
 export enum BatchStatus {
   DRAFT = 'DRAFT',
@@ -26,6 +28,7 @@ export enum BatchStatus {
   CLASSIFYING = 'CLASSIFYING',
   REVIEW = 'REVIEW',
   PAYMENT_PENDING = 'PAYMENT_PENDING',
+  PAYMENT_FAILED = 'PAYMENT_FAILED',
   PAID = 'PAID',
   IN_PROGRESS = 'IN_PROGRESS',
   COMPLETED = 'COMPLETED',
@@ -335,6 +338,79 @@ export interface BackendSubmitResponse {
 }
 
 // ============================================================================
+// BATCH PAYMENT STATUS (F3) — GET /batch-requests/{id}/payment-status
+// ============================================================================
+
+export interface BackendBatchPaymentStatus {
+  batch_id: string
+  batch_status: string
+  /** completed | pending | processing | failed | cancelled | not_required */
+  status: string
+  paid: boolean
+  last_payment_status: string | null
+  payment_method: string | null
+  gateway_flow: string | null
+  expires_at: string | null
+  amount: number | string | null
+  currency: string
+  instructions: BackendPaymentInstructions | null
+  can_retry: boolean
+  payment_methods?: BackendCitizenPaymentMethod[]
+}
+
+export interface BatchPaymentStatus {
+  batchId: string
+  batchStatus: BatchStatus
+  status: string
+  paid: boolean
+  lastPaymentStatus: string | null
+  paymentMethod: string | null
+  gatewayFlow: PaymentFlow | null
+  expiresAt: string | null
+  amount: number | null
+  currency: string
+  instructions: PaymentInstructions | null
+  canRetry: boolean
+  /** Routed methods offered to pay again (PAYMENT_FAILED only) */
+  paymentMethods: CitizenPaymentMethod[]
+}
+
+/** POST /batch-requests/{id}/retry-payment — same contract as submit */
+export interface RetryPaymentRequest {
+  paymentMethod: string
+  phoneNumber?: string
+  providerCode?: string
+}
+
+export function transformBatchPaymentStatus(r: BackendBatchPaymentStatus): BatchPaymentStatus {
+  const flow = r.gateway_flow
+  return {
+    batchId: r.batch_id,
+    batchStatus: r.batch_status as BatchStatus,
+    status: r.status,
+    paid: !!r.paid,
+    lastPaymentStatus: r.last_payment_status ?? null,
+    paymentMethod: r.payment_method ?? null,
+    gatewayFlow:
+      flow === 'redirect' || flow === 'push_request' || flow === 'payer_initiated' ? flow : null,
+    expiresAt: r.expires_at ?? null,
+    amount: r.amount === null || r.amount === undefined ? null : Number(r.amount),
+    currency: r.currency || 'XAF',
+    instructions: transformInstructions(r.instructions),
+    canRetry: !!r.can_retry,
+    paymentMethods: transformCitizenMethods(r.payment_methods),
+  }
+}
+
+export function toBackendRetryPayment(r: RetryPaymentRequest) {
+  return {
+    payment_method: r.paymentMethod,
+    ...(r.phoneNumber ? { phone_number: r.phoneNumber } : {}),
+    ...(r.providerCode ? { provider_code: r.providerCode } : {}),
+  }
+}
+
+// ============================================================================
 // FRONTEND TYPES (camelCase)
 // ============================================================================
 
@@ -617,7 +693,8 @@ export interface BeneficiaryUpdateRequest {
 }
 
 export interface SubmitRequest {
-  paymentMethod: string
+  /** Omitted for a free batch (total 0): the backend creates no payment */
+  paymentMethod?: string
   phoneNumber?: string
   /** Wallet chosen when several are offered (F6b) */
   providerCode?: string
@@ -705,7 +782,7 @@ export function toBackendBeneficiaryUpdate(r: BeneficiaryUpdateRequest) {
 
 export function toBackendSubmit(r: SubmitRequest) {
   return {
-    payment_method: r.paymentMethod,
+    ...(r.paymentMethod ? { payment_method: r.paymentMethod } : {}),
     phone_number: r.phoneNumber,
     ...(r.providerCode ? { provider_code: r.providerCode } : {}),
     user_email: r.userEmail,
@@ -979,6 +1056,8 @@ export function getBatchStatusColor(status: BatchStatus): string {
       return 'bg-yellow-100 text-yellow-700'
     case BatchStatus.PAYMENT_PENDING:
       return 'bg-orange-100 text-orange-700'
+    case BatchStatus.PAYMENT_FAILED:
+      return 'bg-destructive-subtle text-destructive-subtle-foreground'
     case BatchStatus.PAID:
       return 'bg-green-100 text-green-700'
     case BatchStatus.IN_PROGRESS:

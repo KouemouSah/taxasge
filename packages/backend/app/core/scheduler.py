@@ -89,6 +89,13 @@ class InternalScheduler:
                 900,
             ),
             (
+                # Phase F3 — reversements: monthly draft proposals (never
+                # submitted nor approved automatically) + overdue approvals.
+                "reversement-monthly",
+                self._reversement_monthly,
+                settings.SCHEDULER_DAILY_INTERVAL,
+            ),
+            (
                 # Phase E5 — cash sessions: late remittances (once per session
                 # per day), unresolved discrepancy escalation, stale empty
                 # sessions. Thresholds are hours → hourly run.
@@ -503,6 +510,32 @@ class InternalScheduler:
             finally:
                 await db.execute(
                     "SELECT pg_advisory_unlock(hashtext('gateway-payment-sweep'))"
+                )
+            return stats if any(stats.values()) else None
+
+    async def _reversement_monthly(self):
+        """One instance at a time (session advisory lock); creation is also
+        idempotent (one live batch per pair and period)."""
+        from app.database.connection import db_manager
+        from app.modules.payments.services.reversement_service import ReversementService
+
+        async with db_manager.get_connection() as db:
+            got = await db.fetchval(
+                "SELECT pg_try_advisory_lock(hashtext('reversement-monthly'))"
+            )
+            if not got:
+                return None
+            try:
+                stats = await ReversementService.propose_monthly(db)
+                stats["overdue_alerts"] = await ReversementService.overdue_alerts(db)
+            except Exception as e:
+                if "does not exist" in str(e):
+                    return None  # migration 363 not applied yet
+                logger.error(f"Reversement job failed: {e}")
+                return None
+            finally:
+                await db.execute(
+                    "SELECT pg_advisory_unlock(hashtext('reversement-monthly'))"
                 )
             return stats if any(stats.values()) else None
 

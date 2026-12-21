@@ -324,9 +324,11 @@ class PaymentProcessorRegistry:
             return dict(row) if row else None
         if row.get("batch_id") is not None:
             # A batch is paid with ONE provider transaction stored on
-            # batch_requests, not on each payment: polling per payment would
-            # query the provider without a reference. The webhook settles it.
-            return dict(row)
+            # batch_requests: refresh the BATCH (one provider call for all its
+            # payments, same throttle), never this payment alone (F3).
+            await self.refresh_open_batch(db, row["batch_id"])
+            row = await db.fetchrow(sql, str(service_request_id))
+            return dict(row) if row else None
         claimed = await db.fetchval("""
             UPDATE service_payments SET gateway_checked_at = NOW()
             WHERE id = $1 AND created_at < NOW() - INTERVAL '5 seconds'
@@ -340,6 +342,21 @@ class PaymentProcessorRegistry:
                 logger.warning(f"Payment {row['id']} status refresh failed: {type(e).__name__}")
             row = await db.fetchrow(sql, str(service_request_id))
         return dict(row) if row else None
+
+    async def refresh_open_batch(self, db, batch_id) -> Optional[str]:
+        """Throttled provider re-check of an open electronic batch (waiting
+        screens). None when the claim was lost (checked < 10 s ago) — the
+        caller reads the current state; else the refresh outcome."""
+        from app.modules.payments.services.gateway_reconciliation_service import (
+            GatewayReconciliationService,
+        )
+        if not await GatewayReconciliationService.claim_batch_check(db, batch_id):
+            return None
+        try:
+            return await GatewayReconciliationService.refresh_batch(db, batch_id, self)
+        except Exception as e:  # the screen keeps polling; the sweep retries
+            logger.warning(f"Batch {batch_id} status refresh failed: {type(e).__name__}")
+            return "unverified"
 
     async def cancel_payment(
         self,
