@@ -218,7 +218,9 @@ jobs:
   # Job 2: Run Database Migrations (pre-deploy)
   # Expand/contract rule: the migrations run while the PREVIOUS revision still
   # serves traffic, so every migration must stay compatible with it (add
-  # nullable/defaulted columns, new tables, new indexes CONCURRENTLY). Drops,
+  # nullable/defaulted columns, new tables, new indexes CONCURRENTLY — in a
+  # file whose first line is `-- migrate:no-transaction`, run statement by
+  # statement in autocommit, see scripts/deploy/init_database.py). Drops,
   # renames and NOT NULL without default ship in a later release, once no
   # deployed code reads the old shape.
   migrate:

@@ -48,6 +48,7 @@ from app.modules.inspections.services.field_scope import (
     location_filter,
     to_http,
     user_lang,
+    pdf_language,
 )
 from app.modules.inspections.services.inspection_service import InspectionService
 
@@ -682,7 +683,7 @@ async def download_mission_report(
         raise to_http(FieldError("MISSION_REPORT_NOT_READY"), lang)
 
     pdf_bytes = await inspection_pdf_service.generate_mission_report(
-        db, str(mission_id), language=lang,
+        db, str(mission_id), language=pdf_language(current_user),
     )
 
     filename = f"mission_report_{mission['mission_date']}_{str(mission_id)[:8]}.pdf"

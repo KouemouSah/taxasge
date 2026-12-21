@@ -293,7 +293,6 @@ class InspectionExportService:
         filters: Dict,
         entity_code: str,
         supervisor_name: str = "",
-        supervisor_signature: Optional[str] = None,
         issued_by: Optional[str] = None,
     ) -> bytes:
         """Export inspections as a formatted PDF report.
@@ -304,8 +303,8 @@ class InspectionExportService:
             filters: Same filter dict as export_inspections_csv
             entity_code: Entity code for the report header
             supervisor_name: Name of the supervisor generating the report
-            supervisor_signature: Base64 data URL of supervisor's digital signature
-                (from their most recent field_inspection.agent_signature)
+                (printed as issuer; no handwritten signature is embedded: the
+                document is authenticated by its registered snapshot/QR)
             issued_by: users.id of the requester, stored with the snapshot
 
         Returns:
@@ -443,15 +442,6 @@ class InspectionExportService:
         )
         qr_base64 = _generate_verification_qr(verification_code)
 
-        # -- Extract supervisor signature base64 (same as InspectionPdfService) --
-        sig_base64 = ""
-        if supervisor_signature:
-            if supervisor_signature.startswith("data:"):
-                parts = supervisor_signature.split(",", 1)
-                sig_base64 = parts[1] if len(parts) == 2 else ""
-            else:
-                sig_base64 = supervisor_signature
-
         # -- Build HTML --
         html = _build_inspections_pdf_html(
             entity_code=entity_code,
@@ -464,7 +454,6 @@ class InspectionExportService:
             qr_base64=qr_base64,
             verification_code=verification_code,
             supervisor_name=supervisor_name,
-            supervisor_signature_base64=sig_base64,
         )
 
         # -- Convert to PDF --
@@ -529,7 +518,6 @@ def _build_inspections_pdf_html(
     rows: List,
     qr_base64: str = "",
     supervisor_name: str = "",
-    supervisor_signature_base64: str = "",
     verification_code: str = "",
 ) -> str:
     """Build the HTML string for the inspections PDF report."""
@@ -612,16 +600,11 @@ def _build_inspections_pdf_html(
             </table>
         </div>"""
 
-    # Supervisor signature section
-    sig_section = ""
-    if supervisor_signature_base64:
-        sig_section = f"""
-        <div class="section">
-            <div class="section-title">FIRMA DEL SUPERVISOR</div>
-            <img src="data:image/png;base64,{supervisor_signature_base64}"
-                 style="max-width:200px; max-height:80px; border-bottom:1px solid #999;">
-            <div class="label">{html_escape(supervisor_name)} &mdash; {generated_at}</div>
-        </div>"""
+    # Issuer line (no reused handwritten signature — authenticity comes from
+    # the registered snapshot behind the QR / verification code).
+    issuer_line = ""
+    if supervisor_name:
+        issuer_line = f"Emitido por: {html_escape(supervisor_name)}<br>"
 
     # QR cell at LEFT (uses <table> layout — xhtml2pdf doesn't support display:inline-block)
     qr_cell = ""
@@ -704,9 +687,6 @@ def _build_inspections_pdf_html(
         <!-- Data table or empty state -->
         {data_section}
 
-        <!-- Supervisor Signature -->
-        {sig_section}
-
         <!-- QR (left) + Stamp (right) — uses <table> layout for xhtml2pdf compat -->
         <div class="stamp">
             <table style="width:100%; margin:0;">
@@ -715,6 +695,7 @@ def _build_inspections_pdf_html(
                     <td style="text-align:left; vertical-align:top; border:none;">
                         <strong>SELLO DIGITAL</strong><br>
                         Este documento ha sido generado electr&oacute;nicamente por la plataforma Facil.<br>
+                        {issuer_line}Verifique su autenticidad escaneando el c&oacute;digo QR.<br>
                         <span class="label">{html_escape(entity_code)} &mdash; {generated_at}</span>
                     </td>
                 </tr>

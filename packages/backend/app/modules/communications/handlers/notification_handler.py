@@ -974,12 +974,14 @@ class NotificationEventHandler:
         Fetch email template from the database.
 
         Returns:
-            Dict with html_content, subject_es/fr/en or None if not found
+            Dict with html_content (es) / html_content_fr / html_content_en,
+            subject_es/fr/en or None if not found
         """
         try:
             async with db_manager.get_connection() as db:
                 row = await db.fetchrow(
-                    "SELECT html_content, subject_es, subject_fr, subject_en "
+                    "SELECT html_content, html_content_fr, html_content_en, "
+                    "subject_es, subject_fr, subject_en "
                     "FROM email_templates "
                     "WHERE template_code = $1 AND is_active = true",
                     template_code
@@ -989,6 +991,19 @@ class NotificationEventHandler:
         except Exception as e:
             logger.warning(f"DB template fetch failed for '{template_code}': {e}")
         return None
+
+    @staticmethod
+    def _body_for_language(db_template: Optional[Dict[str, Any]], language: str) -> Optional[str]:
+        """Body in the recipient's language; Spanish (html_content, official
+        language) when that translation does not exist (migration 360)."""
+        if not db_template:
+            return None
+        lang = (language or "es")[:2].lower()
+        if lang in ("fr", "en"):
+            translated = db_template.get(f"html_content_{lang}")
+            if translated:
+                return translated
+        return db_template.get("html_content")
 
     def _get_subject(
         self,
@@ -1039,7 +1054,8 @@ class NotificationEventHandler:
         Returns:
             Rendered HTML content or None if template not found
         """
-        if not db_template or not db_template.get("html_content"):
+        body = self._body_for_language(db_template, language)
+        if not body:
             logger.warning(
                 f"No DB email template for '{template_code}' — "
                 f"email will NOT be sent. Create it in email_templates table."
@@ -1048,7 +1064,7 @@ class NotificationEventHandler:
 
         try:
             import re
-            html = db_template["html_content"]
+            html = body
 
             # Format amount for display before substitution
             render_context = dict(context)
@@ -1092,8 +1108,8 @@ class NotificationEventHandler:
 
         # Fetch DB template and extract plain text from HTML
         db_template = await self._fetch_db_template(config.template_code)
-        if db_template and db_template.get("html_content"):
-            html = db_template["html_content"]
+        html = self._body_for_language(db_template, language)
+        if html:
 
             # Substitute variables
             render_context = dict(context)

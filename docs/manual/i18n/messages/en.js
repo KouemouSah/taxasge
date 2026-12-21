@@ -5605,7 +5605,8 @@ window.__I18N__.en = {
       "l2": "<strong>Indicators</strong> — controls by result, plan completion (planned vs visited companies; replanned ones count as not visited), off-site visits (red while some remain to be justified), photo coverage on the results that require it (<code>FIELD_PHOTO_REQUIRED_RESULTS</code>), settled formal notices, seals, field cash (cash only) with the average hand-over delay, and yearly coverage (<code>FIELD_COVERAGE_DAYS</code>).",
       "l3": "<strong>By agent and by site</strong> — paginated table; the <strong>Export CSV</strong> button downloads the same figures with a TOTAL row equal to the summary. Text cells are neutralised against formula injection.",
       "l4": "<strong>Mission PDF report</strong> — <strong>PDF report</strong> button on a completed mission. The QR code leads to the public verification page, which only shows the site, the number of controls and the outcomes (no agents, companies or amounts). The end-of-mission e-mail states the off-site visits and links to the mission.",
-      "l5": "<strong>Assistant</strong> — the supervisor assistant can summarise the period's statistics (<code>field_stats</code>, read only)."
+      "l5": "<strong>Assistant</strong> — the supervisor assistant can summarise the period's statistics (<code>field_stats</code>, read only).",
+      "l6": "<strong>Language and authenticity</strong> — inspection, formal notice, seal and mission PDFs, as well as mission and weekly-plan e-mails, are produced in the recipient's preferred language (Spanish otherwise). The exported inspections PDF report no longer carries any reused handwritten signature: it names its issuer and is authenticated by its QR code."
     },
     "s9": {
       "title": "9. Weekly control plan, coverage and absences",

@@ -67,6 +67,7 @@ import argparse
 import asyncio
 import hashlib
 import os
+import re
 import sys
 import time
 from dataclasses import dataclass
@@ -257,6 +258,116 @@ def is_already_exists_error(exc: Exception) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# Non-transactional migrations (CREATE / DROP INDEX CONCURRENTLY)
+# ---------------------------------------------------------------------------
+# A whole-file execute() runs every statement inside one implicit transaction
+# block, where Postgres refuses CONCURRENTLY. A file whose FIRST non-blank line
+# is the marker below is instead executed statement by statement in autocommit
+# (asyncpg is autocommit outside an explicit transaction). The opt-in is
+# deliberately narrow: such a file may ONLY contain index statements built
+# concurrently and idempotently; anything else is refused before any
+# statement runs (a half-applied non-transactional file cannot roll back).
+
+NO_TRANSACTION_MARKER = "-- migrate:no-transaction"
+
+_IDENT = r'(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*)'
+_QUALIFIED = rf"{_IDENT}(?:\.{_IDENT})?"
+_CREATE_CONCURRENTLY = re.compile(
+    rf"^CREATE\s+(?:UNIQUE\s+)?INDEX\s+CONCURRENTLY\s+IF\s+NOT\s+EXISTS\s+"
+    rf"(?P<name>{_IDENT})\s+ON\s+(?:ONLY\s+)?{_QUALIFIED}\b.*$",
+    re.IGNORECASE | re.DOTALL,
+)
+_DROP_CONCURRENTLY = re.compile(
+    rf"^DROP\s+INDEX\s+CONCURRENTLY\s+IF\s+EXISTS\s+(?P<name>{_QUALIFIED})\s*$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+class NonTransactionalMigrationError(ValueError):
+    """A no-transaction migration contains a statement outside the allowlist."""
+
+
+def is_no_transaction_migration(sql: str) -> bool:
+    """True when the first non-blank line is exactly the opt-in marker."""
+    for line in sql.splitlines():
+        if line.strip():
+            return line.strip().lower() == NO_TRANSACTION_MARKER
+    return False
+
+
+def _strip_line_comments(sql: str) -> str:
+    return "\n".join(
+        line for line in sql.splitlines() if not line.strip().startswith("--")
+    )
+
+
+def parse_no_transaction_statements(sql: str) -> list[tuple[str, str, str]]:
+    """Validate a no-transaction file and return [(kind, index_name, stmt)].
+
+    kind is 'create' or 'drop'. Raises NonTransactionalMigrationError on the
+    first statement that is not an idempotent CONCURRENTLY index statement
+    (or when the file contains none). Dollar quoting and block comments are
+    refused: they could hide a ';' and smuggle another statement.
+    """
+    body = _strip_line_comments(sql)
+    if re.search(r"\$[A-Za-z_]*\$", body):
+        raise NonTransactionalMigrationError("dollar quoting is not allowed")
+    if "/*" in body:
+        raise NonTransactionalMigrationError("block comments are not allowed")
+    statements = [st.strip() for st in body.split(";") if st.strip()]
+    if not statements:
+        raise NonTransactionalMigrationError("no statement found")
+    parsed: list[tuple[str, str, str]] = []
+    for st in statements:
+        m = _CREATE_CONCURRENTLY.match(st)
+        if m:
+            parsed.append(("create", m.group("name"), st))
+            continue
+        m = _DROP_CONCURRENTLY.match(st)
+        if m:
+            parsed.append(("drop", m.group("name"), st))
+            continue
+        raise NonTransactionalMigrationError(
+            "only CREATE [UNIQUE] INDEX CONCURRENTLY IF NOT EXISTS and "
+            "DROP INDEX CONCURRENTLY IF EXISTS are allowed, got: "
+            + " ".join(st.split())[:120]
+        )
+    return parsed
+
+
+async def _index_is_invalid(conn: asyncpg.Connection, name: str) -> bool:
+    """An index left INVALID by an interrupted concurrent build."""
+    return bool(await conn.fetchval(
+        """
+        SELECT NOT i.indisvalid
+        FROM pg_index i
+        WHERE i.indexrelid = to_regclass($1)
+        """,
+        name,
+    ))
+
+
+async def apply_no_transaction_file(
+    conn: asyncpg.Connection, sql: str, filename: str,
+) -> None:
+    """Run a validated no-transaction migration statement by statement.
+
+    A failed CREATE INDEX CONCURRENTLY leaves an INVALID index behind, and
+    `IF NOT EXISTS` would then silently keep it: such an index is dropped
+    (concurrently) and rebuilt, so a re-run after a failure is safe.
+    """
+    statements = parse_no_transaction_statements(sql)  # refuse before running
+    if conn.is_in_transaction():
+        raise NonTransactionalMigrationError(
+            f"{filename}: connection is inside a transaction block")
+    for kind, name, stmt in statements:
+        if kind == "create" and await _index_is_invalid(conn, name):
+            log("WARN", f"  {filename}: index {name} is INVALID, rebuilding")
+            await conn.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {name}")
+        await conn.execute(stmt)
+
+
+# ---------------------------------------------------------------------------
 # Apply logic
 # ---------------------------------------------------------------------------
 
@@ -281,9 +392,20 @@ async def apply_one_file(
     started = time.monotonic()
 
     legacy_fallback_used = False
-    use_split = mode == "legacy-compat"
+    no_transaction = is_no_transaction_migration(sql)
+    use_split = mode == "legacy-compat" and not no_transaction
 
-    if not use_split:
+    if no_transaction:
+        # Same handling in every mode: never split naively, never swallow.
+        try:
+            await apply_no_transaction_file(conn, sql, mig.filename)
+        except Exception as e:
+            log("ERROR", f"  {mig.filename} (no-transaction): {str(e)[:200]}")
+            result.failed += 1
+            if mode == "strict":
+                raise
+            return
+    elif not use_split:
         try:
             await conn.execute(sql)
         except Exception as e:

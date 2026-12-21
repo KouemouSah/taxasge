@@ -5293,7 +5293,8 @@ window.__I18N__.es = {
       "l2": "<strong>Indicadores</strong> — controles por resultado, cumplimiento del plan (empresas previstas frente a visitadas; las replanificadas cuentan como no visitadas), visitas fuera del sitio (en rojo si quedan por justificar), cobertura de fotos sobre los resultados que la exigen (<code>FIELD_PHOTO_REQUIRED_RESULTS</code>), MED saldadas, precintos, caja de campo (solo efectivo) con el plazo medio de entrega, y cobertura anual (<code>FIELD_COVERAGE_DAYS</code>).",
       "l3": "<strong>Por agente y por sede</strong> — tabla paginada; el botón <strong>Exportar CSV</strong> descarga las mismas cifras con una línea TOTAL igual al resumen. Las celdas de texto se neutralizan contra la inyección de fórmulas.",
       "l4": "<strong>Informe PDF de misión</strong> — botón <strong>Informe PDF</strong> en la ficha de una misión terminada. El código QR remite a la página pública de verificación, que solo muestra la sede, el número de controles y los resultados (ni agentes, ni empresas, ni importes). El correo de fin de misión indica las visitas fuera del sitio y enlaza a la misión.",
-      "l5": "<strong>Asistente</strong> — el asistente supervisor puede resumir las estadísticas del periodo (<code>field_stats</code>, solo lectura)."
+      "l5": "<strong>Asistente</strong> — el asistente supervisor puede resumir las estadísticas del periodo (<code>field_stats</code>, solo lectura).",
+      "l6": "<strong>Idioma y autenticidad</strong> — los PDF de inspección, MED, precinto y misión, así como los correos de misión y de plan semanal, salen en el idioma preferido del destinatario (español si no está disponible). El informe PDF de inspecciones exportado ya no lleva ninguna firma manuscrita reutilizada: indica quién lo emitió y se autentica con su código QR."
     },
       "s9": {
         "title": "9. Plan semanal de controles, cobertura y ausencias",

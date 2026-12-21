@@ -371,6 +371,16 @@ def user_lang(current_user) -> str:
     return str(getattr(current_user, "preferred_language", None) or "es")[:2]
 
 
+PDF_LANGUAGES = ("es", "fr", "en")
+
+
+def pdf_language(current_user) -> str:
+    """Document language: the user's preferred language when supported,
+    Spanish (official language) otherwise."""
+    lang = user_lang(current_user).lower()
+    return lang if lang in PDF_LANGUAGES else "es"
+
+
 # ------------------------------------------------------------------ scope
 
 def is_city_scoped(ctx: Dict) -> bool:
