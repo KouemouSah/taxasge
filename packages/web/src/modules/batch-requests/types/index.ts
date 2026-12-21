@@ -3,6 +3,15 @@
  * Matches backend batch_request.py Pydantic models + batch_session_service.py
  */
 
+import {
+  transformCitizenMethods,
+  transformInstructions,
+  type BackendCitizenPaymentMethod,
+  type BackendPaymentInstructions,
+  type CitizenPaymentMethod,
+  type PaymentInstructions,
+} from '@/modules/payments/types/routing'
+
 // ============================================================================
 // ENUMS
 // ============================================================================
@@ -299,7 +308,8 @@ export interface BackendPreparePaymentResponse {
   per_item_amount: number | null
   total_amount: number
   currency: string
-  payment_methods: string[]
+  /** Routed method list (F6b) — same shape as service requests / licences */
+  payment_methods?: BackendCitizenPaymentMethod[]
 }
 
 // ============================================================================
@@ -317,6 +327,11 @@ export interface BackendSubmitResponse {
   redirect_url?: string
   action_type?: string
   message?: string
+  /** Payment reference (phase F6b, wallet flows) */
+  payment_reference?: string | null
+  expires_at?: string | null
+  instructions?: BackendPaymentInstructions | null
+  service_requests?: Array<{ service_request_id: string; reference: string }>
 }
 
 // ============================================================================
@@ -543,7 +558,8 @@ export interface PreparePaymentResult {
   perItemAmount: number | null
   totalAmount: number
   currency: string
-  paymentMethods: string[]
+  /** Methods the citizen may use here (empty when the API sent none) */
+  paymentMethods: CitizenPaymentMethod[]
 }
 
 export interface SubmitResult {
@@ -555,8 +571,16 @@ export interface SubmitResult {
   currency: string
   paymentType: string
   redirectUrl?: string
+  /** redirect | wait_confirmation | payer_instructions | manual (F6b) */
   actionType?: string
   message?: string
+  paymentReference: string | null
+  /** Deadline of a phone approval request (wait_confirmation) */
+  expiresAt: string | null
+  /** Next step when there is no checkout page (phone approval / merchant code) */
+  instructions: PaymentInstructions | null
+  /** Service requests created by the batch (the payment is shared by all) */
+  serviceRequestIds: string[]
 }
 
 // ============================================================================
@@ -595,6 +619,8 @@ export interface BeneficiaryUpdateRequest {
 export interface SubmitRequest {
   paymentMethod: string
   phoneNumber?: string
+  /** Wallet chosen when several are offered (F6b) */
+  providerCode?: string
   userEmail?: string
   userPhone?: string
   userName?: string
@@ -681,6 +707,7 @@ export function toBackendSubmit(r: SubmitRequest) {
   return {
     payment_method: r.paymentMethod,
     phone_number: r.phoneNumber,
+    ...(r.providerCode ? { provider_code: r.providerCode } : {}),
     user_email: r.userEmail,
     user_phone: r.userPhone,
     user_name: r.userName,
@@ -914,7 +941,7 @@ export function transformPreparePayment(
     perItemAmount: r.per_item_amount,
     totalAmount: r.total_amount,
     currency: r.currency,
-    paymentMethods: r.payment_methods,
+    paymentMethods: transformCitizenMethods(r.payment_methods),
   }
 }
 
@@ -930,6 +957,10 @@ export function transformSubmitResult(r: BackendSubmitResponse): SubmitResult {
     redirectUrl: r.redirect_url,
     actionType: r.action_type,
     message: r.message,
+    paymentReference: r.payment_reference ?? null,
+    expiresAt: r.expires_at ?? null,
+    instructions: transformInstructions(r.instructions),
+    serviceRequestIds: (r.service_requests ?? []).map((sr) => sr.service_request_id),
   }
 }
 

@@ -635,7 +635,7 @@ async def get_platform_info(db, **kwargs) -> dict:
         },
         "faq": {
             "how_to_start": "1. Registrarse en la plataforma, 2. Seleccionar el servicio deseado, 3. Subir los documentos requeridos, 4. Realizar el pago, 5. Seguir el estado de su solicitud",
-            "payment_methods": "BANGE Mobile Money, transferencia bancaria, tarjeta, efectivo (en ventanilla)",
+            "payment_methods": "dinero móvil, tarjeta y transferencia bancaria (según disponibilidad), efectivo (en ventanilla)",
             "processing_time": "Varía según el servicio. Consulte los detalles de cada servicio para tiempos estimados.",
             "documents": "Los documentos requeridos varían por servicio. Use la función 'get_service_details' para ver la lista completa.",
         },

@@ -10,6 +10,15 @@
  * @see .claude/plans/CACHE_FIRST_WIZARD_MIGRATION_PLAN.md
  */
 
+import {
+  transformInstructions,
+  transformProviderOption,
+  type BackendPaymentInstructions,
+  type BackendPaymentProviderOption,
+  type PaymentInstructions,
+  type PaymentProviderOption,
+} from '@/modules/payments/types/routing'
+
 // ============================================================================
 // ENUMS
 // ============================================================================
@@ -117,6 +126,8 @@ export interface BackendPaymentMethodInfo {
   requires_phone: boolean
   requires_redirect: boolean
   requires_agent_validation: boolean
+  providers?: BackendPaymentProviderOption[]
+  requires_provider_choice?: boolean
 }
 
 /** Matches WizardPreparePaymentResponse */
@@ -162,6 +173,7 @@ export interface BackendInitiatePaymentResponse {
   action_type: string | null
   message_es: string | null
   expires_at: string | null
+  instructions?: BackendPaymentInstructions | null
   requires_appointment: boolean
   appointment_confirmed: boolean
   appointment_date: string | null
@@ -261,6 +273,10 @@ export interface PaymentMethodInfo {
   requiresPhone: boolean
   requiresRedirect: boolean
   requiresAgentValidation: boolean
+  /** Ready providers serving this method (F6b) */
+  providers: PaymentProviderOption[]
+  /** Several wallets: the payer must choose one */
+  requiresProviderChoice: boolean
 }
 
 export interface PreparePaymentResult {
@@ -304,6 +320,8 @@ export interface InitiatePaymentResult {
   actionType: string | null
   messageEs: string | null
   expiresAt: string | null
+  /** Next step when there is no checkout page (F6b) */
+  instructions: PaymentInstructions | null
   requiresAppointment: boolean
   appointmentConfirmed: boolean
   appointmentDate: string | null
@@ -495,6 +513,8 @@ function transformPaymentMethod(
     requiresPhone: backend.requires_phone,
     requiresRedirect: backend.requires_redirect,
     requiresAgentValidation: backend.requires_agent_validation,
+    providers: (backend.providers ?? []).map(transformProviderOption),
+    requiresProviderChoice: backend.requires_provider_choice ?? false,
   }
 }
 
@@ -545,6 +565,7 @@ export function transformInitiatePayment(
     actionType: backend.action_type,
     messageEs: backend.message_es,
     expiresAt: backend.expires_at,
+    instructions: transformInstructions(backend.instructions),
     requiresAppointment: backend.requires_appointment ?? false,
     appointmentConfirmed: backend.appointment_confirmed ?? false,
     appointmentDate: backend.appointment_date ?? null,

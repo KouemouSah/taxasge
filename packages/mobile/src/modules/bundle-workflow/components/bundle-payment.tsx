@@ -5,7 +5,20 @@ import { CompanyCard } from './company-card';
 import { InstallmentPlanSummary } from './installment-plan-summary';
 import type { useBundleWizard } from '../services/bundle-hooks';
 import type { PaymentMethod, PaymentSchedule } from '../types';
-import { formatDay, formatXAF, isValidGqPhone, splitEqual, toLang } from '../utils/payment';
+import { WalletChooser } from '@modules/payments/components/wallet-chooser';
+import { GQ_PHONE_INPUT_MAX_LENGTH } from '@modules/payments/utils/gq-phone';
+import { needsProviderChoice, phoneRequiredFor } from '@modules/payments/utils/payment-flow';
+import {
+  COUNTER_METHOD,
+  electronicMethods,
+  findElectronicMethod,
+  formatDay,
+  formatXAF,
+  isValidGqPhone,
+  methodLabel,
+  splitEqual,
+  toLang,
+} from '../utils/payment';
 
 type Wizard = ReturnType<typeof useBundleWizard>;
 
@@ -38,13 +51,12 @@ const L = {
     en: 'Instalments are unavailable right now. You can pay now.',
   },
   method: { es: 'Método de pago', fr: 'Méthode de paiement', en: 'Payment method' },
-  mobileMoney: { es: 'Mobile Money (BANGE)', fr: 'Mobile Money (BANGE)', en: 'Mobile Money (BANGE)' },
   cash: { es: 'Efectivo (ventanilla del Tesoro)', fr: 'Espèces (guichet du Trésor)', en: 'Cash (Treasury counter)' },
   phone: { es: 'Número de teléfono', fr: 'Numéro de téléphone', en: 'Phone number' },
   phoneInvalid: {
-    es: 'Número inválido: 9 cifras, con o sin +240',
-    fr: 'Numéro invalide : 9 chiffres, avec ou sans +240',
-    en: 'Invalid number: 9 digits, with or without +240',
+    es: 'Número inválido: 9 cifras que empiezan por 222, 333, 551 o 555, con o sin +240',
+    fr: 'Numéro invalide : 9 chiffres commençant par 222, 333, 551 ou 555, avec ou sans +240',
+    en: 'Invalid number: 9 digits starting with 222, 333, 551 or 555, with or without +240',
   },
   toPay: { es: 'A pagar ahora', fr: 'À payer maintenant', en: 'To pay now' },
 } as const;
@@ -76,8 +88,12 @@ export function BundlePaymentStep({ wizard, lang: rawLang }: { wizard: Wizard; l
   const next = plan?.installments.find((i) => i.seq === plan.next_installment_seq);
   const amountNow = next?.amount
     ?? (wizard.paymentSchedule === 'installments' && schedule.length ? schedule[0].amount : wizard.selectedRemaining);
-  const phoneError = wizard.paymentMethod === 'mobile_money' && wizard.phoneNumber.length > 0
-    && !isValidGqPhone(wizard.phoneNumber);
+  // F6b: electronic methods = those with a ready provider (backend list).
+  const electronic = electronicMethods(wizard.paymentOptions?.payment_methods);
+  const routed = findElectronicMethod(wizard.paymentOptions?.payment_methods, wizard.paymentMethod);
+  const chooseWallet = needsProviderChoice(routed);
+  const needsPhone = phoneRequiredFor(routed, wizard.providerCode);
+  const phoneError = needsPhone && wizard.phoneNumber.length > 0 && !isValidGqPhone(wizard.phoneNumber);
 
   return (
     <View style={s.root}>
@@ -149,11 +165,22 @@ export function BundlePaymentStep({ wizard, lang: rawLang }: { wizard: Wizard; l
         onValueChange={(v) => wizard.setPaymentMethod(v as PaymentMethod)}
         value={wizard.paymentMethod || ''}
       >
-        <RadioButton.Item label={L.mobileMoney[lang]} value="mobile_money" style={s.radioItem} />
-        <RadioButton.Item label={L.cash[lang]} value="cash" style={s.radioItem} />
+        {electronic.map((m) => (
+          <RadioButton.Item key={m.code} label={methodLabel(m, lang)} value={m.code} style={s.radioItem} />
+        ))}
+        <RadioButton.Item label={L.cash[lang]} value={COUNTER_METHOD} style={s.radioItem} />
       </RadioButton.Group>
 
-      {wizard.paymentMethod === 'mobile_money' && (
+      {chooseWallet && routed?.providers && (
+        <WalletChooser
+          providers={routed.providers}
+          value={wizard.providerCode}
+          onChange={wizard.setProviderCode}
+          showRequiredHint
+        />
+      )}
+
+      {needsPhone && (
         <View>
           <TextInput
             label={L.phone[lang]}
@@ -163,9 +190,10 @@ export function BundlePaymentStep({ wizard, lang: rawLang }: { wizard: Wizard; l
             keyboardType="phone-pad"
             autoComplete="tel"
             placeholder="+240 222 XXX XXX"
-            maxLength={16}
+            maxLength={GQ_PHONE_INPUT_MAX_LENGTH}
             error={phoneError}
             left={<TextInput.Icon icon="phone" />}
+            accessibilityLabel={L.phone[lang]}
           />
           <HelperText type="error" visible={phoneError}>{L.phoneInvalid[lang]}</HelperText>
         </View>
@@ -189,7 +217,7 @@ const s = StyleSheet.create({
   card: { padding: 16, borderRadius: 12 },
   amount: { fontWeight: '800', marginTop: 8 },
   bold: { fontWeight: '600' },
-  radioItem: { paddingVertical: 4 },
+  radioItem: { minHeight: 48, paddingVertical: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: 44, justifyContent: 'center' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

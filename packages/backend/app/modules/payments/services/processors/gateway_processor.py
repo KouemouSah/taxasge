@@ -18,7 +18,7 @@ The GatewayProcessor is NOT bank-specific. It only knows about:
 """
 
 from typing import Optional
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import uuid4
 import json
@@ -93,6 +93,21 @@ class GatewayProcessor(PaymentProcessorBase):
         Returns:
             PaymentInitResult with redirect URL for bank payment page
         """
+        route = context.route
+        flow = getattr(route, "flow", None) or "redirect"
+        payer_phone = context.user_phone
+        if flow == "push_request":
+            # The approval request goes to this phone: it must be a valid GQ
+            # number, checked BEFORE anything is created or sent.
+            from app.core.phone import normalize_gq_phone
+            from app.modules.payments.services.connectors.routing import ROUTING_MESSAGES_ES
+            payer_phone = normalize_gq_phone(context.user_phone)
+            if not payer_phone:
+                return PaymentInitResult(
+                    success=False, payment_id="", status=PaymentStatus.FAILED,
+                    error="PHONE_INVALID",
+                    message_es=ROUTING_MESSAGES_ES["PHONE_INVALID"],
+                )
         try:
             # 1. Generate payment reference
             payment_reference = self._generate_reference(context)
@@ -128,7 +143,7 @@ class GatewayProcessor(PaymentProcessorBase):
                 callback_url=callback_url,
                 return_url=return_url,
                 customer_email=context.user_email,
-                customer_phone=context.user_phone,
+                customer_phone=payer_phone,
                 metadata={
                     "service_request_id": context.service_request_id,
                     "payment_id": payment_id,
@@ -181,12 +196,19 @@ class GatewayProcessor(PaymentProcessorBase):
                     ),
                 )
 
-            # 6. Update record with external transaction ID
+            # 6. Update record with external transaction ID. A phone approval
+            #    request expires quickly (profile push_timeout_seconds): the
+            #    sweep cancels it after a last status poll.
+            expires_at = gw_response.expires_at
+            if flow == "push_request":
+                push_deadline = datetime.now(timezone.utc) + timedelta(
+                    seconds=route.profile.push_timeout_seconds)
+                expires_at = min(expires_at, push_deadline) if expires_at else push_deadline
             await self._update_gateway_reference(
                 db=db,
                 payment_id=payment_id,
                 external_id=gw_response.external_id,
-                expires_at=gw_response.expires_at,
+                expires_at=expires_at,
             )
 
             logger.info(
@@ -194,6 +216,49 @@ class GatewayProcessor(PaymentProcessorBase):
                 f"{payment_id} -> {gw_response.external_id}"
             )
 
+            metadata = {
+                "gateway_payment_id": gw_response.external_id,
+                "payment_reference": payment_reference,
+                "bank_code": self.gateway.bank_code,
+                "flow": flow,
+            }
+            if flow == "push_request":
+                from app.core.phone import mask_gq_phone
+                metadata["payer_phone_masked"] = mask_gq_phone(payer_phone)
+                return PaymentInitResult(
+                    success=True, payment_id=payment_id,
+                    external_reference=gw_response.external_id, redirect_url=None,
+                    status=PaymentStatus.PROCESSING, requires_action=True,
+                    action_type="wait_confirmation",
+                    message_es="Confirme el pago en su teléfono.",
+                    expires_at=expires_at, metadata=metadata,
+                )
+            if flow == "payer_initiated":
+                instr = route.profile.payer_instructions
+                metadata.update({
+                    "merchant_code": instr.merchant_code if instr else None,
+                    "ussd_code": instr.ussd_code if instr else None,
+                })
+                return PaymentInitResult(
+                    success=True, payment_id=payment_id,
+                    external_reference=gw_response.external_id, redirect_url=None,
+                    status=PaymentStatus.PROCESSING, requires_action=True,
+                    action_type="payer_instructions",
+                    message_es="Pague desde su monedero con el código de comercio y la referencia.",
+                    expires_at=expires_at, metadata=metadata,
+                )
+            if not gw_response.redirect_url:
+                # A redirect provider that returns no checkout URL cannot be
+                # completed by the payer: never leave an orphan open payment.
+                await self._update_payment_status(
+                    db=db, payment_id=payment_id, status=PaymentStatus.FAILED,
+                    error="no checkout URL returned",
+                )
+                return PaymentInitResult(
+                    success=False, payment_id=payment_id, status=PaymentStatus.FAILED,
+                    error="NO_CHECKOUT_URL",
+                    message_es="Error al conectar con el sistema de pago. Intente nuevamente.",
+                )
             return PaymentInitResult(
                 success=True,
                 payment_id=payment_id,
@@ -203,12 +268,8 @@ class GatewayProcessor(PaymentProcessorBase):
                 requires_action=True,
                 action_type="redirect",
                 message_es="Redirigiendo al sistema de pago...",
-                expires_at=gw_response.expires_at,
-                metadata={
-                    "gateway_payment_id": gw_response.external_id,
-                    "payment_reference": payment_reference,
-                    "bank_code": self.gateway.bank_code,
-                },
+                expires_at=expires_at,
+                metadata=metadata,
             )
 
         except Exception as e:
@@ -285,7 +346,7 @@ class GatewayProcessor(PaymentProcessorBase):
                 )
                 payment = await self._get_payment(db, payment_id)
                 local_status = PaymentStatus(payment["status"])
-                if local_status != PaymentStatus.PENDING:
+                if local_status not in (PaymentStatus.PENDING, PaymentStatus.PROCESSING):
                     return PaymentStatusResult(
                         payment_id=payment_id,
                         status=local_status,
@@ -297,7 +358,21 @@ class GatewayProcessor(PaymentProcessorBase):
                         receipt_url=payment.get("receipt_url"),
                     )
 
-            # 4. Still processing
+            # 4. A phone approval request past its deadline, confirmed still
+            #    open by the provider just above: cancelled (releases the
+            #    obligations so the payer can try again).
+            expires_at = payment.get("expires_at")
+            if payment.get("gateway_flow") == "push_request" and gateway_transaction_id \
+                    and expires_at and expires_at < datetime.now(timezone.utc):
+                if await self._update_payment_status(
+                        db=db, payment_id=payment_id, status=PaymentStatus.CANCELLED,
+                        error="push_request_expired"):
+                    return PaymentStatusResult(
+                        payment_id=payment_id, status=PaymentStatus.CANCELLED, paid=False,
+                        amount=payment.get("total_amount"), currency=payment.get("currency", "XAF"),
+                    )
+
+            # 5. Still processing
             return PaymentStatusResult(
                 payment_id=payment_id,
                 status=PaymentStatus.PROCESSING,

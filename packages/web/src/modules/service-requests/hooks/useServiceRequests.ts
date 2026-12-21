@@ -91,7 +91,7 @@ export interface UseServiceRequestsReturn {
   submitRequest: () => Promise<boolean>
   prepareForPayment: () => Promise<{ success: boolean; errorMessage?: string }>
   getPaymentMethods: () => Promise<PaymentMethodsResponse | null>
-  initiatePayment: (method: string, phone?: string) => Promise<PaymentInitiateResult | null>
+  initiatePayment: (method: string, phone?: string, providerCode?: string) => Promise<PaymentInitiateResult | null>
   checkPaymentStatus: () => Promise<{ status: string; paid: boolean } | null>
 
   // List actions
@@ -655,14 +655,15 @@ export function useServiceRequests(): UseServiceRequestsReturn {
 
   const initiatePayment = useCallback(async (
     method: string,
-    phone?: string
+    phone?: string,
+    providerCode?: string
   ): Promise<PaymentInitiateResult | null> => {
     if (!currentRequest) return null
 
     try {
       setIsSaving(true)
       setError(null)
-      return await serviceRequestsApi.initiatePayment(currentRequest.id, method, phone)
+      return await serviceRequestsApi.initiatePayment(currentRequest.id, method, phone, providerCode)
     } catch (err) {
       handleError(err)
       return null

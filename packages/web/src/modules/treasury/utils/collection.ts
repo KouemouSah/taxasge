@@ -8,6 +8,8 @@ import type {
   CollectionOverview,
   EntityBankAccount,
   GatewayReviewItem,
+  ElectronicPaymentMethod,
+  PaymentMethodRoute,
   PaymentProviderStatus,
   ReviewResolution,
 } from '../types/collection';
@@ -28,6 +30,7 @@ export const COLLECTION_ERROR_CODES = [
   'PURPOSE_REQUIRED',
   'PRIMARY_NEEDS_ACTIVE_PURPOSE',
   'FIELD_NOT_EDITABLE',
+  'PROVIDER_NOT_FOUND',
 ] as const;
 
 /** Codes of the review / manual matching endpoints (F1). */
@@ -131,4 +134,47 @@ export function missingSecrets(p: Pick<PaymentProviderStatus, 'secrets'>): strin
   return Object.entries(p.secrets)
     .filter(([, present]) => !present)
     .map(([role]) => role);
+}
+
+// ------------------------------------------------- method routing (F6b)
+
+export const ELECTRONIC_METHODS: readonly ElectronicPaymentMethod[] = ['mobile_money', 'card', 'bank_transfer'];
+export const ROUTE_PRIORITY_MIN = 1;
+export const ROUTE_PRIORITY_MAX = 999;
+
+export interface MethodRouteGroup {
+  method: ElectronicPaymentMethod;
+  /** by priority, then provider code */
+  routes: PaymentMethodRoute[];
+  /** false = the method is not offered to citizens */
+  offered: boolean;
+}
+
+/** Routes grouped per electronic method (every method listed, even without routes). */
+export function groupRoutesByMethod(routes: PaymentMethodRoute[]): MethodRouteGroup[] {
+  return ELECTRONIC_METHODS.map((method) => {
+    const list = routes
+      .filter((r) => r.payment_method === method)
+      .sort((a, b) => a.priority - b.priority || a.provider_code.localeCompare(b.provider_code));
+    return { method, routes: list, offered: list.some((r) => r.ready) };
+  });
+}
+
+/** Valid route priority (integer 1..999) or null. */
+export function parseRoutePriority(value: string): number | null {
+  if (!/^\d{1,3}$/.test(value.trim())) return null;
+  const n = Number(value.trim());
+  return n >= ROUTE_PRIORITY_MIN && n <= ROUTE_PRIORITY_MAX ? n : null;
+}
+
+/** Apply one route change to a list (optimistic update). */
+export function applyRouteChange(
+  routes: PaymentMethodRoute[],
+  change: Pick<PaymentMethodRoute, 'payment_method' | 'provider_code' | 'priority' | 'is_active'>,
+): PaymentMethodRoute[] {
+  return routes.map((r) =>
+    r.payment_method === change.payment_method && r.provider_code === change.provider_code
+      ? { ...r, priority: change.priority, is_active: change.is_active, ready: change.is_active ? r.ready : false }
+      : r,
+  );
 }

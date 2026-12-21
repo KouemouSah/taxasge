@@ -86,6 +86,8 @@ export async function initiatePayment(params: {
   payment_method: string;
   selected_obligation_ids: string[];
   phone_number?: string;
+  /** Wallet chosen when the method `requires_provider_choice` (F6b). */
+  provider_code?: string;
   wizard_session_id?: string;
 }): Promise<BundlePaymentResult> {
   return apiPost<BundlePaymentResult>(API_ENDPOINTS.bundleWorkflow.initiatePayment, params);
@@ -142,7 +144,7 @@ export async function payInstallment(
   licenseId: string,
   planId: string,
   seq: number,
-  params: { payment_method: string; phone_number?: string },
+  params: { payment_method: string; phone_number?: string; provider_code?: string },
 ): Promise<BundlePaymentResult> {
   return apiPost<BundlePaymentResult>(
     API_ENDPOINTS.licencePayments.payInstallment(licenseId, planId, seq),

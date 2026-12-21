@@ -440,6 +440,9 @@ class _FakeGateway:
     def get_webhook_signature_header(self):
         return "X-Sig"
 
+    def get_webhook_routing_code(self):
+        return "ECOBANK"
+
     def verify_webhook_signature(self, body, sig):
         exp = hmac.new(self.webhook_secret.encode(), body, hashlib.sha256).hexdigest()
         return hmac.compare_digest(exp, sig)

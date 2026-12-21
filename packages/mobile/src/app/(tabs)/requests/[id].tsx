@@ -500,6 +500,10 @@ export default function RequestDetailScreen() {
               // Refresh detail view shortly after — backend will have updated
               // payment_status to 'processing'.
               setTimeout(() => { void refetch(); }, 2500);
+            } else if (outcome.kind === 'awaiting') {
+              // F6b — phone approval / merchant code: waiting screen with
+              // instructions + countdown; back returns here (retry CTA).
+              router.push(outcome.href as never);
             } else if (outcome.kind === 'agent_validation') {
               const messageKey =
                 outcome.messageKey === 'cash' ? 'payments.retry.cashPending'

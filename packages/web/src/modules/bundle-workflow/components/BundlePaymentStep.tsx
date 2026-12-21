@@ -9,6 +9,8 @@ import { InstallmentPlanCard } from './InstallmentPlanCard'
 import { InstallmentPlanPicker } from './InstallmentPlanPicker'
 import { PaymentMethodSelector } from './PaymentMethodSelector'
 import type { UseBundleWizardReturn } from '../hooks/useBundleWizard'
+import type { BundlePaymentResult } from '../types'
+import { walletWaitUrl } from '@/modules/payments/utils/payment-flow'
 import { formatXAF, toLang } from '../utils/format'
 
 interface BundlePaymentStepProps {
@@ -42,6 +44,21 @@ const labels = {
 
 export function BundlePaymentStep({ wizard, locale }: BundlePaymentStepProps) {
   const lang = toLang(locale)
+
+  // Mobile wallet flows have no checkout page: hand over to the waiting
+  // screen; "Try again" returns to the company page.
+  const payThen = (run: () => Promise<BundlePaymentResult | null>) => async () => {
+    const result = await run()
+    if (!result) return
+    const companyId = wizard.selectedCompany?.id
+    const url = walletWaitUrl({
+      locale,
+      requestId: result.serviceRequestId,
+      initiation: result,
+      backPath: companyId ? `/${locale}/dashboard/empresas/${companyId}` : null,
+    })
+    if (url) window.location.assign(url)
+  }
 
   if (!wizard.licenseData) return null
 
@@ -129,8 +146,11 @@ export function BundlePaymentStep({ wizard, locale }: BundlePaymentStepProps) {
       <PaymentMethodSelector
         method={wizard.paymentMethod}
         phone={wizard.phoneNumber}
+        methods={wizard.paymentOptions?.paymentMethods}
+        providerCode={wizard.providerCode}
         onMethodChange={wizard.setPaymentMethod}
         onPhoneChange={wizard.setPhoneNumber}
+        onProviderChange={wizard.setProviderCode}
         locale={locale}
         idPrefix="bundle-pay"
       />
@@ -138,7 +158,7 @@ export function BundlePaymentStep({ wizard, locale }: BundlePaymentStepProps) {
       <BundleErrorAlert
         error={wizard.apiError}
         locale={locale}
-        onRetry={wizard.retryPayment}
+        onRetry={payThen(wizard.retryPayment)}
         onBack={wizard.goBack}
         onClear={wizard.clearError}
       />
@@ -146,7 +166,7 @@ export function BundlePaymentStep({ wizard, locale }: BundlePaymentStepProps) {
       <Button
         className="h-12 w-full text-base"
         disabled={!wizard.canGoNext || wizard.isPaymentProcessing}
-        onClick={wizard.submitPayment}
+        onClick={payThen(wizard.submitPayment)}
       >
         <CreditCard className="mr-2 h-5 w-5" />
         {plan || firstTranche !== null ? labels.payTranche[lang] : labels.pay[lang]}{' '}

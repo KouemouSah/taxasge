@@ -9,11 +9,11 @@ import { AppState, type AppStateStatus } from 'react-native';
 
 import * as paymentsApi from './payments-api';
 import {
-  TERMINAL_PAYMENT_STATUSES,
   type PaymentStatus,
   type PaymentsListFilters,
   type RetryPaymentRequest,
 } from '../types/payments.types';
+import { isAwaitingSettled } from '../utils/payment-flow';
 
 export const PAYMENTS_QUERY_KEYS = {
   list: ['payments'] as const,
@@ -73,7 +73,8 @@ interface UsePaymentStatusPollingOptions {
 /**
  * Polls `GET /service-requests/{requestId}/payment/status` while the payment
  * is in a non-terminal state. Stops automatically when the backend reports
- * `completed | failed | cancelled | refunded`, or after `maxAttempts` refetches.
+ * `completed | failed | cancelled | refunded` (request, or F6b latest payment
+ * via `last_payment_status`), or after `maxAttempts` refetches.
  *
  * Battery / data-plan friendly:
  * - Pauses while the screen is blurred (navigation away) via `useFocusEffect`.
@@ -119,7 +120,10 @@ export function usePaymentStatusPolling(
     refetchInterval: (query) => {
       if (!isActive) return false;
       const data = query.state.data;
-      if (data && TERMINAL_PAYMENT_STATUSES.has(data.status)) return false;
+      // Terminal request status, or (F6b) the latest electronic payment
+      // settled — completed / refused / expired — whose verdict wins over an
+      // older request status left by a previous attempt.
+      if (data && isAwaitingSettled(data)) return false;
       const fetchCount = query.state.dataUpdateCount + query.state.errorUpdateCount;
       if (fetchCount >= maxAttempts) return false;
       return intervalMs;

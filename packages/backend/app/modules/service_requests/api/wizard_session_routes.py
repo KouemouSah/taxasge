@@ -678,6 +678,7 @@ async def initiate_session_payment(
             user_name=f"{getattr(current_user, 'first_name', '') or ''} {getattr(current_user, 'last_name', '') or ''}".strip(),
             treasury_location_id=body.treasury_location_id,
             return_url=body.return_url,
+            provider_code=body.provider_code,
         )
 
         logger.info(

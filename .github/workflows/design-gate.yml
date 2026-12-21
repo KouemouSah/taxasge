@@ -84,11 +84,13 @@ jobs:
       # mission templates moved to i18n), inspector 47 / 1.
       # 2026-12-20 (mission statistics M6): web 4012 / 444 (raw colours of the
       # mission detail actions replaced by tokens).
+      # 2026-12-21 (mobile money routing F6b): web 4004 / 444, mobile 286 / 1
+      # (payment result screens moved to theme tokens).
       - name: audit all packages
         env:
-          WEB_MAX_ERRORS: '4012'
+          WEB_MAX_ERRORS: '4004'
           WEB_MAX_WARNINGS: '444'
-          MOBILE_MAX_ERRORS: '288'
+          MOBILE_MAX_ERRORS: '286'
           MOBILE_MAX_WARNINGS: '1'
           INSPECTOR_MAX_ERRORS: '47'
           INSPECTOR_MAX_WARNINGS: '1'

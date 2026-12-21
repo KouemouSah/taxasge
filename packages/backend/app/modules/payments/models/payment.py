@@ -34,7 +34,7 @@ class PaymentMethod(str, Enum):
     """Méthode de paiement — matches DB payment_method_enum"""
     BANK_TRANSFER = "bank_transfer"  # Virement bancaire
     CARD = "card"                    # Carte bancaire
-    MOBILE_MONEY = "mobile_money"    # Mobile money (BANGE)
+    MOBILE_MONEY = "mobile_money"    # Mobile money (routed: payment_method_routes)
     CASH = "cash"                    # Espèces
     CHECK = "check"                  # Chèque
 

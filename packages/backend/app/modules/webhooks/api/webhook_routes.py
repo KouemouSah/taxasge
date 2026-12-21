@@ -70,6 +70,11 @@ async def _handle_gateway_webhook(bank_code: str, request: Request, db) -> Dict[
     """Verify, parse and hand a bank notification to the reconciliation."""
     gateway_proc = payment_processor_registry.get_gateway_by_bank_code(bank_code)
     if not gateway_proc:
+        # Config-driven provider (F6b): its profile carries the signature
+        # spec, source IPs and replay window.
+        connector = await _config_driven_connector(db, bank_code)
+        if connector is not None:
+            return await _handle_connector_webhook(connector, request, db)
         logger.warning(f"Webhook received for unconfigured bank: {bank_code}")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                             detail="No gateway configured for this bank")
@@ -103,8 +108,10 @@ async def _handle_gateway_webhook(bank_code: str, request: Request, db) -> Dict[
                             detail="Invalid webhook payload")
 
     provider = str(data.bank_code or "").upper()
-    if provider not in BANK_TRANSACTION_CODES:
-        # Never re-label an unknown bank as another one.
+    if provider not in BANK_TRANSACTION_CODES \
+            and provider != gateway.get_webhook_routing_code().upper():
+        # Never re-label an unknown bank as another one. A provider outside
+        # the ledger (the simulator) is accepted only on its own route.
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="Unknown bank code")
     if not data.bank_reference:
@@ -119,8 +126,7 @@ async def _handle_gateway_webhook(bank_code: str, request: Request, db) -> Dict[
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                                 detail="Event date in the future")
 
-    try:
-        out = await GatewayReconciliationService.process_event(db, GatewayEvent(
+    return await _reconcile(db, bank_code, GatewayEvent(
             provider=provider,
             provider_reference=str(data.bank_reference),
             status=normalize_gateway_status(data.status),
@@ -133,6 +139,68 @@ async def _handle_gateway_webhook(bank_code: str, request: Request, db) -> Dict[
             account_holder_name=data.account_holder_name,
             raw=payload_dict,
         ))
+
+
+async def _config_driven_connector(db, code: str):
+    """ConfigDrivenConnector of an ENABLED config-driven provider, else None."""
+    from app.modules.payments.services.connectors.config_driven import ConfigDrivenConnector
+    from app.modules.payments.services.connectors.provider_service import _environment, parse_profile
+    row = await db.fetchrow("SELECT profile FROM payment_providers WHERE code = $1", code)
+    if row is None:
+        return None
+    try:
+        profile = parse_profile(row["profile"])
+    except Exception:
+        logger.error(f"{code} webhook: invalid provider profile")
+        return None
+    if profile.integration != "config_driven" or not profile.enabled_in(_environment()):
+        return None
+    return ConfigDrivenConnector(code, profile, _environment())
+
+
+async def _handle_connector_webhook(connector, request: Request, db) -> Dict[str, Any]:
+    from app.core.client_ip import get_client_ip
+    from app.modules.payments.services.connectors.base import (
+        NotificationRejected,
+        ProviderNotConfigured,
+    )
+    body_bytes = await request.body()
+    if len(body_bytes) > MAX_WEBHOOK_BODY:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                            detail="Payload too large")
+    try:
+        n = connector.verify_notification(body_bytes, dict(request.headers), get_client_ip(request))
+    except ProviderNotConfigured:
+        logger.error(f"{connector.code} webhook rejected: provider not fully configured")
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Webhook not available")
+    except NotificationRejected as e:
+        logger.warning(f"{connector.code} webhook rejected: {e}")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                            detail="Invalid webhook notification")
+    occurred_at = n.occurred_at
+    if occurred_at is not None:
+        if occurred_at.tzinfo is None:
+            occurred_at = occurred_at.replace(tzinfo=timezone.utc)
+        if occurred_at > datetime.now(timezone.utc) + MAX_FUTURE_SKEW:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="Event date in the future")
+    return await _reconcile(db, connector.code, GatewayEvent(
+        provider=connector.code,
+        provider_reference=n.provider_reference,
+        status=n.status,
+        source="webhook",
+        merchant_reference=str(n.merchant_reference) if n.merchant_reference else None,
+        amount=n.amount,
+        currency=n.currency,
+        occurred_at=occurred_at,
+        raw=n.raw,
+    ))
+
+
+async def _reconcile(db, bank_code: str, event: GatewayEvent) -> Dict[str, Any]:
+    try:
+        out = await GatewayReconciliationService.process_event(db, event)
     except (asyncpg.LockNotAvailableError, asyncpg.QueryCanceledError,
             asyncpg.DeadlockDetectedError):
         # Nothing was recorded (rolled back): the bank retries.
@@ -146,7 +214,7 @@ async def _handle_gateway_webhook(bank_code: str, request: Request, db) -> Dict[
                             detail="Processing failed")
 
     logger.info(
-        f"{bank_code} webhook {data.bank_reference}: {out.outcome}"
+        f"{bank_code} webhook {event.provider_reference}: {out.outcome}"
         + (f" ({out.review_reason})" if out.review_reason else "")
     )
     return {

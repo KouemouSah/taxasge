@@ -704,7 +704,7 @@
       "refunded": "Reembolsado"
     },
     "method": {
-      "mobile_money": "BANGE Mobile Money",
+      "mobile_money": "Mobile Money",
       "card": "Tarjeta",
       "bank_transfer": "Transferencia",
       "cash": "Efectivo",
@@ -731,7 +731,8 @@
       "cashPending": "Lleva el efectivo a una ventanilla de Tesorería — recibirás una notificación cuando un agente lo confirme.",
       "checkPending": "Entrega tu cheque en una ventanilla de Tesorería — recibirás una notificación cuando un agente lo confirme.",
       "agentPending": "Hemos notificado a un agente. Recibirás una notificación cuando se confirme el pago.",
-      "unknownResponse": "El pago se inició pero la respuesta fue inesperada. Revisa tu pestaña de Pagos."
+      "unknownResponse": "El pago se inició pero la respuesta fue inesperada. Revisa tu pestaña de Pagos.",
+      "awaiting": "Sigue las instrucciones para completar el pago."
     },
     "result": {
       "checking": "Verificando el pago...",
@@ -743,6 +744,52 @@
       "viewRequest": "Ver solicitud",
       "retry": "Reintentar",
       "goHome": "Volver al inicio"
+    },
+    "phone": {
+      "label": "Número Mobile Money",
+      "placeholder": "+240 222 XXX XXX",
+      "invalid": "Número inválido: 9 cifras que empiezan por 222, 333, 551 o 555, con o sin +240",
+      "pushHint": "Recibirás en este teléfono una solicitud de pago para aprobar."
+    },
+    "provider": {
+      "title": "Elige tu monedero móvil",
+      "flowPush": "Apruebas el pago en tu teléfono",
+      "flowPayer": "Pagas desde tu monedero con un código",
+      "flowRedirect": "Página de pago segura",
+      "a11yOption": "{{name}}: {{hint}}",
+      "required": "Elige un monedero para continuar."
+    },
+    "awaiting": {
+      "confirmOnPhone": "Confirma el pago en tu teléfono",
+      "confirmOnPhoneMasked": "Confirma el pago en tu teléfono ({{phone}})",
+      "pushHint": "Abre la notificación de tu monedero e introduce tu código PIN. Esta pantalla se actualiza sola.",
+      "payFromWallet": "Paga desde tu monedero móvil",
+      "payerHint": "En tu monedero, elige «Pagar a un comercio», introduce el código de comercio y la referencia. Esta pantalla se actualiza sola.",
+      "timeLeft": "Tiempo restante",
+      "countdownA11y": "Quedan unos {{minutes}} minutos",
+      "merchantCode": "Código de comercio",
+      "reference": "Referencia de pago",
+      "ussdCode": "Código USSD",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "copyA11y": "Copiar {{label}}",
+      "checking": "Esperando la confirmación del pago",
+      "completed": "¡Pago realizado!",
+      "failed": "El pago no se completó",
+      "failedHint": "El monedero rechazó el pago. No se ha cobrado nada; puedes intentarlo de nuevo.",
+      "expired": "La solicitud de pago ha caducado",
+      "expiredHint": "No se recibió la confirmación a tiempo. No se ha cobrado nada; vuelve a intentarlo.",
+      "timeout": "Seguimos verificando tu pago",
+      "timeoutHint": "No vuelvas a pagar: recibirás una notificación en cuanto el operador responda.",
+      "retry": "Volver a intentar el pago",
+      "retryA11y": "Volver a la elección del método de pago",
+      "backToCompany": "Volver a mi empresa"
+    },
+    "routingError": {
+      "METHOD_NOT_AVAILABLE": "Este método de pago no está disponible en este momento.",
+      "PROVIDER_REQUIRED": "Elige el monedero móvil con el que deseas pagar.",
+      "PROVIDER_NOT_AVAILABLE": "El monedero elegido no está disponible en este momento.",
+      "PHONE_INVALID": "Número de teléfono no válido (+240 y 9 cifras)."
     }
   },
   "notifications": {

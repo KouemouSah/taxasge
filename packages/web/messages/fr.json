@@ -4933,12 +4933,12 @@
       "pay": "Payer",
       "calculatingTariff": "Calcul du tarif...",
       "tariffError": "Impossible de calculer le tarif. Retournez à l'étape précédente.",
-      "method_mobile_money": "BANGE Mobile Money",
+      "method_mobile_money": "Mobile Money",
       "methodDesc_mobile_money": "Paiement instantané par téléphone",
       "method_card": "Carte bancaire",
       "methodDesc_card": "Visa, Mastercard",
       "method_bank_transfer": "Virement bancaire",
-      "methodDesc_bank_transfer": "Virement BANGE",
+      "methodDesc_bank_transfer": "Virement depuis votre banque",
       "method_cash": "Espèces",
       "methodDesc_cash": "Paiement au guichet (validation par agent)",
       "retry": "Réessayer",
@@ -11581,7 +11581,21 @@
     "retry": "Reessayer la verification",
     "goToList": "Aller a mes demandes",
     "amount": "Montant",
-    "reference": "Reference"
+    "reference": "Reference",
+    "pushTitle": "Confirmez le paiement sur votre téléphone",
+    "pushSubtitlePhone": "Validez la demande envoyée sur votre téléphone ({phone}) avant son expiration.",
+    "pushSubtitle": "Validez la demande envoyée sur votre téléphone avant son expiration.",
+    "timeLeft": "Temps restant : {time}",
+    "payerTitle": "Payez depuis votre portefeuille",
+    "payerSubtitle": "Dans votre portefeuille mobile, payez au code marchand en indiquant la référence. Cette page se mettra à jour seule.",
+    "merchantCode": "Code marchand",
+    "ussdCode": "Code USSD",
+    "copy": "Copier {label}",
+    "copied": "Copié",
+    "waiting": "En attente de la confirmation du paiement…",
+    "expired": "Demande expirée ou annulée",
+    "expiredSubtitle": "Le paiement n'a pas été confirmé à temps. Rien ne vous a été débité : vous pouvez réessayer.",
+    "tryAgain": "Réessayer"
   },
   "userDocuments": {
     "title": "Mes Documents",
@@ -12385,14 +12399,16 @@
         "PAYMENT_NOT_COMPLETED": "Le paiement n'est pas encore complété.",
         "PAYMENT_ALREADY_LINKED": "Le paiement est déjà rattaché à un autre mouvement bancaire.",
         "CURRENCY_MISMATCH": "La devise du crédit ne correspond pas à celle du paiement.",
-        "AMOUNT_MISMATCH": "Le montant du crédit ne correspond pas à celui du paiement."
+        "AMOUNT_MISMATCH": "Le montant du crédit ne correspond pas à celui du paiement.",
+        "PROVIDER_NOT_FOUND": "Prestataire inconnu."
       }
     },
     "toast": {
       "accountCreated": "Compte créé",
       "accountUpdated": "Compte mis à jour",
       "routingUpdated": "Mode d'encaissement mis à jour",
-      "reviewResolved": "Décision enregistrée"
+      "reviewResolved": "Décision enregistrée",
+      "methodRouteUpdated": "Routage mis à jour"
     },
     "banks": {
       "BANGE": "BANGE",
@@ -12529,6 +12545,34 @@
         "apply": "Seulement si rien n'a été payé entre-temps : le paiement est complété.",
         "refund_required": "Le crédit passe en litige et sera remboursé.",
         "link": "Le crédit appartient à un autre paiement déjà complété."
+      }
+    },
+    "methodRoutes": {
+      "title": "Routage des moyens de paiement",
+      "hint": "Les citoyens ne voient qu'un moyen ayant au moins un prestataire prêt ; ils sont essayés par priorité (1 = d'abord).",
+      "method": "Moyen",
+      "provider": "Prestataire",
+      "priority": "Priorité",
+      "flow": "Flux",
+      "state": "État",
+      "active": "Actif",
+      "ready": "Prêt",
+      "notReady": "Pas prêt",
+      "notOffered": "Non proposé aux citoyens : aucun prestataire prêt.",
+      "empty": "Aucune route configurée.",
+      "readOnly": "Lecture seule (permission treasury.manage_settings requise).",
+      "priorityLabel": "Priorité de {provider} pour {method}",
+      "activeLabel": "Activer {provider} pour {method}",
+      "methods": {
+        "mobile_money": "Mobile Money",
+        "card": "Carte bancaire",
+        "bank_transfer": "Virement bancaire"
+      },
+      "flows": {
+        "redirect": "Redirection",
+        "push_request": "Validation sur le téléphone",
+        "payer_initiated": "Paiement par code",
+        "unknown": "Profil invalide"
       }
     }
   },
@@ -12667,6 +12711,21 @@
       "offSite": "Hors site",
       "evidence": "Photos",
       "collected": "Encaissé"
+    }
+  },
+  "paymentFlow": {
+    "walletLabel": "Portefeuille mobile",
+    "walletHint": "Choisissez le portefeuille avec lequel payer.",
+    "flowRedirect": "Page de paiement de la banque",
+    "flowPush": "Validation sur votre téléphone",
+    "flowPayerInitiated": "Paiement depuis votre portefeuille avec un code",
+    "phoneLabel": "Numéro de téléphone",
+    "phoneHint": "Vous recevrez la demande de paiement sur ce numéro (+240, 9 chiffres).",
+    "errors": {
+      "METHOD_NOT_AVAILABLE": "Ce mode de paiement n'est pas disponible pour le moment. Choisissez-en un autre.",
+      "PROVIDER_REQUIRED": "Choisissez le portefeuille mobile avec lequel payer.",
+      "PROVIDER_NOT_AVAILABLE": "Le portefeuille choisi n'est pas disponible pour le moment. Choisissez-en un autre.",
+      "PHONE_INVALID": "Numéro invalide : 9 chiffres commençant par 222, 333, 551 ou 555 (avec ou sans +240)."
     }
   }
 }

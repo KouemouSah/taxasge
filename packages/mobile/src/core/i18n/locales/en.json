@@ -704,7 +704,7 @@
       "refunded": "Refunded"
     },
     "method": {
-      "mobile_money": "BANGE Mobile Money",
+      "mobile_money": "Mobile Money",
       "card": "Card",
       "bank_transfer": "Bank transfer",
       "cash": "Cash",
@@ -742,7 +742,54 @@
       "cashPending": "Bring the cash to a treasury counter — you'll receive a notification once an agent confirms.",
       "checkPending": "Drop off your check at a treasury counter — you'll receive a notification once an agent confirms.",
       "agentPending": "We've notified an agent. You'll receive a notification once your payment is confirmed.",
-      "unknownResponse": "Payment was initiated but the response was unexpected. Check your payments tab."
+      "unknownResponse": "Payment was initiated but the response was unexpected. Check your payments tab.",
+      "awaiting": "Follow the instructions to complete the payment."
+    },
+    "phone": {
+      "label": "Mobile Money number",
+      "placeholder": "+240 222 XXX XXX",
+      "invalid": "Invalid number: 9 digits starting with 222, 333, 551 or 555, with or without +240",
+      "pushHint": "You will receive a payment request to approve on this phone."
+    },
+    "provider": {
+      "title": "Choose your mobile wallet",
+      "flowPush": "You approve the payment on your phone",
+      "flowPayer": "You pay from your wallet with a code",
+      "flowRedirect": "Secure payment page",
+      "a11yOption": "{{name}}: {{hint}}",
+      "required": "Choose a wallet to continue."
+    },
+    "awaiting": {
+      "confirmOnPhone": "Confirm the payment on your phone",
+      "confirmOnPhoneMasked": "Confirm the payment on your phone ({{phone}})",
+      "pushHint": "Open your wallet notification and enter your PIN. This screen updates by itself.",
+      "payFromWallet": "Pay from your mobile wallet",
+      "payerHint": "In your wallet, choose \"Pay a merchant\", enter the merchant code and the reference. This screen updates by itself.",
+      "timeLeft": "Time left",
+      "countdownA11y": "About {{minutes}} minutes left",
+      "merchantCode": "Merchant code",
+      "reference": "Payment reference",
+      "ussdCode": "USSD code",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyA11y": "Copy {{label}}",
+      "checking": "Waiting for the payment confirmation",
+      "completed": "Payment successful!",
+      "failed": "Payment failed",
+      "failedHint": "The wallet refused the payment. Nothing was charged; you can try again.",
+      "expired": "The payment request expired",
+      "expiredHint": "The confirmation did not arrive in time. Nothing was charged; please try again.",
+      "timeout": "We are still checking your payment",
+      "timeoutHint": "Do not pay again: you will be notified as soon as the operator answers.",
+      "retry": "Try the payment again",
+      "retryA11y": "Back to the payment method choice",
+      "backToCompany": "Back to my company"
+    },
+    "routingError": {
+      "METHOD_NOT_AVAILABLE": "This payment method is not available at the moment.",
+      "PROVIDER_REQUIRED": "Choose the mobile wallet you want to pay with.",
+      "PROVIDER_NOT_AVAILABLE": "The chosen wallet is not available at the moment.",
+      "PHONE_INVALID": "Invalid phone number (+240 and 9 digits)."
     }
   },
   "notifications": {

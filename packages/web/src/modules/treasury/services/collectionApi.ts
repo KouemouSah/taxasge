@@ -3,7 +3,8 @@
  * queue (F1).
  *
  * BACKEND:
- *  - /api/v1/treasury/collection/* (payments/api/collection_routes.py)
+ *  - /api/v1/treasury/collection/* (payments/api/collection_routes.py),
+ *    including method-routes (method → provider routing, F6b)
  *  - /api/v1/webhooks/transactions/review[/{id}/resolve] (webhooks/api/webhook_routes.py)
  */
 
@@ -14,6 +15,8 @@ import type {
   CollectionOverview,
   EntityBankAccount,
   GatewayReviewPage,
+  PaymentMethodRoute,
+  PaymentMethodRouteInput,
   PaymentProviderStatus,
   ReviewResolveInput,
   RoutingInput,
@@ -36,6 +39,12 @@ export const collectionApi = {
 
   getProviders: async (): Promise<PaymentProviderStatus[]> =>
     (await apiClient.get<{ providers: PaymentProviderStatus[] }>(`${BASE}/providers`)).data.providers,
+
+  getMethodRoutes: async (): Promise<PaymentMethodRoute[]> =>
+    (await apiClient.get<{ routes: PaymentMethodRoute[] }>(`${BASE}/method-routes`)).data.routes,
+
+  setMethodRoute: async (input: PaymentMethodRouteInput): Promise<PaymentMethodRoute[]> =>
+    (await apiClient.put<{ routes: PaymentMethodRoute[] }>(`${BASE}/method-routes`, input)).data.routes,
 
   getReviews: async (params: { openOnly: boolean; page: number; pageSize: number }): Promise<GatewayReviewPage> =>
     (

@@ -13,6 +13,12 @@ from datetime import datetime, date, time
 from uuid import UUID
 from enum import Enum
 
+from app.modules.payments.models.routing import (
+    PROVIDER_CODE_PATTERN,
+    PaymentInstructions,
+    PaymentProviderOption,
+)
+
 
 # =============================================================================
 # ENUMS
@@ -306,6 +312,8 @@ class PaymentMethodInfoResponse(BaseModel):
     requires_phone: bool
     requires_redirect: bool
     requires_agent_validation: bool
+    providers: List[PaymentProviderOption] = Field(default_factory=list)
+    requires_provider_choice: bool = False
 
 
 class WizardPreparePaymentResponse(BaseModel):
@@ -372,7 +380,9 @@ class WizardPersistResult(BaseModel):
 class WizardInitiatePaymentRequest(BaseModel):
     """Request to atomically persist session + initiate payment."""
     payment_method: str = Field(..., description="Payment method: mobile_money, card, bank_transfer, cash, check")
-    phone_number: Optional[str] = Field(None, description="Phone number (required for mobile_money)")
+    phone_number: Optional[str] = Field(None, description="Payer phone (required when the wallet pushes an approval request)")
+    provider_code: Optional[str] = Field(None, pattern=PROVIDER_CODE_PATTERN,
+                                         description="Wallet chosen when several are offered")
     treasury_location_id: Optional[str] = Field(None, description="Treasury office location ID for cash/check payments")
     return_url: Optional[str] = Field(
         None,
@@ -444,6 +454,7 @@ class WizardInitiatePaymentResponse(BaseModel):
     action_type: Optional[str] = None  # "redirect", "agent_validation_cash", "agent_validation_check"
     message_es: Optional[str] = None
     expires_at: Optional[datetime] = None
+    instructions: Optional[PaymentInstructions] = None
 
     # Workflow capabilities (for frontend navigation)
     requires_appointment: bool = False

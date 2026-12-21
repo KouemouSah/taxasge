@@ -8,7 +8,10 @@ import {
   accountsByEntity,
   allowedResolutions,
   amountGap,
+  applyRouteChange,
   canEntityCollect,
+  groupRoutesByMethod,
+  parseRoutePriority,
   entitiesWithoutRealAccount,
   isMockNumber,
   knownErrorCode,
@@ -16,7 +19,7 @@ import {
   providerHealth,
   routingMode,
 } from '../utils/collection';
-import type { CollectionOverview, EntityBankAccount, PaymentProviderStatus } from '../types/collection';
+import type { CollectionOverview, EntityBankAccount, PaymentMethodRoute, PaymentProviderStatus } from '../types/collection';
 import es from '../../../../messages/es.json';
 import fr from '../../../../messages/fr.json';
 import en from '../../../../messages/en.json';
@@ -148,6 +151,48 @@ describe('i18n', () => {
     const codes = catalogs[lang].treasuryCollection.errors.codes;
     for (const code of [...COLLECTION_ERROR_CODES, ...REVIEW_ERROR_CODES]) {
       expect(typeof codes[code]).toBe('string');
+    }
+  });
+});
+
+describe('method routing (F6b)', () => {
+  const route = (over: Partial<PaymentMethodRoute>): PaymentMethodRoute => ({
+    payment_method: 'mobile_money', provider_code: 'MUNI_DINERO', provider_name: 'Muni Dinero',
+    priority: 10, is_active: true, flow: 'push_request', ready: true, ...over,
+  });
+
+  it('groups every electronic method by priority and flags the ones not offered', () => {
+    const groups = groupRoutesByMethod([
+      route({ provider_code: 'GETESA_MONEY', priority: 20, ready: false }),
+      route({}),
+      route({ payment_method: 'card', provider_code: 'BANGE', flow: 'redirect', ready: false }),
+    ]);
+    expect(groups.map((g) => g.method)).toEqual(['mobile_money', 'card', 'bank_transfer']);
+    expect(groups[0].routes.map((r) => r.provider_code)).toEqual(['MUNI_DINERO', 'GETESA_MONEY']);
+    expect(groups.map((g) => g.offered)).toEqual([true, false, false]);
+    expect(groups[2].routes).toEqual([]);
+  });
+
+  it('accepts priorities 1..999 only', () => {
+    expect(parseRoutePriority('1')).toBe(1);
+    expect(parseRoutePriority(' 999 ')).toBe(999);
+    for (const bad of ['0', '1000', '-1', '1.5', '', 'abc']) expect(parseRoutePriority(bad)).toBeNull();
+  });
+
+  it('applies a change optimistically (a deactivated route is never ready)', () => {
+    const list = [route({}), route({ provider_code: 'GETESA_MONEY' })];
+    const next = applyRouteChange(list, { payment_method: 'mobile_money', provider_code: 'MUNI_DINERO', priority: 5, is_active: false });
+    expect(next[0]).toMatchObject({ priority: 5, is_active: false, ready: false });
+    expect(next[1]).toEqual(list[1]);
+  });
+
+  it('has the routing labels in the 3 languages', () => {
+    type Routes = { methods: Record<string, string>; flows: Record<string, string> };
+    const catalogs = { es, fr, en } as unknown as Record<string, { treasuryCollection: { methodRoutes: Routes } }>;
+    for (const lang of ['es', 'fr', 'en'] as const) {
+      const m = catalogs[lang].treasuryCollection.methodRoutes;
+      for (const k of ['mobile_money', 'card', 'bank_transfer'] as const) expect(m.methods[k]).toBeTruthy();
+      for (const k of ['redirect', 'push_request', 'payer_initiated', 'unknown'] as const) expect(m.flows[k]).toBeTruthy();
     }
   });
 });

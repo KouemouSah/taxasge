@@ -71,6 +71,25 @@ let failedQueue: Array<{
   reject: (error: Error) => void
 }> = []
 
+/** Error carrying the backend business code (detail.code) and HTTP status */
+export type BatchApiError = Error & { code?: string; status?: number }
+
+/**
+ * Builds the thrown error from a failed response. `detail` is either a
+ * string or `{message, code}` (e.g. submit routing refusals 422/409);
+ * the code is kept so callers can map it to a translated message.
+ */
+export async function toApiError(response: Response): Promise<BatchApiError> {
+  const errData = await response.json().catch(() => ({}))
+  const detail = errData?.detail
+  const error = new Error(
+    typeof detail === 'string' ? detail : detail?.message || `HTTP ${response.status}`,
+  ) as BatchApiError
+  if (detail && typeof detail === 'object' && typeof detail.code === 'string') error.code = detail.code
+  error.status = response.status
+  return error
+}
+
 const processQueue = (error: Error | null, token: string | null = null) => {
   failedQueue.forEach((prom) => {
     if (error) {
@@ -195,8 +214,7 @@ class BatchApiClient {
         const retryHeaders = { ...headers, Authorization: `Bearer ${newToken}` }
         const retryResponse = await fetch(url, { ...options, headers: retryHeaders })
         if (!retryResponse.ok) {
-          const errData = await retryResponse.json().catch(() => ({}))
-          throw new Error(errData.detail || `HTTP ${retryResponse.status}`)
+          throw await toApiError(retryResponse)
         }
         if (retryResponse.status === 204) {
           return undefined as unknown as T
@@ -210,15 +228,7 @@ class BatchApiClient {
     }
 
     if (!response.ok) {
-      const errData = await response.json().catch(() => ({}))
-      const error = new Error(
-        typeof errData.detail === 'string'
-          ? errData.detail
-          : errData.detail?.message || `HTTP ${response.status}`
-      ) as Error & { code?: string; status?: number }
-      error.code = errData.detail?.code
-      error.status = response.status
-      throw error
+      throw await toApiError(response)
     }
 
     // Handle 204 No Content

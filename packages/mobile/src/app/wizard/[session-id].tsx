@@ -37,6 +37,11 @@ import { StepAppointment } from '@modules/wizard/components/step-appointment';
 import { StepSiteSelection } from '@modules/wizard/components/step-site-selection';
 import { StepPayment } from '@modules/wizard/components/step-payment';
 import { StepConfirmation } from '@modules/wizard/components/step-confirmation';
+import {
+  awaitingRouteParams,
+  nextStepAfterInitiation,
+  paymentResultHref,
+} from '@modules/payments/utils/payment-flow';
 import type { DocumentPreview, InitiatePaymentResult, WorkflowStepConfig } from '@modules/wizard';
 import {
   useWorkflowTranslations,
@@ -411,6 +416,17 @@ export default function WizardSessionScreen() {
             isSaving={isSaving}
             onPaymentComplete={(result) => {
               setPaymentResult(result);
+              // Phone approval / merchant-code flows (F6b): no redirect — the
+              // payment-result screen shows the instructions, the countdown
+              // and polls the status (never the phone number in the URL).
+              const next = nextStepAfterInitiation(result);
+              if (next.kind === 'await' && result.service_request_id) {
+                router.replace(paymentResultHref(awaitingRouteParams(result.service_request_id, next, {
+                  sessionId,
+                  paymentId: result.payment_id,
+                })) as never);
+                return;
+              }
               // For gateway-redirect flows (BANGE Mobile Money) the user is now
               // either still in the in-app browser or has just been deep-linked
               // back to the app. Either way, send them straight to the

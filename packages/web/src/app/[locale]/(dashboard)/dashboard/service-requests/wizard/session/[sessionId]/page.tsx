@@ -87,6 +87,14 @@ import { getLocalizedField } from '@/core/utils/i18n-helpers'
 import { useWorkflowTranslations, stepTitleKey, optionLabelKey, optionDescKey, workflowNameKey } from '@/hooks/use-workflow-translations'
 import type { CitizenSummaryResponse } from '@/modules/service-requests/types'
 import { useLocationsByEntity } from '@/modules/entity-locations/hooks'
+import { WalletProviderFields } from '@/modules/payments/components/WalletProviderFields'
+import { isRoutingErrorCode } from '@/modules/payments/types/routing'
+import {
+  canSubmitElectronic,
+  phoneToSend,
+  providerCodeToSend,
+  walletWaitUrl,
+} from '@/modules/payments/utils/payment-flow'
 
 // ============================================================================
 // WIZARD STEPS (computed from session state)
@@ -177,6 +185,7 @@ export default function SessionWizardPage() {
   const locale = (params.locale as string) || 'es'
   const sessionId = params.sessionId as string
   const t = useTranslations('service_requests')
+  const tFlow = useTranslations('paymentFlow')
 
   // Wizard session hook
   const {
@@ -216,12 +225,17 @@ export default function SessionWizardPage() {
   // Payment method selection state
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string | null>(null)
   const [paymentPhone, setPaymentPhone] = useState('')
+  const [paymentProvider, setPaymentProvider] = useState<string | null>(null)
   const [isPaymentProcessing, setIsPaymentProcessing] = useState(false)
   const [paymentError, setPaymentError] = useState<string | null>(null)
   const [treasuryLocationId, setTreasuryLocationId] = useState<string | null>(null)
 
   // Treasury location selector for cash/check payments
   const isManualPayment = selectedPaymentMethod === 'cash' || selectedPaymentMethod === 'check'
+  const selectedMethodInfo = useMemo(
+    () => paymentResult?.paymentMethods.find((m) => m.code === selectedPaymentMethod) ?? null,
+    [paymentResult?.paymentMethods, selectedPaymentMethod],
+  )
   const { data: treasuryLocations } = useLocationsByEntity('TESORO', isManualPayment)
 
   // Auto-select treasury location matching citizen's city
@@ -458,8 +472,8 @@ export default function SessionWizardPage() {
 
   const handleInitiatePayment = useCallback(async () => {
     if (!selectedPaymentMethod || !paymentResult?.readyForPayment) return
-    // Mobile money requires phone number
-    if (selectedPaymentMethod === 'mobile_money' && !paymentPhone.trim()) return
+    // Wallet choice / payer phone as required by the serving providers (F6b)
+    if (!canSubmitElectronic(selectedMethodInfo, paymentProvider, paymentPhone)) return
 
     setIsPaymentProcessing(true)
     setPaymentError(null)
@@ -468,11 +482,18 @@ export default function SessionWizardPage() {
       // Single atomic call: persist session + initiate payment
       const result = await initiatePayment(
         selectedPaymentMethod,
-        selectedPaymentMethod === 'mobile_money' ? paymentPhone.trim() : undefined,
-        isManualPayment ? (treasuryLocationId ?? undefined) : undefined
+        phoneToSend(selectedMethodInfo, paymentPhone),
+        isManualPayment ? (treasuryLocationId ?? undefined) : undefined,
+        providerCodeToSend(selectedMethodInfo, paymentProvider),
       )
 
       if (!result?.success) {
+        // Routing refusal (wallet / phone / method availability) → stay here
+        if (isRoutingErrorCode(result?.errorCode)) {
+          setPaymentError(tFlow(`errors.${result.errorCode}`))
+          return
+        }
+
         const errorMsg = result?.error ||
           (locale === 'es'
             ? 'Error al procesar el pago. Intente de nuevo.'
@@ -514,13 +535,27 @@ export default function SessionWizardPage() {
         setManualPaymentResult(result)
       }
 
-      // 1. BANGE electronic payment - redirect to gateway
+      // 1. Bank checkout page - redirect to gateway
       if (result.redirectUrl) {
         window.location.href = result.redirectUrl
         return
       }
 
-      // 2. ALL other flows (manual + completed) → advance to confirmation step
+      // 2. Mobile wallet (phone approval / merchant code) - waiting screen
+      const waitUrl = walletWaitUrl({
+        locale,
+        requestId: result.serviceRequestId,
+        initiation: result,
+        backPath: result.serviceRequestId
+          ? `/${locale}/dashboard/service-requests/${result.serviceRequestId}/wizard`
+          : null,
+      })
+      if (waitUrl) {
+        router.push(waitUrl)
+        return
+      }
+
+      // 3. ALL other flows (manual + completed) → advance to confirmation step
       const confirmIdx = steps.findIndex(s => s.type === 'confirmation')
       if (confirmIdx >= 0) {
         setCurrentStepIndex(confirmIdx)
@@ -561,9 +596,12 @@ export default function SessionWizardPage() {
     }
   }, [
     selectedPaymentMethod,
+    selectedMethodInfo,
+    paymentProvider,
     paymentPhone,
     paymentResult,
     initiatePayment,
+    tFlow,
     router,
     locale,
     steps,
@@ -1338,6 +1376,7 @@ export default function SessionWizardPage() {
                               type="button"
                               onClick={() => {
                                 setSelectedPaymentMethod(method.code)
+                                setPaymentProvider(null)
                                 setPaymentError(null)
                               }}
                               className={`flex items-center gap-3 p-4 rounded-lg border-2 text-left transition-colors ${
@@ -1402,26 +1441,19 @@ export default function SessionWizardPage() {
                         </div>
                       )}
 
-                      {/* Phone number for mobile money */}
-                      {selectedPaymentMethod === 'mobile_money' && (
-                        <div className="space-y-2">
-                          <Label htmlFor="payment-phone">
-                            {locale === 'es'
-                              ? 'Numero de telefono'
-                              : locale === 'fr'
-                                ? 'Numero de telephone'
-                                : 'Phone number'}
-                          </Label>
-                          <Input
-                            id="payment-phone"
-                            type="tel"
-                            value={paymentPhone}
-                            onChange={(e) => setPaymentPhone(e.target.value)}
-                            placeholder="+240 222 123 456"
-                            className="max-w-[300px]"
-                          />
-                        </div>
-                      )}
+                      {/* Wallet choice + payer phone (as the serving providers require) */}
+                      <WalletProviderFields
+                        method={selectedMethodInfo}
+                        providerCode={paymentProvider}
+                        onProviderChange={(code) => {
+                          setPaymentProvider(code)
+                          setPaymentError(null)
+                        }}
+                        phone={paymentPhone}
+                        onPhoneChange={setPaymentPhone}
+                        disabled={isPaymentProcessing}
+                        idPrefix="session-payment"
+                      />
 
                       {/* Payment error */}
                       {paymentError && (
@@ -1438,7 +1470,7 @@ export default function SessionWizardPage() {
                         disabled={
                           isPaymentProcessing ||
                           !selectedPaymentMethod ||
-                          (selectedPaymentMethod === 'mobile_money' && !paymentPhone.trim())
+                          !canSubmitElectronic(selectedMethodInfo, paymentProvider, paymentPhone)
                         }
                         className="w-full sm:w-auto min-w-[200px]"
                       >

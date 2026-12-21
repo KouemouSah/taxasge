@@ -298,13 +298,15 @@ def test_create_collector_payment_one_payment_and_allocations(monkeypatch):
         requires_action = True
         action_type = "agent_validation_cash"
         error = None
+        expires_at = None
+        metadata = {}
 
     class _Registry:
         async def initiate_payment(self, _conn, ctx):
             calls.append(ctx)
             return _Result()
 
-    monkeypatch.setattr(reg_mod, "PaymentProcessorRegistry", _Registry)
+    monkeypatch.setattr(reg_mod, "payment_processor_registry", _Registry())
     conn = FakeConn()
     lines = [
         {"id": uuid4(), "fee_type": "tesoro", "beneficiary_entity_code": "TESORO",

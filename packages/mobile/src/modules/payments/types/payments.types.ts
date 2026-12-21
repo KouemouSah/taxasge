@@ -84,6 +84,23 @@ export interface PaymentStatusPolled {
   currency: string;
   payment_method: string | null;
   completed_at: string | null;
+  /**
+   * F6b — status of the latest electronic payment of the request, re-checked
+   * with its provider on each poll (throttled server-side). `cancelled` means
+   * the phone approval request expired: the payer must try again.
+   */
+  last_payment_status?: PaymentStatus | null;
+  gateway_flow?: GatewayFlow | null;
+  /** ISO — deadline of the open approval request / payment. */
+  expires_at?: string | null;
+  /**
+   * F6b — payer instructions rebuilt SERVER-SIDE (payment row + provider
+   * profile) while the latest payment is pending/processing; the ONLY source
+   * of merchant code / reference / USSD on the waiting screen (never route
+   * params: a crafted deep link must not display another merchant code).
+   * `payer_phone_masked` is null here.
+   */
+  instructions?: PaymentInstructions | null;
 }
 
 export interface PaymentsListFilters {
@@ -101,6 +118,66 @@ export const TERMINAL_PAYMENT_STATUSES: ReadonlySet<PaymentStatus> = new Set([
 ]);
 
 // ---------------------------------------------------------------------------
+// Provider routing (phase F6b) — backend `payments/models/routing.py`
+// ---------------------------------------------------------------------------
+
+/**
+ * How the payer completes an electronic payment:
+ * - `redirect`: checkout page (bank / BANGE) opened in the browser;
+ * - `push_request`: the wallet pushes an approval request to the phone;
+ * - `payer_initiated`: the payer pays from the wallet with merchant code + reference.
+ */
+export type GatewayFlow = 'redirect' | 'push_request' | 'payer_initiated';
+
+/** Mirrors `PaymentProviderOption` — a ready provider serving a method. */
+export interface PaymentProviderOption {
+  code: string;
+  name: string;
+  flow: GatewayFlow;
+  push_timeout_seconds: number | null;
+}
+
+/** Mirrors `PaymentInstructions` — next step when there is no checkout page. */
+export interface PaymentInstructions {
+  flow: GatewayFlow;
+  payment_reference: string | null;
+  payer_phone_masked: string | null;
+  merchant_code: string | null;
+  ussd_code: string | null;
+}
+
+/**
+ * `action_type` of the initiation responses. `wait_confirmation` and
+ * `payer_instructions` carry NO redirect_url (F6b).
+ */
+export type PaymentActionType =
+  | 'redirect'
+  | 'wait_confirmation'
+  | 'payer_instructions'
+  | 'agent_validation'
+  | 'agent_validation_cash'
+  | 'agent_validation_check';
+
+/** Routing refusals the payer can act on (translated client-side by code). */
+export const PAYMENT_ROUTING_ERROR_CODES = [
+  'METHOD_NOT_AVAILABLE',
+  'PROVIDER_REQUIRED',
+  'PROVIDER_NOT_AVAILABLE',
+  'PHONE_INVALID',
+] as const;
+export type PaymentRoutingErrorCode = (typeof PAYMENT_ROUTING_ERROR_CODES)[number];
+
+/** The method fields the wallet chooser / phone rule depend on. */
+export interface RoutedPaymentMethod {
+  /** True when at least one serving provider pushes an approval request. */
+  requires_phone: boolean;
+  /** Ready providers serving this method (empty for cash/check). */
+  providers?: PaymentProviderOption[];
+  /** Several wallets: the payer must pick one and send `provider_code`. */
+  requires_provider_choice?: boolean;
+}
+
+// ---------------------------------------------------------------------------
 // Retry payment (POST /service-requests/{id}/payment/initiate)
 // ---------------------------------------------------------------------------
 
@@ -108,7 +185,7 @@ export const TERMINAL_PAYMENT_STATUSES: ReadonlySet<PaymentStatus> = new Set([
  * Mirrors backend `PaymentMethodInfo` (routes.py:1294). One entry per active
  * payment processor in the backend registry.
  */
-export interface RequestPaymentMethodInfo {
+export interface RequestPaymentMethodInfo extends RoutedPaymentMethod {
   code: PaymentMethod;
   label_es: string;
   label_en: string;
@@ -134,13 +211,16 @@ export interface RetryPaymentRequest {
   payment_method: PaymentMethod;
   phone_number?: string;
   return_url?: string;
+  /** Wallet chosen when `requires_provider_choice` (F6b). */
+  provider_code?: string;
 }
 
 /**
  * Response of `POST /service-requests/{id}/payment/initiate`. Mirrors backend
- * `PaymentInitiateResponse`. `redirect_url` is set for BANGE methods,
- * `action_type='agent_validation'` for cash/check (the citizen waits for an
- * agent to confirm reception).
+ * `PaymentInitiateResponse`. `action_type` drives the next
+ * step: `redirect` (open redirect_url), `wait_confirmation` /
+ * `payer_instructions` (F6b, no redirect — see `instructions`),
+ * `agent_validation` for cash/check.
  */
 export interface RetryPaymentResponse {
   success: boolean;
@@ -148,9 +228,15 @@ export interface RetryPaymentResponse {
   payment_reference?: string | null;
   payment_status?: PaymentStatus | null;
   redirect_url?: string | null;
-  action_type?: 'redirect' | 'agent_validation' | string | null;
+  action_type?: PaymentActionType | string | null;
   requires_action?: boolean;
   message_es?: string | null;
   message_fr?: string | null;
   message_en?: string | null;
+  /** ISO — deadline of the payment / phone approval request. */
+  expires_at?: string | null;
+  /** Routing / gateway error code when `success` is false. */
+  error?: string | null;
+  /** F6b — set for `wait_confirmation` / `payer_instructions`. */
+  instructions?: PaymentInstructions | null;
 }

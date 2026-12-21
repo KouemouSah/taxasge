@@ -3,6 +3,11 @@
  * Every field name matches backend snake_case response exactly.
  */
 
+import type {
+  PaymentInstructions,
+  RequestPaymentMethodInfo,
+} from '@modules/payments/types/payments.types';
+
 export enum BundleStep {
   COMPANY_IDENTIFICATION = 0,
   DOCUMENT_UPLOAD = 1,
@@ -22,7 +27,8 @@ export const BUNDLE_STEP_LABELS: Record<number, Record<string, string>> = {
 };
 
 export type ProcessingMode = 'per_line' | 'consolidated';
-export type PaymentMethod = 'mobile_money' | 'cash' | 'card';
+/** Licence payment methods: counter (cash) + electronic methods served by a ready provider. */
+export type PaymentMethod = 'mobile_money' | 'cash' | 'card' | 'bank_transfer';
 
 // ---------------------------------------------------------------------------
 // Company — matches _format_company() in bundle_workflow_service.py
@@ -136,7 +142,12 @@ export interface BundlePaymentResult {
   payment_reference: string;
   redirect_url?: string;
   requires_action?: boolean;
+  /** redirect | wait_confirmation | payer_instructions | agent_validation */
   action_type?: string;
+  /** ISO — deadline of the payment / phone approval request (F6b). */
+  expires_at?: string | null;
+  /** F6b — next step when there is no checkout page (phone approval / merchant code). */
+  instructions?: PaymentInstructions | null;
   total_amount: number;
   obligations_count: number;
   processing_mode: string;
@@ -263,4 +274,10 @@ export interface LicencePaymentOptions {
   obligations_in_payment: number;
   installments: InstallmentOptions;
   active_plan: InstallmentPlan | null;
+  /**
+   * F6b — same routed list as every payment screen (`citizen_methods_info`):
+   * manual methods + electronic methods with a READY provider, each with its
+   * `providers` and `requires_provider_choice`.
+   */
+  payment_methods: RequestPaymentMethodInfo[];
 }

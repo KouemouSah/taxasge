@@ -92,6 +92,14 @@ import {
   getVisiblePassportSteps,
 } from '@/modules/service-requests'
 import { PaymentMethod } from '@/types/payment'
+import { WalletProviderFields } from '@/modules/payments/components/WalletProviderFields'
+import { isRoutingErrorCode } from '@/modules/payments/types/routing'
+import {
+  canSubmitElectronic,
+  phoneToSend,
+  providerCodeToSend,
+  walletWaitUrl,
+} from '@/modules/payments/utils/payment-flow'
 
 // Use shared constants from types/index.ts
 // NOTE: WIZARD_STEPS is now computed dynamically based on isMinor and solicitudType
@@ -117,6 +125,7 @@ export default function PassportWizardPage() {
   const locale = (params.locale as string) || 'es'
   const requestId = params.id as string
   const t = useTranslations('service_requests')
+  const tFlow = useTranslations('paymentFlow')
 
   // Local wizard state
   const [currentStepIndex, setCurrentStepIndex] = useState(0)
@@ -180,6 +189,7 @@ export default function PassportWizardPage() {
   // Payment state
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethod | null>(null)
   const [phoneNumber, setPhoneNumber] = useState('')
+  const [paymentProvider, setPaymentProvider] = useState<string | null>(null)
   const [isProcessingPayment, setIsProcessingPayment] = useState(false)
   const [paymentComplete, setPaymentComplete] = useState(false)
   const [availablePaymentMethods, setAvailablePaymentMethods] = useState<PaymentMethodInfo[]>([])
@@ -888,12 +898,24 @@ export default function PassportWizardPage() {
 
   const handlePayment = async () => {
     if (!selectedPaymentMethod) return
+    const methodInfo = availablePaymentMethods.find((m) => m.code === selectedPaymentMethod) ?? null
+    if (!canSubmitElectronic(methodInfo, paymentProvider, phoneNumber)) return
 
     setIsProcessingPayment(true)
     setPendingPaymentResult(null)
     setPaymentMethodsError(null) // Clear any previous errors
     try {
-      const result = await initiatePayment(selectedPaymentMethod, phoneNumber)
+      const result = await initiatePayment(
+        selectedPaymentMethod,
+        phoneToSend(methodInfo, phoneNumber),
+        providerCodeToSend(methodInfo, paymentProvider),
+      )
+      if (result && !result.success && isRoutingErrorCode(result.error)) {
+        // Wallet / phone / method availability refusal (F6b): stay on the step
+        setIsProcessingPayment(false)
+        setPaymentMethodsError(tFlow(`errors.${result.error}`))
+        return
+      }
       if (!result) {
         // Payment initiation failed (returned null)
         setIsProcessingPayment(false)
@@ -925,7 +947,19 @@ export default function PassportWizardPage() {
           // User cannot proceed to appointment until payment is validated (status=PAID)
         }
 
-        // For BANGE electronic payments, redirect to payment page
+        // Mobile wallet (phone approval / merchant code): waiting screen
+        const waitUrl = walletWaitUrl({
+          locale,
+          requestId,
+          initiation: result,
+          backPath: `/${locale}/dashboard/service-requests/${requestId}/wizard`,
+        })
+        if (waitUrl) {
+          router.push(waitUrl)
+          return
+        }
+
+        // Bank checkout page: open it, then poll below
         if (result.redirectUrl) {
           // Open BANGE payment page in new window/tab
           // User will complete payment there and return
@@ -1269,11 +1303,16 @@ export default function PassportWizardPage() {
           methodsError={paymentMethodsError}
           onRetryLoadMethods={loadPaymentMethods}
           selectedMethod={selectedPaymentMethod}
+          providerCode={paymentProvider}
+          onProviderChange={setPaymentProvider}
           phoneNumber={phoneNumber}
           isProcessing={isProcessingPayment}
           paymentComplete={paymentComplete}
           pendingPaymentResult={pendingPaymentResult}
-          onMethodSelect={setSelectedPaymentMethod}
+          onMethodSelect={(method) => {
+            setSelectedPaymentMethod(method)
+            setPaymentProvider(null)
+          }}
           onPhoneChange={setPhoneNumber}
           onPay={handlePayment}
           onNext={() => setCurrentStepIndex(7)} // Appointment is now index 7 after validation step removal
@@ -2451,6 +2490,8 @@ interface PaymentStepImprovedProps {
   methodsError: string | null
   onRetryLoadMethods: () => void
   selectedMethod: PaymentMethod | null
+  providerCode: string | null
+  onProviderChange: (code: string) => void
   phoneNumber: string
   isProcessing: boolean
   paymentComplete: boolean
@@ -2476,6 +2517,8 @@ function PaymentStepImproved({
   methodsError,
   onRetryLoadMethods,
   selectedMethod,
+  providerCode,
+  onProviderChange,
   phoneNumber,
   isProcessing,
   paymentComplete,
@@ -2504,8 +2547,6 @@ function PaymentStepImproved({
       subtitle: 'Seleccione un metodo de pago',
       amount: 'Monto a pagar',
       selectMethod: 'Metodo de pago',
-      phoneLabel: 'Numero de telefono',
-      phonePlaceholder: '+240 XXX XXX XXX',
       payButton: 'Pagar ahora',
       processing: 'Procesando pago...',
       waitingConfirmation: 'Esperando confirmacion...',
@@ -2517,8 +2558,6 @@ function PaymentStepImproved({
       subtitle: 'Selectionnez un mode de paiement',
       amount: 'Montant a payer',
       selectMethod: 'Mode de paiement',
-      phoneLabel: 'Numero de telephone',
-      phonePlaceholder: '+240 XXX XXX XXX',
       payButton: 'Payer maintenant',
       processing: 'Traitement en cours...',
       waitingConfirmation: 'En attente de confirmation...',
@@ -2530,8 +2569,6 @@ function PaymentStepImproved({
       subtitle: 'Select a payment method',
       amount: 'Amount to pay',
       selectMethod: 'Payment method',
-      phoneLabel: 'Phone number',
-      phonePlaceholder: '+240 XXX XXX XXX',
       payButton: 'Pay now',
       processing: 'Processing payment...',
       waitingConfirmation: 'Waiting for confirmation...',
@@ -2544,7 +2581,7 @@ function PaymentStepImproved({
 
   const selectedMethodInfo = availableMethods.find(m => m.code === selectedMethod)
   const canPay = selectedMethod !== null &&
-    (!selectedMethodInfo?.requiresPhone || phoneNumber.length >= 9)
+    canSubmitElectronic(selectedMethodInfo, providerCode, phoneNumber)
 
   if (paymentComplete) {
     return (
@@ -2638,20 +2675,16 @@ function PaymentStepImproved({
           )}
         </div>
 
-        {/* Phone Number (for methods requiring phone) */}
-        {selectedMethodInfo?.requiresPhone && (
-          <div className="space-y-2">
-            <Label htmlFor="phone">{t.phoneLabel}</Label>
-            <Input
-              id="phone"
-              type="tel"
-              value={phoneNumber}
-              onChange={(e) => onPhoneChange(e.target.value)}
-              placeholder={t.phonePlaceholder}
-              disabled={isProcessing}
-            />
-          </div>
-        )}
+        {/* Wallet choice + payer phone (as the serving providers require) */}
+        <WalletProviderFields
+          method={selectedMethodInfo}
+          providerCode={providerCode}
+          onProviderChange={onProviderChange}
+          phone={phoneNumber}
+          onPhoneChange={onPhoneChange}
+          disabled={isProcessing}
+          idPrefix="wizard-payment"
+        />
 
         {/* Cash/Check Payment Result - Show when manual payment initiated */}
         {pendingPaymentResult?.isManualPayment && !isProcessing && (

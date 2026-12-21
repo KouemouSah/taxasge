@@ -4,9 +4,14 @@ Payment Processor Registry.
 Central registry that maps payment methods to their appropriate processors.
 Supports multiple bank gateways with priority routing.
 
-Architecture:
-    _processors: PaymentMethod → PaymentProcessorBase (for payment initiation)
-    _gateways:   bank_code → GatewayProcessor (for webhook dispatch)
+Architecture (F6b):
+    _processors: manual methods (cash/check) → ManualProcessor
+    _gateways:   bank_code → gateway processor (registered when its
+                 credentials exist; webhook dispatch)
+    Electronic methods are routed by payment_method_routes (DB): the first
+    READY provider by priority, or the provider chosen by the payer for
+    wallets. service_payments.gateway_provider remembers who served a
+    payment; status, cancellation and the sweep always go back to it.
 """
 
 from typing import Optional, Dict, List
@@ -54,11 +59,8 @@ class PaymentProcessorRegistry:
 
     def _register_default_processors(self) -> None:
         """Register default payment processors."""
-        # BANGE processor for electronic payments (backward compat)
-        for method in bange_processor.get_supported_methods():
-            self._processors[method] = bange_processor
-
-        # Register BANGE in gateway index for webhook dispatch
+        # BANGE in the gateway index (webhook dispatch). Whether it serves a
+        # method is decided by payment_method_routes, never by default.
         self._gateways["BANGE"] = bange_processor
 
         # Manual processor for cash/check
@@ -100,37 +102,9 @@ class PaymentProcessorRegistry:
                     ecobank_gateway = EcobankGateway()
                     ecobank_processor = GatewayProcessor(ecobank_gateway)
 
-                    # Register in gateway index for webhook dispatch
+                    # Gateway index (webhook dispatch); routing is in the DB.
                     self._gateways["ECOBANK"] = ecobank_processor
-
-                    # Check which methods Ecobank should be primary for
-                    ecobank_primary_methods = getattr(
-                        settings, "ECOBANK_PRIMARY_METHODS", None
-                    )
-                    if ecobank_primary_methods:
-                        # Admin explicitly configured primary methods
-                        for method_str in ecobank_primary_methods.split(","):
-                            method_str = method_str.strip()
-                            try:
-                                method = PaymentMethod(method_str)
-                                self._processors[method] = ecobank_processor
-                                logger.info(
-                                    f"Ecobank is PRIMARY for {method.value}"
-                                )
-                            except ValueError:
-                                logger.warning(
-                                    f"Invalid payment method: {method_str}"
-                                )
-                    else:
-                        # Register only for methods not already claimed
-                        for method_str in ecobank_gateway.get_supported_methods():
-                            method = PaymentMethod(method_str)
-                            if method not in self._processors:
-                                self._processors[method] = ecobank_processor
-
-                    logger.info(
-                        "Ecobank gateway registered successfully"
-                    )
+                    logger.info("Ecobank gateway registered successfully")
                 except ImportError:
                     logger.debug(
                         "EcobankGateway not yet implemented, skipping"
@@ -150,30 +124,9 @@ class PaymentProcessorRegistry:
                     mpgs_gateway = MastercardGateway()
                     mpgs_processor = GwProc(mpgs_gateway)
 
-                    # Register with internal code for webhook dispatch
+                    # Gateway index (webhook dispatch); routing is in the DB.
                     self._gateways["ECOBANK_MPGS"] = mpgs_processor
-
-                    # Route configured methods to MPGS (default: card)
-                    mpgs_primary = getattr(
-                        settings, "MPGS_PRIMARY_METHODS", "card"
-                    )
-                    if mpgs_primary:
-                        for method_str in mpgs_primary.split(","):
-                            method_str = method_str.strip()
-                            try:
-                                method = PaymentMethod(method_str)
-                                self._processors[method] = mpgs_processor
-                                logger.info(
-                                    f"MPGS is PRIMARY for {method.value}"
-                                )
-                            except ValueError:
-                                logger.warning(
-                                    f"Invalid MPGS method: {method_str}"
-                                )
-
-                    logger.info(
-                        "MPGS (Mastercard) gateway registered successfully"
-                    )
+                    logger.info("MPGS (Mastercard) gateway registered successfully")
                 except ImportError:
                     logger.debug(
                         "MastercardGateway not available, skipping"
@@ -188,7 +141,7 @@ class PaymentProcessorRegistry:
 
     def _register_simulator(self, settings) -> None:
         """Signed simulator (F6): never in production, only when enabled AND
-        its secret exists. Primary for methods only if explicitly listed."""
+        its secret exists. It serves a method only through its DB routes."""
         if settings.ENVIRONMENT == "production" or not getattr(settings, "PAYMENT_SIMULATOR_ENABLED", False):
             return
         if not getattr(settings, "PAYMENT_SIMULATOR_SECRET", None):
@@ -199,220 +152,134 @@ class PaymentProcessorRegistry:
 
         sim_processor = GatewayProcessor(SimulatorGateway())
         self._gateways["SIMULATOR"] = sim_processor
-        for method_str in (getattr(settings, "PAYMENT_SIMULATOR_PRIMARY_METHODS", None) or "").split(","):
-            method_str = method_str.strip()
-            if not method_str:
-                continue
-            try:
-                self._processors[PaymentMethod(method_str)] = sim_processor
-            except ValueError:
-                logger.warning(f"Invalid simulator method: {method_str}")
         logger.info("Payment SIMULATOR gateway registered (non-production)")
 
-    def register(
-        self, method: PaymentMethod, processor: PaymentProcessorBase
-    ) -> None:
-        """
-        Register a custom processor for a payment method.
-
-        Args:
-            method: Payment method
-            processor: Processor instance to handle this method
-        """
-        self._processors[method] = processor
-        logger.info(
-            f"Registered processor {processor.__class__.__name__} "
-            f"for {method.value}"
-        )
-
-    def register_gateway(
-        self,
-        gateway_processor: PaymentProcessorBase,
-        bank_code: str,
-        primary_for: Optional[List[PaymentMethod]] = None,
-    ) -> None:
-        """
-        Register a gateway processor, optionally as primary for methods.
-
-        Args:
-            gateway_processor: GatewayProcessor instance
-            bank_code: Bank code for webhook dispatch (e.g., "ECOBANK")
-            primary_for: If set, override primary processor for these methods
-        """
+    def register_gateway(self, gateway_processor: PaymentProcessorBase, bank_code: str) -> None:
+        """Register a gateway processor for webhook dispatch. Which methods
+        it serves is decided by payment_method_routes (DB)."""
         self._gateways[bank_code.upper()] = gateway_processor
-
-        if primary_for:
-            for method in primary_for:
-                self._processors[method] = gateway_processor
-                logger.info(
-                    f"Gateway {bank_code} is PRIMARY for {method.value}"
-                )
-
         logger.info(f"Registered gateway: {bank_code}")
 
-    def get_processor(
-        self, method: PaymentMethod
-    ) -> Optional[PaymentProcessorBase]:
-        """
-        Get the processor for a specific payment method.
-
-        Args:
-            method: Payment method
-
-        Returns:
-            Processor instance or None if not found
-        """
+    def get_processor(self, method: PaymentMethod) -> Optional[PaymentProcessorBase]:
+        """Processor of a MANUAL method (cash/check). Electronic methods are
+        routed per payment (resolve via payment_method_routes)."""
         return self._processors.get(method)
 
     def get_gateway_by_bank_code(
         self, bank_code: str
     ) -> Optional[PaymentProcessorBase]:
-        """
-        Get a gateway processor by bank code.
-        Used for webhook dispatch: /webhooks/{bank_code}
-
-        Args:
-            bank_code: Bank code (e.g., "BANGE", "ECOBANK")
-
-        Returns:
-            GatewayProcessor instance or None
-        """
+        """Gateway processor by bank code (webhook dispatch /webhooks/{code})."""
         return self._gateways.get(bank_code.upper())
 
     def get_registered_gateways(self) -> Dict[str, PaymentProcessorBase]:
         """Get all registered gateway processors."""
         return dict(self._gateways)
 
-    def get_available_methods(self) -> List[PaymentMethod]:
-        """
-        Get all available payment methods.
-
-        Returns:
-            List of available PaymentMethod values
-        """
-        return list(self._processors.keys())
+    def method_info(self, method: PaymentMethod, providers: Optional[List[Dict]] = None) -> Dict:
+        """Citizen-facing description of a method. `providers` = ready routes
+        (electronic methods): the client lets the payer choose a wallet when
+        there are several, and shows the matching approval screen."""
+        manual = method.value in ("cash", "check")
+        providers = providers or []
+        flows = {p["flow"] for p in providers}
+        first = providers[0] if providers else None
+        return {
+            "code": method.value,
+            "label_es": self._get_method_label_es(method),
+            "label_en": self._get_method_label_en(method),
+            "label_fr": self._get_method_label_fr(method),
+            "processor_type": "manual" if manual else "gateway_api",
+            "requires_phone": "push_request" in flows,
+            "requires_redirect": not manual and flows == {"redirect"},
+            "requires_agent_validation": manual,
+            "providers": providers,
+            "requires_provider_choice": len(providers) > 1 and flows != {"redirect"},
+            "bank_code": first["code"] if first and len(providers) == 1 else None,
+            "bank_name": first["name"] if first and len(providers) == 1 else None,
+        }
 
     def get_methods_info(self) -> List[Dict]:
-        """
-        Get detailed information about available payment methods.
-
-        Returns list with method code, label, processor type, and bank info.
-        Useful for frontend to display payment options.
-        """
-        methods_info = []
-        for method, processor in self._processors.items():
-            info = {
-                "code": method.value,
-                "label_es": self._get_method_label_es(method),
-                "label_en": self._get_method_label_en(method),
-                "label_fr": self._get_method_label_fr(method),
-                "processor_type": processor.processor_type.value,
-                "requires_phone": method == PaymentMethod.MOBILE_MONEY,
-                "requires_redirect": (
-                    processor.processor_type.value != "manual"
-                ),
-                "requires_agent_validation": (
-                    processor.processor_type.value == "manual"
-                ),
-            }
-
-            # Add bank info for gateway processors
-            if hasattr(processor, "gateway"):
-                info["bank_code"] = processor.gateway.bank_code
-                info["bank_name"] = processor.gateway.bank_name
-            else:
-                info["bank_code"] = None
-                info["bank_name"] = None
-
-            methods_info.append(info)
-        return methods_info
-
-    def _get_fallback_processor(
-        self,
-        method: PaymentMethod,
-        failed_processor: PaymentProcessorBase,
-    ) -> Optional[PaymentProcessorBase]:
-        """
-        Find alternative gateway for the same method if primary fails.
-
-        Iterates registered gateways and returns the first one that
-        supports the given method and is not the failed processor.
-        """
-        for bank_code, gw_proc in self._gateways.items():
-            if gw_proc is failed_processor:
-                continue
-            # Check if this gateway supports the method
-            supported = gw_proc.get_supported_methods()
-            if method in supported or method.value in supported:
-                logger.info(
-                    f"Fallback gateway found: {bank_code} for {method.value}"
-                )
-                return gw_proc
-        return None
+        """Manual methods only (no DB). Citizen screens use
+        provider_service.citizen_methods_info, which adds ready routes."""
+        return [self.method_info(m) for m in self._processors]
 
     async def initiate_payment(
         self,
         db: asyncpg.Connection,
         context: PaymentContext
     ) -> PaymentInitResult:
+        """Initiate a payment.
+
+        Manual methods → ManualProcessor. Electronic methods → the ready
+        providers of payment_method_routes, in priority order (or the one
+        chosen by the payer). A failed bank checkout (redirect flow) falls
+        back to the next ready provider; a wallet never falls back to
+        another wallet (the phone number belongs to one operator).
         """
-        Initiate a payment using the appropriate processor.
-        If the primary processor fails, attempts fallback to another gateway.
+        method = context.payment_method
+        if method.value in ("cash", "check"):
+            processor = self._processors.get(method)
+            if processor is None:
+                return self._unavailable(method, "METHOD_NOT_AVAILABLE")
+            return await processor.initiate(db, context)
 
-        Args:
-            db: Database connection
-            context: Payment context with all required information
+        from app.modules.payments.services.connectors.base import ProviderNotConfigured
+        from app.modules.payments.services.connectors.routing import (
+            RoutingError,
+            build_route_processor,
+            resolve_routes,
+        )
+        try:
+            routes = await resolve_routes(db, method.value, context.provider_code, self)
+        except RoutingError as e:
+            return self._unavailable(method, str(e))
 
-        Returns:
-            PaymentInitResult from the appropriate processor
-        """
-        processor = self.get_processor(context.payment_method)
-        if not processor:
-            logger.error(
-                f"No processor registered for method: "
-                f"{context.payment_method}"
+        result: Optional[PaymentInitResult] = None
+        for route in routes:
+            try:
+                processor, provider_code = build_route_processor(route, self)
+            except ProviderNotConfigured as e:
+                logger.warning(f"Payment route {method.value}->{route.code} skipped: {e}")
+                continue
+            context.route = route
+            logger.info(
+                f"Initiating {method.value} payment via {provider_code} ({route.flow}) "
+                f"for service_request {context.service_request_id}"
             )
-            return PaymentInitResult(
-                success=False,
-                payment_id="",
-                status=PaymentStatus.FAILED,
-                error=(
-                    f"Payment method not supported: "
-                    f"{context.payment_method.value}"
-                ),
-                message_es=(
-                    f"Método de pago no soportado: "
-                    f"{context.payment_method.value}"
-                ),
-            )
+            result = await processor.initiate(db, context)
+            await self._record_provider(db, result.payment_id, provider_code, route.flow)
+            if result.success or route.flow != "redirect" or result.error == "PHONE_INVALID":
+                break
+            logger.warning(f"Provider {provider_code} failed ({result.error}); trying the next ready route")
+        return result or self._unavailable(method, "METHOD_NOT_AVAILABLE")
 
-        logger.info(
-            f"Initiating {context.payment_method.value} payment via "
-            f"{processor.__class__.__name__} "
-            f"for service_request {context.service_request_id}"
+    @staticmethod
+    def _unavailable(method: PaymentMethod, code: str) -> PaymentInitResult:
+        from app.modules.payments.services.connectors.routing import ROUTING_MESSAGES_ES
+        return PaymentInitResult(
+            success=False, payment_id="", status=PaymentStatus.FAILED, error=code,
+            message_es=ROUTING_MESSAGES_ES.get(code, f"Método de pago no soportado: {method.value}"),
         )
 
-        result = await processor.initiate(db, context)
+    @staticmethod
+    async def _record_provider(db, payment_id: str, provider_code: str, flow: str) -> None:
+        """The provider that served a payment, for status/cancel/sweep."""
+        if not payment_id:
+            return
+        try:
+            await db.execute("""
+                UPDATE service_payments SET gateway_provider = $2, gateway_flow = $3
+                WHERE id = $1::uuid AND gateway_provider IS NULL
+            """, payment_id, provider_code, flow)
+        except (asyncpg.DataError, ValueError):
+            return  # payment_id was not a stored payment (failure before insert)
 
-        # Fallback: if primary gateway fails, try alternative
-        if not result.success and hasattr(processor, 'gateway'):
-            fallback = self._get_fallback_processor(
-                context.payment_method, processor
-            )
-            if fallback:
-                logger.warning(
-                    f"Primary gateway {processor.__class__.__name__} failed "
-                    f"({result.error}), trying fallback "
-                    f"{fallback.__class__.__name__}"
-                )
-                result = await fallback.initiate(db, context)
-                if result.success:
-                    logger.info(
-                        f"Fallback gateway succeeded for "
-                        f"{context.payment_method.value}"
-                    )
-
-        return result
+    async def _processor_for(self, db, payment) -> Optional[PaymentProcessorBase]:
+        method = PaymentMethod(payment["payment_method"])
+        if method.value in ("cash", "check"):
+            return self._processors.get(method)
+        from app.modules.payments.services.connectors.routing import processor_for_payment
+        return await processor_for_payment(db, payment["gateway_provider"], self)
 
     async def check_status(
         self,
@@ -420,31 +287,59 @@ class PaymentProcessorRegistry:
         payment_id: str,
         payment_method: Optional[PaymentMethod] = None
     ) -> PaymentStatusResult:
-        """
-        Check payment status.
-
-        If payment_method is provided, uses that processor.
-        Otherwise, queries DB to find the payment and its method.
-        """
-        if not payment_method:
-            payment = await self._get_payment_method(db, payment_id)
-            if not payment:
-                return PaymentStatusResult(
-                    payment_id=payment_id,
-                    status=PaymentStatus.FAILED,
-                    error="Payment not found",
-                )
-            payment_method = PaymentMethod(payment["payment_method"])
-
-        processor = self.get_processor(payment_method)
-        if not processor:
+        """Payment status, asked to the provider that opened the payment."""
+        payment = await self._get_payment_method(db, payment_id)
+        if not payment:
             return PaymentStatusResult(
                 payment_id=payment_id,
                 status=PaymentStatus.FAILED,
-                error=f"No processor for method: {payment_method.value}",
+                error="Payment not found",
             )
-
+        processor = await self._processor_for(db, payment)
+        if not processor:
+            # Provider no longer usable here: unverifiable, never "failed"
+            # (the sweep must not cancel on doubt).
+            return PaymentStatusResult(
+                payment_id=payment_id,
+                status=PaymentStatus(payment["status"]),
+                error="PROVIDER_UNAVAILABLE",
+            )
         return await processor.check_status(db, payment_id)
+
+    async def refresh_open_payment(self, db, service_request_id) -> Optional[Dict]:
+        """Latest electronic payment of a request, re-checked with its
+        provider when still open (the citizen's waiting screen polls this).
+        Throttled per payment by an atomic claim on gateway_checked_at, so
+        many clients polling at once trigger at most one provider call per
+        payment every 10 s."""
+        sql = """
+            SELECT id, status::text AS status, gateway_provider, gateway_flow, expires_at,
+                   payment_reference, batch_id
+            FROM service_payments
+            WHERE service_request_id = $1::uuid AND payment_method NOT IN ('cash', 'check')
+            ORDER BY created_at DESC LIMIT 1
+        """
+        row = await db.fetchrow(sql, str(service_request_id))
+        if row is None or row["status"] not in ("pending", "processing"):
+            return dict(row) if row else None
+        if row.get("batch_id") is not None:
+            # A batch is paid with ONE provider transaction stored on
+            # batch_requests, not on each payment: polling per payment would
+            # query the provider without a reference. The webhook settles it.
+            return dict(row)
+        claimed = await db.fetchval("""
+            UPDATE service_payments SET gateway_checked_at = NOW()
+            WHERE id = $1 AND created_at < NOW() - INTERVAL '5 seconds'
+              AND (gateway_checked_at IS NULL OR gateway_checked_at < NOW() - INTERVAL '10 seconds')
+            RETURNING id
+        """, row["id"])
+        if claimed:
+            try:
+                await self.check_status(db, str(row["id"]))
+            except Exception as e:  # the screen keeps polling; the sweep retries
+                logger.warning(f"Payment {row['id']} status refresh failed: {type(e).__name__}")
+            row = await db.fetchrow(sql, str(service_request_id))
+        return dict(row) if row else None
 
     async def cancel_payment(
         self,
@@ -452,17 +347,13 @@ class PaymentProcessorRegistry:
         payment_id: str,
         reason: Optional[str] = None
     ) -> bool:
-        """Cancel a pending payment."""
+        """Cancel a pending payment (through the provider that opened it)."""
         payment = await self._get_payment_method(db, payment_id)
         if not payment:
             return False
-
-        processor = self.get_processor(
-            PaymentMethod(payment["payment_method"])
-        )
+        processor = await self._processor_for(db, payment)
         if not processor:
             return False
-
         return await processor.cancel(db, payment_id, reason)
 
     # === Agent Validation Methods (for manual payments) ===
@@ -528,7 +419,7 @@ class PaymentProcessorRegistry:
     ) -> Optional[dict]:
         """Get payment record with method from database."""
         query = """
-            SELECT id, payment_method, status
+            SELECT id, payment_method, status, gateway_provider
             FROM service_payments
             WHERE id = $1::uuid
         """

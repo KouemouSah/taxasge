@@ -196,7 +196,11 @@ class BundleInitiatePaymentRequest(BaseModel):
         ..., description="Obligation UUIDs to pay"
     )
     phone_number: Optional[str] = Field(
-        None, description="Required for mobile_money"
+        None, description="Payer phone (required when the wallet pushes an approval request)"
+    )
+    provider_code: Optional[str] = Field(
+        None, pattern=r"^[A-Z][A-Z0-9_]{1,29}$",
+        description="Wallet chosen when several are offered (F6b)"
     )
     wizard_session_id: Optional[str] = Field(
         None, description="Wizard session ID for document persistence (Firebase)"
@@ -557,22 +561,18 @@ async def initiate_bundle_payment(
     """Create service_request + service_payment + link obligations.
 
     Atomic transaction — all-or-nothing.
-    For mobile_money: returns redirect_url (BANGE).
-    For cash: returns payment reference for agent validation.
+    Electronic methods: served by the ready provider routes (F6b) —
+    action_type redirect (redirect_url), wait_confirmation (approve on the
+    phone before expires_at) or payer_instructions (merchant code +
+    reference). Cash/check: payment reference for agent validation.
     """
     user_id = UUID(current_user.id if hasattr(current_user, 'id') else current_user.get("sub"))
 
-    # Validate phone for mobile_money
-    if body.payment_method == "mobile_money":
-        if not body.phone_number:
-            raise HTTPException(status_code=422, detail=_error_detail("PHONE_REQUIRED"))
-        import re
-        phone_clean = re.sub(r"[\s\-\(\)]", "", body.phone_number)
-        if not re.match(r"^(\+?240)?\d{9}$", phone_clean):
-            raise HTTPException(
-                status_code=422,
-                detail=_error_detail("PHONE_REQUIRED"),
-            )
+    # A phone given must be a GQ number; whether one is REQUIRED depends on
+    # the serving wallet (push approval) and is checked by the processor.
+    from app.core.phone import normalize_gq_phone
+    if body.phone_number and not normalize_gq_phone(body.phone_number):
+        raise HTTPException(status_code=422, detail=_error_detail("PHONE_INVALID"))
 
     try:
         obligation_uuids = [UUID(oid) for oid in body.selected_obligation_ids]
@@ -587,6 +587,7 @@ async def initiate_bundle_payment(
                 user_id=user_id,
                 phone_number=body.phone_number,
                 wizard_session_id=body.wizard_session_id,
+                provider_code=body.provider_code,
             )
 
         # Post-commit: generate summary PDF → vault + email (non-blocking)
@@ -723,6 +724,26 @@ _error_messages = {
         "es": "Número de teléfono requerido para Mobile Money",
         "fr": "Numéro de téléphone requis pour Mobile Money",
         "en": "Phone number required for Mobile Money",
+    },
+    "PHONE_INVALID": {
+        "es": "Número de teléfono no válido (+240 y 9 dígitos)",
+        "fr": "Numéro de téléphone invalide (+240 et 9 chiffres)",
+        "en": "Invalid phone number (+240 and 9 digits)",
+    },
+    "METHOD_NOT_AVAILABLE": {
+        "es": "Este método de pago no está disponible en este momento",
+        "fr": "Ce mode de paiement n'est pas disponible pour le moment",
+        "en": "This payment method is not available at the moment",
+    },
+    "PROVIDER_REQUIRED": {
+        "es": "Elija el monedero móvil con el que desea pagar",
+        "fr": "Choisissez le portefeuille mobile avec lequel payer",
+        "en": "Choose the mobile wallet you want to pay with",
+    },
+    "PROVIDER_NOT_AVAILABLE": {
+        "es": "El monedero elegido no está disponible en este momento",
+        "fr": "Le portefeuille choisi n'est pas disponible pour le moment",
+        "en": "The chosen wallet is not available at the moment",
     },
     "EXTRACTION_MISSING_LEGAL_NAME": {
         "es": "El documento no contiene el nombre de la empresa",
@@ -870,6 +891,10 @@ def _error_status(code: str) -> int:
         return 409
     if code == "PAYMENT_INITIATION_FAILED":
         return 503
+    if code in ("PHONE_INVALID", "PROVIDER_REQUIRED"):
+        return 422
+    if code in ("METHOD_NOT_AVAILABLE", "PROVIDER_NOT_AVAILABLE"):
+        return 409
     # Bundle integrity issues = server-side bugs (missing link at creation time).
     # Surface as 500 so Sentry/Cloud Error Reporting picks them up for alerting,
     # but the body still carries a clean metier code + trilingual message.

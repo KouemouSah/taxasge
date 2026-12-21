@@ -198,7 +198,13 @@ class WizardSessionApiClient {
           }
         }
         console.error(`[WizardSession] Error: ${errorMessage}`)
-        throw new Error(errorMessage)
+        // Keep the business code: a routing refusal (F6b) is nested in
+        // detail.details.payment_error under the generic PAYMENT_FAILED.
+        const detail = typeof errorData.detail === 'object' && errorData.detail ? errorData.detail : null
+        const nested = detail?.details?.payment_error
+        throw Object.assign(new Error(errorMessage), {
+          code: (typeof nested === 'string' && nested) || detail?.code || undefined,
+        })
       }
 
       if (response.status === 204) {
@@ -483,6 +489,7 @@ class WizardSessionApiClient {
     paymentMethod: string,
     phoneNumber?: string,
     treasuryLocationId?: string,
+    providerCode?: string,
   ): Promise<InitiatePaymentResult> {
     const raw = await this.request<BackendInitiatePaymentResponse>(
       `/${sessionId}/initiate-payment`,
@@ -492,6 +499,8 @@ class WizardSessionApiClient {
           payment_method: paymentMethod,
           phone_number: phoneNumber || null,
           treasury_location_id: treasuryLocationId || null,
+          // Only when the payer chose among several wallets (F6b)
+          ...(providerCode ? { provider_code: providerCode } : {}),
         }),
       }
     )

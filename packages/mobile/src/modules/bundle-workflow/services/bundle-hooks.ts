@@ -10,7 +10,13 @@ import { Linking } from 'react-native';
 import * as bundleApi from './bundle-api';
 import * as wizardApi from '@modules/wizard/services/wizard-api';
 import { getCurrentLanguage } from '@core/i18n';
-import { apiErrorMessage, canSubmitMethod } from '../utils/payment';
+import { apiErrorMessage, canSubmitMethod, findElectronicMethod } from '../utils/payment';
+import { normalizeGqPhone } from '@modules/payments/utils/gq-phone';
+import {
+  nextStepAfterInitiation,
+  phoneRequiredFor,
+  providerCodeToSend,
+} from '@modules/payments/utils/payment-flow';
 import type {
   CompanySummary,
   MyCompanyWithStatus,
@@ -84,8 +90,14 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
   const [isInitiating, setIsInitiating] = useState(false);
 
   // Step 4: Payment
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null);
+  const [paymentMethod, setPaymentMethodState] = useState<PaymentMethod | null>(null);
+  const [providerCode, setProviderCode] = useState<string | null>(null);
   const [phoneNumber, setPhoneNumber] = useState('');
+  // A wallet belongs to one method: changing method resets the choice.
+  const setPaymentMethod = useCallback((method: PaymentMethod | null) => {
+    setPaymentMethodState(method);
+    setProviderCode(null);
+  }, []);
   const [isPaymentProcessing, setIsPaymentProcessing] = useState(false);
   const [paymentOptions, setPaymentOptions] = useState<LicencePaymentOptions | null>(null);
   const [paymentOptionsUnavailable, setPaymentOptionsUnavailable] = useState(false);
@@ -357,7 +369,15 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
     paymentLockRef.current = true;
     setIsPaymentProcessing(true);
     setError(null);
-    const phone = paymentMethod === 'mobile_money' && phoneNumber ? { phone_number: phoneNumber } : {};
+    // F6b: phone only for a push-approval wallet, provider_code only when the
+    // payer had to choose among several wallets.
+    const routed = findElectronicMethod(paymentOptions?.payment_methods, paymentMethod);
+    const normalizedPhone = phoneRequiredFor(routed, providerCode) ? normalizeGqPhone(phoneNumber) : null;
+    const provider = providerCodeToSend(routed, providerCode);
+    const phone = {
+      ...(normalizedPhone ? { phone_number: normalizedPhone } : {}),
+      ...(provider ? { provider_code: provider } : {}),
+    };
     try {
       let result: BundlePaymentResult;
       let plan = activePlan;
@@ -387,8 +407,11 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
           ...phone,
         });
       }
-      if (result.redirect_url) {
-        await Linking.openURL(result.redirect_url);
+      // Checkout page → browser. Phone approval / merchant code (F6b): no
+      // redirect — the confirmation step shows the waiting panel.
+      const next = nextStepAfterInitiation(result);
+      if (next.kind === 'redirect') {
+        await Linking.openURL(next.url);
       }
       setPaymentResult(result);
       setCurrentStep(5); // → Confirmation
@@ -399,7 +422,7 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
       paymentLockRef.current = false;
     }
   }, [licenseData, paymentMethod, selectedMode, selectedObligationIds, phoneNumber,
-    activePlan, paymentSchedule, installmentsCount]);
+    activePlan, paymentSchedule, installmentsCount, paymentOptions, providerCode]);
 
   // ── Navigation (aligned with web) ──
 
@@ -412,7 +435,10 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
       case 3: return !!licenseData && !licenseData.already_complete
         && (selectedObligationIds.size > 0 || !!activePlan?.next_installment_seq);
       case 4:
-        if (!canSubmitMethod(paymentMethod, phoneNumber)) return false;
+        if (!canSubmitMethod(
+          paymentMethod, phoneNumber,
+          findElectronicMethod(paymentOptions?.payment_methods, paymentMethod), providerCode,
+        )) return false;
         if (activePlan) return !!activePlan.next_installment_seq;
         return paymentSchedule === 'full' || installmentsCount !== null;
       default: return false;
@@ -480,6 +506,18 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
 
   const clearError = useCallback(() => setError(null), []);
 
+  /**
+   * F6b — the phone approval expired or the wallet refused: back to the
+   * payment step with the payment options reloaded (plan / obligations
+   * state as the server now sees it).
+   */
+  const retryPayment = useCallback(async () => {
+    setPaymentResult(null);
+    setError(null);
+    if (licenseData) await loadPaymentOptions(licenseData.license_id);
+    setCurrentStep(4);
+  }, [licenseData, loadPaymentOptions]);
+
   // Remaining due of the selection (payment options), falling back to obligation totals.
   const selectedRemaining = (() => {
     if (!licenseData) return 0;
@@ -503,8 +541,8 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
     setSelectedMode, toggleObligation, selectAllObligations, deselectAllObligations, loadObligations,
     paymentOptions, paymentOptionsUnavailable, activePlan,
     paymentSchedule, installmentsCount, setPaymentSchedule, setInstallmentsCount, selectedRemaining,
-    paymentMethod, phoneNumber, isPaymentProcessing,
-    setPaymentMethod, setPhoneNumber, submitPayment,
+    paymentMethod, providerCode, phoneNumber, isPaymentProcessing,
+    setPaymentMethod, setProviderCode, setPhoneNumber, submitPayment, retryPayment,
     paymentResult,
     error, isLoading, clearError,
   };

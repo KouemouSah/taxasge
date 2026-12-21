@@ -29,6 +29,7 @@ import type {
   // Payment types
   PaymentMethodsResponse,
   PaymentInitiateResult,
+  PaymentStatusResult,
   // History types
   HistoryFilters,
   HistoryListResponse,
@@ -38,6 +39,14 @@ import type {
   DetailViewResponse,
 } from '../types'
 import { HistoryActionType, HistoryEntrySource } from '../types'
+import {
+  transformCitizenMethods,
+  transformInstructions,
+  type BackendCitizenPaymentMethod,
+  type BackendPaymentInstructions,
+  type LastPaymentStatus,
+  type PaymentFlow,
+} from '@/modules/payments/types/routing'
 import { ExtractionStatus } from '../types'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
@@ -1186,33 +1195,17 @@ class ServiceRequestsApiClient {
    * Get available payment methods for request
    */
   async getPaymentMethods(requestId: string): Promise<PaymentMethodsResponse> {
-    interface BackendPaymentMethod {
-      code: string
-      label_es: string
-      label_en: string
-      label_fr: string
-      processor_type: string
-      requires_phone: boolean
-      requires_redirect: boolean
-      requires_agent_validation: boolean
-    }
     interface BackendResponse {
-      methods: BackendPaymentMethod[]
+      methods: BackendCitizenPaymentMethod[]
       default_method: string | null
     }
 
     const backend = await this.request<BackendResponse>(`/${requestId}/payment/methods`)
 
     return {
-      methods: backend.methods.map(m => ({
-        code: m.code,
-        labelEs: m.label_es,
-        labelEn: m.label_en,
-        labelFr: m.label_fr,
-        processorType: m.processor_type as 'gateway_api' | 'bange_api' | 'manual',
-        requiresPhone: m.requires_phone,
-        requiresRedirect: m.requires_redirect,
-        requiresAgentValidation: m.requires_agent_validation,
+      methods: transformCitizenMethods(backend.methods).map(m => ({
+        ...m,
+        processorType: m.processorType as 'gateway_api' | 'bange_api' | 'manual',
       })),
       defaultMethod: backend.default_method,
     }
@@ -1225,7 +1218,8 @@ class ServiceRequestsApiClient {
   async initiatePayment(
     requestId: string,
     paymentMethod: string,
-    phoneNumber?: string
+    phoneNumber?: string,
+    providerCode?: string
   ): Promise<PaymentInitiateResult> {
     interface BackendResponse {
       success: boolean
@@ -1238,13 +1232,19 @@ class ServiceRequestsApiClient {
       message_es?: string
       expires_at?: string
       error?: string
+      instructions?: BackendPaymentInstructions | null
     }
 
     const backend = await this.request<BackendResponse>(
       `/${requestId}/payment/initiate`,
       {
         method: 'POST',
-        body: JSON.stringify({ payment_method: paymentMethod, phone_number: phoneNumber }),
+        body: JSON.stringify({
+          payment_method: paymentMethod,
+          phone_number: phoneNumber,
+          // Only when the payer chose among several wallets (F6b)
+          ...(providerCode ? { provider_code: providerCode } : {}),
+        }),
       }
     )
 
@@ -1260,18 +1260,42 @@ class ServiceRequestsApiClient {
       messageEs: backend.message_es,
       expiresAt: backend.expires_at,
       error: backend.error,
+      instructions: transformInstructions(backend.instructions),
     }
   }
 
   /**
-   * Check payment status
+   * Check payment status. The server re-checks the latest electronic payment
+   * with its provider (throttled) and cancels an expired phone request.
    */
-  async checkPaymentStatus(
-    requestId: string
-  ): Promise<{ status: string; paid: boolean }> {
-    return this.request<{ status: string; paid: boolean }>(
-      `/${requestId}/payment/status`
-    )
+  async checkPaymentStatus(requestId: string): Promise<PaymentStatusResult> {
+    interface BackendResponse {
+      status: string
+      paid: boolean
+      payment_id?: string | null
+      amount?: number | null
+      currency?: string
+      payment_method?: string | null
+      completed_at?: string | null
+      last_payment_status?: LastPaymentStatus | null
+      gateway_flow?: PaymentFlow | null
+      expires_at?: string | null
+      instructions?: BackendPaymentInstructions | null
+    }
+    const backend = await this.request<BackendResponse>(`/${requestId}/payment/status`)
+    return {
+      status: backend.status,
+      paid: backend.paid,
+      paymentId: backend.payment_id ?? null,
+      amount: backend.amount ?? null,
+      currency: backend.currency || 'XAF',
+      paymentMethod: backend.payment_method ?? null,
+      completedAt: backend.completed_at ?? null,
+      lastPaymentStatus: backend.last_payment_status ?? null,
+      gatewayFlow: backend.gateway_flow ?? null,
+      expiresAt: backend.expires_at ?? null,
+      instructions: transformInstructions(backend.instructions),
+    }
   }
 
   // =========================================================================

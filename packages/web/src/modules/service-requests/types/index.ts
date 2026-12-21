@@ -1,3 +1,10 @@
+import type {
+  LastPaymentStatus,
+  PaymentFlow,
+  PaymentInstructions,
+  PaymentProviderOption,
+} from '@/modules/payments/types/routing'
+
 /**
  * Service Requests Module - Type Definitions
  * Matches backend workflow models
@@ -700,9 +707,14 @@ export interface PaymentMethodInfo {
   labelEn: string
   labelFr: string
   processorType: 'gateway_api' | 'bange_api' | 'manual'
+  /** True only when a serving provider pushes an approval request to the phone (F6b) */
   requiresPhone: boolean
   requiresRedirect: boolean
   requiresAgentValidation: boolean
+  /** Ready providers serving this method (F6b) */
+  providers: PaymentProviderOption[]
+  /** Several wallets: the payer must choose one and send provider_code */
+  requiresProviderChoice: boolean
 }
 
 /**
@@ -715,19 +727,48 @@ export interface PaymentMethodsResponse {
 
 /**
  * PaymentInitiateResult - Response from POST /payment/initiate
- * Contains all necessary info for both electronic (BANGE) and manual (cash/check) payments
+ * actionType: 'redirect' (redirectUrl), 'wait_confirmation' (approve on the
+ * phone before expiresAt), 'payer_instructions' (merchant code + reference)
+ * or 'agent_validation_*' for cash/check. error carries a routing code
+ * (METHOD_NOT_AVAILABLE, PROVIDER_REQUIRED, PROVIDER_NOT_AVAILABLE, PHONE_INVALID).
  */
 export interface PaymentInitiateResult {
   success: boolean
   paymentId: string
   paymentReference?: string  // e.g., "CSH-20260109-ABCD1234" for cash payments
   status: string
-  redirectUrl?: string       // Only for electronic payments (BANGE)
+  redirectUrl?: string       // Only for the 'redirect' flow (bank checkout page)
   requiresAction: boolean
-  actionType?: string        // 'agent_validation_cash' or 'agent_validation_check' for manual
+  actionType?: string
   messageEs?: string         // Instructions message in Spanish
   expiresAt?: string
   error?: string
+  /** Next step when there is no checkout page (F6b) */
+  instructions: PaymentInstructions | null
+}
+
+/**
+ * PaymentStatusResult - Response from GET /payment/status
+ * lastPaymentStatus/gatewayFlow/expiresAt describe the latest electronic
+ * payment (re-checked with its provider on each poll, throttled server-side).
+ */
+export interface PaymentStatusResult {
+  status: string
+  paid: boolean
+  paymentId: string | null
+  amount: number | null
+  currency: string
+  paymentMethod: string | null
+  completedAt: string | null
+  lastPaymentStatus: LastPaymentStatus | null
+  gatewayFlow: PaymentFlow | null
+  expiresAt: string | null
+  /**
+   * Payer instructions of the open wallet payment, rebuilt server-side from
+   * the payment row + provider profile (payerPhoneMasked always null here).
+   * The ONLY source of merchant code / reference / USSD on the waiting screen.
+   */
+  instructions: PaymentInstructions | null
 }
 
 // ============================================================================
