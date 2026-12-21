@@ -66,7 +66,7 @@ BANK_TRANSACTION_CODES = ("BANGE", "BGFI", "CCEIBANK", "SGBGE", "ECOBANK",
 
 REVIEW_REASONS = (
     "amount_mismatch", "currency_mismatch", "non_integer_amount",
-    "amount_missing", "late_payment", "unmatched",
+    "amount_missing", "late_payment", "unmatched", "duplicate_payment",
 )
 RESOLUTIONS = ("apply", "refund_required", "link")
 # E-mail bodies are Spanish (known debt: multilingual communications).
@@ -77,6 +77,7 @@ REVIEW_REASON_LABELS_ES = {
     "amount_missing": "importe no comunicado por la pasarela",
     "late_payment": "pago recibido después de la anulación del pago",
     "unmatched": "ninguna referencia de pago coincide",
+    "duplicate_payment": "segundo cobro para un lote ya pagado (reembolso a estudiar)",
 }
 
 # A gateway event dated further in the future than this is forged or broken.
@@ -401,7 +402,8 @@ class GatewayReconciliationService:
         nothing. Replays are no-ops (the batch is no longer PAYMENT_PENDING)."""
         refs = [r for r in (ev.provider_reference, ev.merchant_reference) if r]
         batch = await conn.fetchrow("""
-            SELECT id, reference, status, total_amount, currency FROM batch_requests
+            SELECT id, reference, status, total_amount, currency, gateway_transaction_id
+            FROM batch_requests
             WHERE gateway_transaction_id = ANY($1::text[])
                OR gateway_reference = ANY($1::text[])
             ORDER BY id LIMIT 1
@@ -413,6 +415,12 @@ class GatewayReconciliationService:
                 return ReconcileOutcome("ignored", detail="no_matching_payment")
             if batch["status"] != "PAYMENT_PENDING":
                 return ReconcileOutcome("ignored", detail=f"batch={batch['id']} {batch['status']}")
+            if ev.provider_reference != batch["gateway_transaction_id"]:
+                # Only the provider transaction the batch is waiting on may
+                # release it; a merchant-reference match alone (another
+                # attempt, a forged or confused event) never does.
+                return ReconcileOutcome("ignored",
+                                        detail=f"batch={batch['id']} transaction_mismatch")
             from app.modules.batch_requests.services.batch_persist_service import (
                 BatchPersistService,
             )
@@ -432,8 +440,19 @@ class GatewayReconciliationService:
                 # Money after the batch payment was failed / expired: kept in
                 # the bank ledger and reviewed, never applied silently.
                 out = await cls._to_review(conn, ev, None, "late_payment")
+            elif ev.provider_reference == batch["gateway_transaction_id"]:
+                # The transaction that paid the batch, seen again (poll then
+                # webhook): record the bank notification once (idempotent
+                # upsert on bank_code/bank_reference), nothing else.
+                bt_id = await cls._insert_bank_transaction(conn, ev, None, reconciled=True) \
+                    if ev.source == "webhook" else None
+                out = ReconcileOutcome("linked" if bt_id else "ignored",
+                                       bank_transaction_id=bt_id)
             else:
-                out = ReconcileOutcome("ignored")
+                # A DIFFERENT successful transaction for a batch no longer
+                # waiting for money: a double payment. Never dropped: it is
+                # in the bank ledger and alerted for a refund decision.
+                out = await cls._to_review(conn, ev, None, "duplicate_payment")
             out.detail = f"batch={batch['id']} {batch['status']}"
             return out
         if batch:

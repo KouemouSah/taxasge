@@ -108,9 +108,13 @@ export function accountsByEntity(accounts: EntityBankAccount[]): Array<[string, 
 export const isMockNumber = (value: string) => value.trim().toUpperCase().startsWith('MOCK-');
 
 /** Decisions offered for a review item (the API enforces the same rules). */
-export function allowedResolutions(item: Pick<GatewayReviewItem, 'review_reason' | 'resolved_at'>): ReviewResolution[] {
+export function allowedResolutions(
+  item: Pick<GatewayReviewItem, 'review_reason' | 'resolved_at' | 'payment_id'>,
+): ReviewResolution[] {
   if (item.resolved_at) return [];
-  if (item.review_reason === 'late_payment') return ['apply', 'refund_required', 'link'];
+  // "apply" re-opens ONE payment: a batch late payment has none (the server
+  // refuses it), so only refund / link are offered there.
+  if (item.review_reason === 'late_payment' && item.payment_id) return ['apply', 'refund_required', 'link'];
   return ['refund_required', 'link'];
 }
 

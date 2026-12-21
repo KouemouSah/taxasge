@@ -398,4 +398,12 @@ ALTER TABLE batch_requests ADD COLUMN IF NOT EXISTS gateway_reference varchar(64
 CREATE UNIQUE INDEX IF NOT EXISTS idx_batch_gateway_reference
     ON batch_requests (gateway_reference) WHERE gateway_reference IS NOT NULL;
 
+-- A second successful transaction for an already paid batch is reviewed
+-- (refund decision), never ignored: new review reason.
+ALTER TABLE payment_gateway_events DROP CONSTRAINT IF EXISTS pge_review_reason_check;
+ALTER TABLE payment_gateway_events ADD CONSTRAINT pge_review_reason_check CHECK (
+    review_reason IS NULL OR review_reason IN (
+        'amount_mismatch', 'currency_mismatch', 'non_integer_amount',
+        'amount_missing', 'late_payment', 'unmatched', 'duplicate_payment'));
+
 COMMIT;

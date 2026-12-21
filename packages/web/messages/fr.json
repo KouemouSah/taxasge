@@ -12801,7 +12801,8 @@
         "non_integer_amount": "Montant avec décimales",
         "amount_missing": "Montant non communiqué",
         "late_payment": "Paiement tardif",
-        "unmatched": "Référence inconnue"
+        "unmatched": "Référence inconnue",
+        "duplicate_payment": "Double paiement (lot déjà payé)"
       },
       "resolution": {
         "apply": "Appliquer le paiement",

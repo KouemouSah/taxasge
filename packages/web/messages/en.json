@@ -12801,7 +12801,8 @@
         "non_integer_amount": "Amount with decimals",
         "amount_missing": "Amount not sent",
         "late_payment": "Late payment",
-        "unmatched": "Unknown reference"
+        "unmatched": "Unknown reference",
+        "duplicate_payment": "Duplicate payment (batch already paid)"
       },
       "resolution": {
         "apply": "Apply the payment",

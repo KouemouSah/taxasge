@@ -108,9 +108,12 @@ describe('accounts', () => {
 
 describe('review', () => {
   it('apply is offered only for late payments, nothing once resolved', () => {
-    expect(allowedResolutions({ review_reason: 'late_payment', resolved_at: null })).toEqual(['apply', 'refund_required', 'link']);
-    expect(allowedResolutions({ review_reason: 'amount_mismatch', resolved_at: null })).toEqual(['refund_required', 'link']);
-    expect(allowedResolutions({ review_reason: 'late_payment', resolved_at: '2026-12-19' })).toEqual([]);
+    expect(allowedResolutions({ review_reason: 'late_payment', resolved_at: null, payment_id: 'p1' })).toEqual(['apply', 'refund_required', 'link']);
+    expect(allowedResolutions({ review_reason: 'amount_mismatch', resolved_at: null, payment_id: 'p1' })).toEqual(['refund_required', 'link']);
+    expect(allowedResolutions({ review_reason: 'late_payment', resolved_at: '2026-12-19', payment_id: 'p1' })).toEqual([]);
+    // Batch late payment / double payment: no single payment to re-open.
+    expect(allowedResolutions({ review_reason: 'late_payment', resolved_at: null, payment_id: null })).toEqual(['refund_required', 'link']);
+    expect(allowedResolutions({ review_reason: 'duplicate_payment', resolved_at: null, payment_id: null })).toEqual(['refund_required', 'link']);
   });
 
   it('computes the gap only when both amounts are known', () => {

@@ -12801,7 +12801,8 @@
         "non_integer_amount": "Importe con decimales",
         "amount_missing": "Importe no comunicado",
         "late_payment": "Pago tardío",
-        "unmatched": "Referencia desconocida"
+        "unmatched": "Referencia desconocida",
+        "duplicate_payment": "Pago duplicado (lote ya pagado)"
       },
       "resolution": {
         "apply": "Aplicar el pago",

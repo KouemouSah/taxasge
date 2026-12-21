@@ -19,6 +19,7 @@ No network, no database: fake connections record SQL.
 from __future__ import annotations
 
 import asyncio
+import os
 import contextlib
 import importlib
 from datetime import datetime, timezone
@@ -212,6 +213,43 @@ class TestBatchFailure:
     def test_unknown_failed_reference_is_ignored(self, effects):
         conn = _event_conn(None)
         assert run(GRS.process_event(conn, _ev("failed"))).outcome == "ignored"
+
+    def test_failure_matched_by_merchant_reference_only_never_releases(self, effects):
+        """Security review: only the awaited provider transaction releases a
+        batch (another attempt's failure carrying the merchant ref does not)."""
+        conn = _event_conn(_batch(gateway_transaction_id="prov-NEW"))
+        out = run(GRS.process_event(conn, _ev("failed")))
+        assert out.outcome == "ignored" and "transaction_mismatch" in out.detail
+        assert not conn.has("UPDATE service_payments") and not conn.has("PAYMENT_FAILED")
+
+    def test_second_success_on_a_paid_batch_is_reviewed_not_dropped(self, effects, monkeypatch):
+        """Security review: a DIFFERENT successful transaction for a paid
+        batch is a double payment -> review + alert (refund decision)."""
+        async def fan(*a, **k):
+            raise AssertionError("a paid batch is never completed twice")
+        monkeypatch.setattr(BatchPersistService, "fan_out_batch_completion", staticmethod(fan))
+        conn = _event_conn(_batch(status="PAID", gateway_transaction_id="prov-OLD"))
+        out = run(GRS.process_event(conn, _ev("succeeded")))
+        assert (out.outcome, out.review_reason) == ("review", "duplicate_payment")
+        assert effects["alerts"]
+
+    @pytest.mark.parametrize("source,outcome", [("poll", "ignored"), ("webhook", "linked")])
+    def test_same_transaction_seen_again_on_a_paid_batch(self, effects, monkeypatch, source, outcome):
+        async def fan(*a, **k):
+            raise AssertionError("a paid batch is never completed twice")
+        monkeypatch.setattr(BatchPersistService, "fan_out_batch_completion", staticmethod(fan))
+        conn = _event_conn(_batch(status="PAID"))
+        conn.vals["INSERT INTO bank_transactions"] = uuid4()
+        out = run(GRS.process_event(conn, _ev("succeeded", source=source)))
+        assert out.outcome == outcome and out.review_reason is None
+        assert conn.has("INSERT INTO bank_transactions") == (source == "webhook")
+        assert not effects["alerts"]
+
+    def test_duplicate_payment_reason_is_allowed_by_the_database(self):
+        sql = open(os.path.join(os.path.dirname(__file__), "..", "..", "database", "migrations",
+                                "363_reversements.sql"), encoding="utf-8").read()
+        assert "'late_payment', 'unmatched', 'duplicate_payment'" in sql
+        assert "duplicate_payment" in grs.REVIEW_REASONS and "duplicate_payment" in grs.REVIEW_REASON_LABELS_ES
 
 
 # ======================================================== 2. success + effects

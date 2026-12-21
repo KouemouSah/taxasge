@@ -149,7 +149,8 @@ export type ReviewReason =
   | 'non_integer_amount'
   | 'amount_missing'
   | 'late_payment'
-  | 'unmatched';
+  | 'unmatched'
+  | 'duplicate_payment';
 
 export type ReviewResolution = 'apply' | 'refund_required' | 'link';
 
