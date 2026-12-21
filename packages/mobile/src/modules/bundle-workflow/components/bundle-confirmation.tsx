@@ -5,6 +5,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAppTheme } from '@core/theme';
 import { downloadPaymentSlip } from '@modules/companies/services/company-pdf';
+import { PaymentAwaitingPanel } from '@modules/payments/components/payment-awaiting-panel';
+import { nextStepAfterInitiation } from '@modules/payments/utils/payment-flow';
 import type { useBundleWizard } from '../services/bundle-hooks';
 import { formatXAF, toLang } from '../utils/payment';
 
@@ -69,6 +71,10 @@ export function BundleConfirmationStep({ wizard, lang: rawLang }: { wizard: Wiza
   const manual = !!result.slip_url;
   const isTranche = !!result.installment_seq;
   const companyId = wizard.selectedCompany?.id;
+  // F6b — mobile money without checkout page: approve on the phone or pay
+  // with the merchant code, then this step waits for the verdict.
+  const next = nextStepAfterInitiation(result);
+  const awaiting = next.kind === 'await' && !!result.service_request_id ? next : null;
 
   const onSlip = async () => {
     setSlipBusy(true);
@@ -84,13 +90,24 @@ export function BundleConfirmationStep({ wizard, lang: rawLang }: { wizard: Wiza
 
   return (
     <View style={s.root}>
-      <View style={s.header}>
-        <MaterialCommunityIcons name="check-circle" size={40} color={colors.primary} />
-        <View style={{ flex: 1 }}>
-          <Text variant="titleLarge" style={s.bold}>{L.title[lang]}</Text>
-          {message ? <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>{message}</Text> : null}
+      {awaiting ? (
+        <PaymentAwaitingPanel
+          serviceRequestId={result.service_request_id}
+          flow={awaiting.flow}
+          expiresAt={awaiting.expiresAt}
+          initialInstructions={awaiting.instructions}
+          phoneMasked={awaiting.instructions?.payer_phone_masked}
+          onRetry={() => { void wizard.retryPayment(); }}
+        />
+      ) : (
+        <View style={s.header}>
+          <MaterialCommunityIcons name="check-circle" size={40} color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <Text variant="titleLarge" style={s.bold}>{L.title[lang]}</Text>
+            {message ? <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>{message}</Text> : null}
+          </View>
         </View>
-      </View>
+      )}
 
       <View style={[s.card, { backgroundColor: colors.surface, borderColor: colors.outlineVariant }]}>
         <Row label={L.reference[lang]} value={result.payment_reference} mono />

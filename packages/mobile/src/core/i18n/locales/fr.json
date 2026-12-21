@@ -704,7 +704,7 @@
       "refunded": "Remboursé"
     },
     "method": {
-      "mobile_money": "BANGE Mobile Money",
+      "mobile_money": "Mobile Money",
       "card": "Carte",
       "bank_transfer": "Virement",
       "cash": "Espèces",
@@ -731,7 +731,8 @@
       "cashPending": "Apporte le montant en espèces à un guichet du Trésor — tu recevras une notification dès qu'un agent confirmera.",
       "checkPending": "Dépose ton chèque à un guichet du Trésor — tu recevras une notification dès qu'un agent confirmera.",
       "agentPending": "Un agent a été notifié. Tu recevras une notification une fois le paiement confirmé.",
-      "unknownResponse": "Le paiement a été lancé mais la réponse est inattendue. Vérifie l'onglet Paiements."
+      "unknownResponse": "Le paiement a été lancé mais la réponse est inattendue. Vérifie l'onglet Paiements.",
+      "awaiting": "Suivez les instructions pour finaliser le paiement."
     },
     "result": {
       "checking": "Vérification du paiement...",
@@ -743,6 +744,52 @@
       "viewRequest": "Voir la demande",
       "retry": "Réessayer",
       "goHome": "Retour à l'accueil"
+    },
+    "phone": {
+      "label": "Numéro Mobile Money",
+      "placeholder": "+240 222 XXX XXX",
+      "invalid": "Numéro invalide : 9 chiffres commençant par 222, 333, 551 ou 555, avec ou sans +240",
+      "pushHint": "Vous recevrez sur ce téléphone une demande de paiement à approuver."
+    },
+    "provider": {
+      "title": "Choisissez votre portefeuille mobile",
+      "flowPush": "Vous approuvez le paiement sur votre téléphone",
+      "flowPayer": "Vous payez depuis votre portefeuille avec un code",
+      "flowRedirect": "Page de paiement sécurisée",
+      "a11yOption": "{{name}} : {{hint}}",
+      "required": "Choisissez un portefeuille pour continuer."
+    },
+    "awaiting": {
+      "confirmOnPhone": "Confirmez le paiement sur votre téléphone",
+      "confirmOnPhoneMasked": "Confirmez le paiement sur votre téléphone ({{phone}})",
+      "pushHint": "Ouvrez la notification de votre portefeuille et saisissez votre code PIN. Cet écran se met à jour tout seul.",
+      "payFromWallet": "Payez depuis votre portefeuille mobile",
+      "payerHint": "Dans votre portefeuille, choisissez « Payer un marchand », saisissez le code marchand et la référence. Cet écran se met à jour tout seul.",
+      "timeLeft": "Temps restant",
+      "countdownA11y": "Il reste environ {{minutes}} minutes",
+      "merchantCode": "Code marchand",
+      "reference": "Référence de paiement",
+      "ussdCode": "Code USSD",
+      "copy": "Copier",
+      "copied": "Copié",
+      "copyA11y": "Copier {{label}}",
+      "checking": "En attente de la confirmation du paiement",
+      "completed": "Paiement réussi !",
+      "failed": "Le paiement a échoué",
+      "failedHint": "Le portefeuille a refusé le paiement. Rien n'a été débité ; vous pouvez réessayer.",
+      "expired": "La demande de paiement a expiré",
+      "expiredHint": "La confirmation n'est pas arrivée à temps. Rien n'a été débité ; réessayez.",
+      "timeout": "Nous vérifions toujours votre paiement",
+      "timeoutHint": "Ne payez pas une seconde fois : vous recevrez une notification dès que l'opérateur répondra.",
+      "retry": "Réessayer le paiement",
+      "retryA11y": "Revenir au choix du moyen de paiement",
+      "backToCompany": "Retour à mon entreprise"
+    },
+    "routingError": {
+      "METHOD_NOT_AVAILABLE": "Ce mode de paiement n'est pas disponible pour le moment.",
+      "PROVIDER_REQUIRED": "Choisissez le portefeuille mobile avec lequel payer.",
+      "PROVIDER_NOT_AVAILABLE": "Le portefeuille choisi n'est pas disponible pour le moment.",
+      "PHONE_INVALID": "Numéro de téléphone invalide (+240 et 9 chiffres)."
     }
   },
   "notifications": {

@@ -42,6 +42,9 @@ from app.modules.fiscal_services.repositories.license_repository import (
 
 logger = logging.getLogger(__name__)
 
+# Routing refusals (F6b) the payer can act on: surfaced with their own code.
+ROUTING_ERRORS = ("METHOD_NOT_AVAILABLE", "PROVIDER_REQUIRED", "PROVIDER_NOT_AVAILABLE",
+                  "PHONE_INVALID")
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
 
@@ -296,6 +299,7 @@ class LicencePaymentService:
         lines: List[Dict[str, Any]], payment_method: str, user_id: UUID,
         processing_mode: str, collector: str, collector_fee_type: str,
         phone_number: Optional[str] = None, installment: Optional[Dict] = None,
+        provider_code: Optional[str] = None,
     ) -> Dict[str, Any]:
         """ONE service_payment at the collector + one allocation per line.
 
@@ -305,8 +309,9 @@ class LicencePaymentService:
         """
         from app.modules.payments.models.payment import PaymentMethod
         from app.modules.payments.services.processors.base import PaymentContext
+        from app.modules.payments.models.routing import instructions_from
         from app.modules.payments.services.processors.registry import (
-            PaymentProcessorRegistry,
+            payment_processor_registry,
         )
 
         try:
@@ -360,9 +365,12 @@ class LicencePaymentService:
             ),
             user_phone=phone_number,
             metadata={"target_entity_code": collector},
+            provider_code=provider_code,
         )
-        result = await PaymentProcessorRegistry().initiate_payment(conn, context)
+        result = await payment_processor_registry.initiate_payment(conn, context)
         if not result.success:
+            if result.error in ROUTING_ERRORS:
+                raise ValueError(result.error)  # the payer can act on it
             raise ValueError(f"PAYMENT_INITIATION_FAILED:{collector}:{result.error}")
         payment_id = UUID(str(result.payment_id))
 
@@ -398,6 +406,8 @@ class LicencePaymentService:
             "redirect_url": result.redirect_url,
             "requires_action": bool(result.requires_action),
             "action_type": result.action_type,
+            "expires_at": result.expires_at.isoformat() if result.expires_at else None,
+            "instructions": (lambda i: i.model_dump() if i else None)(instructions_from(result)),
             "total_amount": total,
             "beneficiaries": calculation_details["beneficiaries"],
             "collector_entity_code": collector,
@@ -731,6 +741,16 @@ class LicencePaymentService:
             })
 
         active = await LicencePaymentService.get_active_plan(conn, license_id)
+        # F6b: same routed method list as every other payment screen, so the
+        # payer can pick a wallet (requires_provider_choice) and the UI only
+        # asks for a phone when a push_request provider serves the method.
+        from app.modules.payments.services.connectors.provider_service import (
+            citizen_methods_info,
+        )
+        from app.modules.payments.services.processors.registry import (
+            payment_processor_registry,
+        )
+        payment_methods = await citizen_methods_info(conn, payment_processor_registry)
         in_flight = await conn.fetchval("""
             SELECT COUNT(*) FROM license_obligations
             WHERE license_id = $1 AND status = 'payment_pending'
@@ -766,6 +786,7 @@ class LicencePaymentService:
             "installments": {**elig, "previews": previews,
                              "public_visible": bool(bundle.get("public_installment_visible"))},
             "active_plan": active,
+            "payment_methods": payment_methods,
         }
 
     @staticmethod
@@ -925,6 +946,7 @@ class LicencePaymentService:
     async def pay_installment(
         conn, license_id: UUID, plan_id: UUID, seq: int, user_id: UUID,
         payment_method: str, phone_number: Optional[str] = None,
+        provider_code: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Pay tranche `seq` — same response shape as bundle initiate_payment."""
         lic = await LicencePaymentService._lock_license(conn, license_id)
@@ -986,6 +1008,7 @@ class LicencePaymentService:
             payment_method=payment_method, user_id=user_id,
             processing_mode=plan["processing_mode"], collector=collector,
             collector_fee_type=collector_fee, phone_number=phone_number,
+            provider_code=provider_code,
             installment={"id": inst["id"], "plan_id": plan_id, "seq": seq,
                          "count": plan["installments_count"]},
         )
@@ -1044,6 +1067,8 @@ class LicencePaymentService:
             "redirect_url": pay.get("redirect_url"),
             "requires_action": manual or bool(pay.get("requires_action")),
             "action_type": "agent_validation" if manual else pay.get("action_type"),
+            "expires_at": pay.get("expires_at"),
+            "instructions": pay.get("instructions"),
             "total_amount": float(pay["total_amount"]),
             "obligations_count": obligations_count,
             "processing_mode": processing_mode,

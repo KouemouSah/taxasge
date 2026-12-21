@@ -30,6 +30,9 @@ Environment = Literal["development", "testing", "staging", "production"]
 NormalizedStatus = Literal["succeeded", "failed", "cancelled", "pending", "refunded"]
 SpecStatus = Literal["assumed", "partial", "documented", "verified", "awaiting_participant_spec"]
 Integration = Literal["legacy_gateway", "config_driven", "simulator"]
+# How the payer approves (F6b): bank checkout page, approval request pushed
+# to the phone (PIN/USSD), or merchant code + reference typed by the payer.
+Flow = Literal["redirect", "push_request", "payer_initiated"]
 
 SECRET_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
 FIELD_PATH_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
@@ -172,6 +175,12 @@ class Capabilities(_Strict):
     qr: bool = False
 
 
+class PayerInstructions(_Strict):
+    """Shown to the payer in the payer_initiated flow. Not secret."""
+    merchant_code: str = Field(min_length=2, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    ussd_code: Optional[str] = Field(default=None, max_length=32, pattern=r"^[*#0-9]+$")
+
+
 class Timeouts(_Strict):
     connect_seconds: float = Field(default=5, ge=1, le=30)
     read_seconds: float = Field(default=15, ge=1, le=60)
@@ -193,6 +202,10 @@ class ProviderProfile(_Strict):
     status_mapping: Dict[str, NormalizedStatus] = Field(default_factory=dict)
     requests: Requests = Field(default_factory=Requests)
     capabilities: Capabilities = Field(default_factory=Capabilities)
+    flow: Flow = "redirect"
+    # push_request: how long the approval request stays valid on the phone.
+    push_timeout_seconds: int = Field(default=300, ge=60, le=900)
+    payer_instructions: Optional[PayerInstructions] = None
     timeouts: Timeouts = Field(default_factory=Timeouts)
     allowed_callback_ips: List[str] = Field(default_factory=list)
     secrets: Dict[str, str] = Field(default_factory=dict)   # role -> secret NAME
@@ -223,6 +236,10 @@ class ProviderProfile(_Strict):
             raise ValueError(f"a provider with spec_status '{self.spec_status}' cannot be enabled")
         if self.integration == "simulator" and "production" in self.enabled_environments:
             raise ValueError("the simulator can never be enabled in production")
+        if self.integration == "legacy_gateway" and self.flow != "redirect":
+            raise ValueError("legacy bank gateways only support the redirect flow")
+        if self.enabled_environments and self.flow == "payer_initiated" and self.payer_instructions is None:
+            raise ValueError("an enabled payer_initiated provider needs payer_instructions (merchant code)")
         if self.integration == "config_driven" and self.enabled_environments:
             needs_prod = "production" in self.enabled_environments
             needs_sandbox = any(e != "production" for e in self.enabled_environments)
@@ -231,11 +248,22 @@ class ProviderProfile(_Strict):
             if not self.inbound_signature or not self.notification or not self.status_mapping:
                 raise ValueError("an enabled config-driven provider needs inbound_signature, "
                                  "notification mapping and status_mapping")
+            if "webhook" not in self.secrets:
+                raise ValueError("an enabled config-driven provider needs its 'webhook' secret name")
             if "succeeded" not in self.status_mapping.values():
                 raise ValueError("status_mapping must map at least one status to 'succeeded'")
             for cap in ("initiate", "status", "refund"):
                 if getattr(self.capabilities, cap) and getattr(self.requests, cap) is None:
                     raise ValueError(f"capability '{cap}' needs a request template")
+            if self.flow == "push_request":
+                tpl = self.requests.initiate
+                if tpl is None or "customer_phone" not in tpl.body.values():
+                    raise ValueError("a push_request provider must send customer_phone in its initiate request")
+                if not self.capabilities.status:
+                    raise ValueError("a push_request provider needs the status capability (approval is polled)")
+            if self.flow == "redirect" and self.capabilities.initiate and \
+                    "redirect_url" not in (self.requests.initiate.response if self.requests.initiate else {}):
+                raise ValueError("a redirect provider must map redirect_url in its initiate response")
         return self
 
     def enabled_in(self, environment: str) -> bool:

@@ -4,8 +4,8 @@ Payment provider registry service (phase F6).
 - Loads and validates profiles (payment_providers) with ProviderProfile.
 - Status for the treasury screen: enabled here, secrets present (names
   only, never values), gateway registered, citizen-visible.
-- Citizen-facing methods = manual methods + electronic methods whose
-  provider is enabled for THIS environment and fully configured.
+- Citizen-facing methods = manual methods + electronic methods with a
+  ready provider route (payment_method_routes, F6b).
 - Connector factory: legacy gateways, config-driven providers, simulator.
 """
 
@@ -24,7 +24,6 @@ from .profile import ProviderProfile
 # payment_providers.code -> gateway registry key (webhook routing code)
 GATEWAY_KEYS = {"BANGE": "BANGE", "ECOBANK": "ECOBANK", "ECOBANK_MPGS": "ECOBANK_MPGS",
                 "SIMULATOR": "SIMULATOR"}
-MANUAL_METHODS = ("cash", "check")
 
 
 def _environment() -> str:
@@ -81,35 +80,21 @@ def _registry():
     return payment_processor_registry
 
 
-def processor_provider_code(processor) -> Optional[str]:
-    """Provider code that serves an electronic processor (None = manual)."""
-    if getattr(getattr(processor, "processor_type", None), "value", None) == "manual":
-        return None
-    gateway = getattr(processor, "gateway", None)
-    if gateway is not None:
-        key = gateway.get_webhook_routing_code()
-        return next((c for c, k in GATEWAY_KEYS.items() if k == key), key)
-    return "BANGE"  # legacy BangeProcessor (not wrapped in GatewayProcessor)
+ELECTRONIC_METHODS = ("mobile_money", "card", "bank_transfer")
 
 
 async def citizen_methods_info(conn, registry=None) -> List[Dict[str, Any]]:
-    """Registry methods filtered: an electronic method is shown only when its
-    provider is ready in this environment."""
+    """Methods a citizen may use here: manual methods + every electronic
+    method with at least one READY provider route (F6b), each with its
+    providers so the client can let the payer pick a wallet."""
+    from app.modules.payments.models.payment import PaymentMethod
+    from .routing import ready_routes
     registry = registry or _registry()
-    profiles = await load_profiles(conn)
-    visible = []
-    for info in registry.get_methods_info():
-        if info["code"] in MANUAL_METHODS:
-            visible.append(info)
-            continue
-        try:
-            from app.modules.payments.models.payment import PaymentMethod
-            processor = registry.get_processor(PaymentMethod(info["code"]))
-        except Exception:
-            processor = None
-        code = processor_provider_code(processor) if processor else None
-        if code and provider_ready(code, (profiles.get(code) or {}).get("profile"), registry):
-            visible.append(info)
+    visible = registry.get_methods_info()  # manual methods
+    for method in ELECTRONIC_METHODS:
+        routes = await ready_routes(conn, method, registry)
+        if routes:
+            visible.append(registry.method_info(PaymentMethod(method), [r.public() for r in routes]))
     return visible
 
 

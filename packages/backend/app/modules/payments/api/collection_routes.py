@@ -6,6 +6,8 @@ POST  /treasury/collection/accounts            create an account
 PATCH /treasury/collection/accounts/{id}       edit (number and bank immutable)
 PUT   /treasury/collection/routing             set the mode of an entity channel
 GET   /treasury/collection/providers           provider status (no secret values)
+GET   /treasury/collection/method-routes       method → provider routes + readiness (F6b)
+PUT   /treasury/collection/method-routes       set priority / active flag of a route
 
 Permissions verified in DB (2026-12-19): treasury.manage_settings
 (supervisor_tesoro, super_admin) for accounts and routing; webhook.view
@@ -28,6 +30,7 @@ from app.modules.payments.services.bank_account_service import (
     BankAccountService,
 )
 from app.modules.payments.services.connectors.provider_service import providers_status
+from app.modules.payments.services.connectors.routing import invalidate_routes_cache, list_routes
 from app.modules.permissions.middleware.permission_middleware import permission_required
 from app.modules.users.models.user import UserResponse
 
@@ -149,3 +152,45 @@ async def list_providers(
     _: None = Depends(permission_required("webhook.view")),
 ):
     return {"providers": await providers_status(db)}
+
+
+class MethodRouteUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    payment_method: Literal["mobile_money", "card", "bank_transfer"]
+    provider_code: str = Field(..., pattern=r"^[A-Z][A-Z0-9_]{1,29}$")
+    priority: int = Field(..., ge=1, le=999)
+    is_active: bool
+
+
+@router.get("/method-routes")
+async def get_method_routes(
+    current_user: UserResponse = Depends(get_current_user),
+    db=Depends(get_database),
+    _: None = Depends(permission_required("webhook.view")),
+):
+    """Which providers serve each electronic method, by priority, and
+    whether each is ready here (only ready routes reach citizens)."""
+    return {"routes": await list_routes(db)}
+
+
+@router.put("/method-routes")
+async def put_method_route(
+    body: MethodRouteUpdate,
+    current_user: UserResponse = Depends(get_current_user),
+    db=Depends(get_database),
+    _: None = Depends(permission_required("treasury.manage_settings")),
+):
+    """Create or update a route. Readiness stays decided by the provider
+    profile (enabled + secrets): activating a route to a provider that is
+    not ready offers nothing to citizens."""
+    if not await db.fetchval("SELECT 1 FROM payment_providers WHERE code = $1", body.provider_code):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PROVIDER_NOT_FOUND")
+    await db.execute("""
+        INSERT INTO payment_method_routes (payment_method, provider_code, priority, is_active, updated_by)
+        VALUES ($1::payment_method_enum, $2, $3, $4, $5)
+        ON CONFLICT (payment_method, provider_code) DO UPDATE
+            SET priority = EXCLUDED.priority, is_active = EXCLUDED.is_active,
+                updated_by = EXCLUDED.updated_by, updated_at = NOW()
+    """, body.payment_method, body.provider_code, body.priority, body.is_active, _uid(current_user))
+    invalidate_routes_cache()
+    return {"routes": await list_routes(db)}

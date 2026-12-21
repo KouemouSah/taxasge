@@ -16,3 +16,7 @@ export { PaymentListItem } from './components/payment-list-item';
 export { PaymentStatusBadge } from './components/payment-status-badge';
 export { ReceiptDownloadButton } from './components/receipt-download-button';
 export { RetryPaymentSheet } from './components/retry-payment-sheet';
+export { WalletChooser } from './components/wallet-chooser';
+export { PaymentAwaitingPanel } from './components/payment-awaiting-panel';
+export * from './utils/gq-phone';
+export * from './utils/payment-flow';

@@ -32,6 +32,7 @@ from loguru import logger
 import asyncpg
 
 from app.core.events import EventBus, EventType
+from app.modules.payments.models.routing import instructions_from
 from .preview_cache import preview_cache
 from .gemini_document_processor import gemini_document_processor
 from .tariff_calculator import tariff_calculator
@@ -1411,7 +1412,9 @@ class WizardSessionService:
         from app.modules.payments.services.processors import payment_processor_registry
         from app.modules.service_requests.models.wizard_session import PaymentMethodInfoResponse
 
-        methods_info = payment_processor_registry.get_methods_info()
+        # Only methods with a ready provider route (F6b), with their wallets.
+        from app.modules.payments.services.connectors.provider_service import citizen_methods_info
+        methods_info = await citizen_methods_info(db, payment_processor_registry)
         payment_methods = [
             PaymentMethodInfoResponse(**m) for m in methods_info
         ]
@@ -1976,6 +1979,7 @@ class WizardSessionService:
         user_name: Optional[str] = None,
         treasury_location_id: Optional[str] = None,
         return_url: Optional[str] = None,
+        provider_code: Optional[str] = None,
     ) -> WizardInitiatePaymentResponse:
         """
         Atomically persist session to database AND initiate payment.
@@ -2033,12 +2037,8 @@ class WizardSessionService:
                 "INVALID_PAYMENT_METHOD"
             )
 
-        # Validate phone for mobile money
-        if payment_method_enum == PM.MOBILE_MONEY and not phone_number:
-            raise WizardSessionError(
-                "Número de teléfono requerido para Mobile Money.",
-                "PHONE_REQUIRED"
-            )
+        # The payer phone is validated by the processor when the serving
+        # wallet pushes an approval request (PHONE_INVALID, F6b).
 
         # Validate tariff
         tariff = session.get("tariff")
@@ -2173,6 +2173,7 @@ class WizardSessionService:
                     reference_number=reference,
                     metadata=payment_metadata,
                     return_url=return_url,
+                    provider_code=provider_code,
                 )
 
                 payment_result = await payment_processor_registry.initiate_payment(db, payment_context)
@@ -2184,7 +2185,7 @@ class WizardSessionService:
 
                 if not payment_result.success:
                     raise WizardPersistError(
-                        payment_result.error or "Error al iniciar el pago.",
+                        payment_result.message_es or payment_result.error or "Error al iniciar el pago.",
                         "PAYMENT_FAILED",
                         {"payment_error": payment_result.error}
                     )
@@ -2234,6 +2235,7 @@ class WizardSessionService:
                 action_type=payment_result.action_type,
                 message_es=payment_result.message_es,
                 expires_at=payment_result.expires_at,
+                instructions=instructions_from(payment_result),
                 requires_appointment=requires_appointment,
                 appointment_confirmed=appointment_confirmed,
                 appointment_date=appt_date_str,

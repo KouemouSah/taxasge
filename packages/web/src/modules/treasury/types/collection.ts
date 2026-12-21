@@ -116,6 +116,33 @@ export interface PaymentProviderStatus {
   updated_at: string | null;
 }
 
+/** Electronic methods routed to providers (payment_method_routes, F6b). */
+export type ElectronicPaymentMethod = 'mobile_money' | 'card' | 'bank_transfer';
+export type ProviderFlow = 'redirect' | 'push_request' | 'payer_initiated';
+
+/** GET /treasury/collection/method-routes → routes[] */
+export interface PaymentMethodRoute {
+  payment_method: ElectronicPaymentMethod;
+  provider_code: string;
+  provider_name: string;
+  /** 1 = tried first */
+  priority: number;
+  is_active: boolean;
+  /** null when the provider profile is invalid */
+  flow: ProviderFlow | null;
+  /** active AND provider ready here: only ready routes reach citizens */
+  ready: boolean;
+}
+
+/** PUT /treasury/collection/method-routes (treasury.manage_settings) */
+export interface PaymentMethodRouteInput {
+  payment_method: ElectronicPaymentMethod;
+  provider_code: string;
+  /** 1..999 */
+  priority: number;
+  is_active: boolean;
+}
+
 export type ReviewReason =
   | 'amount_mismatch'
   | 'currency_mismatch'

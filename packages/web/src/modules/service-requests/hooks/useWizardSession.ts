@@ -91,7 +91,12 @@ export interface UseWizardSessionReturn {
   /** @deprecated Use initiatePayment() for atomic persist+pay. Kept for free services (amount=0). */
   persistAndPay: (paymentId?: string) => Promise<PersistResult | null>
   /** Atomically persist session + initiate payment in one call. */
-  initiatePayment: (paymentMethod: string, phoneNumber?: string, treasuryLocationId?: string) => Promise<InitiatePaymentResult | null>
+  initiatePayment: (
+    paymentMethod: string,
+    phoneNumber?: string,
+    treasuryLocationId?: string,
+    providerCode?: string,
+  ) => Promise<InitiatePaymentResult | null>
 
   // Utility
   clearError: () => void
@@ -574,7 +579,8 @@ export function useWizardSession(): UseWizardSessionReturn {
     async (
       paymentMethod: string,
       phoneNumber?: string,
-      treasuryLocationId?: string
+      treasuryLocationId?: string,
+      providerCode?: string
     ): Promise<InitiatePaymentResult | null> => {
       if (!session) {
         setError('No hay sesión activa')
@@ -588,6 +594,7 @@ export function useWizardSession(): UseWizardSessionReturn {
           paymentMethod,
           phoneNumber,
           treasuryLocationId,
+          providerCode,
         )
         if (result.success) {
           setSession((prev) =>
@@ -604,7 +611,12 @@ export function useWizardSession(): UseWizardSessionReturn {
         return result
       } catch (err) {
         const msg = handleError(err)
-        return { success: false, error: msg } as InitiatePaymentResult
+        const code = (err as { code?: unknown } | null)?.code
+        return {
+          success: false,
+          error: msg,
+          errorCode: typeof code === 'string' ? code : null,
+        } as InitiatePaymentResult
       } finally {
         setIsLoading(false)
       }

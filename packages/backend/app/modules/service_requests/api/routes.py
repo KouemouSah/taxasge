@@ -51,6 +51,8 @@ from app.modules.auth.middleware.auth_middleware import get_current_user
 from ..services.workflow_engine import workflow_engine
 from app.core.events import EventBus, EventType
 
+from app.modules.payments.models.routing import instructions_from, providers_of
+
 router = APIRouter(prefix="/service-requests", tags=["Service Requests"])
 
 _SUPPORTED_LANGS = ("es", "fr", "en")
@@ -1239,6 +1241,15 @@ async def get_payment_status(
         user_id=current_user.id
     )
 
+    # Latest electronic payment, re-checked with its provider while open
+    # (throttled): the waiting screen sees a phone approval or its expiry.
+    from app.modules.payments.services.connectors.routing import payment_instructions
+    from app.modules.payments.services.processors import payment_processor_registry
+    latest = await payment_processor_registry.refresh_open_payment(db, request_id)
+    if latest and latest["status"] in ("completed",) and request.payment_status != "completed":
+        request = await service_request_service.get_request(
+            db=db, request_id=request_id, user_id=current_user.id)
+
     # Check payment status from request
     payment_status = request.payment_status or "pending"
     paid = payment_status == "completed" or request.paid_at is not None
@@ -1256,6 +1267,11 @@ async def get_payment_status(
         currency=currency,
         payment_method=request.form_data.get("payment_method") if request.form_data else None,
         completed_at=request.paid_at,
+        last_payment_status=latest["status"] if latest else None,
+        gateway_flow=latest["gateway_flow"] if latest else None,
+        expires_at=latest["expires_at"] if latest else None,
+        instructions=(await payment_instructions(db, latest)
+                      if latest and latest["status"] in ("pending", "processing") else None),
     )
 
 
@@ -1311,6 +1327,8 @@ async def get_payment_methods(
             requires_phone=m["requires_phone"],
             requires_redirect=m["requires_redirect"],
             requires_agent_validation=m["requires_agent_validation"],
+            providers=providers_of(m),
+            requires_provider_choice=m.get("requires_provider_choice", False),
         )
         for m in methods_info
     ]
@@ -1331,16 +1349,18 @@ async def get_payment_methods(
     description="""
     Initiate payment for a service request.
 
-    **Payment Methods:**
-    - `mobile_money`: MTN/Orange Mobile Money via BANGE API (requires phone_number)
-    - `card`: Bank card via BANGE Gateway (returns redirect_url)
-    - `bank_transfer`: Bank transfer via BANGE
-    - `cash`: Cash payment (requires agent validation)
-    - `check`: Check payment (requires agent validation)
+    **Payment Methods:** electronic methods (`mobile_money`, `card`,
+    `bank_transfer`) are served by the ready providers of
+    payment_method_routes; `cash` / `check` require agent validation.
+    When several wallets are offered, send `provider_code`.
 
-    **Response:**
-    - For BANGE payments: `redirect_url` to complete payment
-    - For cash/check: `action_type='agent_validation'`, wait for agent confirmation
+    **Response (`action_type`):**
+    - `redirect`: open `redirect_url` (bank checkout page)
+    - `wait_confirmation`: approve on the phone before `expires_at`
+      (`instructions.payer_phone_masked`), then poll the status
+    - `payer_instructions`: pay from the wallet with
+      `instructions.merchant_code` + `instructions.payment_reference`
+    - `agent_validation`: cash/check, wait for agent confirmation
     """
 )
 async def initiate_payment(
@@ -1356,8 +1376,10 @@ async def initiate_payment(
 
     # === DETAILED LOGGING FOR DEBUGGING ===
     logger.info(f"[PAYMENT] === initiate_payment START ===")
-    logger.info(f"[PAYMENT] request_id={request_id}, method={body.payment_method}, phone={body.phone_number}")
-    logger.info(f"[PAYMENT] user_id={current_user.id}, email={current_user.email}")
+    from app.core.phone import mask_gq_phone
+    logger.info(f"[PAYMENT] request_id={request_id}, method={body.payment_method}, "
+                f"provider={body.provider_code or '-'}, phone={mask_gq_phone(body.phone_number)}")
+    logger.info(f"[PAYMENT] user_id={current_user.id}")
 
     try:
         # Load context
@@ -1397,13 +1419,8 @@ async def initiate_payment(
                 detail=f"Invalid payment method: {body.payment_method}"
             )
 
-        # Validate phone for mobile money
-        if payment_method == PaymentMethod.MOBILE_MONEY and not body.phone_number:
-            logger.error(f"[PAYMENT] Mobile Money requires phone number")
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Phone number is required for Mobile Money payments"
-            )
+        # The phone is validated by the processor when the serving
+        # provider pushes an approval request (PHONE_INVALID).
 
         # Get tariff amount from context
         from ..services.tariff_calculator import tariff_calculator
@@ -1434,6 +1451,7 @@ async def initiate_payment(
             workflow_code=context.workflow_code.value,
             service_name=workflow.service_name_es if workflow else None,
             reference_number=context.reference_number,
+            provider_code=body.provider_code,
         )
         logger.info(f"[PAYMENT] PaymentContext created, calling processor...")
 
@@ -1469,6 +1487,7 @@ async def initiate_payment(
             message_es=result.message_es,
             expires_at=result.expires_at,
             error=result.error,
+            instructions=instructions_from(result),
         )
         logger.info(f"[PAYMENT] === initiate_payment SUCCESS ===")
         return response

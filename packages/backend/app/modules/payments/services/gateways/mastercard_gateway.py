@@ -14,7 +14,7 @@ Environment variables:
     MPGS_API_PASSWORD      → API password from MPGS portal
     MPGS_API_VERSION       → API version (default: 85)
     MPGS_WEBHOOK_SECRET    → Shared secret for webhook signature validation
-    MPGS_PRIMARY_METHODS   → Comma-separated methods (default: "card")
+    (methods served: payment_method_routes in the database, phase F6b)
 
 Security:
     - PCI-compliant: card data never touches our server (Hosted Checkout)

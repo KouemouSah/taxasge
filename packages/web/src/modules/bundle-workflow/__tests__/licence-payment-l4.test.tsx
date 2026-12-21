@@ -7,6 +7,10 @@
 import { it, expect, jest, beforeEach, describe } from '@jest/globals';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { NextIntlClientProvider } from 'next-intl';
+import type { AbstractIntlMessages } from 'next-intl';
+import fr from '../../../../messages/fr.json';
+import type { CitizenPaymentMethod } from '@/modules/payments/types/routing';
 import type { UseBundleWizardReturn } from '../hooks/useBundleWizard';
 import type {
   BundleInitiateResponse, BundlePaymentResult, InstallmentPlan, LicencePaymentOptions,
@@ -45,7 +49,7 @@ jest.mock('../services/bundle-workflow-api', () => ({
 // modules under test are required after the mocks are registered.
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { splitEqual, InstallmentPlanPicker } = require('../components/InstallmentPlanPicker');
-const { isValidGqPhone } = require('../components/PaymentMethodSelector');
+const { isValidGqPhone, canSubmitMethod, offeredLicenceMethods, paymentExtras } = require('../components/PaymentMethodSelector');
 const { InstallmentPlanCard } = require('../components/InstallmentPlanCard');
 const { LicencePlanPanel } = require('../components/LicencePlanPanel');
 const { BundleConfirmationStep } = require('../components/BundleConfirmationStep');
@@ -66,6 +70,23 @@ const plan = (over: Partial<InstallmentPlan> = {}): InstallmentPlan => ({
   ...over,
 });
 
+const method = (code: string, over: Partial<CitizenPaymentMethod> = {}): CitizenPaymentMethod => ({
+  code, labelEs: code, labelFr: code, labelEn: code, processorType: code === 'cash' ? 'manual' : 'gateway_api',
+  requiresPhone: false, requiresRedirect: false, requiresAgentValidation: code === 'cash',
+  providers: [], requiresProviderChoice: false, ...over,
+});
+/** Two wallets: Muni Dinero (phone approval) and GETESA Money (merchant code). */
+const walletMethods = (): CitizenPaymentMethod[] => [
+  method('mobile_money', {
+    requiresPhone: true, requiresProviderChoice: true,
+    providers: [
+      { code: 'MUNI_DINERO', name: 'Muni Dinero', flow: 'push_request', pushTimeoutSeconds: 120 },
+      { code: 'GETESA_MONEY', name: 'GETESA Money', flow: 'payer_initiated', pushTimeoutSeconds: null },
+    ],
+  }),
+  method('cash'),
+];
+
 const options = (over: Partial<LicencePaymentOptions> = {}): LicencePaymentOptions => ({
   licenseId: 'lic-1', fiscalYear: 2026, licenseStatus: 'open', collectorEntityCode: 'TESORO',
   processingMode: null, processingModeLocked: null,
@@ -83,6 +104,7 @@ const options = (over: Partial<LicencePaymentOptions> = {}): LicencePaymentOptio
     ],
   },
   activePlan: null,
+  paymentMethods: [method('mobile_money', { requiresPhone: true, providers: [{ code: 'MUNI_DINERO', name: 'Muni Dinero', flow: 'push_request', pushTimeoutSeconds: 120 }] }), method('cash')],
   ...over,
 });
 
@@ -284,9 +306,11 @@ describe('LicencePlanPanel (company page)', () => {
   function renderPanel() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
-      <QueryClientProvider client={qc}>
-        <LicencePlanPanel licenseId="lic-1" companyId="c-1" locale="fr" />
-      </QueryClientProvider>,
+      <NextIntlClientProvider locale="fr" messages={fr as unknown as AbstractIntlMessages}>
+        <QueryClientProvider client={qc}>
+          <LicencePlanPanel licenseId="lic-1" companyId="c-1" locale="fr" />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
     );
   }
 
@@ -345,5 +369,69 @@ describe('LicencePlanPanel (company page)', () => {
     renderPanel();
     const link = await screen.findByRole('link', { name: /Choisir/ });
     expect(link.getAttribute('href')).toBe('/fr/dashboard/bundle-payment?companyId=c-1');
+  });
+});
+
+describe('licence payment methods from payment-options (F6b)', () => {
+  it('offers only the methods of the list, cash alone without it', () => {
+    expect(offeredLicenceMethods(walletMethods())).toEqual(['mobile_money', 'cash']);
+    expect(offeredLicenceMethods([method('cash')])).toEqual(['cash']);
+    expect(offeredLicenceMethods(undefined)).toEqual(['cash']);
+    expect(canSubmitMethod('mobile_money', '222123456', undefined, null)).toBe(false);
+    expect(canSubmitMethod('cash', '', undefined, null)).toBe(true);
+  });
+
+  it('offers every routed electronic method (card / bank transfer redirect included), not check', () => {
+    const redirect = { code: 'BANGE', name: 'BANGE', flow: 'redirect' as const, pushTimeoutSeconds: null };
+    const list = [
+      method('card', { requiresRedirect: true, providers: [redirect] }),
+      method('check'),
+      method('bank_transfer', { requiresRedirect: true, providers: [redirect] }),
+      ...walletMethods(),
+    ];
+    expect(offeredLicenceMethods(list)).toEqual(['mobile_money', 'card', 'bank_transfer', 'cash']);
+    // A redirect method needs neither wallet choice nor phone
+    expect(canSubmitMethod('card', '', list, null)).toBe(true);
+    expect(paymentExtras('card', '+240 222 123 456', list, 'BANGE')).toEqual({});
+    // Not in the list → not payable
+    expect(canSubmitMethod('card', '', walletMethods(), null)).toBe(false);
+  });
+
+  it('requires a wallet when several serve mobile money and sends provider_code + phone', () => {
+    const methods = walletMethods();
+    expect(canSubmitMethod('mobile_money', '222123456', methods, null)).toBe(false);
+    expect(canSubmitMethod('mobile_money', '123', methods, 'MUNI_DINERO')).toBe(false);
+    expect(canSubmitMethod('mobile_money', '222123456', methods, 'MUNI_DINERO')).toBe(true);
+    expect(paymentExtras('mobile_money', '222123456', methods, 'MUNI_DINERO')).toEqual({ phoneNumber: '222123456', providerCode: 'MUNI_DINERO' });
+    expect(paymentExtras('cash', '222123456', methods, 'MUNI_DINERO')).toEqual({});
+  });
+
+  it('no phone when the only wallet is payer-initiated', () => {
+    const methods = [method('mobile_money', { providers: [{ code: 'GETESA_MONEY', name: 'GETESA Money', flow: 'payer_initiated', pushTimeoutSeconds: null }] })];
+    expect(canSubmitMethod('mobile_money', '', methods, null)).toBe(true);
+    expect(paymentExtras('mobile_money', '222123456', methods, null)).toEqual({});
+  });
+
+  it('pays a tranche with the chosen wallet from the company page', async () => {
+    mockApi.getPaymentOptions.mockResolvedValue(options({ activePlan: plan(), paymentMethods: walletMethods() }));
+    mockApi.payInstallment.mockResolvedValue(payResult({ installmentSeq: 1 }));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <NextIntlClientProvider locale="fr" messages={fr as unknown as AbstractIntlMessages}>
+        <QueryClientProvider client={qc}>
+          <LicencePlanPanel licenseId="lic-1" companyId="c-1" locale="fr" />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('radio', { name: /Mobile Money/ }));
+    const payBtn = screen.getByRole('button', { name: /Payer l'échéance 1\/3/ });
+    expect((payBtn as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: /Muni Dinero/ }));
+    fireEvent.change(screen.getByLabelText(fr.paymentFlow.phoneLabel), { target: { value: '+240 222 123 456' } });
+    expect((payBtn as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(payBtn);
+    await waitFor(() => expect(mockApi.payInstallment).toHaveBeenCalledWith('lic-1', 'plan-1', 1, {
+      paymentMethod: 'mobile_money', phoneNumber: '+240 222 123 456', providerCode: 'MUNI_DINERO',
+    }));
   });
 });

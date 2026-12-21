@@ -1,7 +1,8 @@
 /**
  * Company screen — instalment plan of the current licence (mobile).
  *
- * Active plan: schedule + pay the next tranche (mobile money → gateway,
+ * Active plan: schedule + pay the next tranche (mobile money → checkout page,
+ * or F6b phone approval / merchant code with an inline waiting panel;
  * cash → QR slip) + cancel before the first payment (two-step, no Alert).
  * No plan but instalments allowed: entry point to the bundle wizard.
  */
@@ -12,9 +13,28 @@ import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAppTheme } from '@core/theme';
 import { downloadPaymentSlip } from '@modules/companies/services/company-pdf';
+import { PaymentAwaitingPanel } from '@modules/payments/components/payment-awaiting-panel';
+import { WalletChooser } from '@modules/payments/components/wallet-chooser';
+import { GQ_PHONE_INPUT_MAX_LENGTH, normalizeGqPhone } from '@modules/payments/utils/gq-phone';
+import {
+  needsProviderChoice,
+  nextStepAfterInitiation,
+  phoneRequiredFor,
+  providerCodeToSend,
+} from '@modules/payments/utils/payment-flow';
 import * as bundleApi from '../services/bundle-api';
 import type { BundlePaymentResult, PaymentMethod } from '../types';
-import { apiErrorMessage, canSubmitMethod, formatXAF, isValidGqPhone, toLang } from '../utils/payment';
+import {
+  COUNTER_METHOD,
+  apiErrorMessage,
+  canSubmitMethod,
+  electronicMethods,
+  findElectronicMethod,
+  formatXAF,
+  isValidGqPhone,
+  methodLabel,
+  toLang,
+} from '../utils/payment';
 import { InstallmentPlanSummary } from './installment-plan-summary';
 
 const L = {
@@ -27,13 +47,12 @@ const L = {
     en: 'You can pay this licence in instalments (up to {n} tranches).',
   },
   choose: { es: 'Elegir', fr: 'Choisir', en: 'Choose' },
-  mobileMoney: { es: 'Mobile Money (BANGE)', fr: 'Mobile Money (BANGE)', en: 'Mobile Money (BANGE)' },
   cash: { es: 'Efectivo (ventanilla del Tesoro)', fr: 'Espèces (guichet du Trésor)', en: 'Cash (Treasury counter)' },
   phone: { es: 'Número de teléfono', fr: 'Numéro de téléphone', en: 'Phone number' },
   phoneInvalid: {
-    es: 'Número inválido: 9 cifras, con o sin +240',
-    fr: 'Numéro invalide : 9 chiffres, avec ou sans +240',
-    en: 'Invalid number: 9 digits, with or without +240',
+    es: 'Número inválido: 9 cifras que empiezan por 222, 333, 551 o 555, con o sin +240',
+    fr: 'Numéro invalide : 9 chiffres commençant par 222, 333, 551 ou 555, avec ou sans +240',
+    en: 'Invalid number: 9 digits starting with 222, 333, 551 or 555, with or without +240',
   },
   pay: { es: 'Pagar la cuota', fr: "Payer l'échéance", en: 'Pay tranche' },
   inProgress: {
@@ -61,8 +80,11 @@ export function LicencePlanPanel({ licenseId, companyId, lang: rawLang }: {
   const { colors } = useAppTheme();
   const lang = toLang(rawLang);
   const qc = useQueryClient();
-  const [method, setMethod] = useState<PaymentMethod | null>(null);
+  const [method, setMethodState] = useState<PaymentMethod | null>(null);
+  const [providerCode, setProviderCode] = useState<string | null>(null);
   const [phone, setPhone] = useState('');
+  // A wallet belongs to one method: changing method resets the choice.
+  const setMethod = (m: PaymentMethod) => { setMethodState(m); setProviderCode(null); };
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<BundlePaymentResult | null>(null);
@@ -84,21 +106,32 @@ export function LicencePlanPanel({ licenseId, companyId, lang: rawLang }: {
   const inFlight = !!plan?.installments.some((i) => i.status === 'payment_pending');
   const cancellable = !!plan && plan.amount_paid <= 0
     && !plan.installments.some((i) => i.status === 'paid' || i.status === 'payment_pending');
-  const phoneError = method === 'mobile_money' && phone.length > 0 && !isValidGqPhone(phone);
+  // F6b: electronic methods = those with a ready provider (backend list).
+  const electronic = electronicMethods(options.data?.payment_methods);
+  const routed = findElectronicMethod(options.data?.payment_methods, method);
+  const chooseWallet = needsProviderChoice(routed);
+  const needsPhone = phoneRequiredFor(routed, providerCode);
+  const phoneError = needsPhone && phone.length > 0 && !isValidGqPhone(phone);
 
   const pay = useMutation({
     mutationFn: () => {
       if (!plan || !next || !method) throw new Error('INSTALLMENT_NOT_PAYABLE');
+      const normalized = needsPhone ? normalizeGqPhone(phone) : null;
+      const provider = providerCodeToSend(routed, providerCode);
       return bundleApi.payInstallment(licenseId, plan.id, next.seq, {
         payment_method: method,
-        ...(method === 'mobile_money' ? { phone_number: phone } : {}),
+        ...(normalized ? { phone_number: normalized } : {}),
+        ...(provider ? { provider_code: provider } : {}),
       });
     },
     onMutate: () => { setError(null); setLastResult(null); setSlipFailed(false); },
     onSuccess: async (result) => {
       setLastResult(result);
       refreshAll();
-      if (result.redirect_url) await Linking.openURL(result.redirect_url);
+      // Checkout page → browser; F6b phone approval / merchant code → the
+      // waiting panel below (no redirect).
+      const step = nextStepAfterInitiation(result);
+      if (step.kind === 'redirect') await Linking.openURL(step.url);
     },
     onError: (e) => setError(apiErrorMessage(e, lang, L.failed[lang])),
   });
@@ -158,9 +191,20 @@ export function LicencePlanPanel({ licenseId, companyId, lang: rawLang }: {
     );
   }
 
+  const awaiting = lastResult ? nextStepAfterInitiation(lastResult) : null;
   const footer = (
     <View style={{ gap: 8 }}>
-      {lastResult && (
+      {lastResult && awaiting?.kind === 'await' && lastResult.service_request_id ? (
+        <PaymentAwaitingPanel
+          serviceRequestId={lastResult.service_request_id}
+          flow={awaiting.flow}
+          expiresAt={awaiting.expiresAt}
+          initialInstructions={awaiting.instructions}
+          phoneMasked={awaiting.instructions?.payer_phone_masked}
+          onRetry={() => { setLastResult(null); refreshAll(); }}
+          onPhaseChange={(phase) => { if (phase === 'completed') refreshAll(); }}
+        />
+      ) : lastResult && (
         <View style={[s.box, { borderColor: colors.primary, gap: 6 }]} accessibilityRole="summary">
           <Text variant="bodySmall" style={{ fontWeight: '600' }}>
             {L.registered[lang]} · {lastResult.payment_reference}
@@ -179,10 +223,21 @@ export function LicencePlanPanel({ licenseId, companyId, lang: rawLang }: {
       {next && !inFlight && (
         <>
           <RadioButton.Group onValueChange={(v) => setMethod(v as PaymentMethod)} value={method ?? ''}>
-            <RadioButton.Item label={L.mobileMoney[lang]} value="mobile_money" />
-            <RadioButton.Item label={L.cash[lang]} value="cash" />
+            {electronic.map((m) => (
+              <RadioButton.Item key={m.code} label={methodLabel(m, lang)} value={m.code} style={s.radioItem} />
+            ))}
+            <RadioButton.Item label={L.cash[lang]} value={COUNTER_METHOD} style={s.radioItem} />
           </RadioButton.Group>
-          {method === 'mobile_money' && (
+          {chooseWallet && routed?.providers && (
+            <WalletChooser
+              providers={routed.providers}
+              value={providerCode}
+              onChange={setProviderCode}
+              disabled={pay.isPending}
+              showRequiredHint
+            />
+          )}
+          {needsPhone && (
             <View>
               <TextInput
                 label={L.phone[lang]}
@@ -191,8 +246,9 @@ export function LicencePlanPanel({ licenseId, companyId, lang: rawLang }: {
                 mode="outlined"
                 keyboardType="phone-pad"
                 autoComplete="tel"
-                maxLength={16}
+                maxLength={GQ_PHONE_INPUT_MAX_LENGTH}
                 error={phoneError}
+                accessibilityLabel={L.phone[lang]}
               />
               <HelperText type="error" visible={phoneError}>{L.phoneInvalid[lang]}</HelperText>
             </View>
@@ -202,7 +258,7 @@ export function LicencePlanPanel({ licenseId, companyId, lang: rawLang }: {
             icon="credit-card-outline"
             onPress={() => pay.mutate()}
             loading={pay.isPending}
-            disabled={!canSubmitMethod(method, phone) || pay.isPending}
+            disabled={!canSubmitMethod(method, phone, routed, providerCode) || pay.isPending}
           >
             {`${L.pay[lang]} ${next.seq}/${plan.installments_count} · ${formatXAF(next.amount)}`}
           </Button>
@@ -242,4 +298,5 @@ export function LicencePlanPanel({ licenseId, companyId, lang: rawLang }: {
 const s = StyleSheet.create({
   inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   box: { borderWidth: 1, borderRadius: 10, padding: 10 },
+  radioItem: { minHeight: 48 },
 });

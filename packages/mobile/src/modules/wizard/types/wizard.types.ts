@@ -4,6 +4,11 @@
  * Cache-first architecture: all data in Redis (TTL 30min) until atomic payment.
  */
 
+import type {
+  PaymentInstructions,
+  RoutedPaymentMethod,
+} from '@modules/payments/types/payments.types';
+
 // ---------------------------------------------------------------------------
 // Workflow Config (from GET /service-requests/workflows/{code})
 // ---------------------------------------------------------------------------
@@ -176,7 +181,11 @@ export interface TariffBreakdown {
   currency: string;
 }
 
-export interface PaymentMethod {
+/**
+ * Mirrors backend `PaymentMethodInfoResponse` — F6b adds `providers` and
+ * `requires_provider_choice` (via RoutedPaymentMethod).
+ */
+export interface PaymentMethod extends RoutedPaymentMethod {
   code: string;
   label_es: string;
   label_en: string;
@@ -218,6 +227,8 @@ export interface InitiatePaymentRequest {
    * validator on `WizardInitiatePaymentRequest.return_url`).
    */
   return_url?: string;
+  /** Wallet chosen when the method `requires_provider_choice` (F6b). */
+  provider_code?: string;
 }
 
 export interface InitiatePaymentResult {
@@ -229,7 +240,8 @@ export interface InitiatePaymentResult {
   payment_status?: string;
   redirect_url?: string;
   requires_action: boolean;
-  action_type?: string; // redirect, agent_validation_cash, agent_validation_check
+  /** redirect, wait_confirmation, payer_instructions, agent_validation_cash, agent_validation_check */
+  action_type?: string;
   message_es?: string;
   requires_appointment: boolean;
   appointment_confirmed: boolean;
@@ -239,6 +251,8 @@ export interface InitiatePaymentResult {
   error?: string;
   error_code?: string;
   expires_at?: string;
+  /** F6b — next step when there is no checkout page (phone approval / merchant code). */
+  instructions?: PaymentInstructions | null;
 }
 
 // ---------------------------------------------------------------------------

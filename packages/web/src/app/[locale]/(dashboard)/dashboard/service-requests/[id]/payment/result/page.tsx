@@ -1,20 +1,33 @@
 'use client'
 
 /**
- * BANGE Payment Result Page
+ * Electronic payment result / waiting screen.
  *
- * After electronic payment (BANGE mobile_money/card/bank_transfer),
- * the payment gateway redirects the user back to this page.
+ * Reached in two ways:
+ * 1. Bank checkout return (`redirect` flow): the provider sends the payer
+ *    back here (optionally with ?status=failed|cancelled|error).
+ * 2. Mobile wallet flows (phase F6b) — no checkout page, the initiating
+ *    screen navigates here (see modules/payments/utils/payment-flow.ts):
+ *    - ?flow=push_request: the payer approves the request on the phone
+ *      before the deadline (live countdown; masked phone from sessionStorage);
+ *    - ?flow=payer_initiated: the payer pays from the wallet with the
+ *      merchant code + reference (+ USSD), with copy buttons.
+ *    ?back is the (allow-listed) page "Try again" returns to.
  *
- * Flow:
- * 1. User pays on BANGE gateway
- * 2. BANGE redirects to: /dashboard/service-requests/{id}/payment/result?status=...
- * 3. This page polls GET /service-requests/{id}/payment/status
- * 4. Shows success/failure/pending state
- * 5. Navigates to service request detail
+ * Security: ?flow is only a display hint. Merchant code / reference / USSD
+ * and the deadline come ONLY from the status poll (instructions rebuilt
+ * server-side from the payment row + provider profile) — never from the
+ * URL, so a crafted link cannot show an attacker's merchant code. Without
+ * server instructions the screen shows the generic waiting state.
+ *
+ * Polls GET /service-requests/{id}/payment/status every 3 s (the server
+ * re-checks the provider, throttled, and cancels an expired phone request).
+ * Stops on completed (success), failed, or a cancelled latest payment
+ * (expired → "Try again"); a phone request keeps being polled until its
+ * deadline, otherwise polling gives up after 60 s ("still processing").
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
@@ -26,20 +39,34 @@ import {
   Clock,
   ArrowRight,
   RefreshCw,
+  Smartphone,
+  Copy,
+  Check,
+  TimerOff,
 } from 'lucide-react'
 import { serviceRequestsApi } from '@/modules/service-requests/services/api'
+import type { PaymentFlow, PaymentInstructions } from '@/modules/payments/types/routing'
+import {
+  displayableInstructions,
+  EXPIRY_GRACE_MS,
+  formatCountdown,
+  parseWaitParams,
+  MAX_WAIT_MS,
+  pollDelayMs,
+  pollOutcome,
+  readMaskedPhone,
+  secondsLeft,
+  WAIT_STORAGE_PREFIX,
+} from '@/modules/payments/utils/payment-flow'
 
 // ============================================================================
 // CONSTANTS
 // ============================================================================
 
-const POLL_INTERVAL_MS = 3000
-const MAX_POLL_ATTEMPTS = 20 // 60 seconds max polling
+const MAX_POLL_ATTEMPTS = 20 // ~60 s when no server deadline is running
 const INITIAL_DELAY_MS = 2000 // Wait for webhook to process
 
-type PaymentState = 'loading' | 'success' | 'pending' | 'failed' | 'error'
-
-// Translations now loaded from messages/{locale}.json via useTranslations('paymentResult')
+type PaymentState = 'loading' | 'waiting' | 'success' | 'pending' | 'failed' | 'expired' | 'error'
 
 // ============================================================================
 // PAGE COMPONENT
@@ -51,201 +78,283 @@ export default function PaymentResultPage() {
   const searchParams = useSearchParams()
   const requestId = params.id as string
   const locale = (params.locale as string) || 'es'
-
-  const [state, setState] = useState<PaymentState>('loading')
-  const [paymentInfo, setPaymentInfo] = useState<{
-    amount?: number
-    currency?: string
-    reference?: string
-  }>({})
-  const pollCountRef = useRef(0)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
   const t = useTranslations('paymentResult')
 
-  // Read BANGE query params (if any)
+  const wait = useMemo(() => parseWaitParams(searchParams), [searchParams])
   const bangeStatus = searchParams.get('status')
+  const isGatewayFailure = !wait && (bangeStatus === 'failed' || bangeStatus === 'cancelled' || bangeStatus === 'error')
 
-  // If BANGE explicitly says failed/cancelled, skip polling
-  const isBangeFailure = bangeStatus === 'failed' || bangeStatus === 'cancelled' || bangeStatus === 'error'
+  const [state, setState] = useState<PaymentState>(wait ? 'waiting' : 'loading')
+  const [amount, setAmount] = useState<{ value: number; currency: string } | null>(null)
+  const [expiresAt, setExpiresAt] = useState<string | null>(null)
+  const [instructions, setInstructions] = useState<PaymentInstructions | null>(null)
+  const [serverFlow, setServerFlow] = useState<PaymentFlow | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const [maskedPhone, setMaskedPhone] = useState<string | null>(null)
+  const [copied, setCopied] = useState<string | null>(null)
+  const pollCountRef = useRef(0)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const expiresRef = useRef<string | null>(null)
 
-  const checkStatus = useCallback(async () => {
+  // Masked phone handed over by the initiating screen (client only).
+  useEffect(() => {
+    if (wait) setMaskedPhone(readMaskedPhone(requestId))
+  }, [wait, requestId])
+
+  const finish = useCallback((next: PaymentState) => {
+    setState(next)
     try {
-      const result = await serviceRequestsApi.checkPaymentStatus(requestId)
-
-      if (result.paid || result.status === 'completed') {
-        setState('success')
-        setPaymentInfo({
-          amount: (result as Record<string, unknown>).amount as number | undefined,
-          currency: ((result as Record<string, unknown>).currency as string) || 'XAF',
-        })
-        return true // Stop polling
-      }
-
-      if (result.status === 'failed') {
-        setState('failed')
-        return true // Stop polling
-      }
-
-      // Still processing — continue polling
-      return false
+      window.sessionStorage.removeItem(`${WAIT_STORAGE_PREFIX}${requestId}`)
     } catch {
-      // API error — don't stop polling yet, might be transient
-      return false
+      /* storage disabled */
     }
   }, [requestId])
 
   const startPolling = useCallback(() => {
     pollCountRef.current = 0
-
+    const startedAt = Date.now()
     const poll = async () => {
       pollCountRef.current++
-
-      const done = await checkStatus()
-      if (done) return
-
-      if (pollCountRef.current >= MAX_POLL_ATTEMPTS) {
-        // Max attempts reached — payment might still be processing via webhook
-        setState('pending')
-        return
+      const attempt = pollCountRef.current
+      try {
+        const s = await serviceRequestsApi.checkPaymentStatus(requestId)
+        if (s.expiresAt) {
+          expiresRef.current = s.expiresAt
+          setExpiresAt(s.expiresAt)
+        }
+        // Server-side instructions only (null once the payment is closed)
+        setInstructions(displayableInstructions(s.instructions))
+        if (s.gatewayFlow) setServerFlow(s.gatewayFlow)
+        const outcome = pollOutcome(s, {
+          attempt,
+          maxAttempts: MAX_POLL_ATTEMPTS,
+          now: Date.now(),
+          expiresAt: expiresRef.current,
+          startedAt,
+        })
+        if (outcome === 'success') {
+          if (s.amount) setAmount({ value: s.amount, currency: s.currency })
+          finish('success')
+          return
+        }
+        if (outcome === 'failed') return finish('failed')
+        if (outcome === 'expired') return finish('expired')
+        if (outcome === 'timeout') return setState('pending')
+      } catch {
+        // Transient API error: keep polling until the attempt budget is spent.
+        const deadline = Date.parse(expiresRef.current ?? '')
+        const now = Date.now()
+        const deadlineRunning =
+          !Number.isNaN(deadline) && now < deadline + EXPIRY_GRACE_MS && now - startedAt < MAX_WAIT_MS
+        if (attempt >= MAX_POLL_ATTEMPTS && !deadlineRunning) {
+          setState('error')
+          return
+        }
       }
-
-      timerRef.current = setTimeout(poll, POLL_INTERVAL_MS)
+      timerRef.current = setTimeout(poll, pollDelayMs(attempt))
     }
-
-    // Wait a bit for webhook to process before first check
     timerRef.current = setTimeout(poll, INITIAL_DELAY_MS)
-  }, [checkStatus])
+  }, [requestId, finish])
 
   useEffect(() => {
-    if (isBangeFailure) {
+    if (isGatewayFailure) {
       setState('failed')
       return
     }
-
     startPolling()
-
     return () => {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current)
-      }
+      if (timerRef.current) clearTimeout(timerRef.current)
     }
-  }, [isBangeFailure, startPolling])
+  }, [isGatewayFailure, startPolling])
 
-  const handleRetry = useCallback(() => {
-    setState('loading')
-    if (timerRef.current) {
-      clearTimeout(timerRef.current)
-    }
+  // The server's flow wins over the URL hint once known.
+  const flow = serverFlow ?? wait?.flow ?? null
+
+  // Live countdown while a phone request is pending.
+  const counting = state === 'waiting' && flow === 'push_request' && !!expiresAt
+  useEffect(() => {
+    if (!counting) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [counting])
+
+  const handleRecheck = useCallback(() => {
+    setState(wait ? 'waiting' : 'loading')
+    if (timerRef.current) clearTimeout(timerRef.current)
     startPolling()
-  }, [startPolling])
+  }, [startPolling, wait])
 
-  const navigateToRequest = () => {
-    router.push(`/${locale}/dashboard/service-requests/${requestId}`)
-  }
+  const copy = useCallback(async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(key)
+      setTimeout(() => setCopied((c) => (c === key ? null : c)), 2000)
+    } catch {
+      setCopied(null)
+    }
+  }, [])
 
-  const navigateToList = () => {
-    router.push(`/${locale}/dashboard/service-requests`)
-  }
+  const navigateToRequest = () => router.push(`/${locale}/dashboard/service-requests/${requestId}`)
+  const navigateToList = () => router.push(`/${locale}/dashboard/service-requests`)
+  const tryAgain = () =>
+    router.push(wait?.backPath ?? `/${locale}/dashboard/service-requests/${requestId}/wizard`)
 
   // ============================================================================
   // RENDER
   // ============================================================================
 
-  const stateConfig: Record<PaymentState, {
-    icon: React.ReactNode
-    bgColor: string
-    title: string
-    subtitle: string
-  }> = {
+  const left = secondsLeft(expiresAt, now)
+  // Payer-initiated without server instructions (yet): generic waiting state.
+  const payerWithCodes = flow === 'payer_initiated' && !!instructions
+  const waitingTitle =
+    flow === 'push_request' ? t('pushTitle') : payerWithCodes ? t('payerTitle') : t('waiting')
+  const waitingSubtitle =
+    flow === 'push_request'
+      ? maskedPhone
+        ? t('pushSubtitlePhone', { phone: maskedPhone })
+        : t('pushSubtitle')
+      : payerWithCodes
+        ? t('payerSubtitle')
+        : t('loadingSubtitle')
+
+  const stateConfig: Record<PaymentState, { icon: React.ReactNode; bg: string; title: string; subtitle: string }> = {
     loading: {
-      icon: <Loader2 className="h-10 w-10 text-primary animate-spin" />,
-      bgColor: 'bg-primary/10',
+      icon: <Loader2 className="h-10 w-10 animate-spin text-primary" aria-hidden />,
+      bg: 'bg-primary/10',
       title: t('loading'),
       subtitle: t('loadingSubtitle'),
     },
+    waiting: {
+      icon: <Smartphone className="h-10 w-10 text-primary" aria-hidden />,
+      bg: 'bg-primary/10',
+      title: waitingTitle,
+      subtitle: waitingSubtitle,
+    },
     success: {
-      icon: <CheckCircle className="h-10 w-10 text-green-600" />,
-      bgColor: 'bg-green-100',
+      icon: <CheckCircle className="h-10 w-10 text-success-subtle-foreground" aria-hidden />,
+      bg: 'bg-success-subtle',
       title: t('success'),
       subtitle: t('successSubtitle'),
     },
     pending: {
-      icon: <Clock className="h-10 w-10 text-amber-600" />,
-      bgColor: 'bg-amber-100',
+      icon: <Clock className="h-10 w-10 text-warning-subtle-foreground" aria-hidden />,
+      bg: 'bg-warning-subtle',
       title: t('pending'),
       subtitle: t('pendingSubtitle'),
     },
     failed: {
-      icon: <XCircle className="h-10 w-10 text-red-600" />,
-      bgColor: 'bg-red-100',
+      icon: <XCircle className="h-10 w-10 text-destructive-subtle-foreground" aria-hidden />,
+      bg: 'bg-destructive-subtle',
       title: t('failed'),
       subtitle: t('failedSubtitle'),
     },
+    expired: {
+      icon: <TimerOff className="h-10 w-10 text-warning-subtle-foreground" aria-hidden />,
+      bg: 'bg-warning-subtle',
+      title: t('expired'),
+      subtitle: t('expiredSubtitle'),
+    },
     error: {
-      icon: <XCircle className="h-10 w-10 text-gray-600" />,
-      bgColor: 'bg-gray-100',
+      icon: <XCircle className="h-10 w-10 text-muted-foreground" aria-hidden />,
+      bg: 'bg-muted',
       title: t('error'),
       subtitle: t('errorSubtitle'),
     },
   }
-
   const config = stateConfig[state]
 
+  const codes: Array<{ key: string; label: string; value: string }> = instructions
+    ? [
+        instructions.merchantCode ? { key: 'merchant', label: t('merchantCode'), value: instructions.merchantCode } : null,
+        instructions.paymentReference ? { key: 'ref', label: t('reference'), value: instructions.paymentReference } : null,
+        instructions.ussdCode ? { key: 'ussd', label: t('ussdCode'), value: instructions.ussdCode } : null,
+      ].filter((c): c is { key: string; label: string; value: string } => c !== null)
+    : []
+
   return (
-    <div className="flex items-center justify-center min-h-[60vh]">
+    <div className="flex min-h-[60vh] items-center justify-center">
       <Card className="w-full max-w-md">
-        <CardContent className="pt-8 pb-6 px-6">
-          <div className="text-center space-y-4">
-            {/* Status icon */}
-            <div className={`mx-auto w-20 h-20 rounded-full flex items-center justify-center ${config.bgColor}`}>
+        <CardContent className="px-6 pb-6 pt-8">
+          <div className="space-y-4 text-center">
+            <div className={`mx-auto flex h-20 w-20 items-center justify-center rounded-full ${config.bg}`}>
               {config.icon}
             </div>
 
-            {/* Title + subtitle */}
-            <div className="space-y-2">
+            <div className="space-y-2" aria-live="polite">
               <h2 className="text-xl font-semibold">{config.title}</h2>
               <p className="text-sm text-muted-foreground">{config.subtitle}</p>
             </div>
 
-            {/* Payment info (when available) */}
-            {state === 'success' && paymentInfo.amount && (
-              <div className="border rounded-lg p-3 space-y-1 text-sm">
+            {/* Phone approval countdown */}
+            {counting && left !== null && (
+              <p className="font-mono text-2xl font-semibold tabular-nums" role="timer">
+                {t('timeLeft', { time: formatCountdown(left) })}
+              </p>
+            )}
+
+            {/* Merchant code / reference / USSD for a payer-initiated wallet */}
+            {state === 'waiting' && codes.length > 0 && (
+              <dl className="space-y-2 rounded-lg border p-3 text-left text-sm">
+                {codes.map((c) => (
+                  <div key={c.key} className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <dt className="text-xs text-muted-foreground">{c.label}</dt>
+                      <dd className="break-all font-mono font-semibold">{c.value}</dd>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-11 w-11 shrink-0"
+                      onClick={() => copy(c.key, c.value)}
+                      aria-label={t('copy', { label: c.label })}
+                    >
+                      {copied === c.key ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
+                    </Button>
+                  </div>
+                ))}
+                {copied && <p className="text-xs text-muted-foreground" role="status">{t('copied')}</p>}
+              </dl>
+            )}
+
+            {state === 'waiting' && (flow === 'push_request' || payerWithCodes) && (
+              <p className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> {t('waiting')}
+              </p>
+            )}
+
+            {state === 'success' && amount && (
+              <div className="space-y-1 rounded-lg border p-3 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">{t('amount')}</span>
                   <span className="font-bold">
-                    {paymentInfo.amount.toLocaleString()} {paymentInfo.currency}
+                    {amount.value.toLocaleString()} {amount.currency}
                   </span>
                 </div>
               </div>
             )}
 
-            {/* Loading progress indicator */}
-            {state === 'loading' && (
-              <div className="text-xs text-muted-foreground">
-                {pollCountRef.current > 0 && `${pollCountRef.current}/${MAX_POLL_ATTEMPTS}`}
-              </div>
-            )}
-
-            {/* Action buttons */}
             <div className="flex flex-col gap-3 pt-4">
-              {(state === 'success' || state === 'pending') && (
-                <Button onClick={navigateToRequest} className="w-full">
-                  {t('viewRequest')}
-                  <ArrowRight className="ml-2 h-4 w-4" />
+              {(state === 'expired' || state === 'failed') && (
+                <Button onClick={tryAgain} className="w-full">
+                  <RefreshCw className="mr-2 h-4 w-4" aria-hidden />
+                  {t('tryAgain')}
                 </Button>
               )}
 
-              {state === 'failed' && (
-                <Button onClick={navigateToRequest} className="w-full">
+              {(state === 'success' || state === 'pending' || state === 'failed' || state === 'expired') && (
+                <Button
+                  onClick={navigateToRequest}
+                  variant={state === 'success' || state === 'pending' ? 'default' : 'outline'}
+                  className="w-full"
+                >
                   {t('viewRequest')}
-                  <ArrowRight className="ml-2 h-4 w-4" />
+                  <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
                 </Button>
               )}
 
               {(state === 'error' || state === 'pending') && (
-                <Button variant="outline" onClick={handleRetry} className="w-full">
-                  <RefreshCw className="mr-2 h-4 w-4" />
+                <Button variant="outline" onClick={handleRecheck} className="w-full">
+                  <RefreshCw className="mr-2 h-4 w-4" aria-hidden />
                   {t('retry')}
                 </Button>
               )}

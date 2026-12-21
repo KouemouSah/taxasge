@@ -1068,6 +1068,7 @@ class BundleWorkflowService:
         user_id: UUID,
         phone_number: Optional[str] = None,
         wizard_session_id: Optional[str] = None,
+        provider_code: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Create service_request + ONE service_payment + allocations (guichet unique).
 
@@ -1271,6 +1272,7 @@ class BundleWorkflowService:
             lines=lines, payment_method=payment_method, user_id=user_id,
             processing_mode=processing_mode, collector=collector,
             collector_fee_type=collector_fee_type, phone_number=phone_number,
+            provider_code=provider_code,
         )
         payment_id = pay["payment_id"]
 

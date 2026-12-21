@@ -6,6 +6,7 @@
 
 import type { FeeType, ProcessingMode } from '@/types/service-bundle'
 import type { LicenseStatus, ObligationStatus } from '@/types/commercial-license'
+import type { CitizenPaymentMethod, PaymentInstructions } from '@/modules/payments/types/routing'
 
 // ── Wizard Steps ────────────────────────────────────────────────
 
@@ -196,9 +197,15 @@ export interface BundlePaymentResult {
   serviceRequestId: string
   paymentId: string
   paymentReference: string
+  /** 'redirect' flow only (bank checkout page) */
   redirectUrl: string | null
   requiresAction: boolean
+  /** redirect | wait_confirmation | payer_instructions | agent_validation_* (F6b) */
   actionType: string | null
+  /** Deadline of a phone approval request (wait_confirmation) */
+  expiresAt?: string | null
+  /** Next step when there is no checkout page (phone approval / merchant code) */
+  instructions?: PaymentInstructions | null
   totalAmount: number
   obligationsCount: number
   processingMode: ProcessingMode
@@ -312,6 +319,8 @@ export interface LicencePaymentOptions {
   obligationsInPayment: number
   installments: InstallmentOptions
   activePlan: InstallmentPlan | null
+  /** Methods the citizen may use here, with the wallets serving each (F6b) */
+  paymentMethods?: CitizenPaymentMethod[]
 }
 
 export interface BeneficiarySubtotal {

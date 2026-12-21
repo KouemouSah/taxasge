@@ -198,6 +198,61 @@ export const BUNDLE_ERROR_CATALOG: Record<string, BundleErrorCatalogEntry> = {
     cta: 'inline',
   },
 
+  // ── Payment routing refusals (phase F6b) — the backend message is
+  //    already localized; the payer fixes the method / phone inline ──
+  PHONE_INVALID: {
+    title: {
+      es: 'Teléfono no válido',
+      fr: 'Téléphone invalide',
+      en: 'Invalid phone number',
+    },
+    hint: {
+      es: '9 cifras que empiecen por 222, 333, 551 o 555 (con o sin +240).',
+      fr: '9 chiffres commençant par 222, 333, 551 ou 555 (avec ou sans +240).',
+      en: '9 digits starting with 222, 333, 551 or 555 (with or without +240).',
+    },
+    cta: 'inline',
+  },
+  METHOD_NOT_AVAILABLE: {
+    title: {
+      es: 'Método no disponible',
+      fr: 'Mode indisponible',
+      en: 'Method unavailable',
+    },
+    hint: {
+      es: 'Elija otro método de pago, por ejemplo en ventanilla.',
+      fr: 'Choisissez un autre mode de paiement, par exemple au guichet.',
+      en: 'Choose another payment method, for example at the counter.',
+    },
+    cta: 'inline',
+  },
+  PROVIDER_REQUIRED: {
+    title: {
+      es: 'Elija un monedero',
+      fr: 'Choisissez un portefeuille',
+      en: 'Choose a wallet',
+    },
+    hint: {
+      es: 'Varios monederos móviles están disponibles: elija otro método o contacte con soporte.',
+      fr: 'Plusieurs portefeuilles mobiles sont disponibles : choisissez un autre mode ou contactez le support.',
+      en: 'Several mobile wallets are available: choose another method or contact support.',
+    },
+    cta: 'support',
+  },
+  PROVIDER_NOT_AVAILABLE: {
+    title: {
+      es: 'Monedero no disponible',
+      fr: 'Portefeuille indisponible',
+      en: 'Wallet unavailable',
+    },
+    hint: {
+      es: 'Elija otro método de pago o inténtelo más tarde.',
+      fr: 'Choisissez un autre mode de paiement ou réessayez plus tard.',
+      en: 'Choose another payment method or try again later.',
+    },
+    cta: 'inline',
+  },
+
   // ── 503 — external gateway ────────────────────────────────────
   PAYMENT_INITIATION_FAILED: {
     title: {

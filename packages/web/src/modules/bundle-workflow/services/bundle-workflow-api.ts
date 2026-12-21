@@ -6,6 +6,7 @@
 
 import apiClient from '@/core/api/client'
 import { transformKeys, toSnakeCase } from '@/core/utils/api-transform'
+import { transformCitizenMethods } from '@/modules/payments/types/routing'
 
 import type {
   BundleInitiateResponse,
@@ -104,8 +105,10 @@ export const bundleWorkflowApi = {
 
   /**
    * Create service_request + service_payment + link obligations (atomic).
-   * For mobile_money: returns redirect_url (BANGE).
-   * For cash: returns payment reference for agent validation.
+   * Electronic methods (F6b): actionType redirect (redirectUrl),
+   * wait_confirmation or payer_instructions (instructions, no redirect).
+   * Cash: payment reference for agent validation.
+   * providerCode: only when the payer chose among several wallets.
    */
   initiatePayment: (params: {
     licenseId: string
@@ -113,6 +116,7 @@ export const bundleWorkflowApi = {
     paymentMethod: string
     selectedObligationIds: string[]
     phoneNumber?: string
+    providerCode?: string
     wizardSessionId?: string
   }): Promise<BundlePaymentResult> =>
     post('/initiate-payment', params),
@@ -122,7 +126,12 @@ export const bundleWorkflowApi = {
   /** Remaining due per obligation, collector, instalment eligibility, active plan. */
   getPaymentOptions: async (licenseId: string): Promise<LicencePaymentOptions> => {
     const { data } = await apiClient.get(`/licenses/${licenseId}/payment-options`)
-    return transformKeys<LicencePaymentOptions>(data)
+    const options = transformKeys<LicencePaymentOptions>(data)
+    // Routed methods through the shared strict transform (same as batch /
+    // service requests); absent list stays undefined → counter (cash) only.
+    const raw = (data as { payment_methods?: unknown } | null)?.payment_methods
+    options.paymentMethods = Array.isArray(raw) ? transformCitizenMethods(raw) : undefined
+    return options
   },
 
   /** Option 1 — schedule pro-rata over the chosen obligations (2..12 tranches). */
@@ -147,7 +156,7 @@ export const bundleWorkflowApi = {
     licenseId: string,
     planId: string,
     seq: number,
-    params: { paymentMethod: string; phoneNumber?: string },
+    params: { paymentMethod: string; phoneNumber?: string; providerCode?: string },
   ): Promise<BundlePaymentResult> => {
     const { data } = await apiClient.post(
       `/licenses/${licenseId}/payment-plans/${planId}/installments/${seq}/pay`,

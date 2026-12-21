@@ -25,7 +25,8 @@ import type {
   LicencePaymentOptions,
 } from '../types'
 import type { PaymentSchedule } from '../components/InstallmentPlanPicker'
-import { canSubmitMethod } from '../components/PaymentMethodSelector'
+import { canSubmitMethod, paymentExtras } from '../components/PaymentMethodSelector'
+import { isWalletActionType } from '@/modules/payments/types/routing'
 import { BundleStep } from '../types'
 import type { ProcessingMode } from '@/types/service-bundle'
 import type { DocumentPreview } from '@/modules/service-requests/types/wizard-session'
@@ -125,9 +126,12 @@ export interface UseBundleWizardReturn {
   selectedRemaining: number
   paymentMethod: string | null
   phoneNumber: string
+  /** Wallet chosen when several serve the method (F6b) */
+  providerCode: string | null
   isPaymentProcessing: boolean
   setPaymentMethod: (method: string) => void
   setPhoneNumber: (phone: string) => void
+  setProviderCode: (code: string) => void
   submitPayment: () => Promise<BundlePaymentResult | null>
 
   // Step 4: Confirmation
@@ -173,8 +177,13 @@ export function useBundleWizard(): UseBundleWizardReturn {
   const [selectedObligationIds, setSelectedObligationIds] = useState<Set<string>>(new Set())
 
   // -- Step 3: Payment --
-  const [paymentMethod, setPaymentMethod] = useState<string | null>(null)
+  const [paymentMethod, setPaymentMethodState] = useState<string | null>(null)
   const [phoneNumber, setPhoneNumber] = useState('')
+  const [providerCode, setProviderCode] = useState<string | null>(null)
+  const setPaymentMethod = useCallback((method: string) => {
+    setPaymentMethodState(method)
+    setProviderCode(null) // a wallet belongs to one method
+  }, [])
   const [isPaymentProcessing, setIsPaymentProcessing] = useState(false)
   const [paymentOptions, setPaymentOptions] = useState<LicencePaymentOptions | null>(null)
   const [paymentOptionsUnavailable, setPaymentOptionsUnavailable] = useState(false)
@@ -515,7 +524,8 @@ export function useBundleWizard(): UseBundleWizardReturn {
     setError(null)
     setApiError(null)
 
-    const phone = paymentMethod === 'mobile_money' ? phoneNumber : undefined
+    // Phone / wallet only when the serving providers require them (F6b)
+    const extras = paymentExtras(paymentMethod, phoneNumber, paymentOptions?.paymentMethods, providerCode)
     try {
       let result: BundlePaymentResult
       let plan = activePlan
@@ -534,7 +544,7 @@ export function useBundleWizard(): UseBundleWizardReturn {
         const seq = plan.nextInstallmentSeq
         if (!seq) throw new Error('INSTALLMENT_NOT_PAYABLE')
         result = await bundleWorkflowApi.payInstallment(licenseData.licenseId, plan.id, seq, {
-          paymentMethod, phoneNumber: phone,
+          paymentMethod, ...extras,
         })
       } else {
         // Option 2 (or pay all): one payment fully settles the selection.
@@ -543,7 +553,7 @@ export function useBundleWizard(): UseBundleWizardReturn {
           processingMode: selectedMode,
           paymentMethod,
           selectedObligationIds: Array.from(selectedObligationIds),
-          phoneNumber: phone,
+          ...extras,
           wizardSessionId: wizardSession.session?.sessionId,
         })
       }
@@ -551,10 +561,14 @@ export function useBundleWizard(): UseBundleWizardReturn {
       setPaymentResult(result)
 
       if (result.redirectUrl) {
-        // BANGE redirect
+        // Bank checkout page
         window.location.href = result.redirectUrl
         return result
       }
+
+      // Mobile wallet (phone approval / merchant code): the payment step
+      // hands over to the waiting screen — no confirmation step yet.
+      if (isWalletActionType(result.actionType)) return result
 
       // Cash/check → advance to confirmation
       setCurrentStep(BundleStep.CONFIRMATION)
@@ -568,7 +582,7 @@ export function useBundleWizard(): UseBundleWizardReturn {
     }
   }, [
     licenseData, paymentMethod, selectedMode,
-    selectedObligationIds, phoneNumber, wizardSession.session,
+    selectedObligationIds, phoneNumber, providerCode, paymentOptions, wizardSession.session,
     activePlan, paymentSchedule, installmentsCount,
     reportError,
   ])
@@ -611,7 +625,7 @@ export function useBundleWizard(): UseBundleWizardReturn {
           !licenseData.alreadyComplete &&
           (selectedObligationIds.size > 0 || !!activePlan?.nextInstallmentSeq)
       case BundleStep.PAYMENT:
-        if (!canSubmitMethod(paymentMethod, phoneNumber)) return false
+        if (!canSubmitMethod(paymentMethod, phoneNumber, paymentOptions?.paymentMethods, providerCode)) return false
         if (activePlan) return !!activePlan.nextInstallmentSeq
         return paymentSchedule === 'full' || installmentsCount !== null
       default:
@@ -731,9 +745,11 @@ export function useBundleWizard(): UseBundleWizardReturn {
     selectedRemaining,
     paymentMethod,
     phoneNumber,
+    providerCode,
     isPaymentProcessing,
     setPaymentMethod,
     setPhoneNumber,
+    setProviderCode,
     submitPayment,
 
     paymentResult,

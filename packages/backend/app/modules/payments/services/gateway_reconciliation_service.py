@@ -58,8 +58,11 @@ _STATUS_ALIASES = {
     "authentication_initiated": "pending", "authentication_successful": "pending",
 }
 
-# Banks accepted in bank_transactions (CHECK constraint of the table).
-BANK_TRANSACTION_CODES = ("BANGE", "BGFI", "CCEIBANK", "SGBGE", "ECOBANK")
+# Providers whose received money is written to bank_transactions (CHECK
+# constraint of the table, migration 362): banks and mobile money operators.
+# The simulator never writes to the ledger.
+BANK_TRANSACTION_CODES = ("BANGE", "BGFI", "CCEIBANK", "SGBGE", "ECOBANK",
+                          "MUNI_DINERO", "GETESA_MONEY", "GIMACPAY")
 
 REVIEW_REASONS = (
     "amount_mismatch", "currency_mismatch", "non_integer_amount",
@@ -843,12 +846,20 @@ class GatewayReconciliationService:
         stats = {"checked": 0, "completed": 0, "expired": 0, "unverified": 0}
         rows = await conn.fetch("""
             SELECT sp.id,
-                   GREATEST(sp.created_at + make_interval(hours => $1),
-                            COALESCE(sp.expires_at, sp.created_at)) < NOW() AS abandoned
+                   CASE WHEN sp.gateway_flow = 'push_request' AND sp.expires_at IS NOT NULL
+                        THEN sp.expires_at < NOW()
+                        ELSE GREATEST(sp.created_at + make_interval(hours => $1),
+                                      COALESCE(sp.expires_at, sp.created_at)) < NOW()
+                   END AS abandoned
             FROM service_payments sp
             WHERE sp.status IN ('pending', 'processing')
               AND sp.payment_method NOT IN ('cash', 'check')
-              AND sp.created_at < NOW() - make_interval(mins => $2)
+              -- Batch payments share ONE provider reference held by
+              -- batch_requests: they are completed by the batch fan-out and
+              -- must never be expired one by one.
+              AND sp.batch_id IS NULL
+              AND (sp.created_at < NOW() - make_interval(mins => $2)
+                   OR (sp.gateway_flow = 'push_request' AND sp.expires_at < NOW()))
               AND NOT EXISTS (
                   SELECT 1 FROM payment_gateway_events e
                   WHERE e.service_payment_id = sp.id

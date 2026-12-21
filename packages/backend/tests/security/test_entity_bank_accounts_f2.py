@@ -279,46 +279,53 @@ class TestMigration:
 
 # ---------------------------------------------------------- citizen methods
 class TestCitizenMethods:
+    """F6b: electronic methods come from payment_method_routes, shown only
+    when the routed provider is READY (enabled + secrets + gateway)."""
+
     def _registry(self, electronic_gateway_ready: bool):
-        manual = SimpleNamespace(processor_type=SimpleNamespace(value="manual"))
+        from app.modules.payments.models.payment import PaymentMethod
+        from app.modules.payments.services.processors.registry import PaymentProcessorRegistry
         gateway = SimpleNamespace(get_webhook_routing_code=lambda: "ECOBANK_MPGS",
                                   is_webhook_configured=lambda: electronic_gateway_ready)
         card = SimpleNamespace(processor_type=SimpleNamespace(value="gateway"), gateway=gateway)
-        procs = {"cash": manual, "card": card}
 
-        class Reg:
-            def get_methods_info(self):
-                return [{"code": "cash"}, {"code": "card"}]
-
-            def get_processor(self, method):
-                return procs[method.value]
-
-            def get_gateway_by_bank_code(self, code):
-                return card if code == "ECOBANK_MPGS" else None
+        class Reg(PaymentProcessorRegistry):
+            def __init__(self):  # no settings-driven registration in a unit test
+                self._processors = {PaymentMethod.CASH: object()}
+                self._gateways = {"ECOBANK_MPGS": card}
         return Reg()
 
-    def _run(self, monkeypatch, *, enabled, ready, secret=True):
+    def _run(self, monkeypatch, *, enabled, ready, secret=True, active=True):
         from app.modules.payments.services.connectors import provider_service as ps
-        from app.modules.payments.services.connectors.profile import ProviderProfile
-        profile = ProviderProfile.model_validate({
+        from app.modules.payments.services.connectors import routing
+        profile = {
             "integration": "legacy_gateway", "spec_status": "documented",
             "enabled_environments": ["testing"] if enabled else [],
-            "secrets": {"webhook": "MPGS_WEBHOOK_SECRET"}})
+            "secrets": {"webhook": "MPGS_WEBHOOK_SECRET"}}
 
-        async def profiles(conn):
-            return {"ECOBANK_MPGS": {"name": "x", "profile": profile, "error": None, "updated_at": None}}
-        monkeypatch.setattr(ps, "load_profiles", profiles)
+        async def routes(conn):
+            return [{"payment_method": "card", "provider_code": "ECOBANK_MPGS", "priority": 10,
+                     "is_active": active, "name": "Ecobank MPGS", "profile": profile}]
+        monkeypatch.setattr(routing, "_all_routes", routes)
         monkeypatch.setattr(ps, "_environment", lambda: "testing")
         monkeypatch.setattr(ps, "read_secret", lambda name: "v" if secret else None)
-        return [m["code"] for m in run(ps.citizen_methods_info(None, self._registry(ready)))]
+        return run(ps.citizen_methods_info(None, self._registry(ready)))
 
     def test_ready_provider_shown(self, monkeypatch):
-        assert self._run(monkeypatch, enabled=True, ready=True) == ["cash", "card"]
+        methods = self._run(monkeypatch, enabled=True, ready=True)
+        assert [m["code"] for m in methods] == ["cash", "card"]
+        card = methods[1]
+        assert card["providers"] == [{"code": "ECOBANK_MPGS", "name": "Ecobank MPGS",
+                                      "flow": "redirect", "push_timeout_seconds": None}]
+        assert card["requires_redirect"] and not card["requires_phone"]
+        assert not card["requires_provider_choice"] and card["bank_code"] == "ECOBANK_MPGS"
 
-    @pytest.mark.parametrize("enabled,ready,secret", [(False, True, True), (True, False, True),
-                                                       (True, True, False)])
-    def test_not_ready_hidden(self, monkeypatch, enabled, ready, secret):
-        assert self._run(monkeypatch, enabled=enabled, ready=ready, secret=secret) == ["cash"]
+    @pytest.mark.parametrize("enabled,ready,secret,active", [
+        (False, True, True, True), (True, False, True, True),
+        (True, True, False, True), (True, True, True, False)])
+    def test_not_ready_hidden(self, monkeypatch, enabled, ready, secret, active):
+        methods = self._run(monkeypatch, enabled=enabled, ready=ready, secret=secret, active=active)
+        assert [m["code"] for m in methods] == ["cash"]
 
     def test_route_uses_filter(self):
         assert "citizen_methods_info(db, payment_processor_registry)" in _src("modules/service_requests/api/routes.py")
@@ -328,7 +335,7 @@ class TestCitizenMethods:
 class TestRoutesAndBasis:
     def test_permissions(self):
         src = _src("modules/payments/api/collection_routes.py")
-        assert src.count('permission_required("treasury.manage_settings")') == 4
+        assert src.count('permission_required("treasury.manage_settings")') == 5
         assert 'permission_required("webhook.view")' in src
         assert 'extra="forbid"' in src
 

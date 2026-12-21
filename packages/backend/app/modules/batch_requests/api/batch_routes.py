@@ -1113,6 +1113,7 @@ async def session_save_form_data(
 )
 async def session_prepare_payment(
     session_id: str = Path(...),
+    db: asyncpg.Connection = Depends(get_database),
     current_user=Depends(get_current_user), _=Depends(permission_required("batch_requests.create")),
 ):
     """
@@ -1120,14 +1121,20 @@ async def session_prepare_payment(
     and compute total amount.
 
     Must be called before submit. Stores tariff in session.
+    `payment_methods` is the routed method list (F6b) shared by every payment
+    screen: providers, requires_provider_choice, requires_phone.
     """
+    from app.modules.payments.services.connectors.provider_service import citizen_methods_info
+    from app.modules.payments.services.processors.registry import payment_processor_registry
     try:
-        return await batch_persist_service.prepare_payment(
+        result = await batch_persist_service.prepare_payment(
             session_id=session_id,
             user_id=current_user.id,
         )
     except BatchSessionError as e:
         _handle_session_error(e)
+    result["payment_methods"] = await citizen_methods_info(db, payment_processor_registry)
+    return result
 
 
 @router.post(
@@ -1138,6 +1145,7 @@ async def session_submit_batch(
     session_id: str = Path(...),
     payment_method: str = Body(..., embed=True),
     phone_number: Optional[str] = Body(None, embed=True),
+    provider_code: Optional[str] = Body(None, embed=True, pattern=r"^[A-Z][A-Z0-9_]{1,29}$"),
     user_email: Optional[str] = Body(None, embed=True),
     user_phone: Optional[str] = Body(None, embed=True),
     user_name: Optional[str] = Body(None, embed=True),
@@ -1154,8 +1162,9 @@ async def session_submit_batch(
 
     If anything fails, the entire transaction is rolled back.
 
-    Returns batch details + payment instructions (redirect_url for BANGE,
-    action_type for manual/cash payments).
+    Returns batch details + payment instructions: action_type redirect
+    (redirect_url), wait_confirmation / payer_instructions (instructions)
+    or manual validation for cash/check.
     """
     try:
         result = await batch_persist_service.submit_batch(
@@ -1167,6 +1176,7 @@ async def session_submit_batch(
             user_email=user_email,
             user_phone=user_phone,
             user_name=user_name,
+            provider_code=provider_code,
         )
 
         logger.info(
@@ -1180,7 +1190,8 @@ async def session_submit_batch(
         status_code = 422 if e.code in {
             "PAYMENT_FAILED", "INVALID_PAYMENT_METHOD", "PHONE_REQUIRED",
             "NO_READY_ITEMS", "NO_PAYMENT_REQUIRED", "NOT_READY", "NO_TARIFF",
-        } else 500
+            "PHONE_INVALID", "PROVIDER_REQUIRED",
+        } else 409 if e.code in {"METHOD_NOT_AVAILABLE", "PROVIDER_NOT_AVAILABLE"} else 500
         raise HTTPException(
             status_code=status_code,
             detail={

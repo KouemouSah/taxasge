@@ -8,7 +8,7 @@ N service_payments in a single database transaction.
 Key differences from individual WizardSessionService.initiate_payment():
 - N items (loop) instead of 1
 - Documents already on Firebase (early upload) — just create DB refs
-- NO processor call — handles BANGE/Manual directly (avoids N+1 payment bug)
+- NO processor call — one routed provider call or manual (avoids N+1 payment bug)
 - Payments created per-SR with correct schema (base_amount, total_amount, workflow_status)
 - Per-beneficiary tariff calculation (supports variable-rate workflows)
 - Fan-out helper for batch payment completion (webhook/agent validation)
@@ -16,7 +16,7 @@ Key differences from individual WizardSessionService.initiate_payment():
 - Partial submission: only READY items, EXCLUDED items skipped
 """
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Dict, List, Any, Optional
 from uuid import UUID, uuid4
@@ -64,7 +64,7 @@ class BatchPersistService:
 
     Payment architecture (no processor):
     - N service_payments created directly (1 per service_request, proper schema)
-    - BANGE: call BANGEService.create_payment() for total amount, link all N payments
+    - Electronic: one routed provider call for the total, link all N payments
     - Manual: all N created with workflow_status='pending_agent_review'
     - Fan-out: when payment completes, fan_out_batch_completion() updates all N
     """
@@ -258,6 +258,7 @@ class BatchPersistService:
         user_email: Optional[str] = None,
         user_phone: Optional[str] = None,
         user_name: Optional[str] = None,
+        provider_code: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Atomically persist the batch: create batch_request + N service_requests +
@@ -267,7 +268,7 @@ class BatchPersistService:
 
         Payment handling (NO processor — avoids N+1 payment bug):
         - N service_payments created directly with correct schema
-        - BANGE: BANGEService.create_payment() called once for total, all N linked
+        - Electronic: ONE routed provider call for the total, all N linked (F6b)
         - Manual: all N created with pending_agent_review status
         - Webhook/validation fan-out: call fan_out_batch_completion() separately
         """
@@ -622,13 +623,15 @@ class BatchPersistService:
                     )
                     # NOTE: manual event published AFTER commit (see post-commit below)
                 else:
-                    # BANGE: call API for total amount, link all payments
-                    payment_result = await self._initiate_bange_batch(
+                    # Electronic: ONE routed provider call for the total.
+                    payment_result = await self._initiate_gateway_batch(
                         db=db,
                         batch_id=batch_id,
                         batch_reference=batch_reference,
                         total_amount=Decimal(str(total_amount)),
                         currency=currency,
+                        payment_method=payment_method_enum.value,
+                        provider_code=provider_code,
                         user_email=user_email,
                         user_phone=phone_number or user_phone,
                         workflow_code=workflow_code,
@@ -639,10 +642,15 @@ class BatchPersistService:
                         items_count=len(created_requests),
                     )
                     if not payment_result.get("success"):
+                        from app.modules.payments.services.connectors.routing import (
+                            ROUTING_MESSAGES_ES,
+                        )
+                        err = payment_result.get("error") or "PAYMENT_FAILED"
                         raise BatchPersistError(
-                            payment_result.get("error", "Error al iniciar el pago."),
-                            "PAYMENT_FAILED",
-                            {"payment_error": payment_result.get("error")}
+                            ROUTING_MESSAGES_ES.get(
+                                err, "Error al conectar con el sistema de pago. Intente nuevamente."),
+                            err if err in ROUTING_MESSAGES_ES else "PAYMENT_FAILED",
+                            {"payment_error": err}
                         )
                     new_batch_status = "PAYMENT_PENDING"
 
@@ -709,6 +717,8 @@ class BatchPersistService:
                 "requires_action": payment_result.get("requires_action", False),
                 "action_type": payment_result.get("action_type"),
                 "message_es": payment_result.get("message_es"),
+                "expires_at": payment_result.get("expires_at"),
+                "instructions": payment_result.get("instructions"),
                 "total_amount": total_amount,
                 "currency": currency,
                 "items_count": len(created_requests),
@@ -749,13 +759,15 @@ class BatchPersistService:
     # PAYMENT HELPERS (replace processor calls)
     # =========================================================================
 
-    async def _initiate_bange_batch(
+    async def _initiate_gateway_batch(
         self,
         db: asyncpg.Connection,
         batch_id: UUID,
         batch_reference: str,
         total_amount: Decimal,
         currency: str,
+        payment_method: str,
+        provider_code: Optional[str],
         user_email: Optional[str],
         user_phone: Optional[str],
         workflow_code: str,
@@ -763,114 +775,113 @@ class BatchPersistService:
         items_count: int,
     ) -> Dict[str, Any]:
         """
-        Call BANGE API once for total batch amount, then link all N payments.
+        ONE provider call for the batch total, routed like every electronic
+        payment (payment_method_routes, F6b), then link the N payments.
 
-        Unlike the processor pattern (which creates its own service_payment),
-        we've already created N correct payments in B6. This just triggers
-        the BANGE payment and links them via gateway_transaction_id.
+        The N service_payments already exist (B6): the provider reference is
+        stored on batch_requests (service_payments.gateway_transaction_id is
+        UNIQUE); the reconciliation finds the batch by that reference and
+        fans the completion out. A failed bank checkout falls back to the
+        next ready provider; a wallet never falls back to another wallet.
+        Nothing is retried blindly (a retried initiation can charge twice).
         """
-        from app.modules.payments.services.bange_service import BANGEService
-        from app.modules.payments.models.payment import BANGEPaymentRequest
         from app.config import get_settings
+        from app.core.phone import mask_gq_phone, normalize_gq_phone
+        from app.modules.payments.models.routing import PaymentInstructions
+        from app.modules.payments.services.connectors.base import ProviderNotConfigured
+        from app.modules.payments.services.connectors.routing import (
+            RoutingError,
+            build_route_processor,
+            resolve_routes,
+        )
+        from app.modules.payments.services.gateways.base import GatewayPaymentRequest
+        from app.modules.payments.services.processors import payment_processor_registry
 
         settings = get_settings()
-        bange_service = BANGEService()
+        try:
+            routes = await resolve_routes(db, payment_method, provider_code, payment_processor_registry)
+        except RoutingError as e:
+            return {"success": False, "error": str(e)}
 
-        # Generate batch payment reference
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
-        short_id = str(uuid4())[:8].upper()
-        bange_ref = f"BATCH-{timestamp}-{short_id}"
-
-        callback_url = f"{settings.API_BASE_URL}/api/v1/webhooks/bange"
-        return_url = (
-            f"{settings.FRONTEND_URL}/dashboard/batch-requests/{batch_id}"
-        )
-
+        batch_ref = f"BATCH-{timestamp}-{str(uuid4())[:8].upper()}"
         service_name = workflow.service_name_es if workflow else workflow_code
-        bange_request = BANGEPaymentRequest(
-            amount=total_amount,
-            currency=currency,
-            description=(
-                f"Lote {batch_reference} - {items_count} solicitudes - {service_name}"
-            ),
-            reference=bange_ref,
-            customer_email=user_email,
-            customer_phone=user_phone,
-            callback_url=callback_url,
-            return_url=return_url,
-            metadata={
-                "batch_id": str(batch_id),
-                "batch_reference": batch_reference,
-                "items_count": items_count,
-                "workflow_code": workflow_code,
-            },
-        )
-
-        # B-019: Retry with exponential backoff on BANGE failure
-        import asyncio as _asyncio
-        bange_response = None
-        last_error = None
-        max_retries = 3
-        for attempt in range(max_retries):
+        last_error = "METHOD_NOT_AVAILABLE"
+        for route in routes:
+            payer_phone = user_phone
+            if route.flow == "push_request":
+                payer_phone = normalize_gq_phone(user_phone)
+                if not payer_phone:
+                    return {"success": False, "error": "PHONE_INVALID"}
             try:
-                bange_response = await bange_service.create_payment(bange_request)
-                if bange_response:
-                    break
-            except Exception as e:
-                last_error = e
-                logger.warning(
-                    f"[BatchPersist] BANGE attempt {attempt + 1}/{max_retries} failed: {e}"
-                )
-            if attempt < max_retries - 1:
-                await _asyncio.sleep(2 ** attempt)  # 1s, 2s backoff
+                processor, code = build_route_processor(route, payment_processor_registry)
+            except ProviderNotConfigured as e:
+                logger.warning(f"[BatchPersist] route {payment_method}->{route.code} skipped: {e}")
+                continue
+            gateway = processor.gateway
+            response = await gateway.create_payment(GatewayPaymentRequest(
+                amount=total_amount,
+                currency=currency,
+                reference=batch_ref,
+                description=f"Lote {batch_reference} - {items_count} solicitudes - {service_name}",
+                callback_url=(f"{settings.API_BASE_URL}/api/v1/webhooks/"
+                              f"{gateway.get_webhook_routing_code().lower()}"),
+                return_url=f"{settings.FRONTEND_URL}/dashboard/batch-requests/{batch_id}",
+                customer_email=user_email,
+                customer_phone=payer_phone,
+                metadata={"batch_id": str(batch_id), "batch_reference": batch_reference,
+                          "items_count": items_count, "workflow_code": workflow_code},
+            ))
+            if response.success and response.external_id and (
+                    route.flow != "redirect" or response.redirect_url):
+                break
+            last_error = response.error or "no checkout URL returned"
+            logger.warning(f"[BatchPersist] provider {code} failed for {batch_reference}: {last_error}")
+            if route.flow != "redirect":
+                return {"success": False, "error": "PAYMENT_FAILED"}
+        else:
+            return {"success": False, "error": last_error}
 
-        if not bange_response:
-            logger.error(
-                f"[BatchPersist] BANGE API failed after {max_retries} attempts: {last_error}"
-            )
-            return {
-                "success": False,
-                "error": "Error al conectar con el sistema de pago. Intente nuevamente.",
-            }
-
-        # Store gateway_transaction_id on batch_requests (NOT on individual
-        # service_payments — gateway_transaction_id has UNIQUE constraint on
-        # service_payments, can't share across N rows).
-        # Webhook handler should look up batch_requests.gateway_transaction_id
-        # for batch payments, then call fan_out_batch_completion().
+        expires_at = response.expires_at
+        if route.flow == "push_request":
+            deadline = datetime.now(timezone.utc) + timedelta(seconds=route.profile.push_timeout_seconds)
+            expires_at = min(expires_at, deadline) if expires_at else deadline
         await batch_repository.update_batch(
-            db=db,
-            batch_id=batch_id,
-            gateway_transaction_id=bange_response.payment_id,
+            db=db, batch_id=batch_id, gateway_transaction_id=response.external_id,
         )
+        await db.execute("""
+            UPDATE service_payments
+            SET gateway_provider = $2, gateway_flow = $3,
+                expires_at = COALESCE($4, expires_at), updated_at = NOW()
+            WHERE batch_id = $1
+        """, batch_id, code, route.flow, expires_at)
+        logger.info(f"[BatchPersist] {code} payment initiated: batch={batch_reference} ({route.flow})")
 
-        # Set expires_at on individual payments (no UNIQUE constraint issue)
-        if bange_response.expires_at:
-            await db.execute(
-                """
-                UPDATE service_payments
-                SET expires_at = $1, updated_at = NOW()
-                WHERE batch_id = $2
-                """,
-                bange_response.expires_at,
-                batch_id,
-            )
-
-        logger.info(
-            f"[BatchPersist] BANGE payment initiated: "
-            f"batch={batch_reference}, bange_id={bange_response.payment_id}, "
-            f"redirect={bange_response.payment_url}"
-        )
-
-        return {
+        result: Dict[str, Any] = {
             "success": True,
-            "payment_id": bange_response.payment_id,
-            "external_reference": bange_response.payment_id,
-            "redirect_url": bange_response.payment_url,
+            "payment_id": response.external_id,
+            "external_reference": response.external_id,
+            "redirect_url": response.redirect_url if route.flow == "redirect" else None,
             "requires_action": True,
-            "action_type": "redirect",
-            "message_es": "Redirigiendo al sistema de pago...",
+            "expires_at": expires_at.isoformat() if expires_at else None,
+            "instructions": None,
         }
+        if route.flow == "push_request":
+            result.update(action_type="wait_confirmation", message_es="Confirme el pago en su teléfono.",
+                          instructions=PaymentInstructions(
+                              flow="push_request", payment_reference=batch_ref,
+                              payer_phone_masked=mask_gq_phone(payer_phone)).model_dump())
+        elif route.flow == "payer_initiated":
+            instr = route.profile.payer_instructions
+            result.update(action_type="payer_instructions",
+                          message_es="Pague desde su monedero con el código de comercio y la referencia.",
+                          instructions=PaymentInstructions(
+                              flow="payer_initiated", payment_reference=batch_ref,
+                              merchant_code=instr.merchant_code if instr else None,
+                              ussd_code=instr.ussd_code if instr else None).model_dump())
+        else:
+            result.update(action_type="redirect", message_es="Redirigiendo al sistema de pago...")
+        return result
 
     @staticmethod
     def _build_manual_result(

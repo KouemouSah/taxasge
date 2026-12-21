@@ -316,8 +316,6 @@ class Settings(BaseSettings):
     ECOBANK_CLIENT_ID: Optional[str] = Field(default=None, env="ECOBANK_CLIENT_ID")
     ECOBANK_CLIENT_SECRET: Optional[str] = Field(default=None, env="ECOBANK_CLIENT_SECRET")
     ECOBANK_WEBHOOK_SECRET: Optional[str] = Field(default=None, env="ECOBANK_WEBHOOK_SECRET")
-    # Comma-separated methods to force Ecobank as primary (e.g., "mobile_money,card")
-    ECOBANK_PRIMARY_METHODS: Optional[str] = Field(default=None, env="ECOBANK_PRIMARY_METHODS")
 
     # Mastercard Payment Gateway Services (MPGS) via Ecobank
     MPGS_API_URL: Optional[str] = Field(default=None, env="MPGS_API_URL")
@@ -325,14 +323,12 @@ class Settings(BaseSettings):
     MPGS_API_PASSWORD: Optional[str] = Field(default=None, env="MPGS_API_PASSWORD")
     MPGS_API_VERSION: str = Field(default="85", env="MPGS_API_VERSION")
     MPGS_WEBHOOK_SECRET: Optional[str] = Field(default=None, env="MPGS_WEBHOOK_SECRET")
-    MPGS_PRIMARY_METHODS: Optional[str] = Field(default="card", env="MPGS_PRIMARY_METHODS")
 
     # Signed payment simulator (phase F6) — never in production. Registered
-    # as gateway SIMULATOR only when enabled AND its secret is set.
+    # as gateway SIMULATOR only when enabled AND its secret is set. Which
+    # methods it serves: payment_method_routes (F6b), like every provider.
     PAYMENT_SIMULATOR_ENABLED: bool = Field(default=False, env="PAYMENT_SIMULATOR_ENABLED")
     PAYMENT_SIMULATOR_SECRET: Optional[str] = Field(default=None, env="PAYMENT_SIMULATOR_SECRET")
-    PAYMENT_SIMULATOR_PRIMARY_METHODS: Optional[str] = Field(
-        default=None, env="PAYMENT_SIMULATOR_PRIMARY_METHODS")
     
     # Email Service (MODULE_02)
     SMTP_HOST: Optional[str] = Field(default=None, env="SMTP_HOST")

@@ -132,6 +132,12 @@ class PaymentContext:
     # Validated upstream against the MOBILE_DEEP_LINK_SCHEMES whitelist + FRONTEND_URL origin.
     return_url: Optional[str] = None
 
+    # F6b — wallet chosen by the payer (payment_providers.code) when several
+    # mobile money providers are ready; None = routing decides.
+    provider_code: Optional[str] = None
+    # Set by the registry: the ready route serving this initiation.
+    route: Optional[Any] = None
+
     def get_total_amount(self) -> Decimal:
         """Get total amount from tariff_breakdown if available, else amount."""
         if self.tariff_breakdown:

@@ -191,11 +191,13 @@ def test_sms_bodies_fit_two_gsm7_segments():
     ("22212345", False), ("+33612345678", False), ("24222123456", False),
 ])
 def test_gq_phone_rule_accepts_national_numbers(phone, ok):
-    from app.modules.fiscal_services.api.license_payment_plan_routes import PHONE_RE
-    assert bool(PHONE_RE.match(phone)) is ok
-    src = (BACKEND / "app/modules/fiscal_services/api/bundle_workflow_routes.py").read_text(
-        encoding="utf-8")
-    assert r're.match(r"^(\+?240)?\d{9}$", phone_clean)' in src
+    """One GQ phone rule for every payment route (F6b: app.core.phone)."""
+    from app.core.phone import normalize_gq_phone
+    assert (normalize_gq_phone(phone) is not None) is ok
+    for route in ("bundle_workflow_routes.py", "license_payment_plan_routes.py"):
+        src = (BACKEND / "app/modules/fiscal_services/api" / route).read_text(encoding="utf-8")
+        assert "normalize_gq_phone(body.phone_number)" in src
+        assert r"\d{9}" not in src
 
 
 def test_db_email_variables_are_html_escaped():

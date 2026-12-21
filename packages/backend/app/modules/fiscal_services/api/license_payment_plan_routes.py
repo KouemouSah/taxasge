@@ -10,13 +10,13 @@ Error bodies reuse the bundle workflow format:
 """
 
 import logging
-import re
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 
+from app.core.phone import normalize_gq_phone
 from app.core.rate_limit import rate_limit_dep
 from app.database.connection import get_database
 from app.modules.auth.dependencies import get_current_user
@@ -34,7 +34,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/licenses", tags=["licence-payment-plans"])
 
 MANUAL_OR_GATEWAY = "^(cash|check|mobile_money|card|bank_transfer|bange_wallet)$"
-PHONE_RE = re.compile(r"^(\+?240)?\d{9}$")
 
 
 class PaymentPlanCreateRequest(BaseModel):
@@ -48,6 +47,7 @@ class PaymentPlanCreateRequest(BaseModel):
 class InstallmentPayRequest(BaseModel):
     payment_method: str = Field(..., pattern=MANUAL_OR_GATEWAY)
     phone_number: Optional[str] = Field(None, max_length=20)
+    provider_code: Optional[str] = Field(None, pattern=r"^[A-Z][A-Z0-9_]{1,29}$")
 
 
 def _user_id(current_user) -> UUID:
@@ -160,15 +160,13 @@ async def pay_installment(
     """Pay ONE tranche — same response shape as POST /bundle-workflow/initiate-payment."""
     user_id = _user_id(current_user)
     await _assert_member(db, license_id, user_id)
-    if body.payment_method == "mobile_money":
-        phone = re.sub(r"[\s\-\(\)]", "", body.phone_number or "")
-        if not PHONE_RE.match(phone):
-            raise HTTPException(status_code=422, detail=_error_detail("PHONE_REQUIRED"))
+    if body.phone_number and not normalize_gq_phone(body.phone_number):
+        raise HTTPException(status_code=422, detail=_error_detail("PHONE_INVALID"))
     try:
         async with db.transaction():
             return await LicencePaymentService.pay_installment(
                 db, license_id, plan_id, seq, user_id,
-                body.payment_method, body.phone_number,
+                body.payment_method, body.phone_number, provider_code=body.provider_code,
             )
     except ValueError as e:
         raise _fail(e)

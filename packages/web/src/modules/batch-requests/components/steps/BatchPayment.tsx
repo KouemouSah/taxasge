@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import {
   CreditCard,
@@ -15,7 +15,6 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -26,6 +25,17 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import type { UseBatchSessionReturn } from '../../hooks/useBatchSession'
+import { WalletProviderFields } from '@/modules/payments/components/WalletProviderFields'
+import { citizenMethodLabel, isRoutingErrorCode } from '@/modules/payments/types/routing'
+import {
+  canSubmitElectronic,
+  phoneToSend,
+  providerCodeToSend,
+  walletWaitUrl,
+} from '@/modules/payments/utils/payment-flow'
+
+/** Methods with labels under batch.payment.method_* / methodDesc_* */
+const LABELLED_METHODS = ['mobile_money', 'card', 'bank_transfer', 'cash'] as const
 
 const PAYMENT_METHOD_ICONS: Record<string, typeof CreditCard> = {
   mobile_money: Smartphone,
@@ -50,19 +60,32 @@ export function BatchPayment({ hook, onSuccess }: BatchPaymentProps) {
     goBack,
   } = hook
   const t = useTranslations('batch')
+  const tFlow = useTranslations('paymentFlow')
   const locale = useLocale()
 
   const [selectedMethod, setSelectedMethod] = useState<string | null>(null)
   const [phoneNumber, setPhoneNumber] = useState('')
+  const [providerCode, setProviderCode] = useState<string | null>(null)
   const [isPreparing, setIsPreparing] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [retryCount, setRetryCount] = useState(0)
 
-  // Reset retry count when payment method changes
+  // Reset retry count + wallet choice when payment method changes
   useEffect(() => {
     setRetryCount(0)
     setSubmitError(null)
+    setProviderCode(null)
   }, [selectedMethod])
+
+  // Routed method list (F6b) — empty when the API sent none: nothing offered
+  const offeredMethods = useMemo(
+    () => preparePaymentResult?.paymentMethods ?? [],
+    [preparePaymentResult],
+  )
+  const selectedMethodInfo = useMemo(
+    () => offeredMethods.find((m) => m.code === selectedMethod) ?? null,
+    [offeredMethods, selectedMethod],
+  )
 
   // Auto-prepare on mount
   useEffect(() => {
@@ -79,21 +102,39 @@ export function BatchPayment({ hook, onSuccess }: BatchPaymentProps) {
       return
     }
 
-    const needsPhone =
-      selectedMethod === 'mobile_money' && !phoneNumber.trim()
-    if (needsPhone) return
+    // Only a method of the routed list; wallet / phone per its routing
+    if (!selectedMethodInfo) return
+    if (!canSubmitElectronic(selectedMethodInfo, providerCode, phoneNumber)) return
 
     setSubmitError(null)
 
-    const result = await submitBatch({
+    const outcome = await submitBatch({
       paymentMethod: selectedMethod,
-      phoneNumber: phoneNumber || undefined,
+      phoneNumber: phoneToSend(selectedMethodInfo, phoneNumber),
+      providerCode: providerCodeToSend(selectedMethodInfo, providerCode),
     })
 
-    if (result) {
+    if (outcome.ok) {
+      const { result } = outcome
+      // Mobile wallet (phone approval / merchant code): waiting screen on
+      // the first request of the batch (one shared payment for all).
+      const waitUrl = walletWaitUrl({
+        locale,
+        requestId: result.serviceRequestIds[0],
+        initiation: result,
+        backPath: `/${locale}/dashboard/batch-requests/${result.batchId}`,
+      })
+      if (waitUrl) {
+        window.location.assign(waitUrl)
+        return
+      }
       onSuccess(result.batchId, result.redirectUrl)
-    } else if (hook.error) {
-      setSubmitError(hook.error)
+    } else {
+      setSubmitError(
+        isRoutingErrorCode(outcome.code)
+          ? tFlow(`errors.${outcome.code}`)
+          : outcome.message || t('payment.sessionExpired'),
+      )
       setRetryCount((c) => c + 1)
     }
   }
@@ -136,7 +177,6 @@ export function BatchPayment({ hook, onSuccess }: BatchPaymentProps) {
     totalAmount,
     perItemAmount,
     currency,
-    paymentMethods,
   } = preparePaymentResult
 
   const formatAmount = (amount: number) =>
@@ -146,23 +186,14 @@ export function BatchPayment({ hook, onSuccess }: BatchPaymentProps) {
       minimumFractionDigits: 0,
     }).format(amount)
 
-  // Payment method labels from i18n (keys exist in all 3 languages)
-  const PAYMENT_METHOD_LABELS: Record<string, string> = {
-    mobile_money: 'BANGE Mobile Money',
-    card: 'Tarjeta bancaria',
-    bank_transfer: 'Transferencia bancaria',
-    cash: 'Efectivo',
-  }
-  const PAYMENT_METHOD_DESCS: Record<string, string> = {
-    mobile_money: 'Pago mediante BANGE Mobile Money',
-    card: 'Pago con tarjeta de crédito o débito',
-    bank_transfer: 'Transferencia bancaria directa',
-    cash: 'Pago en efectivo en oficina',
-  }
-  const getMethodLabel = (method: string): string =>
-    PAYMENT_METHOD_LABELS[method] || method
-  const getMethodDescription = (method: string): string =>
-    PAYMENT_METHOD_DESCS[method] || ''
+  // Payment method labels from i18n (batch.payment.method_* in all 3 languages)
+  // (unknown codes fall back to the backend's own label for the locale)
+  const isLabelled = (code: string) => (LABELLED_METHODS as readonly string[]).includes(code)
+  const getMethodLabel = (m: (typeof offeredMethods)[number]): string =>
+    isLabelled(m.code) ? t(`payment.method_${m.code}`) : citizenMethodLabel(m, locale)
+  const getMethodDescription = (code: string): string =>
+    isLabelled(code) ? t(`payment.methodDesc_${code}`) : ''
+  const cashOffered = offeredMethods.some((m) => m.code === 'cash')
 
   return (
     <div className="space-y-6">
@@ -244,19 +275,21 @@ export function BatchPayment({ hook, onSuccess }: BatchPaymentProps) {
         <div className="space-y-3">
           <Label>{t('payment.selectMethod')}</Label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {paymentMethods.map((method) => {
-              const Icon = PAYMENT_METHOD_ICONS[method] || CreditCard
-              const isSelected = selectedMethod === method
+            {offeredMethods.map((method) => {
+              const Icon = PAYMENT_METHOD_ICONS[method.code] || CreditCard
+              const isSelected = selectedMethod === method.code
 
               return (
                 <button
-                  key={method}
+                  key={method.code}
+                  type="button"
+                  aria-pressed={isSelected}
                   className={`flex items-center gap-3 p-4 border rounded-lg text-left transition-all ${
                     isSelected
                       ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-200'
                       : 'hover:border-gray-300'
                   }`}
-                  onClick={() => setSelectedMethod(method)}
+                  onClick={() => setSelectedMethod(method.code)}
                 >
                   <Icon
                     className={`h-5 w-5 ${
@@ -266,7 +299,7 @@ export function BatchPayment({ hook, onSuccess }: BatchPaymentProps) {
                   <div>
                     <p className="text-sm font-medium">{getMethodLabel(method)}</p>
                     <p className="text-xs text-gray-400">
-                      {getMethodDescription(method)}
+                      {getMethodDescription(method.code)}
                     </p>
                   </div>
                   {isSelected && (
@@ -279,18 +312,16 @@ export function BatchPayment({ hook, onSuccess }: BatchPaymentProps) {
         </div>
       )}
 
-      {/* Phone number for mobile money */}
-      {selectedMethod === 'mobile_money' && (
-        <div className="space-y-2">
-          <Label>{t('payment.phoneNumber')}</Label>
-          <Input
-            type="tel"
-            value={phoneNumber}
-            onChange={(e) => setPhoneNumber(e.target.value)}
-            placeholder="+240..."
-          />
-        </div>
-      )}
+      {/* Wallet choice + payer phone, per the routed method (F6b) */}
+      <WalletProviderFields
+        method={selectedMethodInfo}
+        providerCode={providerCode}
+        onProviderChange={setProviderCode}
+        phone={phoneNumber}
+        onPhoneChange={setPhoneNumber}
+        disabled={isSaving}
+        idPrefix="batch-payment"
+      />
 
       {/* Error with retry + switch-to-cash */}
       {submitError && (
@@ -311,8 +342,7 @@ export function BatchPayment({ hook, onSuccess }: BatchPaymentProps) {
                   {t('payment.retry')}
                 </Button>
               )}
-              {selectedMethod !== 'cash' &&
-                paymentMethods.includes('cash') && (
+              {selectedMethod !== 'cash' && cashOffered && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -338,8 +368,9 @@ export function BatchPayment({ hook, onSuccess }: BatchPaymentProps) {
           onClick={handleSubmit}
           disabled={
             isSaving ||
-            (totalAmount > 0 && !selectedMethod) ||
-            (selectedMethod === 'mobile_money' && !phoneNumber.trim())
+            (totalAmount > 0 &&
+              (!selectedMethodInfo ||
+                !canSubmitElectronic(selectedMethodInfo, providerCode, phoneNumber)))
           }
           size="lg"
         >

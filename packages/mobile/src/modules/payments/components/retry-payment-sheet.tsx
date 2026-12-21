@@ -7,6 +7,8 @@
  * Backend wiring:
  *   GET  /service-requests/{id}/payment/methods   -> list of active methods
  *   POST /service-requests/{id}/payment/initiate  -> redirect_url | agent_validation
+ *        | wait_confirmation / payer_instructions (F6b: phone approval or
+ *          merchant code, no redirect → the parent opens the waiting screen)
  *
  * The list of methods is built dynamically by the backend's
  * `payment_processor_registry`, so this component never hardcodes the catalogue
@@ -18,6 +20,7 @@ import { Linking, StyleSheet, View } from 'react-native';
 import {
   ActivityIndicator,
   Button,
+  HelperText,
   Modal,
   Portal,
   RadioButton,
@@ -34,6 +37,23 @@ import {
   type RequestPaymentMethodInfo,
 } from '@modules/payments';
 import { getCurrentLanguage } from '@core/i18n';
+import { WalletChooser } from './wallet-chooser';
+import {
+  GQ_PHONE_INPUT_MAX_LENGTH,
+  isValidGqPhone,
+  normalizeGqPhone,
+} from '../utils/gq-phone';
+import {
+  awaitingRouteParams,
+  needsProviderChoice,
+  nextStepAfterInitiation,
+  paymentResultHref,
+  paymentRoutingErrorCode,
+  phoneRequiredFor,
+  providerChoiceComplete,
+  providerCodeToSend,
+  routingErrorKey,
+} from '../utils/payment-flow';
 
 interface Props {
   visible: boolean;
@@ -42,6 +62,8 @@ interface Props {
   /** Called with the result so the parent can show snackbars / refetch. */
   onResult: (outcome:
     | { kind: 'redirect'; url: string }
+    /** F6b — phone approval / merchant code: open the waiting screen at `href`. */
+    | { kind: 'awaiting'; href: string }
     | { kind: 'agent_validation'; messageKey: 'cash' | 'check' | 'generic' }
     | { kind: 'error'; message: string }
   ) => void;
@@ -84,6 +106,7 @@ export function RetryPaymentSheet({
   const retry = useRetryRequestPayment();
 
   const [selected, setSelected] = useState<PaymentMethod | null>(null);
+  const [providerCode, setProviderCode] = useState<string | null>(null);
   const [phone, setPhone] = useState('');
 
   // Default-select either the backend default_method or the first method in the list.
@@ -100,6 +123,7 @@ export function RetryPaymentSheet({
   useEffect(() => {
     if (visible) return;
     setSelected(null);
+    setProviderCode(null);
     setPhone('');
   }, [visible]);
 
@@ -108,26 +132,56 @@ export function RetryPaymentSheet({
     [methodsQuery.data, selected],
   );
 
-  const phoneRequired = selectedMethod?.requires_phone === true;
-  const phoneValid = !phoneRequired || phone.trim().length >= 8;
-  const canSubmit = !!selectedMethod && phoneValid && !retry.isPending;
+  const chooseWallet = needsProviderChoice(selectedMethod);
+  const phoneRequired = phoneRequiredFor(selectedMethod, providerCode);
+  const phoneValid = !phoneRequired || isValidGqPhone(phone);
+  const canSubmit = !!selectedMethod
+    && providerChoiceComplete(selectedMethod, providerCode)
+    && phoneValid
+    && !retry.isPending;
+
+  const routingMessage = (errOrResult: unknown): string | null => {
+    const code = paymentRoutingErrorCode(errOrResult);
+    return code ? t(routingErrorKey(code)) : null;
+  };
 
   const handleSubmit = async () => {
     if (!selectedMethod) return;
     try {
+      const normalized = phoneRequired ? normalizeGqPhone(phone) : null;
+      const provider = providerCodeToSend(selectedMethod, providerCode);
       const res = await retry.mutateAsync({
         serviceRequestId,
         body: {
           payment_method: selectedMethod.code,
-          ...(phoneRequired ? { phone_number: phone.trim() } : {}),
+          ...(normalized ? { phone_number: normalized } : {}),
+          ...(provider ? { provider_code: provider } : {}),
         },
       });
-      if (res.redirect_url) {
-        onResult({ kind: 'redirect', url: res.redirect_url });
+      if (!res.success) {
+        onResult({
+          kind: 'error',
+          message: routingMessage(res) ?? res.message_es ?? t('payments.result.failed'),
+        });
+        return;
+      }
+      const next = nextStepAfterInitiation(res);
+      if (next.kind === 'await') {
+        onResult({
+          kind: 'awaiting',
+          href: paymentResultHref(awaitingRouteParams(serviceRequestId, next, {
+            paymentId: res.payment_id,
+          })),
+        });
         onDismiss();
-        // Open the BANGE redirect in the system browser. Deep-linking back
+        return;
+      }
+      if (next.kind === 'redirect') {
+        onResult({ kind: 'redirect', url: next.url });
+        onDismiss();
+        // Open the checkout page in the system browser. Deep-linking back
         // is handled by `app/_layout.tsx` (deep-link router).
-        await Linking.openURL(res.redirect_url);
+        await Linking.openURL(next.url);
         return;
       }
       if (res.action_type === 'agent_validation') {
@@ -141,7 +195,7 @@ export function RetryPaymentSheet({
       }
       onResult({ kind: 'error', message: t('payments.retry.unknownResponse') });
     } catch (err) {
-      const message = err instanceof Error ? err.message : t('common.error');
+      const message = routingMessage(err) ?? (err instanceof Error ? err.message : t('common.error'));
       onResult({ kind: 'error', message });
     }
   };
@@ -186,7 +240,7 @@ export function RetryPaymentSheet({
           </Text>
         ) : (
           <RadioButton.Group
-            onValueChange={(v) => setSelected(v as PaymentMethod)}
+            onValueChange={(v) => { setSelected(v as PaymentMethod); setProviderCode(null); }}
             value={selected ?? ''}
           >
             {methodsQuery.data.methods.map((m) => (
@@ -202,17 +256,38 @@ export function RetryPaymentSheet({
           </RadioButton.Group>
         )}
 
-        {phoneRequired ? (
-          <TextInput
-            mode="outlined"
-            label={t('payments.retry.phoneLabel')}
-            placeholder="240XXXXXXXXX"
-            keyboardType="phone-pad"
-            value={phone}
-            onChangeText={setPhone}
-            style={{ marginTop: spacing.sm }}
-            autoCorrect={false}
+        {chooseWallet && selectedMethod?.providers ? (
+          <WalletChooser
+            providers={selectedMethod.providers}
+            value={providerCode}
+            onChange={setProviderCode}
+            disabled={retry.isPending}
+            showRequiredHint
           />
+        ) : null}
+
+        {phoneRequired ? (
+          <View>
+            <TextInput
+              mode="outlined"
+              label={t('payments.retry.phoneLabel')}
+              placeholder={t('payments.phone.placeholder')}
+              keyboardType="phone-pad"
+              autoComplete="tel"
+              textContentType="telephoneNumber"
+              maxLength={GQ_PHONE_INPUT_MAX_LENGTH}
+              value={phone}
+              onChangeText={setPhone}
+              style={{ marginTop: spacing.sm }}
+              autoCorrect={false}
+              error={phone.length > 0 && !phoneValid}
+              accessibilityLabel={t('payments.retry.phoneLabel')}
+              accessibilityHint={t('payments.phone.pushHint')}
+            />
+            <HelperText type={phone.length > 0 && !phoneValid ? 'error' : 'info'} visible>
+              {phone.length > 0 && !phoneValid ? t('payments.phone.invalid') : t('payments.phone.pushHint')}
+            </HelperText>
+          </View>
         ) : null}
 
         <View style={[styles.actionsRow, { marginTop: spacing.md }]}>
@@ -237,6 +312,6 @@ export function RetryPaymentSheet({
 const styles = StyleSheet.create({
   modal: { marginHorizontal: 16 },
   loadingRow: { paddingVertical: 24, alignItems: 'center' },
-  radioItem: { paddingVertical: 0 },
+  radioItem: { minHeight: 48 },
   actionsRow: { flexDirection: 'row', justifyContent: 'flex-end' },
 });

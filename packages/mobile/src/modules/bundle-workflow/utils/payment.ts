@@ -1,13 +1,55 @@
 /** Pure helpers of the licence payment journey (mobile) — mirror the backend rules. */
+import { isValidGqPhone } from '@modules/payments/utils/gq-phone';
+import { phoneRequiredFor, providerChoiceComplete } from '@modules/payments/utils/payment-flow';
+import type {
+  RequestPaymentMethodInfo,
+  RoutedPaymentMethod,
+} from '@modules/payments/types/payments.types';
 
-/** Same rule as the backend: 9 digits, optionally prefixed by +240 / 240. */
-export function isValidGqPhone(phone: string): boolean {
-  return /^(\+?240)?\d{9}$/.test(phone.replace(/[\s\-()]/g, ''));
+/** One GQ phone rule for the whole app (backend `app/core/phone.py`). */
+export { isValidGqPhone };
+
+/** Counter payment offered by the licence screens (QR slip at the Treasury). */
+export const COUNTER_METHOD = 'cash' as const;
+const MANUAL_METHODS = new Set(['cash', 'check']);
+
+/**
+ * Electronic methods to offer: only those of `payment_methods` (F6b — a
+ * method appears only when a provider is ready). No list → none offered.
+ */
+export function electronicMethods(
+  methods: RequestPaymentMethodInfo[] | null | undefined,
+): RequestPaymentMethodInfo[] {
+  return (methods ?? []).filter((m) => !MANUAL_METHODS.has(m.code));
 }
 
-export function canSubmitMethod(method: string | null, phone: string): boolean {
+export function findElectronicMethod(
+  methods: RequestPaymentMethodInfo[] | null | undefined,
+  code: string | null,
+): RequestPaymentMethodInfo | undefined {
+  return code ? electronicMethods(methods).find((m) => m.code === code) : undefined;
+}
+
+export function methodLabel(m: RequestPaymentMethodInfo, lang: Lang): string {
+  return lang === 'fr' ? m.label_fr : lang === 'en' ? m.label_en : m.label_es;
+}
+
+/**
+ * Cash always; an electronic method only when offered (`routed`), with its
+ * wallet chosen when several serve it and a valid phone when the serving
+ * wallet pushes an approval request.
+ */
+export function canSubmitMethod(
+  method: string | null,
+  phone: string,
+  routed?: RoutedPaymentMethod,
+  providerCode?: string | null,
+): boolean {
   if (!method) return false;
-  return method !== 'mobile_money' || isValidGqPhone(phone);
+  if (method === COUNTER_METHOD) return true;
+  if (!routed) return false;
+  if (!providerChoiceComplete(routed, providerCode)) return false;
+  return !phoneRequiredFor(routed, providerCode) || isValidGqPhone(phone);
 }
 
 /** Backend split_equal: whole francs, the last tranche takes the remainder. */

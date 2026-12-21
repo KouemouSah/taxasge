@@ -4933,12 +4933,12 @@
       "pay": "Pay",
       "calculatingTariff": "Calculating tariff...",
       "tariffError": "Could not calculate tariff. Go back to the previous step.",
-      "method_mobile_money": "BANGE Mobile Money",
+      "method_mobile_money": "Mobile Money",
       "methodDesc_mobile_money": "Instant payment by phone",
       "method_card": "Bank card",
       "methodDesc_card": "Visa, Mastercard",
       "method_bank_transfer": "Bank transfer",
-      "methodDesc_bank_transfer": "BANGE transfer",
+      "methodDesc_bank_transfer": "Transfer from your bank",
       "method_cash": "Cash",
       "methodDesc_cash": "In-person payment (agent validation required)",
       "retry": "Retry",
@@ -11581,7 +11581,21 @@
     "retry": "Retry verification",
     "goToList": "Go to my requests",
     "amount": "Amount",
-    "reference": "Reference"
+    "reference": "Reference",
+    "pushTitle": "Confirm the payment on your phone",
+    "pushSubtitlePhone": "Approve the request sent to your phone ({phone}) before it expires.",
+    "pushSubtitle": "Approve the request sent to your phone before it expires.",
+    "timeLeft": "Time left: {time}",
+    "payerTitle": "Pay from your wallet",
+    "payerSubtitle": "In your mobile wallet, pay the merchant code quoting the reference. This page updates by itself.",
+    "merchantCode": "Merchant code",
+    "ussdCode": "USSD code",
+    "copy": "Copy {label}",
+    "copied": "Copied",
+    "waiting": "Waiting for the payment confirmation…",
+    "expired": "Request expired or cancelled",
+    "expiredSubtitle": "The payment was not confirmed in time. Nothing was charged: you can try again.",
+    "tryAgain": "Try again"
   },
   "userDocuments": {
     "title": "My Documents",
@@ -12385,14 +12399,16 @@
         "PAYMENT_NOT_COMPLETED": "The payment is not completed yet.",
         "PAYMENT_ALREADY_LINKED": "The payment is already linked to another bank movement.",
         "CURRENCY_MISMATCH": "The credit currency does not match the payment.",
-        "AMOUNT_MISMATCH": "The credit amount does not match the payment."
+        "AMOUNT_MISMATCH": "The credit amount does not match the payment.",
+        "PROVIDER_NOT_FOUND": "Unknown provider."
       }
     },
     "toast": {
       "accountCreated": "Account created",
       "accountUpdated": "Account updated",
       "routingUpdated": "Collection mode updated",
-      "reviewResolved": "Decision recorded"
+      "reviewResolved": "Decision recorded",
+      "methodRouteUpdated": "Routing updated"
     },
     "banks": {
       "BANGE": "BANGE",
@@ -12529,6 +12545,34 @@
         "apply": "Only if nothing was paid since: the payment completes.",
         "refund_required": "The credit becomes disputed and will be refunded.",
         "link": "The credit belongs to another, already completed payment."
+      }
+    },
+    "methodRoutes": {
+      "title": "Payment method routing",
+      "hint": "Citizens only see a method with at least one ready provider; providers are tried by priority (1 = first).",
+      "method": "Method",
+      "provider": "Provider",
+      "priority": "Priority",
+      "flow": "Flow",
+      "state": "State",
+      "active": "Active",
+      "ready": "Ready",
+      "notReady": "Not ready",
+      "notOffered": "Not offered to citizens: no ready provider.",
+      "empty": "No route configured.",
+      "readOnly": "Read only (treasury.manage_settings permission required).",
+      "priorityLabel": "Priority of {provider} for {method}",
+      "activeLabel": "Enable {provider} for {method}",
+      "methods": {
+        "mobile_money": "Mobile Money",
+        "card": "Bank card",
+        "bank_transfer": "Bank transfer"
+      },
+      "flows": {
+        "redirect": "Redirect",
+        "push_request": "Phone approval",
+        "payer_initiated": "Pay by code",
+        "unknown": "Invalid profile"
       }
     }
   },
@@ -12667,6 +12711,21 @@
       "offSite": "Off site",
       "evidence": "Photos",
       "collected": "Collected"
+    }
+  },
+  "paymentFlow": {
+    "walletLabel": "Mobile wallet",
+    "walletHint": "Choose the wallet you want to pay with.",
+    "flowRedirect": "Bank payment page",
+    "flowPush": "Approval on your phone",
+    "flowPayerInitiated": "Pay from your wallet with a code",
+    "phoneLabel": "Phone number",
+    "phoneHint": "You will receive the payment request on this number (+240, 9 digits).",
+    "errors": {
+      "METHOD_NOT_AVAILABLE": "This payment method is not available at the moment. Choose another one.",
+      "PROVIDER_REQUIRED": "Choose the mobile wallet you want to pay with.",
+      "PROVIDER_NOT_AVAILABLE": "The chosen wallet is not available at the moment. Choose another one.",
+      "PHONE_INVALID": "Invalid number: 9 digits starting with 222, 333, 551 or 555 (with or without +240)."
     }
   }
 }

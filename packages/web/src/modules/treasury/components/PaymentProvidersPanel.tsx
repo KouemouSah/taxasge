@@ -2,6 +2,7 @@
  * Payment providers status (F6): which providers citizens can use HERE and
  * what is missing for the others (specification, enablement, secrets,
  * webhook). Secret values never reach the browser — only "present / missing".
+ * Above the table, the method → provider routing (F6b).
  */
 
 'use client';
@@ -10,6 +11,7 @@ import { useTranslations } from 'next-intl';
 import { CheckCircle2, CircleSlash, KeyRound, PlugZap, TriangleAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import type { PaymentProviderStatus } from '../types/collection';
+import { PaymentMethodRoutesSection } from './PaymentMethodRoutesSection';
 import { missingSecrets, providerHealth } from '../utils/collection';
 
 const HEALTH_STYLE = {
@@ -32,6 +34,7 @@ export function PaymentProvidersPanel({ providers }: { providers: PaymentProvide
         </h2>
         <span className="text-[11px] text-muted-foreground">{t('providers.environment', { env: environment })}</span>
       </header>
+      <PaymentMethodRoutesSection />
       <div className="min-h-0 flex-1 overflow-auto">
         <table className="w-full text-xs">
           <thead className="sticky top-0 bg-background">

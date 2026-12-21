@@ -21,9 +21,10 @@ import { paymentsApi } from '@/modules/payments/services/api'
 import { bundleWorkflowApi } from '../services/bundle-workflow-api'
 import type { BundlePaymentResult } from '../types'
 import { formatXAF, toLang } from '../utils/format'
+import { walletWaitUrl } from '@/modules/payments/utils/payment-flow'
 import { BundleErrorAlert } from './BundleErrorAlert'
 import { InstallmentPlanCard } from './InstallmentPlanCard'
-import { PaymentMethodSelector, canSubmitMethod } from './PaymentMethodSelector'
+import { PaymentMethodSelector, canSubmitMethod, paymentExtras } from './PaymentMethodSelector'
 
 interface LicencePlanPanelProps {
   licenseId: string
@@ -74,6 +75,7 @@ export function LicencePlanPanel({ licenseId, companyId, locale }: LicencePlanPa
   const qc = useQueryClient()
   const [method, setMethod] = useState<string | null>(null)
   const [phone, setPhone] = useState('')
+  const [providerCode, setProviderCode] = useState<string | null>(null)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [error, setError] = useState<StructuredApiError | null>(null)
   const [lastResult, setLastResult] = useState<BundlePaymentResult | null>(null)
@@ -103,13 +105,24 @@ export function LicencePlanPanel({ licenseId, companyId, locale }: LicencePlanPa
       if (!plan || !next || !method) throw new Error('INSTALLMENT_NOT_PAYABLE')
       return bundleWorkflowApi.payInstallment(licenseId, plan.id, next.seq, {
         paymentMethod: method,
-        phoneNumber: method === 'mobile_money' ? phone : undefined,
+        ...paymentExtras(method, phone, options?.paymentMethods, providerCode),
       })
     },
     onMutate: () => { setError(null); setLastResult(null); setSlipFailed(false) },
     onSuccess: result => {
       if (result.redirectUrl) {
         window.location.href = result.redirectUrl
+        return
+      }
+      // Mobile wallet: waiting screen ("Try again" returns to this company)
+      const waitUrl = walletWaitUrl({
+        locale,
+        requestId: result.serviceRequestId,
+        initiation: result,
+        backPath: `/${locale}/dashboard/empresas/${companyId}`,
+      })
+      if (waitUrl) {
+        window.location.assign(waitUrl)
         return
       }
       setLastResult(result)
@@ -194,14 +207,17 @@ export function LicencePlanPanel({ licenseId, companyId, locale }: LicencePlanPa
           <PaymentMethodSelector
             method={method}
             phone={phone}
-            onMethodChange={setMethod}
+            methods={options?.paymentMethods}
+            providerCode={providerCode}
+            onMethodChange={(m) => { setMethod(m); setProviderCode(null) }}
             onPhoneChange={setPhone}
+            onProviderChange={setProviderCode}
             locale={locale}
             idPrefix={`plan-${plan.id}`}
           />
           <Button
             className="h-11 w-full"
-            disabled={!canSubmitMethod(method, phone) || pay.isPending}
+            disabled={!canSubmitMethod(method, phone, options?.paymentMethods, providerCode) || pay.isPending}
             onClick={() => pay.mutate()}
           >
             {pay.isPending

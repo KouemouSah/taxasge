@@ -2,6 +2,11 @@
 Pydantic models for service_requests.
 Aligned with database schema from migration 020.
 """
+from app.modules.payments.models.routing import (
+    PROVIDER_CODE_PATTERN,
+    PaymentInstructions,
+    PaymentProviderOption,
+)
 from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List, Dict, Any
 from datetime import datetime, date, time
@@ -656,6 +661,15 @@ class PaymentStatusResponse(BaseModel):
         default=None,
         description="When payment was completed"
     )
+    # F6b — latest electronic payment: the waiting screen shows a countdown
+    # for a phone approval request and stops on cancelled/failed.
+    last_payment_status: Optional[str] = Field(default=None)
+    gateway_flow: Optional[str] = Field(default=None)
+    expires_at: Optional[datetime] = Field(default=None)
+    instructions: Optional[PaymentInstructions] = Field(
+        default=None,
+        description="Server-side payer instructions of the open wallet payment "
+                    "(reference, merchant/USSD code). The only source the UI may display.")
 
 
 # ===================================================================
@@ -672,6 +686,10 @@ class PaymentMethodInfo(BaseModel):
     requires_phone: bool = Field(default=False, description="Whether phone number is required")
     requires_redirect: bool = Field(default=False, description="Whether redirect to payment gateway")
     requires_agent_validation: bool = Field(default=False, description="Whether agent validation needed")
+    providers: List[PaymentProviderOption] = Field(default_factory=list,
+                                                   description="Ready providers serving this method")
+    requires_provider_choice: bool = Field(default=False,
+                                           description="Several wallets: the payer must choose one")
 
 
 class PaymentMethodsResponse(BaseModel):
@@ -849,6 +867,8 @@ class PaymentInitiateRequest(BaseModel):
     payment_method: str = Field(..., description="Payment method code")
     phone_number: Optional[str] = Field(None, description="Phone number for Mobile Money")
     return_url: Optional[str] = Field(None, description="URL to redirect after payment")
+    provider_code: Optional[str] = Field(None, pattern=PROVIDER_CODE_PATTERN,
+                                         description="Wallet chosen when several are offered")
 
 
 class PaymentInitiateResponse(BaseModel):
@@ -863,3 +883,5 @@ class PaymentInitiateResponse(BaseModel):
     message_es: Optional[str] = Field(None, description="Message for user in Spanish")
     expires_at: Optional[datetime] = Field(None, description="When this payment request expires")
     error: Optional[str] = Field(None, description="Error message if success=false")
+    instructions: Optional[PaymentInstructions] = Field(
+        None, description="Next step when there is no checkout page (phone approval / merchant code)")

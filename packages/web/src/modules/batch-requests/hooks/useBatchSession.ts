@@ -44,6 +44,10 @@ const COUNTDOWN_INTERVAL_MS = 1000
 // RETURN TYPE
 // ============================================================================
 
+export type SubmitOutcome =
+  | { ok: true; result: SubmitResult }
+  | { ok: false; message: string | null; code: string | null }
+
 export interface UseBatchSessionReturn {
   // State
   session: BatchSession | null
@@ -96,7 +100,8 @@ export interface UseBatchSessionReturn {
   // Payment
   preparePaymentResult: PreparePaymentResult | null
   preparePayment: () => Promise<PreparePaymentResult | null>
-  submitBatch: (data: SubmitRequest) => Promise<SubmitResult | null>
+  /** ok=false carries the message and the business code (e.g. a routing refusal) */
+  submitBatch: (data: SubmitRequest) => Promise<SubmitOutcome>
 
   // Utility
   clearError: () => void
@@ -613,18 +618,19 @@ export function useBatchSession(): UseBatchSessionReturn {
     }
   }, [getSessionId])
 
-  const submitBatch = useCallback(async (data: SubmitRequest): Promise<SubmitResult | null> => {
+  const submitBatch = useCallback(async (data: SubmitRequest): Promise<SubmitOutcome> => {
     const sid = getSessionId()
-    if (!sid) return null
+    if (!sid) return { ok: false, message: null, code: null }
     setIsSaving(true)
     setError(null)
     try {
       const result = await batchApi.sessionSubmit(sid, data)
       updateSession(null)
-      return result
+      return { ok: true, result }
     } catch (e) {
-      setError((e as Error).message)
-      return null
+      const err = e as Error & { code?: string }
+      setError(err.message)
+      return { ok: false, message: err.message, code: err.code ?? null }
     } finally {
       setIsSaving(false)
     }
