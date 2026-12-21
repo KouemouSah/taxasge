@@ -74,7 +74,7 @@ user-agents>=2.2.0
 geoip2>=4.7.0
 
 # External Integrations
-firebase-admin>=6.2.0
+firebase-admin>=7.8.0
 google-cloud-secret-manager>=2.18.0
 
 # AI — Google Cloud Vertex AI for Gemini (Production RAG)
