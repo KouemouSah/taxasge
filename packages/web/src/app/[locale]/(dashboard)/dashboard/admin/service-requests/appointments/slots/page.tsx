@@ -289,7 +289,7 @@ export default function SlotConfigsPage() {
             <AlertDialogTitle>{t('deleteConfirmTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
               {t('deleteConfirmDescription', {
-                entity: selectedSlot?.entity_code,
+                entity: selectedSlot?.entity_code ?? '',
                 day: DAY_OF_WEEK_LABELS[selectedSlot?.day_of_week || 0],
               })}
             </AlertDialogDescription>

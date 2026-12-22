@@ -656,7 +656,7 @@ export default function DocumentsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>{t('deleteConfirmTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('deleteConfirmDescription', { name: selectedDocument?.document_name_es })}
+              {t('deleteConfirmDescription', { name: selectedDocument?.document_name_es ?? '' })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

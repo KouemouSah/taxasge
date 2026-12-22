@@ -2,10 +2,10 @@
 # TaxasGE Frontend - Production Dockerfile for Cloud Run
 # =============================================================================
 # Multi-stage build for optimized Next.js SSR deployment
-# Base: Node.js 20 Alpine (matches engines requirement in package.json)
+# Base: Node.js 22 Alpine (matches engines requirement in package.json)
 # =============================================================================
 
-FROM node:20-alpine AS base
+FROM node:22-alpine AS base
 
 # Install dependencies only when needed
 FROM base AS deps

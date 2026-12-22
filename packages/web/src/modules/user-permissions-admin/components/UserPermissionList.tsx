@@ -222,7 +222,7 @@ export function UserPermissionList({
             </AlertDialogTitle>
             <AlertDialogDescription>
               {t('revokePermissionConfirmation', {
-                permission: permissionToRevoke?.permission_name,
+                permission: permissionToRevoke?.permission_name ?? '',
               }) ||
                 `Are you sure you want to revoke "${permissionToRevoke?.permission_name}"? The user will lose this permission override.`}
             </AlertDialogDescription>

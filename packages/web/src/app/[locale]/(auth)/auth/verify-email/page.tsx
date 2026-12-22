@@ -303,7 +303,7 @@ function VerifyEmailContent() {
             </div>
             <h1 className="text-4xl font-bold mb-2">{t('verifyEmailTitle')}</h1>
             <p className="text-muted-foreground">
-              {t('verifyEmailSubtitle', { email: userEmail })}
+              {t('verifyEmailSubtitle', { email: userEmail ?? '' })}
             </p>
           </div>
 

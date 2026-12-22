@@ -1576,7 +1576,7 @@ export default function WorkflowDetailPage() {
               <AlertDialogHeader>
                 <AlertDialogTitle>{tTariffs('deleteConfirmTitle')}</AlertDialogTitle>
                 <AlertDialogDescription>
-                  {tTariffs('deleteConfirmDescription', { workflow: tariffToDelete?.workflow_code })}
+                  {tTariffs('deleteConfirmDescription', { workflow: tariffToDelete?.workflow_code ?? '' })}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -2230,7 +2230,7 @@ export default function WorkflowDetailPage() {
               <AlertDialogHeader>
                 <AlertDialogTitle>{tDocs('deleteConfirmTitle')}</AlertDialogTitle>
                 <AlertDialogDescription>
-                  {tDocs('deleteConfirmDescription', { name: documentToDelete?.document_name_es })}
+                  {tDocs('deleteConfirmDescription', { name: documentToDelete?.document_name_es ?? '' })}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

@@ -652,8 +652,8 @@ export default function LocationsTabContent() {
             <AlertDialogTitle>{t('deleteConfirm.title')}</AlertDialogTitle>
             <AlertDialogDescription>
               {t('deleteConfirm.description', {
-                name: deletingLocation?.location_name,
-                city: deletingLocation?.city,
+                name: deletingLocation?.location_name ?? '',
+                city: deletingLocation?.city ?? '',
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>

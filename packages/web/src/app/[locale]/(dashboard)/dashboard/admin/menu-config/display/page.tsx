@@ -502,7 +502,7 @@ export default function DisplayConfigPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>{t('confirmDelete')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('confirmDeleteDescription', { pattern: selectedConfig?.workflow_code })}
+              {t('confirmDeleteDescription', { pattern: selectedConfig?.workflow_code ?? '' })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
