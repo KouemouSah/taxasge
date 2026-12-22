@@ -63,8 +63,8 @@
     "@types/qrcode": "^1.5.6",
     "jose": "^5.10.0",
     "qrcode": "^1.5.4",
-    "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^6.14.0",
