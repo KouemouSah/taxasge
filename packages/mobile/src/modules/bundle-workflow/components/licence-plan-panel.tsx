@@ -7,7 +7,8 @@
  * No plan but instalments allowed: entry point to the bundle wizard.
  */
 import { useState } from 'react';
-import { Linking, View, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { openExternalUrl } from '@core/utils/external-url';
 import { ActivityIndicator, Button, HelperText, RadioButton, Text, TextInput } from 'react-native-paper';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -131,7 +132,8 @@ export function LicencePlanPanel({ licenseId, companyId, lang: rawLang }: {
       // Checkout page → browser; F6b phone approval / merchant code → the
       // waiting panel below (no redirect).
       const step = nextStepAfterInitiation(result);
-      if (step.kind === 'redirect') await Linking.openURL(step.url);
+      // Checkout URL from the API: https only (MobSF js_deeplink_open_url).
+      if (step.kind === 'redirect') await openExternalUrl(step.url);
     },
     onError: (e) => setError(apiErrorMessage(e, lang, L.failed[lang])),
   });

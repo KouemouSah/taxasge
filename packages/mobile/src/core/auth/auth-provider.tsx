@@ -25,7 +25,9 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import axios from 'axios';
+import axios, { isAxiosError } from 'axios';
+import { Platform } from 'react-native';
+import * as Device from 'expo-device';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { API_ENDPOINTS } from '@core/api/endpoints';
@@ -39,13 +41,20 @@ import {
   setTokens,
   setUserProfile,
 } from '@core/auth/auth-storage';
-import { clearBiometricCredentials } from '@core/security/biometric-login';
+import {
+  clearBiometricCredentials,
+  getBiometricDeviceToken,
+  getBiometricMeta,
+  purgeLegacyPasswordCredentials,
+  saveBiometricDeviceCredential,
+} from '@core/security/biometric-login';
 import { chatStore } from '@core/storage/mmkv';
 import { clearAll as clearNotificationInbox } from '@core/notifications/notifications-storage';
 import { setSentryUser } from '@core/observability/sentry';
 import { identifyLogRocket } from '@core/observability/logrocket';
 import { reportDeviceIntegrity } from '@core/security/device-integrity';
 import type {
+  DeviceEnrollResponse,
   PasswordChangeRequiredResponse,
   RegisterData,
   TokenRefreshResponse,
@@ -89,9 +98,24 @@ export type SignInResult =
    *  The restricted token stays inside the provider (memory only). */
   | { type: 'password_change_required'; email: string };
 
+/** Result of signInWithBiometric. */
+export type BiometricSignInResult =
+  | SignInResult
+  /** The user dismissed the system prompt — nothing changed. */
+  | { type: 'cancelled' }
+  /** No usable device credential (never enabled, revoked, expired, keystore
+   *  invalidated). Local entries are cleared: sign in with the password. */
+  | { type: 'unavailable' };
+
 interface AuthContextValue extends AuthState {
   /** Sign in with email + password. May return 'requires_2fa'. */
   signIn: (email: string, password: string) => Promise<SignInResult>;
+  /** Biometric quick login with the stored device credential (never a password). */
+  signInWithBiometric: (prompt: string) => Promise<BiometricSignInResult>;
+  /** Enable biometric login on this device; the backend re-checks the password. */
+  enableBiometricLogin: (password: string, prompt: string) => Promise<void>;
+  /** Disable biometric login: revoke server side (best effort) and clear locally. */
+  disableBiometricLogin: () => Promise<void>;
   /** Complete 2FA verification after signIn returned 'requires_2fa'. */
   verify2FA: (tempToken: string, code: string) => Promise<SignInResult>;
   /** Masked e-mail of the pending mandatory change, or null. */
@@ -153,6 +177,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     async function bootstrap() {
       const BOOTSTRAP_TIMEOUT_MS = 8000; // Max 8s for bootstrap — after that, show app with cached profile or guest
 
+      // Older versions stored the plaintext password for biometrics: wipe it.
+      void purgeLegacyPasswordCredentials();
+
       try {
         const accessToken = await getAccessToken();
 
@@ -184,9 +211,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
               const status = err?.response?.status;
               // 401/403 = token expired → force logout
               // Also logout if refresh token was used and still failed (interceptor clears tokens)
+              // The device credential survives a session expiry: that is
+              // exactly when biometric quick login is useful. The server
+              // still refuses it if revoked / expired / password changed.
               if (status === 401 || status === 403) {
                 await clearAllAuthData();
-                await clearBiometricCredentials();
                 setState({ user: null, isAuthenticated: false, isLoading: false });
               }
               // Network error (timeout, offline) → keep cached profile
@@ -382,6 +411,76 @@ export function AuthProvider({ children }: AuthProviderProps) {
   );
 
   // -------------------------------------------------------------------
+  // Biometric quick login (backend migration 365 — device credential)
+  // -------------------------------------------------------------------
+
+  const signInWithBiometric = useCallback(
+    async (prompt: string): Promise<BiometricSignInResult> => {
+      const stored = await getBiometricDeviceToken(prompt);
+      if (stored.status !== 'ok') return { type: stored.status };
+      const client = await getApiClient();
+      let data: TokenResponse | TwoFactorLoginResponse;
+      try {
+        const response = await client.post<TokenResponse | TwoFactorLoginResponse>(
+          API_ENDPOINTS.auth.deviceLogin,
+          { device_token: stored.deviceToken },
+        );
+        data = response.data;
+      } catch (error) {
+        // 401 = revoked / expired / password changed / account blocked:
+        // the credential is dead, forget it. Other errors (network, 429) keep it.
+        if (isAxiosError(error) && error.response?.status === 401) {
+          await clearBiometricCredentials();
+          return { type: 'unavailable' };
+        }
+        throw error;
+      }
+      if ('requires_2fa' in data && data.requires_2fa) {
+        return { type: 'requires_2fa', tempToken: data.temp_token };
+      }
+      await establishSession(data as TokenResponse);
+      return { type: 'success' };
+    },
+    [],
+  );
+
+  const enableBiometricLogin = useCallback(
+    async (password: string, prompt: string): Promise<void> => {
+      const email = state.user?.email;
+      if (!email) throw new Error('Not authenticated');
+      const client = await getApiClient();
+      // Replace any previous credential of this device first.
+      const previous = await getBiometricMeta();
+      const response = await client.post<DeviceEnrollResponse>(
+        API_ENDPOINTS.auth.deviceCredentials,
+        {
+          password,
+          device_label: (Device.modelName ?? Platform.OS).slice(0, 100),
+        },
+      );
+      const { credential_id, device_token } = response.data;
+      await saveBiometricDeviceCredential(email, credential_id, device_token, prompt);
+      if (previous && previous.credentialId !== credential_id) {
+        await client
+          .delete(`${API_ENDPOINTS.auth.deviceCredentials}/${previous.credentialId}`)
+          .catch(() => undefined);
+      }
+    },
+    [state.user?.email],
+  );
+
+  const disableBiometricLogin = useCallback(async (): Promise<void> => {
+    const meta = await getBiometricMeta();
+    if (meta) {
+      const client = await getApiClient();
+      await client
+        .delete(`${API_ENDPOINTS.auth.deviceCredentials}/${meta.credentialId}`)
+        .catch(() => undefined); // local wipe below is what matters on this device
+    }
+    await clearBiometricCredentials();
+  }, []);
+
+  // -------------------------------------------------------------------
   // Mandatory password change (backend migration 338)
   // -------------------------------------------------------------------
 
@@ -403,8 +502,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       );
       changeTokenRef.current = null;
       setPendingPasswordChangeEmail(null);
-      // Stored biometric credentials hold the replaced password: drop them,
-      // the user re-enables biometrics with the new one.
+      // The password change revoked every device credential server side
+      // (migration 365): drop the local copy, re-enable with the new password.
       await clearBiometricCredentials();
       await establishSession(response.data);
     },
@@ -449,6 +548,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
     try {
       const refreshToken = await getRefreshToken();
       const client = await getApiClient();
+
+      // Revoke this device's biometric credential before the session ends
+      // (the DELETE needs the access token). Best effort.
+      const bio = await getBiometricMeta();
+      if (bio) {
+        await client
+          .delete(`${API_ENDPOINTS.auth.deviceCredentials}/${bio.credentialId}`)
+          .catch(() => undefined);
+      }
 
       // Best-effort server-side session revocation
       await client
@@ -540,6 +648,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     () => ({
       ...state,
       signIn,
+      signInWithBiometric,
+      enableBiometricLogin,
+      disableBiometricLogin,
       verify2FA,
       pendingPasswordChangeEmail,
       requestForcedPasswordChange,
@@ -550,7 +661,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       refreshUser,
     }),
     [
-      state, signIn, verify2FA, pendingPasswordChangeEmail, requestForcedPasswordChange,
+      state, signIn, signInWithBiometric, enableBiometricLogin, disableBiometricLogin,
+      verify2FA, pendingPasswordChangeEmail, requestForcedPasswordChange,
       completeForcedPasswordChange, cancelForcedPasswordChange, signUp, signOut, refreshUser,
     ],
   );

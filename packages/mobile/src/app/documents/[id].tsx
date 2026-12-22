@@ -10,7 +10,8 @@
  */
 
 import React, { useCallback, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { openExternalUrl } from '@core/utils/external-url';
 import {
   ActivityIndicator,
   Appbar,
@@ -70,12 +71,8 @@ export default function DocumentDetailScreen() {
   const handleOpen = useCallback(async () => {
     const url = fetchDownload.data?.url;
     if (!url) return;
-    const can = await Linking.canOpenURL(url);
-    if (can) {
-      await Linking.openURL(url);
-    } else {
-      setSnackbar(t('vault.detail.openFailed'));
-    }
+    // Signed download link from the API: https only.
+    if (!(await openExternalUrl(url))) setSnackbar(t('vault.detail.openFailed'));
   }, [fetchDownload.data?.url, t]);
 
   const handleArchive = useCallback(() => {

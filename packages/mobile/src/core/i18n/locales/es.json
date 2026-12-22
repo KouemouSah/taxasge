@@ -59,6 +59,7 @@
     "enableBiometric": "Inicio biométrico",
     "enableBiometricDesc": "¿Activar inicio de sesión rápido con huella digital?",
     "biometricLogin": "Huella digital",
+    "biometricUnavailable": "El inicio biométrico ha caducado o se ha desactivado. Inicia sesión con tu contraseña y vuelve a activarlo en Ajustes.",
     "signOutTitle": "Cerrar sesión",
     "signOutMessage": "¿Estás seguro de que quieres cerrar sesión?",
     "emailRequired": "El correo es obligatorio",
@@ -444,13 +445,12 @@
       "title": "Inicio de sesión biométrico",
       "toggle": "Usar inicio de sesión biométrico",
       "description": "Inicia sesión con tu huella o rostro tras introducir tu contraseña una vez.",
-      "note": "Las credenciales se eliminan al cerrar sesión y al desactivar la opción.",
+      "note": "No se guarda ninguna contraseña en el dispositivo: un identificador revocable, propio de este dispositivo, se elimina al cerrar sesión, al cambiar la contraseña o al desactivar la opción.",
       "unavailable": "La autenticación biométrica no está disponible o no está configurada en este dispositivo.",
       "confirmTitle": "Verifica tu identidad",
       "confirmBody": "Introduce tu contraseña para activar el inicio biométrico.",
       "enabled": "Inicio biométrico activado",
-      "disabled": "Inicio biométrico desactivado",
-      "requires2fa": "Desactiva la 2FA antes de activar el inicio biométrico."
+      "disabled": "Inicio biométrico desactivado"
     },
     "notifications": {
       "title": "Notificaciones"

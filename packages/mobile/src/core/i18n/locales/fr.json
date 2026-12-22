@@ -59,6 +59,7 @@
     "enableBiometric": "Connexion biométrique",
     "enableBiometricDesc": "Activer la connexion rapide par empreinte digitale ?",
     "biometricLogin": "Empreinte digitale",
+    "biometricUnavailable": "La connexion biométrique a expiré ou a été désactivée. Connectez-vous avec votre mot de passe puis réactivez-la dans Réglages.",
     "signOutTitle": "Se déconnecter",
     "signOutMessage": "Êtes-vous sûr de vouloir vous déconnecter ?",
     "emailRequired": "L'adresse e-mail est obligatoire",
@@ -444,13 +445,12 @@
       "title": "Connexion biométrique",
       "toggle": "Utiliser la connexion biométrique",
       "description": "Connectez-vous avec votre empreinte ou votre visage après avoir saisi votre mot de passe une fois.",
-      "note": "Les identifiants stockés sont effacés à la déconnexion et au désactivement.",
+      "note": "Aucun mot de passe n'est stocké sur l'appareil : un identifiant révocable, propre à cet appareil, est effacé à la déconnexion, au changement de mot de passe ou à la désactivation.",
       "unavailable": "L'authentification biométrique n'est pas disponible ou non configurée sur cet appareil.",
       "confirmTitle": "Confirmez votre identité",
       "confirmBody": "Entrez votre mot de passe pour activer la connexion biométrique.",
       "enabled": "Connexion biométrique activée",
-      "disabled": "Connexion biométrique désactivée",
-      "requires2fa": "Désactivez la 2FA avant d'activer la connexion biométrique."
+      "disabled": "Connexion biométrique désactivée"
     },
     "notifications": {
       "title": "Notifications"

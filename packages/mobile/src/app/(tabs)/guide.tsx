@@ -8,7 +8,8 @@
  */
 
 import { useState } from 'react';
-import { StyleSheet, View, ScrollView, Linking, Alert } from 'react-native';
+import { StyleSheet, View, ScrollView, Alert } from 'react-native';
+import { openExternalUrl } from '@core/utils/external-url';
 import { Text, SegmentedButtons, List, Divider } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -116,8 +117,8 @@ const FORMS = [
 function FormsSection({ t, colors }: { t: any; colors: any }) {
   const openForm = (file: string, label: string) => {
     const url = `${BASE_FORMS_URL}/${file}`;
-    Linking.openURL(url).catch(() => {
-      Alert.alert('Error', t('guide.forms.openError'));
+    void openExternalUrl(url).then((opened) => {
+      if (!opened) Alert.alert('Error', t('guide.forms.openError'));
     });
   };
 

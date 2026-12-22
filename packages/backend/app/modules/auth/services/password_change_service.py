@@ -115,6 +115,11 @@ class PasswordChangeService:
 
         revoked = await self.session_repo.revoke_all_user_sessions(user_id)
         await self.token_repo.revoke_all_user_tokens(user_id)
+        # Belt and braces: password_changed_at already invalidates them (365).
+        from app.modules.auth.services.device_credential_service import (
+            revoke_all_device_credentials,
+        )
+        await revoke_all_device_credentials(user_id, "password_changed")
 
         await audit_auth_event(
             action="PASSWORD_CHANGED",

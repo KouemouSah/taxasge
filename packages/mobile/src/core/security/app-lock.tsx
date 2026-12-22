@@ -80,11 +80,15 @@ function LockScreen({ onUnlock }: { onUnlock: () => void }) {
     setIsAuthenticating(true);
     setError('');
     try {
-      const result = await LocalAuthentication.authenticateAsync({
+      // UI privacy lock only — it unlocks no secret. Secrets that need a
+      // cryptographic biometric binding (the biometric-login device
+      // credential) are gated by the keystore itself (requireAuthentication).
+      // Device PIN fallback is deliberate: users without biometrics enrolled.
+      const result = await LocalAuthentication.authenticateAsync({ // mobsf-ignore: js_biometric_without_crypto
         promptMessage: t('security.unlockPrompt'),
         fallbackLabel: t('security.usePin'),
         cancelLabel: t('common.cancel'),
-        disableDeviceFallback: false,
+        disableDeviceFallback: false, // mobsf-ignore: js_biometric_weak_fallback
       });
       if (result.success) {
         onUnlock();

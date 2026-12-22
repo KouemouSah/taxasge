@@ -134,6 +134,16 @@ export interface TwoFactorLoginResponse {
  * exists (backend migration 338). change_token only unlocks
  * /auth/password/forced-change/{request,confirm}.
  */
+/**
+ * POST /auth/device-credentials — biometric quick login (backend migration 365).
+ * `device_token` is shown once and stored behind the OS biometric gate.
+ */
+export interface DeviceEnrollResponse {
+  credential_id: string;
+  device_token: string;
+  expires_at: string;
+}
+
 export interface PasswordChangeRequiredResponse {
   password_change_required: true;
   change_token: string;

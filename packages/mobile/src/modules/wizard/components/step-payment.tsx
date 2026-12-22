@@ -3,7 +3,7 @@ import { StyleSheet, View, ScrollView } from 'react-native';
 import { Text, Button, Divider, RadioButton, TextInput, ActivityIndicator, HelperText } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
-import * as WebBrowser from 'expo-web-browser';
+import { openInAppBrowser } from '@core/utils/external-url';
 
 import { useAppTheme } from '@core/theme';
 import { formatCurrency } from '@core/utils/format';
@@ -163,7 +163,7 @@ export function StepPayment({
       const next = nextStepAfterInitiation(result);
       if (next.kind === 'redirect') {
         try {
-          await WebBrowser.openBrowserAsync(next.url);
+          await openInAppBrowser(next.url); // https only
         } catch {
           // Browser failure is non-fatal — the parent will still navigate to
           // the result screen which polls the backend for status.

@@ -3,7 +3,9 @@ export { useScreenProtection } from './use-screen-protection';
 export {
   isBiometricAvailable,
   hasBiometricCredentials,
-  saveBiometricCredentials,
-  getBiometricCredentials,
+  getBiometricMeta,
+  getBiometricDeviceToken,
+  saveBiometricDeviceCredential,
+  purgeLegacyPasswordCredentials,
   clearBiometricCredentials,
 } from './biometric-login';

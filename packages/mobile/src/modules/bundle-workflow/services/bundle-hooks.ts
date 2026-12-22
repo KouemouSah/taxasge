@@ -6,7 +6,7 @@
  */
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Linking } from 'react-native';
+import { openExternalUrl } from '@core/utils/external-url';
 import * as bundleApi from './bundle-api';
 import * as wizardApi from '@modules/wizard/services/wizard-api';
 import { getCurrentLanguage } from '@core/i18n';
@@ -411,7 +411,7 @@ export function useBundleWizard(options: UseBundleWizardOptions = {}) {
       // redirect — the confirmation step shows the waiting panel.
       const next = nextStepAfterInitiation(result);
       if (next.kind === 'redirect') {
-        await Linking.openURL(next.url);
+        await openExternalUrl(next.url); // https only
       }
       setPaymentResult(result);
       setCurrentStep(5); // → Confirmation

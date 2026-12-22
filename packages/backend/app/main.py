@@ -680,7 +680,8 @@ def _scrub_sentry_event(event):
             headers[key] = "[REDACTED]"
     # Drop request bodies on auth-issuing routes
     url = request.get("url", "") or ""
-    if any(seg in url for seg in ("/auth/login", "/auth/register", "/auth/2fa", "/auth/refresh")):
+    if any(seg in url for seg in ("/auth/login", "/auth/register", "/auth/2fa", "/auth/refresh",
+                                  "/auth/device-login", "/auth/device-credentials")):
         request.pop("data", None)
     # Phase B.4: attach OTEL trace_id so on-call jumps Sentry → Tempo
     event = _attach_otel_trace_id(event)

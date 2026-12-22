@@ -1,33 +1,65 @@
 /**
- * Biometric Quick Login — Store encrypted credentials for fingerprint login
+ * Biometric quick login — device credential, NEVER the password.
  *
- * Flow:
- * 1. After successful password login, prompt "Enable biometric login?"
- * 2. If yes → store email+password in expo-secure-store (hardware-backed keychain)
- * 3. On sign-in screen → show "Login with fingerprint" button
- * 4. Tap → biometric prompt → retrieve credentials → call login API
- * 5. User can disable in profile settings
+ * MobSF finding: the app used to keep the user's e-mail AND PASSWORD in the
+ * keystore and replay a password login after a fingerprint check. Once the
+ * keystore was unlocked (rooted device, extraction, backup) the password —
+ * permanent and often reused — was exposed.
  *
- * Security:
- * - Credentials stored in expo-secure-store (Keystore on Android, Keychain on iOS)
- * - Only accessible after device authentication (biometric/PIN)
- * - Cleared on sign out
+ * Now (backend migration 365):
+ * 1. The user enables biometrics with the CURRENT password; the backend
+ *    re-checks it and returns a random device secret (256 bits, 90 days).
+ * 2. The secret is stored behind the OS biometric gate
+ *    (`requireAuthentication`): reading it shows the system prompt.
+ * 3. Biometric login sends the secret to /auth/device-login. 2FA still applies.
+ * 4. The server revokes it on sign-out, "log out everywhere", any password
+ *    change, suspension, or when the user disables biometrics.
+ *
+ * Non-secret metadata (masked display e-mail, credential id used to revoke
+ * without a biometric prompt) is stored without the biometric gate.
+ *
+ * This module only manages device storage; the API calls live in AuthProvider.
  */
 
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 
-const CRED_EMAIL_KEY = 'biometric_login_email';
-const CRED_PASS_KEY = 'biometric_login_pass';
+const KEYS = {
+  /** Device secret — biometric-gated. */
+  TOKEN: 'biometric_device_token',
+  /** JSON { email, credentialId } — not secret, readable without prompt. */
+  META: 'biometric_device_meta',
+} as const;
 
-export interface BiometricCredentials {
-  email: string;
-  password: string;
+/** Entries written by previous app versions (plaintext password). Purged. */
+const LEGACY_KEYS = ['biometric_login_email', 'biometric_login_pass'] as const;
+
+const META_OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
+};
+
+function tokenOptions(prompt: string): SecureStore.SecureStoreOptions {
+  return {
+    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    requireAuthentication: true,
+    authenticationPrompt: prompt,
+  };
 }
 
-/**
- * Check if biometric hardware is available AND enrolled.
- */
+export interface BiometricDeviceMeta {
+  email: string;
+  credentialId: string;
+}
+
+export type BiometricTokenResult =
+  | { status: 'ok'; deviceToken: string; meta: BiometricDeviceMeta }
+  /** User cancelled the system prompt. */
+  | { status: 'cancelled' }
+  /** No usable credential (never enabled, or the keystore key was invalidated,
+   *  e.g. a new fingerprint was enrolled) — local entries are cleared. */
+  | { status: 'unavailable' };
+
+/** Biometric hardware present AND at least one biometric enrolled. */
 export async function isBiometricAvailable(): Promise<boolean> {
   const hasHardware = await LocalAuthentication.hasHardwareAsync();
   if (!hasHardware) return false;
@@ -35,83 +67,76 @@ export async function isBiometricAvailable(): Promise<boolean> {
 }
 
 /**
- * Check if biometric login has stored credentials.
+ * Delete the plaintext-password entries of previous versions. Idempotent;
+ * called at every app start. A user who had biometrics enabled re-enables
+ * them once (the new flow asks for the current password).
  */
-export async function hasBiometricCredentials(): Promise<boolean> {
-  try {
-    const email = await SecureStore.getItemAsync(CRED_EMAIL_KEY);
-    return !!email;
-  } catch {
-    return false;
-  }
+export async function purgeLegacyPasswordCredentials(): Promise<void> {
+  await Promise.all(LEGACY_KEYS.map((k) => SecureStore.deleteItemAsync(k).catch(() => undefined)));
 }
 
-/**
- * Store credentials securely after successful login.
- *
- * P9.4 (S1 fix): the credential entries are now persisted with
- * `requireAuthentication: true`, which **wires the OS keystore to require
- * biometric / device credential authentication on every READ**. Before this
- * change the password could be read on a momentarily-unlocked device by any
- * code with `expo-secure-store` access. Now the platform itself blocks the
- * read until the user's fingerprint / face / PIN is presented.
- *
- * V1.5 / V2 plan: switch to a refresh-token-only model so we don't store a
- * plaintext password at all. That refactor is bigger (it changes the auth
- * bootstrap flow) and is tracked separately — this commit closes the
- * defense-in-depth gap without breaking the existing UX.
- */
-export async function saveBiometricCredentials(email: string, password: string): Promise<void> {
-  const opts: SecureStore.SecureStoreOptions = {
-    requireAuthentication: true,
-    authenticationPrompt: 'Verificar identidad',
-  };
-  await SecureStore.setItemAsync(CRED_EMAIL_KEY, email, opts);
-  await SecureStore.setItemAsync(CRED_PASS_KEY, password, opts);
-}
-
-/**
- * Retrieve credentials — the keystore now triggers biometric prompt
- * automatically because the entries were written with `requireAuthentication`.
- *
- * We still do an explicit `LocalAuthentication.authenticateAsync()` first so
- * that we get a deterministic prompt even on legacy entries that were saved
- * before the P9.4 change (older versions of the app stored credentials
- * without requireAuthentication; on a fresh install everything goes through
- * the new path).
- */
-export async function getBiometricCredentials(): Promise<BiometricCredentials | null> {
-  // Explicit biometric gate (covers legacy entries + UX consistency)
-  const authResult = await LocalAuthentication.authenticateAsync({
-    promptMessage: 'Verificar identidad',
-    fallbackLabel: 'PIN',
-    cancelLabel: 'Cancelar',
-    disableDeviceFallback: false,
-  });
-
-  if (!authResult.success) return null;
-
-  // Pass the same options on read so the OS knows it should not skip the
-  // hardware-backed auth check. Falls through gracefully for legacy entries.
-  const readOpts: SecureStore.SecureStoreOptions = {
-    requireAuthentication: true,
-    authenticationPrompt: 'Verificar identidad',
-  };
-
+export async function getBiometricMeta(): Promise<BiometricDeviceMeta | null> {
   try {
-    const email = await SecureStore.getItemAsync(CRED_EMAIL_KEY, readOpts);
-    const password = await SecureStore.getItemAsync(CRED_PASS_KEY, readOpts);
-    if (!email || !password) return null;
-    return { email, password };
+    const raw = await SecureStore.getItemAsync(KEYS.META, META_OPTIONS);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<BiometricDeviceMeta>;
+    if (typeof parsed.email !== 'string' || typeof parsed.credentialId !== 'string') return null;
+    return { email: parsed.email, credentialId: parsed.credentialId };
   } catch {
     return null;
   }
 }
 
+/** True when a device credential is stored (no biometric prompt). */
+export async function hasBiometricCredentials(): Promise<boolean> {
+  return (await getBiometricMeta()) !== null;
+}
+
+/** Store the credential issued by POST /auth/device-credentials. */
+export async function saveBiometricDeviceCredential(
+  email: string,
+  credentialId: string,
+  deviceToken: string,
+  prompt: string,
+): Promise<void> {
+  await SecureStore.setItemAsync(KEYS.TOKEN, deviceToken, tokenOptions(prompt));
+  await SecureStore.setItemAsync(
+    KEYS.META,
+    JSON.stringify({ email, credentialId } satisfies BiometricDeviceMeta),
+    META_OPTIONS,
+  );
+}
+
 /**
- * Clear stored credentials (on sign out or disable).
+ * Show the system biometric prompt and return the device secret.
+ * The keystore itself enforces the prompt (requireAuthentication).
  */
+export async function getBiometricDeviceToken(prompt: string): Promise<BiometricTokenResult> {
+  const meta = await getBiometricMeta();
+  if (!meta) return { status: 'unavailable' };
+  let token: string | null;
+  try {
+    token = await SecureStore.getItemAsync(KEYS.TOKEN, tokenOptions(prompt));
+  } catch (error) {
+    // Cancel vs. invalidated key: the message is platform-specific; a cancel
+    // must not wipe the credential, an invalidated key must.
+    const msg = error instanceof Error ? error.message.toLowerCase() : '';
+    if (msg.includes('cancel')) return { status: 'cancelled' };
+    await clearBiometricCredentials();
+    return { status: 'unavailable' };
+  }
+  if (!token) {
+    await clearBiometricCredentials();
+    return { status: 'unavailable' };
+  }
+  return { status: 'ok', deviceToken: token, meta };
+}
+
+/** Remove every local biometric entry (current and legacy). */
 export async function clearBiometricCredentials(): Promise<void> {
-  await SecureStore.deleteItemAsync(CRED_EMAIL_KEY).catch(() => {});
-  await SecureStore.deleteItemAsync(CRED_PASS_KEY).catch(() => {});
+  await Promise.all(
+    [KEYS.TOKEN, KEYS.META, ...LEGACY_KEYS].map((k) =>
+      SecureStore.deleteItemAsync(k).catch(() => undefined),
+    ),
+  );
 }

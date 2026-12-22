@@ -16,7 +16,8 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { openExternalUrl } from '@core/utils/external-url';
 import {
   ActivityIndicator,
   Button,
@@ -181,7 +182,7 @@ export function RetryPaymentSheet({
         onDismiss();
         // Open the checkout page in the system browser. Deep-linking back
         // is handled by `app/_layout.tsx` (deep-link router).
-        await Linking.openURL(next.url);
+        await openExternalUrl(next.url); // https only
         return;
       }
       if (res.action_type === 'agent_validation') {

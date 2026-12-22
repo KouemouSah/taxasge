@@ -10,7 +10,7 @@
 
 import { useMemo, useState } from 'react';
 import { Button, Snackbar } from 'react-native-paper';
-import * as WebBrowser from 'expo-web-browser';
+import { openInAppBrowser } from '@core/utils/external-url';
 import { useTranslation } from 'react-i18next';
 
 import { useVaultGenerated, useDownloadUrl } from '@modules/vault';
@@ -48,7 +48,7 @@ export function ReceiptDownloadButton({
     if (!downloadQuery.data?.url) return;
     setOpening(true);
     try {
-      await WebBrowser.openBrowserAsync(downloadQuery.data.url);
+      await openInAppBrowser(downloadQuery.data.url); // https only
     } catch {
       setError(t('payments.receipt.openError', 'No se pudo abrir el recibo'));
     } finally {

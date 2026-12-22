@@ -1,12 +1,11 @@
 /**
  * Settings — Biometric login toggle.
  *
- * NOTE: This screen lets the user enable/disable biometric quick-login. It does
- * NOT fix the latent issue flagged in MOBILE_HOLISTIC_AUDIT_2026_04_27.md (S1)
- * where `saveBiometricCredentials` stores the password without
- * `requireAuthentication`. That fix belongs to Sprint A hardening so the
- * account-deletion flow can land independently. The toggle below is purely
- * additive — it does not introduce or amplify the bug.
+ * Enabling asks for the current password, which only goes to the backend
+ * (POST /auth/device-credentials re-checks it, lockout included) and comes
+ * back as a revocable device credential stored behind the OS biometric gate.
+ * No password is ever stored on the device (MobSF fix, backend migration 365).
+ * Disabling revokes the credential server side and wipes the local copy.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -33,17 +32,13 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAppTheme } from '@core/theme';
 import { AuthGuard } from '@core/auth/auth-guard';
 import { useAuth } from '@core/hooks/use-auth';
-import {
-  clearBiometricCredentials,
-  hasBiometricCredentials,
-  isBiometricAvailable,
-  saveBiometricCredentials,
-} from '@core/security/biometric-login';
+import { extractApiError } from '@core/api/errors';
+import { hasBiometricCredentials, isBiometricAvailable } from '@core/security/biometric-login';
 
 function BiometricSettingsContent() {
   const router = useRouter();
   const { t } = useTranslation();
-  const { user, signIn, cancelForcedPasswordChange } = useAuth();
+  const { user, enableBiometricLogin, disableBiometricLogin } = useAuth();
   const { colors, spacing, borderRadius } = useAppTheme();
 
   const [hardwareReady, setHardwareReady] = useState<boolean | null>(null);
@@ -78,48 +73,32 @@ function BiometricSettingsContent() {
   const disableBiometric = useCallback(async () => {
     setBusy(true);
     try {
-      await clearBiometricCredentials();
+      await disableBiometricLogin();
       setEnabled(false);
       setSnackbar(t('settings.biometric.disabled', { defaultValue: 'Biometric disabled' }));
     } finally {
       setBusy(false);
     }
-  }, [t]);
+  }, [t, disableBiometricLogin]);
 
   const enableBiometric = useCallback(async () => {
     if (!user?.email || pwInput.length === 0) return;
     setPwError(null);
     setBusy(true);
     try {
-      // Re-validate the password against the backend by exercising the same
-      // signIn flow used at login. Backend enforces throttling + 2FA gating.
-      const result = await signIn(user.email, pwInput);
-      if (result.type === 'requires_2fa') {
-        setPwError(
-          t('settings.biometric.requires2fa', {
-            defaultValue: 'Disable 2FA before enabling biometric login.',
-          }),
-        );
-        return;
-      }
-      if (result.type === 'password_change_required') {
-        // This password is being retired: never store it for biometrics.
-        cancelForcedPasswordChange();
-        setPwError(t('auth.forcedChange.changeFirst'));
-        return;
-      }
-      await saveBiometricCredentials(user.email, pwInput);
+      // The backend re-checks the password (rate limit + lockout) and issues
+      // the device credential; the password is not kept anywhere.
+      await enableBiometricLogin(pwInput, t('auth.biometricPrompt'));
       setEnabled(true);
       setPwDialog(false);
       setPwInput('');
       setSnackbar(t('settings.biometric.enabled', { defaultValue: 'Biometric enabled' }));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : t('errors.serverError');
-      setPwError(msg);
+      setPwError(t(extractApiError(e).i18nKey));
     } finally {
       setBusy(false);
     }
-  }, [user, pwInput, signIn, cancelForcedPasswordChange, t]);
+  }, [user, pwInput, enableBiometricLogin, t]);
 
   return (
     <SafeAreaView
