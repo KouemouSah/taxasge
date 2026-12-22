@@ -57,7 +57,8 @@ class DepositAccess:
         return self.view_all or self.can_reconcile
 
     def can_read(self, entity_code: str) -> bool:
-        return self.treasury or (bool(self.entity_code) and self.entity_code == entity_code)
+        return self.treasury or (self.can_prepare and bool(self.entity_code)
+                                 and self.entity_code == entity_code)
 
     def entity_filter(self) -> Optional[str]:
         if self.treasury:

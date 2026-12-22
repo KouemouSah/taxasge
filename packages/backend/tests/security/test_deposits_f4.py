@@ -190,7 +190,7 @@ class TestMigration:
         for t in ("bank_deposits", "bank_deposit_sessions", "bank_statements", "bank_statement_lines",
                   "bank_deposit_events", "treasury_alert_log"):
             assert f"CREATE TABLE IF NOT EXISTS {t}" in sql
-        for c in ("bd_four_eyes", "bd_resolved", "bd_cancelled", "bsl_justified", "bsl_target",
+        for c in ("bd_four_eyes", "bd_four_eyes_statement", "bd_resolved", "bd_cancelled", "bsl_justified", "bsl_target",
                   "uq_bds_active_session", "uq_bsl_movement", "uq_bs_file_statement"):
             assert c in sql
         assert "'deposited'" in sql  # accounting_status
@@ -240,6 +240,9 @@ class TestAccess:
         with pytest.raises(DepositError, match="FORBIDDEN"):
             DepositAccess(A, False, True, False, None).entity_filter()
         assert not preparer().can_read("TESORO")
+        # an agent of the entity without treasury.prepare_deposit reads nothing
+        assert not DepositAccess(A, False, False, False, "AYUNTAMIENTO").can_read("AYUNTAMIENTO")
+        assert preparer().can_read("AYUNTAMIENTO")
 
     def test_allowed_actions_respect_four_eyes(self):
         d = deposit("in_transit")
@@ -730,6 +733,67 @@ class TestCarriers:
         assert e.value.status_code == 404
         conn = Conn([("FROM users u", [])])
         assert run(br.deposit_carriers(entity="AYUNTAMIENTO", current_user=user, db=conn, _=None)) == {"items": []}
+
+
+class TestStatementFourEyes:
+    """A deposit is never confirmed by the people who handled the cash: not by
+    their own manual match, nor through a statement they imported."""
+
+    STMT = uuid4()
+
+    def _conn(self, d, importer):
+        return Conn([("FROM bank_deposits WHERE id = $1 FOR UPDATE", d),
+                     ("SELECT imported_by FROM bank_statements", importer)])
+
+    def _line(self):
+        return {"id": uuid4(), "account_id": ACC, "amount": Decimal("1000"), "statement_id": self.STMT}
+
+    def _applied(self, monkeypatch):
+        seen = []
+
+        async def fake(conn, d, **kw):
+            seen.append(kw)
+            return "confirmed"
+        monkeypatch.setattr(D, "apply_bank_amount", fake)
+        return seen
+
+    @pytest.mark.parametrize("who", ["prepared_by", "carried_by", "sent_by"])
+    def test_manual_match_by_a_cash_handler_is_refused(self, monkeypatch, who):
+        seen = self._applied(monkeypatch)
+        d = deposit(prepared_by=A, carried_by=C, sent_by=B)
+        with pytest.raises(DepositError, match="FOUR_EYES"):
+            run(R._apply(self._conn(d, uuid4()), self._line(), "deposit", d["id"], d[who], "note longue"))
+        assert seen == []
+
+    @pytest.mark.parametrize("who", ["prepared_by", "carried_by", "sent_by"])
+    def test_auto_match_from_a_handler_imported_statement_is_refused(self, monkeypatch, who):
+        seen = self._applied(monkeypatch)
+        d = deposit(prepared_by=A, carried_by=C, sent_by=B)
+        conn = self._conn(d, d[who])
+        with pytest.raises(DepositError, match="FOUR_EYES"):
+            run(R._apply(conn, self._line(), "deposit", d["id"], None, None))
+        assert seen == []
+        assert conn.calls[-1][2] == (self.STMT,)
+
+    def test_third_party_import_and_match_confirm(self, monkeypatch):
+        seen = self._applied(monkeypatch)
+        d = deposit(prepared_by=A, carried_by=A, sent_by=A)
+        assert run(R._apply(self._conn(d, B), self._line(), "deposit", d["id"], None, None)) == "confirmed"
+        assert run(R._apply(self._conn(d, A), self._line(), "deposit", d["id"], C, "tiers valide")) == "confirmed"
+        assert len(seen) == 2
+
+    def test_auto_one_leaves_the_line_in_the_queue(self, monkeypatch):
+        self._applied(monkeypatch)
+        d = deposit(prepared_by=A, carried_by=A, sent_by=A)
+        line = dict(self._line(), match_status="unmatched", bank_code="BANGE", account_entity="AYUNTAMIENTO")
+        monkeypatch.setattr(R, "_pick", staticmethod(lambda l, c: ("deposit", str(d["id"]))))
+
+        async def cands(conn, l):
+            return {}
+        monkeypatch.setattr(R, "_candidates", staticmethod(cands))
+        conn = Conn([("FOR UPDATE OF l", line)] + self._conn(d, A).rules)
+        assert run(R._auto_one(conn, line["id"])) is False
+        assert conn.rollbacks == 1
 
 
 class TestMatchDepositIsBounded:

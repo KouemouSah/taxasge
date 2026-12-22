@@ -297,6 +297,18 @@ class BankReconciliationService:
         d = await conn.fetchrow("SELECT * FROM bank_deposits WHERE id = $1 FOR UPDATE", target)
         if not d or d["status"] != "in_transit" or d["destination_account_id"] != line["account_id"]:
             raise ReconciliationError("INVALID_TARGET")
+        # Four eyes: the people who handled the cash never confirm it, neither
+        # by matching a line themselves nor through a statement they imported
+        # (a forged file would otherwise confirm their own deposit). Such a
+        # line stays in the manual queue for a third person.
+        handlers = {d["prepared_by"], d["carried_by"], d.get("sent_by")} - {None}
+        if actor is not None and actor in handlers:
+            raise DepositError("FOUR_EYES")
+        if actor is None:
+            importer = await conn.fetchval(
+                "SELECT imported_by FROM bank_statements WHERE id = $1", line["statement_id"])
+            if importer is None or importer in handlers:
+                raise DepositError("FOUR_EYES")
         return await DepositService.apply_bank_amount(
             conn, dict(d), amount=Decimal(line["amount"]), mode="statement", actor=actor,
             line_id=line["id"], note=note)

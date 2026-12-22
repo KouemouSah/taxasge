@@ -107,6 +107,11 @@ CREATE TABLE IF NOT EXISTS bank_deposits (
     CONSTRAINT bd_four_eyes CHECK (confirmation_mode IS DISTINCT FROM 'manual'
         OR (confirmed_by IS NOT NULL AND confirmed_by <> prepared_by
             AND confirmed_by IS DISTINCT FROM carried_by)),
+    -- A statement match made by a person must also come from a third party.
+    CONSTRAINT bd_four_eyes_statement CHECK (confirmation_mode IS DISTINCT FROM 'statement'
+        OR confirmed_by IS NULL
+        OR (confirmed_by <> prepared_by AND confirmed_by IS DISTINCT FROM carried_by
+            AND confirmed_by IS DISTINCT FROM sent_by)),
     CONSTRAINT bd_statement CHECK (confirmation_mode IS DISTINCT FROM 'statement'
         OR statement_line_id IS NOT NULL),
     CONSTRAINT bd_resolved CHECK (resolved_at IS NULL
