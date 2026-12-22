@@ -7507,7 +7507,9 @@
       "gatewayReview": "Paiements à revoir",
       "collectionAccounts": "Comptes d'encaissement",
       "paymentProviders": "Prestataires de paiement",
-      "reversements": "Reversements"
+      "reversements": "Reversements",
+      "deposits": "Versements bancaires",
+      "bankReconciliation": "Rapprochement bancaire"
     },
     "stats": {
       "pendingValidation": "En Attente Validation",
@@ -8977,6 +8979,371 @@
         "ownPolicy": "Politique propre",
         "effective": "Politique effective",
         "updated": "Modifiée"
+      }
+    },
+    "bank": {
+      "common": {
+        "loading": "Chargement…",
+        "refresh": "Actualiser",
+        "cancel": "Annuler",
+        "previous": "Précédent",
+        "next": "Suivant",
+        "page": "Page {page} / {pages}"
+      },
+      "account": {
+        "mock": "Compte fictif"
+      },
+      "errors": {
+        "title": "Opération refusée",
+        "network": "Pas de connexion avec le serveur.",
+        "forbidden": "Vous n'avez pas la permission pour cette action.",
+        "invalid": "Données invalides : vérifiez le formulaire.",
+        "generic": "Erreur inattendue. Réessayez.",
+        "codes": {
+          "FORBIDDEN": "Vous n'avez pas la permission pour cette action.",
+          "NOT_FOUND": "Élément introuvable.",
+          "ENTITY_NOT_FOUND": "Entité introuvable ou hors de votre périmètre.",
+          "DEPOSIT_NOT_FOUND": "Versement introuvable.",
+          "LINE_NOT_FOUND": "Ligne de relevé introuvable.",
+          "INVALID_STATUS": "Le statut a changé : l'action n'est plus possible. L'écran a été actualisé.",
+          "FOUR_EYES": "Quatre yeux : qui a préparé ou porté le versement ne peut ni le confirmer ni le régulariser.",
+          "NO_SESSIONS": "Sélectionnez au moins une caisse.",
+          "TOO_MANY_SESSIONS": "Trop de caisses dans un seul versement (200 maximum).",
+          "SESSION_NOT_FOUND": "Une des caisses n'existe pas ou n'appartient pas à votre entité.",
+          "SESSION_NOT_BOOKED": "Une des caisses n'est plus comptabilisée.",
+          "SESSION_ALREADY_IN_DEPOSIT": "Une des caisses est déjà dans un autre versement.",
+          "SESSIONS_OF_SEVERAL_ENTITIES": "Un versement ne contient que des caisses d'une même entité.",
+          "NOTHING_TO_DEPOSIT": "Le montant à verser est nul.",
+          "INVALID_DESTINATION_ACCOUNT": "Compte de destination invalide pour cette entité.",
+          "INVALID_CARRIER": "Le porteur doit être un agent actif de l'entité.",
+          "MOCK_ACCOUNT_IN_PRODUCTION": "Compte fictif (MOCK) : refusé en production.",
+          "SLIP_NUMBER_REQUIRED": "Numéro du bordereau obligatoire (3 à 64 caractères).",
+          "INVALID_SLIP_DATE": "Date du bordereau invalide : entre la veille de la préparation et aujourd'hui.",
+          "DOCUMENT_REQUIRED": "Joignez le scan du bordereau de versement.",
+          "DOCUMENT_TYPE_NOT_ALLOWED": "Format non accepté : PDF, PNG ou JPEG.",
+          "DOCUMENT_TOO_LARGE": "Fichier trop volumineux (5 Mo maximum).",
+          "NO_SLIP": "Ce versement n'a pas de bordereau scanné.",
+          "INVALID_AMOUNT": "Montant invalide (supérieur à 0, 2 décimales au plus).",
+          "JUSTIFICATION_REQUIRED": "Justification obligatoire (10 caractères minimum).",
+          "REASON_REQUIRED": "Motif obligatoire (10 caractères minimum).",
+          "STORAGE_UNAVAILABLE": "Stockage des documents indisponible. Réessayez.",
+          "DOCUMENT_GENERATION_FAILED": "Le document n'a pas pu être généré.",
+          "EMPTY": "Le fichier est vide.",
+          "FILE_TOO_LARGE": "Fichier trop volumineux (5 Mo maximum).",
+          "CURRENCY_NOT_SUPPORTED": "Devise non prise en charge : XAF uniquement.",
+          "ACCOUNT_UNKNOWN": "Le compte du relevé ne correspond à aucun compte de collecte connu.",
+          "ACCOUNT_AMBIGUOUS": "Le compte du relevé correspond à plusieurs comptes : corrigez la configuration bancaire.",
+          "STATEMENT_ALREADY_IMPORTED": "Ce relevé a déjà été importé.",
+          "LINES_ALREADY_IMPORTED": "Certains mouvements de ce relevé ont déjà été importés.",
+          "STATEMENT_EMPTY": "Le fichier ne contient aucun relevé.",
+          "STATEMENT_ENCODING": "Encodage du fichier non reconnu.",
+          "STATEMENT_UNKNOWN_FORMAT": "Format non reconnu : MT940 ou CAMT.053.",
+          "STATEMENT_UNSAFE_XML": "XML refusé pour raison de sécurité.",
+          "STATEMENT_BALANCE_MISMATCH": "Soldes incohérents : solde initial + mouvements ≠ solde final.",
+          "STATEMENT_CURRENCY_MISMATCH": "Devise incohérente dans le relevé.",
+          "STATEMENT_MULTIPLE_CURRENCIES": "Le relevé mélange plusieurs devises.",
+          "STATEMENT_TOO_MANY_LINES": "Le relevé contient trop de mouvements.",
+          "STATEMENT_INVALID_ARGUMENT": "Fichier de relevé invalide.",
+          "STATEMENT_PARSER_ERROR": "Le relevé n'a pas pu être lu.",
+          "STATEMENT_MALFORMED": "Relevé mal formé : le fichier ne respecte pas le format MT940 / CAMT.053.",
+          "STATEMENT_INVALID": "Relevé refusé.",
+          "LINE_NOT_UNMATCHED": "Cette ligne a déjà été traitée. L'écran a été actualisé.",
+          "INVALID_MATCH_TYPE": "Type de rapprochement invalide.",
+          "INVALID_TARGET": "L'élément choisi n'est plus un candidat valide pour cette ligne.",
+          "AMOUNT_MISMATCH": "Le montant ne correspond pas à celui de la ligne.",
+          "TARGET_ALREADY_MATCHED": "L'élément choisi est déjà rapproché d'une autre ligne.",
+          "INVALID_DIRECTION": "Sens invalide."
+        }
+      },
+      "toast": {
+        "created": "Versement préparé",
+        "sent": "Versement envoyé : en transit jusqu'au relevé bancaire",
+        "sentMatched": "Versement envoyé et confirmé par le relevé déjà importé",
+        "confirmed": "Versement confirmé",
+        "confirmedDiscrepancy": "Montant différent : versement en écart",
+        "resolved": "Écart régularisé",
+        "cancelled": "Versement annulé : les caisses sont libérées",
+        "matched": "Ligne rapprochée",
+        "matchedDiscrepancy": "Ligne rapprochée : le versement passe en écart",
+        "ignored": "Ligne ignorée",
+        "disputed": "Ligne contestée"
+      }
+    },
+    "deposits": {
+      "page": {
+        "title": "Versements bancaires",
+        "subtitle": "Espèces comptabilisées portées à la banque : préparation, bordereau et confirmation par le relevé."
+      },
+      "kpi": {
+        "title": "Indicateurs des versements",
+        "toDeposit": "À verser ({n} caisse(s))",
+        "live": "Versements en cours",
+        "inTransit": "En transit ({n})",
+        "discrepancy": "Écarts",
+        "confirmed": "Confirmé"
+      },
+      "eligible": {
+        "title": "Espèces à verser",
+        "subtitle": "Caisses comptabilisées pas encore dans un versement, par entité.",
+        "empty": "Aucune caisse à verser.",
+        "detail": "{n} caisse(s) · plus ancienne {oldest}",
+        "notCounted": "{n} caisse(s) historique(s) sans comptage réel",
+        "prepare": "Préparer le versement"
+      },
+      "list": {
+        "title": "Versements ({n})",
+        "filter": "Filtrer par statut",
+        "all": "Tous",
+        "search": "Rechercher un versement",
+        "searchPlaceholder": "Référence ou n° de bordereau…",
+        "empty": "Aucun versement.",
+        "reference": "Référence",
+        "entity": "Entité",
+        "slip": "Bordereau",
+        "status": "Statut",
+        "amount": "Montant",
+        "open": "Ouvrir le versement {reference}",
+        "sessions": "{n} caisse(s)"
+      },
+      "status": {
+        "prepared": "Préparé",
+        "in_transit": "En transit",
+        "discrepancy": "Écart",
+        "confirmed": "Confirmé",
+        "cancelled": "Annulé"
+      },
+      "prepare": {
+        "title": "Préparer un versement — {entity}",
+        "description": "Un versement regroupe des caisses comptabilisées d'une seule entité vers un de ses comptes de collecte.",
+        "sessions": "Caisses ({n} / {total})",
+        "selectAll": "Tout sélectionner",
+        "selectNone": "Tout retirer",
+        "notCounted": "sans comptage",
+        "total": "Total à verser",
+        "account": "Compte de destination",
+        "accountPlaceholder": "Choisissez le compte",
+        "accountsError": "Les comptes n'ont pas pu être chargés.",
+        "noAccounts": "Aucun compte de collecte actif : configurez un compte avant de verser.",
+        "mockRefused": "Les comptes fictifs (MOCK) sont désactivés en production.",
+        "treasuryAccount": "L'entité n'a pas de compte de collecte propre : le versement va sur un compte du Trésor.",
+        "carrier": "Porteur des espèces",
+        "carrierSelf": "Moi-même (préparateur)",
+        "carrierHint": "Agent de l'entité qui porte les espèces à la banque. Il ne pourra pas confirmer le versement.",
+        "carriersError": "Les agents n'ont pas pu être chargés.",
+        "notes": "Note (facultative)",
+        "submit": "Préparer",
+        "noSession": "Sélectionnez au moins une caisse.",
+        "noAccountSelected": "Choisissez le compte de destination."
+      },
+      "actions": {
+        "send": "Enregistrer l'envoi",
+        "confirm_manual": "Confirmer manuellement",
+        "resolve": "Régulariser",
+        "cancel": "Annuler"
+      },
+      "documents": {
+        "title": "Documents",
+        "slip": "Bordereau scanné",
+        "slipPdf": "Bordereau interne (PDF)"
+      },
+      "detail": {
+        "title": "Versement",
+        "subtitle": "Détail, caisses, historique et ligne de relevé.",
+        "noAction": "Aucune action disponible pour vous dans ce statut.",
+        "noSessions": "Aucune caisse.",
+        "noEvents": "Pas d’historique.",
+        "manualConfirmation": "Confirmé manuellement (sans ligne de relevé).",
+        "noStatementLine": "Pas encore rapproché d’un relevé bancaire.",
+        "entity": "Entité",
+        "account": "Compte de destination",
+        "slip": "Bordereau de versement",
+        "confirmedAmount": "Montant crédité",
+        "mode": "Confirmation",
+        "preparedBy": "Préparé par",
+        "carriedBy": "Porté par",
+        "sentBy": "Envoyé par",
+        "confirmedBy": "Confirmé par",
+        "resolvedBy": "Régularisé par",
+        "cancelledBy": "Annulé par",
+        "sessionsCount": "{n} caisse(s)",
+        "gap": "Écart banque − attendu : {amount}",
+        "tabSessions": "Caisses ({n})",
+        "tabHistory": "Historique ({n})",
+        "tabStatement": "Relevé"
+      },
+      "mode": {
+        "statement": "Relevé bancaire",
+        "manual": "Manuelle"
+      },
+      "sessions": {
+        "number": "Caisse",
+        "agent": "Agent",
+        "date": "Date",
+        "amount": "Montant",
+        "historical": "historique"
+      },
+      "line": {
+        "valueDate": "Date de valeur",
+        "amount": "Montant",
+        "reference": "Référence",
+        "description": "Libellé"
+      },
+      "events": {
+        "prepared": "Préparé",
+        "sent": "Envoyé à la banque",
+        "confirmed": "Confirmé",
+        "discrepancy": "Écart détecté",
+        "resolved": "Régularisé",
+        "cancelled": "Annulé",
+        "system": "Système"
+      },
+      "dialogs": {
+        "noteMin": "Au moins {min} caractères.",
+        "noteHint": "Justification écrite, {min} caractères minimum, conservée dans l'historique.",
+        "send": {
+          "title": "Enregistrer l'envoi à la banque",
+          "description": "{reference} — {amount} de {entity}.",
+          "number": "N° du bordereau de versement",
+          "date": "Date du bordereau",
+          "scan": "Scan du bordereau tamponné",
+          "scanHint": "PDF, PNG ou JPEG, {max} Mo maximum.",
+          "numberMin": "Au moins {min} caractères.",
+          "submit": "Enregistrer"
+        },
+        "confirm": {
+          "title": "Confirmer manuellement",
+          "description": "{reference} — attendu {amount}. Un montant différent met le versement en écart.",
+          "amount": "Montant crédité par la banque (XAF)",
+          "amountHint": "Tel qu'il figure sur l'avis bancaire.",
+          "label": "Justification",
+          "submit": "Confirmer"
+        },
+        "resolve": {
+          "title": "Régulariser l'écart",
+          "description": "{reference} — attendu {amount}, crédité {confirmed}. Le montant bancaire reste enregistré.",
+          "label": "Justification de la régularisation",
+          "submit": "Régulariser"
+        },
+        "cancel": {
+          "title": "Annuler le versement",
+          "description": "{reference} — {amount} de {entity}. Les caisses seront libérées.",
+          "label": "Motif de l'annulation",
+          "submit": "Annuler le versement"
+        }
+      }
+    },
+    "bankReconciliation": {
+      "page": {
+        "title": "Rapprochement bancaire",
+        "subtitle": "Relevés MT940 / CAMT.053 rapprochés des versements, paiements en ligne et reversements.",
+        "import": "Importer un relevé",
+        "accountsError": "Comptes indisponibles"
+      },
+      "kpi": {
+        "title": "Indicateurs du rapprochement",
+        "unmatched": "Lignes à rapprocher",
+        "overdue": "En retard (> {days} j)",
+        "credits": "Crédits non rapprochés",
+        "debits": "Débits non rapprochés",
+        "disputed": "Contestées",
+        "deposits": "Versements en transit / en écart"
+      },
+      "tabs": {
+        "queue": "File ({n})",
+        "statements": "Relevés"
+      },
+      "filters": {
+        "status": "Filtrer par statut",
+        "all": "Toutes",
+        "direction": "Filtrer par sens",
+        "allDirections": "Crédits et débits",
+        "account": "Filtrer par compte",
+        "allAccounts": "Tous les comptes",
+        "search": "Rechercher une ligne",
+        "searchPlaceholder": "Référence ou libellé…"
+      },
+      "lineStatus": {
+        "unmatched": "À rapprocher",
+        "matched": "Rapprochée",
+        "ignored": "Ignorée",
+        "disputed": "Contestée"
+      },
+      "direction": {
+        "credit": "Crédits",
+        "debit": "Débits"
+      },
+      "matchType": {
+        "deposit": "Versement",
+        "gateway": "Paiement en ligne",
+        "reversement": "Reversement"
+      },
+      "format": {
+        "mt940": "MT940",
+        "camt053": "CAMT.053"
+      },
+      "lines": {
+        "title": "Lignes ({n})",
+        "empty": "Aucune ligne.",
+        "valueDate": "Date de valeur",
+        "account": "Compte",
+        "description": "Libellé",
+        "status": "Statut",
+        "amount": "Montant",
+        "open": "Traiter la ligne du {date} de {amount}",
+        "age": "il y a {n} j",
+        "overdue": "Délai de rapprochement dépassé"
+      },
+      "panel": {
+        "title": "Traitement de la ligne",
+        "select": "Sélectionnez une ligne pour la rapprocher.",
+        "valueDate": "Date de valeur",
+        "account": "Compte",
+        "references": "Références",
+        "description": "Libellé",
+        "decidedBy": "Décidé par",
+        "automatic": "Automatique",
+        "note": "Justification",
+        "noteHint": "Obligatoire pour toute action, {min} caractères minimum.",
+        "noteMin": "Au moins {min} caractères.",
+        "candidates": "Candidats",
+        "noCandidates": "Aucun candidat : ignorez la ligne (frais, intérêts…) ou contestez-la.",
+        "sameAmount": "même montant",
+        "otherAmount": "montant différent",
+        "chooseCandidate": "Choisissez un candidat pour rapprocher.",
+        "noAction": "Ligne close : aucune action possible."
+      },
+      "actions": {
+        "match": "Rapprocher",
+        "ignore": "Ignorer",
+        "dispute": "Contester"
+      },
+      "statements": {
+        "title": "Relevés ({n})",
+        "empty": "Aucun relevé importé.",
+        "reference": "Relevé",
+        "account": "Compte",
+        "period": "Période",
+        "balances": "Solde initial / final",
+        "lines": "Mouvements",
+        "imported": "Importé",
+        "unmatched": "{n} à rapprocher"
+      },
+      "import": {
+        "title": "Importer un relevé bancaire",
+        "description": "Fichier MT940 (.sta, .txt, .940) ou CAMT.053 (.xml). Les soldes sont vérifiés et les lignes sans ambiguïté rapprochées automatiquement.",
+        "file": "Fichier du relevé",
+        "fileHint": "{max} Mo maximum.",
+        "submit": "Importer",
+        "another": "Importer un autre",
+        "close": "Fermer",
+        "summary": "{statements} relevé(s), {lines} mouvement(s) importé(s), {matched} rapproché(s) automatiquement.",
+        "continuityBroken": "{n} relevé(s) ne s'enchaînent pas avec le solde final précédent : relevé manquant ou erreur bancaire.",
+        "lines": "{n} mouvement(s)",
+        "continuity": {
+          "ok": "Continuité OK",
+          "broken": "Continuité rompue",
+          "first": "Premier relevé"
+        }
       }
     }
   },

@@ -22,6 +22,7 @@ import type {
   ReversementSummary,
 } from '../types/reversement';
 import { SEARCH_MAX } from '../utils/reversement';
+import { fetchBlob, type DownloadedFile } from './download';
 
 const BASE = '/treasury/reversements';
 const batchUrl = (id: string) => `${BASE}/batches/${encodeURIComponent(id)}`;
@@ -94,25 +95,9 @@ export const reversementApi = {
   getProofUrl: async (id: string): Promise<string> =>
     (await apiClient.get<{ url: string; expires_in: number }>(`${batchUrl(id)}/proof`)).data.url,
 
-  downloadDocument: async (id: string, doc: ReversementDocument): Promise<{ blob: Blob; fileName: string }> => {
+  downloadDocument: async (id: string, doc: ReversementDocument): Promise<DownloadedFile> => {
     const spec = DOCUMENT_PATH[doc];
-    const response = await apiClient
-      .get(`${batchUrl(id)}/${spec.path}`, { params: spec.params, responseType: 'blob' })
-      .catch(async (error: { response?: { data?: unknown } }) => {
-        // A blob error body hides the business code: parse it back to JSON.
-        const data = error?.response?.data;
-        if (data instanceof Blob) {
-          try {
-            error.response!.data = JSON.parse(await data.text());
-          } catch {
-            /* not JSON: keep the HTTP status fallback */
-          }
-        }
-        throw error;
-      });
-    const disposition = (response.headers?.['content-disposition'] as string | undefined) || '';
-    const match = disposition.match(/filename="?([^";\n]+)"?/);
-    return { blob: response.data as Blob, fileName: match?.[1] || `reversement-${id}.${spec.ext}` };
+    return fetchBlob(`${batchUrl(id)}/${spec.path}`, `reversement-${id}.${spec.ext}`, spec.params);
   },
 
   getSourceAccounts: async (entity: string): Promise<ReversementSourceAccount[]> =>

@@ -221,12 +221,60 @@ async def get_reversement_status(db, **kwargs) -> dict:
     }
 
 
+async def get_bank_reconciliation_status(db, **kwargs) -> dict:
+    """Bank deposits of the entity's counted cash and unreconciled bank
+    statement lines of its accounts (phase F4): what is still to deposit,
+    in transit, in discrepancy, and the old unmatched movements."""
+    scope = scope_of(kwargs)
+    if scope.is_admin:
+        cond_d, cond_s, cond_l, params = "TRUE", "TRUE", "TRUE", []
+    else:
+        cond_d = "d.entity_code = ANY($1::text[])"
+        cond_s = "cs.entity_code = ANY($1::text[])"
+        cond_l = "a.entity_code = ANY($1::text[])"
+        params = [list(scope.entity_codes)]
+    deposits = _rows(await db.fetch(f"""
+        SELECT d.reference, d.entity_code, d.status, d.expected_amount, d.confirmed_amount,
+               d.slip_number, d.slip_date, d.sent_at, d.sessions_count
+        FROM bank_deposits d
+        WHERE {cond_d} AND (d.status IN ('prepared', 'in_transit', 'discrepancy')
+                            OR d.updated_at > NOW() - interval '30 days')
+        ORDER BY d.updated_at DESC LIMIT 50
+    """, *params))
+    to_deposit = await db.fetchrow(f"""
+        SELECT COUNT(*) AS sessions,
+               MIN((cs.booked_at AT TIME ZONE 'Africa/Malabo')::date) AS oldest_booked
+        FROM cash_sessions cs
+        WHERE {cond_s} AND cs.status = 'booked' AND NOT cs.is_historical
+          AND NOT EXISTS (SELECT 1 FROM bank_deposit_sessions bds
+                          WHERE bds.session_id = cs.id AND bds.line_status = 'active')
+    """, *params)
+    lines = _rows(await db.fetch(f"""
+        SELECT a.entity_code, a.bank_code, l.value_date, l.amount, l.bank_reference,
+               left(l.description, 80) AS description, l.match_status
+        FROM bank_statement_lines l
+        JOIN entity_bank_accounts a ON a.id = l.account_id
+        WHERE {cond_l} AND l.match_status IN ('unmatched', 'disputed')
+        ORDER BY l.value_date LIMIT 50
+    """, *params))
+    pending = _rows([to_deposit])[0] if to_deposit else {}
+    return {
+        "deposits": deposits,
+        "in_transit": [d["reference"] for d in deposits if d["status"] == "in_transit"],
+        "discrepancies": [d["reference"] for d in deposits if d["status"] == "discrepancy"],
+        "sessions_to_deposit": int(pending.get("sessions") or 0),
+        "oldest_booked_not_deposited": pending.get("oldest_booked"),
+        "unreconciled_lines": lines,
+    }
+
+
 COLLECTION_FUNCTION_MAP: Dict[str, Any] = {
     "get_pending_manual_payments": get_pending_manual_payments,
     "get_collections_by_agent": get_collections_by_agent,
     "get_field_collections_pending": get_field_collections_pending,
     "get_beneficiary_allocations": get_beneficiary_allocations,
     "get_reversement_status": get_reversement_status,
+    "get_bank_reconciliation_status": get_bank_reconciliation_status,
 }
 
 COLLECTION_FUNC_DECLS: list = []
@@ -237,6 +285,7 @@ if _VERTEX:
         FunctionDeclaration(name="get_field_collections_pending", description="Cobros de campo pendientes de conciliacion por el supervisor, por cobrador", parameters={"type": "object", "properties": {}}),
         FunctionDeclaration(name="get_beneficiary_allocations", description="Importes que corresponden a tu entidad como beneficiaria (licencias y servicios propios, cobrados por la ventanilla unica u otra entidad): recibido (dinero contado/confirmado), en curso y por transferir", parameters={"type": "object", "properties": {"days": {"type": "integer", "description": "Periodo en dias (default 30)"}}}),
         FunctionDeclaration(name="get_reversement_status", description="Lotes de reversion de tu entidad (beneficiaria o deudora): en preparacion, por aprobar, aprobados sin ejecutar (retrasos), transferidos por confirmar", parameters={"type": "object", "properties": {}}),
+        FunctionDeclaration(name="get_bank_reconciliation_status", description="Depositos bancarios del efectivo contado de tu entidad (por depositar, en transito, con diferencia) y movimientos de extracto bancario no conciliados", parameters={"type": "object", "properties": {}}),
     ]
 
 COLLECTION_PROMPT_FRAGMENT = """
@@ -248,4 +297,5 @@ HERRAMIENTAS DE CAJA (tu entidad cobra directamente):
 | get_field_collections_pending | Cobros de campo pendientes de arqueo (fuera de plazo) |
 | get_beneficiary_allocations | Importes cobrados para tu entidad por otra entidad (ventanilla unica) |
 | get_reversement_status | Lotes de reversion: por aprobar, retrasados, por confirmar |
+| get_bank_reconciliation_status | Depositos bancarios pendientes/diferencias y movimientos no conciliados |
 """

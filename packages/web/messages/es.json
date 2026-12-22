@@ -7507,7 +7507,9 @@
       "gatewayReview": "Pagos a revisar",
       "collectionAccounts": "Cuentas de cobro",
       "paymentProviders": "Proveedores de pago",
-      "reversements": "Reversiones"
+      "reversements": "Reversiones",
+      "deposits": "Depósitos bancarios",
+      "bankReconciliation": "Conciliación bancaria"
     },
     "stats": {
       "pendingValidation": "Pendientes Validacion",
@@ -8977,6 +8979,371 @@
         "ownPolicy": "Política propia",
         "effective": "Política efectiva",
         "updated": "Modificada"
+      }
+    },
+    "bank": {
+      "common": {
+        "loading": "Cargando…",
+        "refresh": "Actualizar",
+        "cancel": "Cancelar",
+        "previous": "Anterior",
+        "next": "Siguiente",
+        "page": "Página {page} / {pages}"
+      },
+      "account": {
+        "mock": "Cuenta ficticia"
+      },
+      "errors": {
+        "title": "Operación rechazada",
+        "network": "Sin conexión con el servidor.",
+        "forbidden": "No tiene permiso para esta acción.",
+        "invalid": "Datos no válidos: revise el formulario.",
+        "generic": "Error inesperado. Inténtelo de nuevo.",
+        "codes": {
+          "FORBIDDEN": "No tiene permiso para esta acción.",
+          "NOT_FOUND": "Elemento no encontrado.",
+          "ENTITY_NOT_FOUND": "Entidad no encontrada o fuera de su ámbito.",
+          "DEPOSIT_NOT_FOUND": "Depósito no encontrado.",
+          "LINE_NOT_FOUND": "Línea de extracto no encontrada.",
+          "INVALID_STATUS": "El estado cambió: la acción ya no es posible. La pantalla se ha actualizado.",
+          "FOUR_EYES": "Cuatro ojos: quien preparó o llevó el depósito no puede confirmarlo ni regularizarlo.",
+          "NO_SESSIONS": "Seleccione al menos una caja.",
+          "TOO_MANY_SESSIONS": "Demasiadas cajas en un solo depósito (máximo 200).",
+          "SESSION_NOT_FOUND": "Una de las cajas no existe o no pertenece a su entidad.",
+          "SESSION_NOT_BOOKED": "Una de las cajas ya no está contabilizada.",
+          "SESSION_ALREADY_IN_DEPOSIT": "Una de las cajas ya está en otro depósito.",
+          "SESSIONS_OF_SEVERAL_ENTITIES": "Un depósito sólo puede contener cajas de una misma entidad.",
+          "NOTHING_TO_DEPOSIT": "El importe a depositar es nulo.",
+          "INVALID_DESTINATION_ACCOUNT": "Cuenta de destino no válida para esta entidad.",
+          "INVALID_CARRIER": "El portador debe ser un agente activo de la entidad.",
+          "MOCK_ACCOUNT_IN_PRODUCTION": "Cuenta ficticia (MOCK): rechazada en producción.",
+          "SLIP_NUMBER_REQUIRED": "Número de ficha de depósito obligatorio (3 a 64 caracteres).",
+          "INVALID_SLIP_DATE": "Fecha de la ficha no válida: entre la víspera de la preparación y hoy.",
+          "DOCUMENT_REQUIRED": "Adjunte el escaneo de la ficha de depósito.",
+          "DOCUMENT_TYPE_NOT_ALLOWED": "Formato no admitido: PDF, PNG o JPEG.",
+          "DOCUMENT_TOO_LARGE": "Archivo demasiado grande (5 MB máximo).",
+          "NO_SLIP": "Este depósito no tiene ficha escaneada.",
+          "INVALID_AMOUNT": "Importe no válido (mayor que 0, 2 decimales como máximo).",
+          "JUSTIFICATION_REQUIRED": "Justificación obligatoria (10 caracteres como mínimo).",
+          "REASON_REQUIRED": "Motivo obligatorio (10 caracteres como mínimo).",
+          "STORAGE_UNAVAILABLE": "Almacenamiento de documentos no disponible. Inténtelo de nuevo.",
+          "DOCUMENT_GENERATION_FAILED": "No se pudo generar el documento.",
+          "EMPTY": "El archivo está vacío.",
+          "FILE_TOO_LARGE": "Archivo demasiado grande (5 MB máximo).",
+          "CURRENCY_NOT_SUPPORTED": "Moneda no admitida: sólo XAF.",
+          "ACCOUNT_UNKNOWN": "La cuenta del extracto no corresponde a ninguna cuenta de cobro conocida.",
+          "ACCOUNT_AMBIGUOUS": "La cuenta del extracto corresponde a varias cuentas: corrija la configuración bancaria.",
+          "STATEMENT_ALREADY_IMPORTED": "Este extracto ya fue importado.",
+          "LINES_ALREADY_IMPORTED": "Algunos movimientos de este extracto ya fueron importados.",
+          "STATEMENT_EMPTY": "El extracto no contiene ningún estado de cuenta.",
+          "STATEMENT_ENCODING": "Codificación del archivo no reconocida.",
+          "STATEMENT_UNKNOWN_FORMAT": "Formato no reconocido: MT940 o CAMT.053.",
+          "STATEMENT_UNSAFE_XML": "XML rechazado por seguridad.",
+          "STATEMENT_BALANCE_MISMATCH": "Saldos incoherentes: saldo inicial + movimientos ≠ saldo final.",
+          "STATEMENT_CURRENCY_MISMATCH": "Moneda incoherente dentro del extracto.",
+          "STATEMENT_MULTIPLE_CURRENCIES": "El extracto mezcla varias monedas.",
+          "STATEMENT_TOO_MANY_LINES": "El extracto contiene demasiados movimientos.",
+          "STATEMENT_INVALID_ARGUMENT": "Archivo de extracto no válido.",
+          "STATEMENT_PARSER_ERROR": "No se pudo leer el extracto.",
+          "STATEMENT_MALFORMED": "Extracto mal formado: el archivo no respeta el formato MT940 / CAMT.053.",
+          "STATEMENT_INVALID": "Extracto rechazado.",
+          "LINE_NOT_UNMATCHED": "Esta línea ya fue tratada. La pantalla se ha actualizado.",
+          "INVALID_MATCH_TYPE": "Tipo de conciliación no válido.",
+          "INVALID_TARGET": "El elemento elegido ya no es un candidato válido para esta línea.",
+          "AMOUNT_MISMATCH": "El importe no coincide con el de la línea.",
+          "TARGET_ALREADY_MATCHED": "El elemento elegido ya está conciliado con otra línea.",
+          "INVALID_DIRECTION": "Sentido no válido."
+        }
+      },
+      "toast": {
+        "created": "Depósito preparado",
+        "sent": "Depósito enviado: en tránsito hasta el extracto bancario",
+        "sentMatched": "Depósito enviado y confirmado por el extracto ya importado",
+        "confirmed": "Depósito confirmado",
+        "confirmedDiscrepancy": "Importe diferente: depósito en discrepancia",
+        "resolved": "Discrepancia regularizada",
+        "cancelled": "Depósito anulado: las cajas quedan liberadas",
+        "matched": "Línea conciliada",
+        "matchedDiscrepancy": "Línea conciliada: el depósito queda en discrepancia",
+        "ignored": "Línea ignorada",
+        "disputed": "Línea en disputa"
+      }
+    },
+    "deposits": {
+      "page": {
+        "title": "Depósitos bancarios",
+        "subtitle": "Efectivo contabilizado llevado al banco: preparación, ficha de depósito y confirmación por el extracto."
+      },
+      "kpi": {
+        "title": "Indicadores de depósitos",
+        "toDeposit": "Por depositar ({n} caja(s))",
+        "live": "Depósitos en curso",
+        "inTransit": "En tránsito ({n})",
+        "discrepancy": "Discrepancias",
+        "confirmed": "Confirmado"
+      },
+      "eligible": {
+        "title": "Efectivo por depositar",
+        "subtitle": "Cajas contabilizadas aún fuera de un depósito, por entidad.",
+        "empty": "Ninguna caja por depositar.",
+        "detail": "{n} caja(s) · más antigua {oldest}",
+        "notCounted": "{n} caja(s) histórica(s) sin conteo real",
+        "prepare": "Preparar el depósito"
+      },
+      "list": {
+        "title": "Depósitos ({n})",
+        "filter": "Filtrar por estado",
+        "all": "Todos",
+        "search": "Buscar un depósito",
+        "searchPlaceholder": "Referencia o número de ficha…",
+        "empty": "Ningún depósito.",
+        "reference": "Referencia",
+        "entity": "Entidad",
+        "slip": "Ficha",
+        "status": "Estado",
+        "amount": "Importe",
+        "open": "Abrir el depósito {reference}",
+        "sessions": "{n} caja(s)"
+      },
+      "status": {
+        "prepared": "Preparado",
+        "in_transit": "En tránsito",
+        "discrepancy": "Discrepancia",
+        "confirmed": "Confirmado",
+        "cancelled": "Anulado"
+      },
+      "prepare": {
+        "title": "Preparar un depósito — {entity}",
+        "description": "Un depósito agrupa cajas contabilizadas de una sola entidad hacia una de sus cuentas de cobro.",
+        "sessions": "Cajas ({n} / {total})",
+        "selectAll": "Seleccionar todo",
+        "selectNone": "Quitar todo",
+        "notCounted": "sin conteo",
+        "total": "Total a depositar",
+        "account": "Cuenta de destino",
+        "accountPlaceholder": "Elija la cuenta",
+        "accountsError": "No se pudieron cargar las cuentas.",
+        "noAccounts": "Ninguna cuenta de cobro activa: configure una cuenta antes de depositar.",
+        "mockRefused": "Las cuentas ficticias (MOCK) están desactivadas en producción.",
+        "treasuryAccount": "La entidad no tiene cuenta de cobro propia: el depósito va a una cuenta del Tesoro.",
+        "carrier": "Portador del efectivo",
+        "carrierSelf": "Yo mismo (preparador)",
+        "carrierHint": "Agente de la entidad que lleva el efectivo al banco. No podrá confirmar el ingreso.",
+        "carriersError": "No se pudieron cargar los agentes.",
+        "notes": "Nota (opcional)",
+        "submit": "Preparar",
+        "noSession": "Seleccione al menos una caja.",
+        "noAccountSelected": "Elija la cuenta de destino."
+      },
+      "actions": {
+        "send": "Registrar el envío",
+        "confirm_manual": "Confirmar manualmente",
+        "resolve": "Regularizar",
+        "cancel": "Anular"
+      },
+      "documents": {
+        "title": "Documentos",
+        "slip": "Ficha escaneada",
+        "slipPdf": "Ficha interna (PDF)"
+      },
+      "detail": {
+        "title": "Depósito",
+        "subtitle": "Detalle, cajas, historial y línea de extracto.",
+        "noAction": "Ninguna acción disponible para usted en este estado.",
+        "noSessions": "Ninguna caja.",
+        "noEvents": "Sin historial.",
+        "manualConfirmation": "Confirmado manualmente (sin línea de extracto).",
+        "noStatementLine": "Aún no conciliado con un extracto bancario.",
+        "entity": "Entidad",
+        "account": "Cuenta de destino",
+        "slip": "Ficha de depósito",
+        "confirmedAmount": "Importe abonado",
+        "mode": "Confirmación",
+        "preparedBy": "Preparado por",
+        "carriedBy": "Llevado por",
+        "sentBy": "Enviado por",
+        "confirmedBy": "Confirmado por",
+        "resolvedBy": "Regularizado por",
+        "cancelledBy": "Anulado por",
+        "sessionsCount": "{n} caja(s)",
+        "gap": "Diferencia banco − esperado: {amount}",
+        "tabSessions": "Cajas ({n})",
+        "tabHistory": "Historial ({n})",
+        "tabStatement": "Extracto"
+      },
+      "mode": {
+        "statement": "Extracto bancario",
+        "manual": "Manual"
+      },
+      "sessions": {
+        "number": "Caja",
+        "agent": "Agente",
+        "date": "Fecha",
+        "amount": "Importe",
+        "historical": "histórica"
+      },
+      "line": {
+        "valueDate": "Fecha valor",
+        "amount": "Importe",
+        "reference": "Referencia",
+        "description": "Descripción"
+      },
+      "events": {
+        "prepared": "Preparado",
+        "sent": "Enviado al banco",
+        "confirmed": "Confirmado",
+        "discrepancy": "Discrepancia detectada",
+        "resolved": "Regularizado",
+        "cancelled": "Anulado",
+        "system": "Sistema"
+      },
+      "dialogs": {
+        "noteMin": "Al menos {min} caracteres.",
+        "noteHint": "Justificación escrita, mínimo {min} caracteres, conservada en el historial.",
+        "send": {
+          "title": "Registrar el envío al banco",
+          "description": "{reference} — {amount} de {entity}.",
+          "number": "N° de ficha de depósito",
+          "date": "Fecha de la ficha",
+          "scan": "Escaneo de la ficha sellada",
+          "scanHint": "PDF, PNG o JPEG, {max} MB como máximo.",
+          "numberMin": "Al menos {min} caracteres.",
+          "submit": "Registrar"
+        },
+        "confirm": {
+          "title": "Confirmar manualmente",
+          "description": "{reference} — esperado {amount}. Un importe diferente pone el depósito en discrepancia.",
+          "amount": "Importe abonado por el banco (XAF)",
+          "amountHint": "Tal como figura en el comprobante bancario.",
+          "label": "Justificación",
+          "submit": "Confirmar"
+        },
+        "resolve": {
+          "title": "Regularizar la discrepancia",
+          "description": "{reference} — esperado {amount}, abonado {confirmed}. El importe bancario queda registrado.",
+          "label": "Justificación de la regularización",
+          "submit": "Regularizar"
+        },
+        "cancel": {
+          "title": "Anular el depósito",
+          "description": "{reference} — {amount} de {entity}. Las cajas quedarán liberadas.",
+          "label": "Motivo de la anulación",
+          "submit": "Anular el depósito"
+        }
+      }
+    },
+    "bankReconciliation": {
+      "page": {
+        "title": "Conciliación bancaria",
+        "subtitle": "Extractos MT940 / CAMT.053 conciliados con depósitos, pagos en línea y reversiones.",
+        "import": "Importar un extracto",
+        "accountsError": "Cuentas no disponibles"
+      },
+      "kpi": {
+        "title": "Indicadores de conciliación",
+        "unmatched": "Líneas por conciliar",
+        "overdue": "Atrasadas (> {days} d)",
+        "credits": "Abonos sin conciliar",
+        "debits": "Cargos sin conciliar",
+        "disputed": "En disputa",
+        "deposits": "Depósitos en tránsito / discrepancia"
+      },
+      "tabs": {
+        "queue": "Cola ({n})",
+        "statements": "Extractos"
+      },
+      "filters": {
+        "status": "Filtrar por estado",
+        "all": "Todas",
+        "direction": "Filtrar por sentido",
+        "allDirections": "Abonos y cargos",
+        "account": "Filtrar por cuenta",
+        "allAccounts": "Todas las cuentas",
+        "search": "Buscar una línea",
+        "searchPlaceholder": "Referencia o descripción…"
+      },
+      "lineStatus": {
+        "unmatched": "Por conciliar",
+        "matched": "Conciliada",
+        "ignored": "Ignorada",
+        "disputed": "En disputa"
+      },
+      "direction": {
+        "credit": "Abonos",
+        "debit": "Cargos"
+      },
+      "matchType": {
+        "deposit": "Depósito",
+        "gateway": "Pago en línea",
+        "reversement": "Reversión"
+      },
+      "format": {
+        "mt940": "MT940",
+        "camt053": "CAMT.053"
+      },
+      "lines": {
+        "title": "Líneas ({n})",
+        "empty": "Ninguna línea.",
+        "valueDate": "Fecha valor",
+        "account": "Cuenta",
+        "description": "Descripción",
+        "status": "Estado",
+        "amount": "Importe",
+        "open": "Tratar la línea del {date} de {amount}",
+        "age": "hace {n} d",
+        "overdue": "Plazo de conciliación superado"
+      },
+      "panel": {
+        "title": "Tratamiento de la línea",
+        "select": "Seleccione una línea para conciliarla.",
+        "valueDate": "Fecha valor",
+        "account": "Cuenta",
+        "references": "Referencias",
+        "description": "Descripción",
+        "decidedBy": "Decidido por",
+        "automatic": "Automático",
+        "note": "Justificación",
+        "noteHint": "Obligatoria para toda acción, mínimo {min} caracteres.",
+        "noteMin": "Al menos {min} caracteres.",
+        "candidates": "Candidatos",
+        "noCandidates": "Ningún candidato: ignore la línea (comisiones, intereses…) o póngala en disputa.",
+        "sameAmount": "mismo importe",
+        "otherAmount": "importe diferente",
+        "chooseCandidate": "Elija un candidato para conciliar.",
+        "noAction": "Línea cerrada: ninguna acción posible."
+      },
+      "actions": {
+        "match": "Conciliar",
+        "ignore": "Ignorar",
+        "dispute": "Poner en disputa"
+      },
+      "statements": {
+        "title": "Extractos ({n})",
+        "empty": "Ningún extracto importado.",
+        "reference": "Extracto",
+        "account": "Cuenta",
+        "period": "Periodo",
+        "balances": "Saldo inicial / final",
+        "lines": "Movimientos",
+        "imported": "Importado",
+        "unmatched": "{n} por conciliar"
+      },
+      "import": {
+        "title": "Importar un extracto bancario",
+        "description": "Archivo MT940 (.sta, .txt, .940) o CAMT.053 (.xml). Los saldos se verifican y las líneas inequívocas se concilian automáticamente.",
+        "file": "Archivo del extracto",
+        "fileHint": "{max} MB como máximo.",
+        "submit": "Importar",
+        "another": "Importar otro",
+        "close": "Cerrar",
+        "summary": "{statements} extracto(s), {lines} movimiento(s) importado(s), {matched} conciliado(s) automáticamente.",
+        "continuityBroken": "{n} extracto(s) no encadenan con el saldo final anterior: falta un extracto o hay un error bancario.",
+        "lines": "{n} movimiento(s)",
+        "continuity": {
+          "ok": "Continuidad OK",
+          "broken": "Continuidad rota",
+          "first": "Primer extracto"
+        }
       }
     }
   },

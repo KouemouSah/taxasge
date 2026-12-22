@@ -9,6 +9,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useToast } from '@/hooks/use-toast';
 import { extractApiError } from '@/core/api/errors';
 import { reversementApi } from '../services/reversementApi';
+import { useBlobDownload, useSignedUrlOpener } from './useSignedDocument';
 import type {
   ReversementBatchDetail,
   ReversementBatchFilters,
@@ -217,46 +218,12 @@ export function useSetReversementPolicy() {
 /** Proof link and document downloads (errors go through the toast). */
 export function useReversementDocuments() {
   const onError = useErrorToast();
-  const proofMutation = useMutation({
-    mutationFn: ({ id }: { id: string; win: Window | null }) => reversementApi.getProofUrl(id),
-    onSuccess: (url, { win }) => {
-      if (win) win.location.href = url;
-      // Popup refused at click time: last try, never navigating away from the app.
-      else window.open(url, '_blank', 'noopener,noreferrer');
-    },
-    onError: (error, { win }) => {
-      win?.close();
-      onError(error);
-    },
-  });
-  /**
-   * Opens the tab synchronously in the click (popup blockers allow it), then
-   * points it at the short-lived signed URL; opener cut (noopener).
-   */
-  const openProof = {
-    isPending: proofMutation.isPending,
-    mutate: (id: string) => {
-      const win = window.open('', '_blank');
-      if (win) win.opener = null;
-      proofMutation.mutate({ id, win });
-    },
-  };
-  const download = useMutation({
-    mutationFn: ({ id, doc }: { id: string; doc: Parameters<typeof reversementApi.downloadDocument>[1] }) =>
+  const openProof = useSignedUrlOpener(reversementApi.getProofUrl, onError);
+  const download = useBlobDownload(
+    ({ id, doc }: { id: string; doc: Parameters<typeof reversementApi.downloadDocument>[1] }) =>
       reversementApi.downloadDocument(id, doc),
-    onSuccess: ({ blob, fileName }) => {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      a.rel = 'noopener noreferrer';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    },
     onError,
-  });
+  );
   return { openProof, download };
 }
 

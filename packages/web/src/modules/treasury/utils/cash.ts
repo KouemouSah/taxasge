@@ -149,3 +149,12 @@ export function cleanRateDisplay(rate: number | null | undefined, sessionsBooked
   if (!sessionsBooked || sessionsBooked <= 0) return null;
   return cleanRatePercent(rate);
 }
+
+/**
+ * Cheque fields of a count: only for a counter drawer that actually holds
+ * cheques. Cheques are no longer accepted for new payments (2026-12-21,
+ * payment method `check` deactivated) — historical drawers may still have some.
+ */
+export function expectsChecks(session: { kind: string; check_count: number; expected_check: number }): boolean {
+  return session.kind === 'counter' && (session.check_count > 0 || session.expected_check > 0);
+}

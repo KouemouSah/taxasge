@@ -1655,6 +1655,16 @@ except Exception as e:
     logger.error(f"❌ Treasury reversements router failed: {e}")
     logger.error(traceback.format_exc())
 
+# Bank deposits + statement reconciliation (phase F4)
+try:
+    from app.modules.payments.api.bank_routes import router as bank_router
+    app.include_router(bank_router, prefix="/api/v1", tags=["treasury-bank"])
+    routers_loaded.append("treasury_bank")
+    logger.info("✅ Treasury bank router loaded (phase F4)")
+except Exception as e:
+    logger.error(f"❌ Treasury bank router failed: {e}")
+    logger.error(traceback.format_exc())
+
 # Try to load OMS agent processing router (Module - OMS Post-Payment)
 try:
     from app.modules.fiscal_services.api.oms_agent_routes import router as oms_agent_router

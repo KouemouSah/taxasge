@@ -879,7 +879,17 @@ class BatchPersistService:
                 "Número de teléfono requerido para Mobile Money.",
                 "PHONE_REQUIRED"
             )
-        return method, method in (PM.CASH, PM.CHECK)
+        manual = method in (PM.CASH, PM.CHECK)
+        if manual:
+            # Same gate as initiate_payment: a manual method is accepted only
+            # when registered (cheques are excluded, decision 2026-12-21).
+            from app.modules.payments.services.processors.registry import (
+                payment_processor_registry,
+            )
+            if not payment_processor_registry.accepts_manual(method):
+                raise BatchPersistError(
+                    "Este método de pago no está disponible.", "METHOD_NOT_AVAILABLE")
+        return method, manual
 
     async def _insert_batch_payment(
         self,
