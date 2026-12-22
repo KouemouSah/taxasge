@@ -7507,7 +7507,9 @@
       "gatewayReview": "Payments to review",
       "collectionAccounts": "Collection accounts",
       "paymentProviders": "Payment providers",
-      "reversements": "Reversements"
+      "reversements": "Reversements",
+      "deposits": "Bank deposits",
+      "bankReconciliation": "Bank reconciliation"
     },
     "stats": {
       "pendingValidation": "Pending Validation",
@@ -8977,6 +8979,371 @@
         "ownPolicy": "Own policy",
         "effective": "Effective policy",
         "updated": "Updated"
+      }
+    },
+    "bank": {
+      "common": {
+        "loading": "Loading…",
+        "refresh": "Refresh",
+        "cancel": "Cancel",
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Page {page} / {pages}"
+      },
+      "account": {
+        "mock": "Fictitious account"
+      },
+      "errors": {
+        "title": "Operation refused",
+        "network": "No connection to the server.",
+        "forbidden": "You do not have permission for this action.",
+        "invalid": "Invalid data: check the form.",
+        "generic": "Unexpected error. Try again.",
+        "codes": {
+          "FORBIDDEN": "You do not have permission for this action.",
+          "NOT_FOUND": "Item not found.",
+          "ENTITY_NOT_FOUND": "Entity not found or outside your scope.",
+          "DEPOSIT_NOT_FOUND": "Deposit not found.",
+          "LINE_NOT_FOUND": "Statement line not found.",
+          "INVALID_STATUS": "The status changed: the action is no longer possible. The screen was refreshed.",
+          "FOUR_EYES": "Four eyes: whoever prepared or carried the deposit cannot confirm or settle it.",
+          "NO_SESSIONS": "Select at least one drawer.",
+          "TOO_MANY_SESSIONS": "Too many drawers in a single deposit (200 max).",
+          "SESSION_NOT_FOUND": "One of the drawers does not exist or does not belong to your entity.",
+          "SESSION_NOT_BOOKED": "One of the drawers is no longer booked.",
+          "SESSION_ALREADY_IN_DEPOSIT": "One of the drawers is already in another deposit.",
+          "SESSIONS_OF_SEVERAL_ENTITIES": "A deposit only holds drawers of one entity.",
+          "NOTHING_TO_DEPOSIT": "The amount to deposit is zero.",
+          "INVALID_DESTINATION_ACCOUNT": "Invalid destination account for this entity.",
+          "INVALID_CARRIER": "The carrier must be an active agent of the entity.",
+          "MOCK_ACCOUNT_IN_PRODUCTION": "Fictitious (MOCK) account: refused in production.",
+          "SLIP_NUMBER_REQUIRED": "Deposit slip number required (3 to 64 characters).",
+          "INVALID_SLIP_DATE": "Invalid slip date: between the day before preparation and today.",
+          "DOCUMENT_REQUIRED": "Attach the scan of the deposit slip.",
+          "DOCUMENT_TYPE_NOT_ALLOWED": "Format not accepted: PDF, PNG or JPEG.",
+          "DOCUMENT_TOO_LARGE": "File too large (5 MB max).",
+          "NO_SLIP": "This deposit has no scanned slip.",
+          "INVALID_AMOUNT": "Invalid amount (greater than 0, at most 2 decimals).",
+          "JUSTIFICATION_REQUIRED": "Justification required (at least 10 characters).",
+          "REASON_REQUIRED": "Reason required (at least 10 characters).",
+          "STORAGE_UNAVAILABLE": "Document storage unavailable. Try again.",
+          "DOCUMENT_GENERATION_FAILED": "The document could not be generated.",
+          "EMPTY": "The file is empty.",
+          "FILE_TOO_LARGE": "File too large (5 MB max).",
+          "CURRENCY_NOT_SUPPORTED": "Currency not supported: XAF only.",
+          "ACCOUNT_UNKNOWN": "The statement account matches no known collection account.",
+          "ACCOUNT_AMBIGUOUS": "The statement account matches several accounts: fix the bank configuration.",
+          "STATEMENT_ALREADY_IMPORTED": "This statement was already imported.",
+          "LINES_ALREADY_IMPORTED": "Some movements of this statement were already imported.",
+          "STATEMENT_EMPTY": "The file contains no statement.",
+          "STATEMENT_ENCODING": "File encoding not recognised.",
+          "STATEMENT_UNKNOWN_FORMAT": "Format not recognised: MT940 or CAMT.053.",
+          "STATEMENT_UNSAFE_XML": "XML refused for security reasons.",
+          "STATEMENT_BALANCE_MISMATCH": "Inconsistent balances: opening balance + movements ≠ closing balance.",
+          "STATEMENT_CURRENCY_MISMATCH": "Inconsistent currency within the statement.",
+          "STATEMENT_MULTIPLE_CURRENCIES": "The statement mixes several currencies.",
+          "STATEMENT_TOO_MANY_LINES": "The statement holds too many movements.",
+          "STATEMENT_INVALID_ARGUMENT": "Invalid statement file.",
+          "STATEMENT_PARSER_ERROR": "The statement could not be read.",
+          "STATEMENT_MALFORMED": "Malformed statement: the file does not follow the MT940 / CAMT.053 format.",
+          "STATEMENT_INVALID": "Statement refused.",
+          "LINE_NOT_UNMATCHED": "This line was already handled. The screen was refreshed.",
+          "INVALID_MATCH_TYPE": "Invalid match type.",
+          "INVALID_TARGET": "The chosen item is no longer a valid candidate for this line.",
+          "AMOUNT_MISMATCH": "The amount does not match the line amount.",
+          "TARGET_ALREADY_MATCHED": "The chosen item is already matched to another line.",
+          "INVALID_DIRECTION": "Invalid direction."
+        }
+      },
+      "toast": {
+        "created": "Deposit prepared",
+        "sent": "Deposit sent: in transit until the bank statement",
+        "sentMatched": "Deposit sent and confirmed by the statement already imported",
+        "confirmed": "Deposit confirmed",
+        "confirmedDiscrepancy": "Different amount: deposit in discrepancy",
+        "resolved": "Discrepancy settled",
+        "cancelled": "Deposit cancelled: the drawers are released",
+        "matched": "Line matched",
+        "matchedDiscrepancy": "Line matched: the deposit is in discrepancy",
+        "ignored": "Line ignored",
+        "disputed": "Line disputed"
+      }
+    },
+    "deposits": {
+      "page": {
+        "title": "Bank deposits",
+        "subtitle": "Booked cash carried to the bank: preparation, deposit slip and confirmation by the statement."
+      },
+      "kpi": {
+        "title": "Deposit indicators",
+        "toDeposit": "To deposit ({n} drawer(s))",
+        "live": "Deposits in progress",
+        "inTransit": "In transit ({n})",
+        "discrepancy": "Discrepancies",
+        "confirmed": "Confirmed"
+      },
+      "eligible": {
+        "title": "Cash to deposit",
+        "subtitle": "Booked drawers not yet in a deposit, by entity.",
+        "empty": "No drawer to deposit.",
+        "detail": "{n} drawer(s) · oldest {oldest}",
+        "notCounted": "{n} historical drawer(s) without a real count",
+        "prepare": "Prepare the deposit"
+      },
+      "list": {
+        "title": "Deposits ({n})",
+        "filter": "Filter by status",
+        "all": "All",
+        "search": "Search a deposit",
+        "searchPlaceholder": "Reference or slip number…",
+        "empty": "No deposit.",
+        "reference": "Reference",
+        "entity": "Entity",
+        "slip": "Slip",
+        "status": "Status",
+        "amount": "Amount",
+        "open": "Open deposit {reference}",
+        "sessions": "{n} drawer(s)"
+      },
+      "status": {
+        "prepared": "Prepared",
+        "in_transit": "In transit",
+        "discrepancy": "Discrepancy",
+        "confirmed": "Confirmed",
+        "cancelled": "Cancelled"
+      },
+      "prepare": {
+        "title": "Prepare a deposit — {entity}",
+        "description": "A deposit groups booked drawers of a single entity towards one of its collection accounts.",
+        "sessions": "Drawers ({n} / {total})",
+        "selectAll": "Select all",
+        "selectNone": "Clear all",
+        "notCounted": "not counted",
+        "total": "Total to deposit",
+        "account": "Destination account",
+        "accountPlaceholder": "Choose the account",
+        "accountsError": "The accounts could not be loaded.",
+        "noAccounts": "No active collection account: set up an account before depositing.",
+        "mockRefused": "Fictitious (MOCK) accounts are disabled in production.",
+        "treasuryAccount": "The entity has no collection account of its own: the deposit goes to a Treasury account.",
+        "carrier": "Cash carrier",
+        "carrierSelf": "Myself (preparer)",
+        "carrierHint": "Agent of the entity who takes the cash to the bank. They cannot confirm the deposit.",
+        "carriersError": "The agents could not be loaded.",
+        "notes": "Note (optional)",
+        "submit": "Prepare",
+        "noSession": "Select at least one drawer.",
+        "noAccountSelected": "Choose the destination account."
+      },
+      "actions": {
+        "send": "Record the dispatch",
+        "confirm_manual": "Confirm manually",
+        "resolve": "Settle",
+        "cancel": "Cancel"
+      },
+      "documents": {
+        "title": "Documents",
+        "slip": "Scanned slip",
+        "slipPdf": "Internal slip (PDF)"
+      },
+      "detail": {
+        "title": "Deposit",
+        "subtitle": "Detail, drawers, history and statement line.",
+        "noAction": "No action available to you in this status.",
+        "noSessions": "No drawer.",
+        "noEvents": "No history.",
+        "manualConfirmation": "Confirmed manually (no statement line).",
+        "noStatementLine": "Not yet matched to a bank statement.",
+        "entity": "Entity",
+        "account": "Destination account",
+        "slip": "Deposit slip",
+        "confirmedAmount": "Amount credited",
+        "mode": "Confirmation",
+        "preparedBy": "Prepared by",
+        "carriedBy": "Carried by",
+        "sentBy": "Sent by",
+        "confirmedBy": "Confirmed by",
+        "resolvedBy": "Settled by",
+        "cancelledBy": "Cancelled by",
+        "sessionsCount": "{n} drawer(s)",
+        "gap": "Gap bank − expected: {amount}",
+        "tabSessions": "Drawers ({n})",
+        "tabHistory": "History ({n})",
+        "tabStatement": "Statement"
+      },
+      "mode": {
+        "statement": "Bank statement",
+        "manual": "Manual"
+      },
+      "sessions": {
+        "number": "Drawer",
+        "agent": "Agent",
+        "date": "Date",
+        "amount": "Amount",
+        "historical": "historical"
+      },
+      "line": {
+        "valueDate": "Value date",
+        "amount": "Amount",
+        "reference": "Reference",
+        "description": "Description"
+      },
+      "events": {
+        "prepared": "Prepared",
+        "sent": "Sent to the bank",
+        "confirmed": "Confirmed",
+        "discrepancy": "Discrepancy detected",
+        "resolved": "Settled",
+        "cancelled": "Cancelled",
+        "system": "System"
+      },
+      "dialogs": {
+        "noteMin": "At least {min} characters.",
+        "noteHint": "Written justification, at least {min} characters, kept in the history.",
+        "send": {
+          "title": "Record the dispatch to the bank",
+          "description": "{reference} — {amount} from {entity}.",
+          "number": "Deposit slip number",
+          "date": "Slip date",
+          "scan": "Scan of the stamped slip",
+          "scanHint": "PDF, PNG or JPEG, {max} MB max.",
+          "numberMin": "At least {min} characters.",
+          "submit": "Record"
+        },
+        "confirm": {
+          "title": "Confirm manually",
+          "description": "{reference} — expected {amount}. A different amount puts the deposit in discrepancy.",
+          "amount": "Amount credited by the bank (XAF)",
+          "amountHint": "As shown on the bank advice.",
+          "label": "Justification",
+          "submit": "Confirm"
+        },
+        "resolve": {
+          "title": "Settle the discrepancy",
+          "description": "{reference} — expected {amount}, credited {confirmed}. The bank amount stays recorded.",
+          "label": "Justification of the settlement",
+          "submit": "Settle"
+        },
+        "cancel": {
+          "title": "Cancel the deposit",
+          "description": "{reference} — {amount} from {entity}. The drawers will be released.",
+          "label": "Reason for cancellation",
+          "submit": "Cancel the deposit"
+        }
+      }
+    },
+    "bankReconciliation": {
+      "page": {
+        "title": "Bank reconciliation",
+        "subtitle": "MT940 / CAMT.053 statements matched to deposits, online payments and reversements.",
+        "import": "Import a statement",
+        "accountsError": "Accounts unavailable"
+      },
+      "kpi": {
+        "title": "Reconciliation indicators",
+        "unmatched": "Lines to match",
+        "overdue": "Overdue (> {days} d)",
+        "credits": "Unmatched credits",
+        "debits": "Unmatched debits",
+        "disputed": "Disputed",
+        "deposits": "Deposits in transit / discrepancy"
+      },
+      "tabs": {
+        "queue": "Queue ({n})",
+        "statements": "Statements"
+      },
+      "filters": {
+        "status": "Filter by status",
+        "all": "All",
+        "direction": "Filter by direction",
+        "allDirections": "Credits and debits",
+        "account": "Filter by account",
+        "allAccounts": "All accounts",
+        "search": "Search a line",
+        "searchPlaceholder": "Reference or description…"
+      },
+      "lineStatus": {
+        "unmatched": "To match",
+        "matched": "Matched",
+        "ignored": "Ignored",
+        "disputed": "Disputed"
+      },
+      "direction": {
+        "credit": "Credits",
+        "debit": "Debits"
+      },
+      "matchType": {
+        "deposit": "Deposit",
+        "gateway": "Online payment",
+        "reversement": "Reversement"
+      },
+      "format": {
+        "mt940": "MT940",
+        "camt053": "CAMT.053"
+      },
+      "lines": {
+        "title": "Lines ({n})",
+        "empty": "No line.",
+        "valueDate": "Value date",
+        "account": "Account",
+        "description": "Description",
+        "status": "Status",
+        "amount": "Amount",
+        "open": "Handle the line of {date} for {amount}",
+        "age": "{n} d ago",
+        "overdue": "Reconciliation delay exceeded"
+      },
+      "panel": {
+        "title": "Line handling",
+        "select": "Select a line to match it.",
+        "valueDate": "Value date",
+        "account": "Account",
+        "references": "References",
+        "description": "Description",
+        "decidedBy": "Decided by",
+        "automatic": "Automatic",
+        "note": "Justification",
+        "noteHint": "Required for every action, at least {min} characters.",
+        "noteMin": "At least {min} characters.",
+        "candidates": "Candidates",
+        "noCandidates": "No candidate: ignore the line (fees, interest…) or dispute it.",
+        "sameAmount": "same amount",
+        "otherAmount": "different amount",
+        "chooseCandidate": "Choose a candidate to match.",
+        "noAction": "Closed line: no action possible."
+      },
+      "actions": {
+        "match": "Match",
+        "ignore": "Ignore",
+        "dispute": "Dispute"
+      },
+      "statements": {
+        "title": "Statements ({n})",
+        "empty": "No statement imported.",
+        "reference": "Statement",
+        "account": "Account",
+        "period": "Period",
+        "balances": "Opening / closing balance",
+        "lines": "Movements",
+        "imported": "Imported",
+        "unmatched": "{n} to match"
+      },
+      "import": {
+        "title": "Import a bank statement",
+        "description": "MT940 file (.sta, .txt, .940) or CAMT.053 (.xml). Balances are checked and unambiguous lines are matched automatically.",
+        "file": "Statement file",
+        "fileHint": "{max} MB max.",
+        "submit": "Import",
+        "another": "Import another",
+        "close": "Close",
+        "summary": "{statements} statement(s), {lines} movement(s) imported, {matched} matched automatically.",
+        "continuityBroken": "{n} statement(s) do not chain with the previous closing balance: missing statement or bank error.",
+        "lines": "{n} movement(s)",
+        "continuity": {
+          "ok": "Continuity OK",
+          "broken": "Continuity broken",
+          "first": "First statement"
+        }
       }
     }
   },

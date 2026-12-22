@@ -193,6 +193,21 @@ PERMISSIONS = [
         "Aprobar o anular lotes de reversión (cuatro ojos: nunca el preparador)",
         True
     ),
+    # Bank deposits / statements (F4)
+    (
+        "treasury.prepare_deposit",
+        "treasury",
+        "prepare_deposit",
+        "Preparar y enviar depósitos bancarios del efectivo contado de su entidad",
+        True
+    ),
+    (
+        "treasury.import_statement",
+        "treasury",
+        "import_statement",
+        "Importar extractos bancarios (MT940 / CAMT.053)",
+        True
+    ),
 ]
 
 
@@ -228,6 +243,8 @@ ROLE_PERMISSIONS = {
         "treasury.view_reconciliation",
         # Statistics (for dashboard)
         "treasury_stat.view",
+        # Bank deposit of the counted cash (F4: cashier and/or supervisor)
+        "treasury.prepare_deposit",
     ],
 
     # -------------------------------------------------------------------------
@@ -288,5 +305,8 @@ ROLE_PERMISSIONS = {
         # Reversements (F3): a batch needs two different supervisors
         "treasury.prepare_reversement",
         "treasury.approve_reversement",
+        # Bank deposits and statements (F4)
+        "treasury.prepare_deposit",
+        "treasury.import_statement",
     ],
 }

@@ -10,6 +10,7 @@ import {
   cleanRateDisplay,
   cleanRatePercent,
   emptyBilletage,
+  expectsChecks,
   hoursSince,
   isoDay,
   parseCashQr,
@@ -125,5 +126,14 @@ describe('stats formatting', () => {
     expect(hoursSince(null, now)).toBeNull();
     expect(hoursSince('nope', now)).toBeNull();
     expect(isoDay(new Date(2026, 0, 5))).toBe('2026-01-05');
+  });
+});
+
+describe('expectsChecks (cheques no longer accepted, 2026-12-21)', () => {
+  it('only a counter drawer that holds cheques shows the cheque fields', () => {
+    expect(expectsChecks({ kind: 'counter', check_count: 0, expected_check: 0 })).toBe(false);
+    expect(expectsChecks({ kind: 'counter', check_count: 2, expected_check: 5000 })).toBe(true);
+    expect(expectsChecks({ kind: 'counter', check_count: 0, expected_check: 5000 })).toBe(true);
+    expect(expectsChecks({ kind: 'field', check_count: 1, expected_check: 100 })).toBe(false);
   });
 });

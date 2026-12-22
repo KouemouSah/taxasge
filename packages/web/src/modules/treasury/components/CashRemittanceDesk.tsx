@@ -28,7 +28,7 @@ import {
   useCashSupervisorActions,
 } from '../hooks/useCash';
 import type { CashKind, CashSessionStatus } from '../types/cash';
-import { parseCashQr, parseDenominations } from '../utils/cash';
+import { expectsChecks, parseCashQr, parseDenominations } from '../utils/cash';
 import { CashCountForm } from './CashCountForm';
 import { CashLoadError } from './CashLoadError';
 import { CashReasonForm } from './CashReasonForm';
@@ -192,7 +192,7 @@ export function CashRemittanceDesk() {
             <dl className="grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
               <div><dt className="text-xs text-muted-foreground">{t('fields.expected')}</dt><dd className="tabular-nums">{formatXAF(d.expected_cash_total, locale)}</dd></div>
               <div><dt className="text-xs text-muted-foreground">{t('fields.declared')}</dt><dd className="tabular-nums">{d.declared_cash === null ? '—' : formatXAF(d.declared_cash, locale)}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">{t('fields.checks')}</dt><dd className="tabular-nums">{d.check_count} · {formatXAF(d.expected_check, locale)}</dd></div>
+              {expectsChecks(d) && <div><dt className="text-xs text-muted-foreground">{t('fields.checks')}</dt><dd className="tabular-nums">{d.check_count} · {formatXAF(d.expected_check, locale)}</dd></div>}
               <div><dt className="text-xs text-muted-foreground">{t('fields.variance')}</dt><dd className={d.variance ? 'tabular-nums text-destructive' : 'tabular-nums'}>{d.variance === null ? '—' : formatXAF(d.variance, locale)}</dd></div>
             </dl>
 

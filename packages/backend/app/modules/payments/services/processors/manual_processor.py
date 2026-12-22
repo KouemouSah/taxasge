@@ -54,11 +54,12 @@ class ManualValidationProcessor(PaymentProcessorBase):
     processor_type = ProcessorType.MANUAL_VALIDATION
 
     def get_supported_methods(self) -> list[PaymentMethod]:
-        """Return payment methods that require manual validation."""
-        return [
-            PaymentMethod.CASH,
-            PaymentMethod.CHECK,
-        ]
+        """Manual methods ACCEPTED for new payments.
+
+        Cheques are excluded for every licence and service (decision
+        2026-12-21): never offered, refused at initiation. The enum value
+        stays for history (cash sessions, reports, receipts)."""
+        return [PaymentMethod.CASH]
 
     async def initiate(
         self,

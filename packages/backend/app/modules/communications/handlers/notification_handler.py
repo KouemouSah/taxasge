@@ -451,6 +451,27 @@ EVENT_NOTIFICATION_MAP: Dict[EventType, NotificationConfig] = {
         subject_key="notifications.reversement.overdue.subject",
         requires_user_prefs=False,
     ),
+    EventType.DEPOSIT_OVERDUE: NotificationConfig(
+        template_code="deposit_overdue",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.PUSH],
+        priority="high",
+        subject_key="notifications.treasury.deposit_overdue.subject",
+        requires_user_prefs=False,
+    ),
+    EventType.DEPOSIT_DISCREPANCY: NotificationConfig(
+        template_code="deposit_discrepancy",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.PUSH],
+        priority="high",
+        subject_key="notifications.treasury.deposit_discrepancy.subject",
+        requires_user_prefs=False,
+    ),
+    EventType.RECONCILIATION_BACKLOG: NotificationConfig(
+        template_code="reconciliation_backlog",
+        channels=[NotificationChannel.EMAIL, NotificationChannel.PUSH],
+        priority="high",
+        subject_key="notifications.treasury.reconciliation_backlog.subject",
+        requires_user_prefs=False,
+    ),
 
     # Field Mission Events
     EventType.MISSION_AGENT_ASSIGNED: NotificationConfig(
@@ -603,6 +624,9 @@ _TEMPLATE_TO_PUSH_TYPE: Dict[str, str] = {
     "reversement_to_approve": "REVERSEMENT_TO_APPROVE",
     "reversement_executed": "REVERSEMENT_EXECUTED",
     "reversement_overdue": "REVERSEMENT_OVERDUE",
+    "deposit_overdue": "DEPOSIT_OVERDUE",
+    "deposit_discrepancy": "DEPOSIT_DISCREPANCY",
+    "reconciliation_backlog": "RECONCILIATION_BACKLOG",
 }
 
 

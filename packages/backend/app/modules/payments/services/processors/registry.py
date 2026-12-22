@@ -198,6 +198,11 @@ class PaymentProcessorRegistry:
             "bank_name": first["name"] if first and len(providers) == 1 else None,
         }
 
+    def accepts_manual(self, method: PaymentMethod) -> bool:
+        """True when a manual method may be used for a NEW payment (flows
+        that queue counter payments without initiate_payment, e.g. batches)."""
+        return method in self._processors
+
     def get_methods_info(self) -> List[Dict]:
         """Manual methods only (no DB). Citizen screens use
         provider_service.citizen_methods_info, which adds ready routes."""

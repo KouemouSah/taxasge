@@ -21,7 +21,7 @@ import { formatXAF } from '@/core/utils/format';
 import { useArqueoDownload, useCashAgentActions, useCashCurrent, useCashSession } from '../hooks/useCash';
 import { cashApi } from '../services/cashApi';
 import type { CashKind, CashSession } from '../types/cash';
-import { emptyBilletage, parseDenominations, parsePieces, splitHours, hoursSince } from '../utils/cash';
+import { emptyBilletage, expectsChecks, parseDenominations, parsePieces, splitHours, hoursSince } from '../utils/cash';
 import { CashBilletageGrid, type CashTender } from './CashBilletageGrid';
 import { CashSessionLedger, CashStatusBadge } from './CashSessionLedger';
 import { CashLoadError } from './CashLoadError';
@@ -177,7 +177,7 @@ export function MyCashDrawer() {
           <dl className="grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
             <div><dt className="text-xs text-muted-foreground">{t('fields.float')}</dt><dd className="tabular-nums">{formatXAF(selected.opening_float, locale)}</dd></div>
             <div><dt className="text-xs text-muted-foreground">{t('fields.cash')}</dt><dd className="tabular-nums">{formatXAF(selected.expected_cash, locale)}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">{t('fields.checks')}</dt><dd className="tabular-nums">{selected.check_count} · {formatXAF(selected.expected_check, locale)}</dd></div>
+            {expectsChecks(selected) && <div><dt className="text-xs text-muted-foreground">{t('fields.checks')}</dt><dd className="tabular-nums">{selected.check_count} · {formatXAF(selected.expected_check, locale)}</dd></div>}
             <div><dt className="text-xs text-muted-foreground">{t('fields.payments')}</dt><dd className="tabular-nums">{selected.payments_count}</dd></div>
           </dl>
         )}
@@ -213,7 +213,7 @@ export function MyCashDrawer() {
               expectedCash={expectedCash}
               expectedCheck={selected.expected_check}
               expectedCheckCount={selected.check_count}
-              allowChecks={selected.kind === 'counter'}
+              allowChecks={expectsChecks(selected)}
               disabled={remit.isPending}
             />
             <Button type="submit" disabled={remit.isPending}>

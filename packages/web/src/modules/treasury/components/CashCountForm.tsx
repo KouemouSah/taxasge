@@ -1,6 +1,7 @@
 /**
  * Supervisor count / recount of a remitted drawer (phase E): billetage grid
- * (+ checks for a counter drawer) and an optional note. Booked when the
+ * (+ checks for a counter drawer that holds some — cheques are no longer
+ * accepted since 2026-12-21) and an optional note. Booked when the
  * count matches the expected amount, else the drawer goes to discrepancy.
  */
 
@@ -15,7 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel } from '@/components/ui/form';
 import { useCashSupervisorActions } from '../hooks/useCash';
 import type { CashDenominations, CashSessionDetail } from '../types/cash';
-import { emptyBilletage } from '../utils/cash';
+import { emptyBilletage, expectsChecks } from '../utils/cash';
 import { CashBilletageGrid, type CashTender } from './CashBilletageGrid';
 
 const emptyTender = (): CashTender => ({ billetage: emptyBilletage(), checkCount: 0, checkTotal: 0 });
@@ -67,7 +68,7 @@ export function CashCountForm({ detail, denominations }: { detail: CashSessionDe
           expectedCash={detail.expected_cash_total}
           expectedCheck={detail.expected_check}
           expectedCheckCount={detail.check_count}
-          allowChecks={detail.kind === 'counter'}
+          allowChecks={expectsChecks(detail)}
           disabled={count.isPending}
         />
         <FormField

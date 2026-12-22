@@ -357,6 +357,19 @@ class EventType(str, Enum):
     """An approved batch exceeds the execution deadline — treasury approvers"""
 
     # ==========================================================================
+    # BANK DEPOSITS / RECONCILIATION (phase F4)
+    # ==========================================================================
+
+    DEPOSIT_OVERDUE = "treasury.deposit.overdue"
+    """Booked cash not deposited within the deadline — site supervisors"""
+
+    DEPOSIT_DISCREPANCY = "treasury.deposit.discrepancy"
+    """The bank credited another amount than the deposit — reconcilers"""
+
+    RECONCILIATION_BACKLOG = "treasury.reconciliation.backlog"
+    """Old unmatched statement lines / unconfirmed deposits — reconcilers"""
+
+    # ==========================================================================
     # FIELD MISSION EVENTS
     # ==========================================================================
 

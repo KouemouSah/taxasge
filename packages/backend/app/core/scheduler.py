@@ -96,6 +96,13 @@ class InternalScheduler:
                 settings.SCHEDULER_DAILY_INTERVAL,
             ),
             (
+                # Phase F4 — bank deposits / reconciliation: booked cash not
+                # deposited (per entity), backlog digest (once a day each).
+                "bank-reconciliation-daily",
+                self._bank_reconciliation_daily,
+                settings.SCHEDULER_DAILY_INTERVAL,
+            ),
+            (
                 # Phase E5 — cash sessions: late remittances (once per session
                 # per day), unresolved discrepancy escalation, stale empty
                 # sessions. Thresholds are hours → hourly run.
@@ -536,6 +543,37 @@ class InternalScheduler:
             finally:
                 await db.execute(
                     "SELECT pg_advisory_unlock(hashtext('reversement-monthly'))"
+                )
+            return stats if any(stats.values()) else None
+
+    async def _bank_reconciliation_daily(self):
+        """One instance at a time (session advisory lock); alerts are also
+        deduplicated per day (treasury_alert_log)."""
+        from app.database.connection import db_manager
+        from app.modules.payments.services.bank_reconciliation_service import (
+            BankReconciliationService,
+        )
+        from app.modules.payments.services.deposit_service import DepositService
+
+        async with db_manager.get_connection() as db:
+            got = await db.fetchval(
+                "SELECT pg_try_advisory_lock(hashtext('bank-reconciliation-daily'))"
+            )
+            if not got:
+                return None
+            try:
+                stats = {
+                    "deposit_overdue": await DepositService.overdue_alerts(db),
+                    "backlog": await BankReconciliationService.backlog_alert(db),
+                }
+            except Exception as e:
+                if "does not exist" in str(e):
+                    return None  # migration 364 not applied yet
+                logger.error(f"Bank reconciliation job failed: {e}")
+                return None
+            finally:
+                await db.execute(
+                    "SELECT pg_advisory_unlock(hashtext('bank-reconciliation-daily'))"
                 )
             return stats if any(stats.values()) else None
 
