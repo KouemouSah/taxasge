@@ -68,9 +68,18 @@ class DeviceCredentialService:
 
     # ------------------------------------------------------------ issue
     async def issue(
-        self, user_id: str, device_label: Optional[str], ip_address: Optional[str],
+        self,
+        user_id: str,
+        device_label: Optional[str],
+        ip_address: Optional[str],
+        verified_password_hash: str,
     ) -> IssuedCredential:
-        """Create a credential for an already re-authenticated user."""
+        """Create a credential for a user whose password was just re-checked.
+
+        ``verified_password_hash`` is the hash the caller verified. It is
+        compared again under the user row lock: a password change, suspension
+        or forced-change flag landing between the check and this insert
+        refuses the issuance (no credential outliving the password)."""
         secret = secrets.token_urlsafe(SECRET_BYTES)
         now = datetime.now(timezone.utc)
         expires_at = now + timedelta(days=TTL_DAYS)
@@ -78,9 +87,19 @@ class DeviceCredentialService:
         async with self.db.get_connection() as conn:
             async with conn.transaction():
                 await conn.execute("SET LOCAL lock_timeout = '3s'")
-                # Serialise concurrent enrolments of one user (cap stays exact).
-                await conn.execute(
-                    "SELECT id FROM users WHERE id = $1::uuid FOR UPDATE", user_id)
+                # Serialise concurrent enrolments of one user (cap stays exact)
+                # and re-check the account under the lock (TOCTOU).
+                current = await conn.fetchrow(
+                    """SELECT password_hash, status::text AS status, password_must_change
+                         FROM users WHERE id = $1::uuid FOR UPDATE""",
+                    user_id,
+                )
+                if current is None:
+                    raise DeviceCredentialError("UNKNOWN_USER")
+                if current["password_hash"] != verified_password_hash:
+                    raise DeviceCredentialError("PASSWORD_CHANGED")
+                if current["status"] != "active" or current["password_must_change"]:
+                    raise DeviceCredentialError("ACCOUNT_NOT_ACTIVE")
                 # Keep at most MAX_ACTIVE - 1 before the insert: revoke the oldest.
                 await conn.execute(
                     """

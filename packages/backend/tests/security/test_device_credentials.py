@@ -41,9 +41,14 @@ CRED_ID = uuid.uuid4()
 
 
 # ------------------------------------------------------------------ fakes
+HASH = "$2b$12$current"
+
+
 class FakeConn:
-    def __init__(self, row=None):
+    def __init__(self, row=None, user=None):
         self.row = row
+        self.user = user if user is not None else {
+            "password_hash": HASH, "status": "active", "password_must_change": False}
         self.calls = []
 
     async def execute(self, sql, *args):
@@ -52,6 +57,8 @@ class FakeConn:
 
     async def fetchrow(self, sql, *args):
         self.calls.append((" ".join(sql.split()), args))
+        if "FROM users WHERE id = $1::uuid FOR UPDATE" in " ".join(sql.split()):
+            return self.user
         return self.row
 
     async def fetchval(self, sql, *args):
@@ -98,7 +105,7 @@ def _revocations(conn):
 @pytest.mark.asyncio
 async def test_issue_stores_only_the_hash_of_a_256_bit_secret():
     conn = FakeConn()
-    issued = await DeviceCredentialService(FakeDB(conn)).issue(USER_ID, "  Pixel 8  ", "10.0.0.1")
+    issued = await DeviceCredentialService(FakeDB(conn)).issue(USER_ID, "  Pixel 8  ", "10.0.0.1", HASH)
 
     assert len(issued.device_token) == 43  # token_urlsafe(32)
     insert = next(a for s, a in conn.calls if s.startswith("INSERT INTO device_credentials"))
@@ -113,7 +120,7 @@ async def test_issue_stores_only_the_hash_of_a_256_bit_secret():
 @pytest.mark.asyncio
 async def test_issue_locks_user_and_caps_active_credentials():
     conn = FakeConn()
-    await DeviceCredentialService(FakeDB(conn)).issue(USER_ID, None, None)
+    await DeviceCredentialService(FakeDB(conn)).issue(USER_ID, None, None, HASH)
     sqls = [s for s, _ in conn.calls]
     lock_i = next(i for i, s in enumerate(sqls) if "FROM users WHERE id = $1::uuid FOR UPDATE" in s)
     cap_i = next(i for i, s in enumerate(sqls) if "revoked_reason = 'replaced'" in s)
@@ -126,9 +133,25 @@ async def test_issue_locks_user_and_caps_active_credentials():
 @pytest.mark.asyncio
 async def test_two_issues_never_share_a_secret():
     svc = DeviceCredentialService(FakeDB(FakeConn()))
-    a = await svc.issue(USER_ID, None, None)
-    b = await svc.issue(USER_ID, None, None)
+    a = await svc.issue(USER_ID, None, None, HASH)
+    b = await svc.issue(USER_ID, None, None, HASH)
     assert a.device_token != b.device_token
+
+
+@pytest.mark.parametrize("user,code", [
+    ({"password_hash": "$2b$12$changed", "status": "active", "password_must_change": False}, "PASSWORD_CHANGED"),
+    ({"password_hash": HASH, "status": "suspended", "password_must_change": False}, "ACCOUNT_NOT_ACTIVE"),
+    ({"password_hash": HASH, "status": "active", "password_must_change": True}, "ACCOUNT_NOT_ACTIVE"),
+])
+@pytest.mark.asyncio
+async def test_issue_rechecks_the_account_under_the_lock(user, code):
+    """A password change / suspension between the check and the insert wins."""
+    conn = FakeConn(user=user)
+    with pytest.raises(DeviceCredentialError) as exc:
+        await DeviceCredentialService(FakeDB(conn)).issue(USER_ID, None, None, HASH)
+    assert exc.value.code == code
+    assert not any(s.startswith("INSERT INTO device_credentials") for s, _ in conn.calls)
+    assert not any("'replaced'" in s for s, _ in conn.calls)
 
 
 # ------------------------------------------------------------ authenticate
@@ -286,7 +309,7 @@ async def test_enroll_with_current_password_issues():
     with p:
         out = await svc.enroll_device(USER_ID, "good", "Pixel", ip_address="1.2.3.4")
     assert out is issued
-    fake.issue.assert_awaited_once_with(USER_ID, "Pixel", "1.2.3.4")
+    fake.issue.assert_awaited_once_with(USER_ID, "Pixel", "1.2.3.4", "$2b$12$hash")
     svc.user_repo.reset_failed_login.assert_awaited_once()
 
 

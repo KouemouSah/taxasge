@@ -347,7 +347,8 @@ class AuthService:
             ))
             raise DeviceCredentialError("INVALID_PASSWORD")
         await self.user_repo.reset_failed_login(user_id)
-        issued = await get_device_credential_service().issue(user_id, device_label, ip_address)
+        issued = await get_device_credential_service().issue(
+            user_id, device_label, ip_address, user_data["password_hash"])
         _safe_create_task(self._audit_auth_event(
             action="DEVICE_ENROLLED", user_id=user_id,
             ip_address=ip_address, user_agent=user_agent,
