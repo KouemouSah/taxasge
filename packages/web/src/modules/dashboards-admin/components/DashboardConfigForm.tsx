@@ -67,7 +67,7 @@ export function DashboardConfigForm({ config }: Props) {
       looker_report_id: z.string().or(z.literal('')).optional().nullable(),
       looker_page_id: z.string().or(z.literal('')).optional().nullable(),
       grafana_dashboard_uid: z.string().or(z.literal('')).optional().nullable(),
-      grafana_org_id: z.coerce.number().int().min(1).max(999),
+      grafana_org_id: z.coerce.number<number>().int().min(1).max(999),
       is_active: z.boolean(),
     })
     .superRefine((data, ctx) => {
@@ -105,7 +105,7 @@ export function DashboardConfigForm({ config }: Props) {
 
   type FormValues = z.infer<typeof schema>
 
-  const form = useForm<FormValues>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: {
       provider: config.provider,

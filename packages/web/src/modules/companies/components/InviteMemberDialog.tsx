@@ -12,6 +12,7 @@
 import * as React from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import type { z } from 'zod';
 import {
   Dialog,
   DialogContent,
@@ -59,7 +60,7 @@ export function InviteMemberDialog({
     reset,
     setValue,
     watch,
-  } = useForm<AddMemberInput>({
+  } = useForm<z.input<typeof addMemberSchema>, unknown, z.output<typeof addMemberSchema>>({
     resolver: zodResolver(addMemberSchema),
     defaultValues: {
       memberUserId: '',
@@ -200,7 +201,7 @@ export function InviteMemberByEmailDialog({
     reset,
     setValue,
     watch,
-  } = useForm<InviteMemberInput>({
+  } = useForm<z.input<typeof inviteMemberSchema>, unknown, z.output<typeof inviteMemberSchema>>({
     resolver: zodResolver(inviteMemberSchema),
     defaultValues: {
       email: '',

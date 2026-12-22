@@ -56,7 +56,7 @@ export default function MinistryDebtPage() {
   const [debt, setDebt] = useState<CompanyDebtResponse | null>(null)
   const [debtLoading, setDebtLoading] = useState(false)
   const [error, setError] = useState('')
-  const debounceRef = useRef<NodeJS.Timeout>()
+  const debounceRef = useRef<NodeJS.Timeout | undefined>(undefined)
   const seqRef = useRef(0)
 
   const doLookup = useCallback(async (q: string) => {

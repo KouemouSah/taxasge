@@ -43,7 +43,7 @@ export default function OMSQueueCompletedPage() {
   const [page, setPage] = useState(1)
   const PAGE_SIZE = 20
 
-  const debounceRef = useRef<NodeJS.Timeout>()
+  const debounceRef = useRef<NodeJS.Timeout | undefined>(undefined)
   const seqRef = useRef(0)
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')

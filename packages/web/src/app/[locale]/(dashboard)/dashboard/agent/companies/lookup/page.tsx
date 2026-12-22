@@ -45,7 +45,7 @@ export default function ONRCLookupPage() {
   const [loading, setLoading] = useState(false)
   const [searched, setSearched] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const debounceRef = useRef<NodeJS.Timeout>()
+  const debounceRef = useRef<NodeJS.Timeout | undefined>(undefined)
   const seqRef = useRef(0)
 
   // Recent searches (localStorage)

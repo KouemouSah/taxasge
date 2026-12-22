@@ -62,7 +62,7 @@ export function BankAccountForm({ entities, banks, production, pending, onSubmit
       path: ['is_primary_reversement'],
     });
   type Values = z.infer<typeof schema>;
-  const form = useForm<Values>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: {
       entity_code: '',

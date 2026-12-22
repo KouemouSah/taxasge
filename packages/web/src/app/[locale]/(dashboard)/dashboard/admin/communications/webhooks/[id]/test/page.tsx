@@ -1,4 +1,5 @@
-'use client'
+'use client';
+import { use } from "react";
 
 import { useWebhook } from '@/modules/communications/hooks/useWebhooks'
 import { WebhookTestDialog } from '@/modules/communications/components'
@@ -8,13 +9,14 @@ import { Badge } from '@/components/ui/badge'
 import { ExternalLink } from 'lucide-react'
 
 interface TestWebhookPageProps {
-  params: {
+  params: Promise<{
     locale: string
     id: string
-  }
+  }>
 }
 
-export default function TestWebhookPage({ params }: TestWebhookPageProps) {
+export default function TestWebhookPage(props: TestWebhookPageProps) {
+  const params = use(props.params);
   const webhookId = parseInt(params.id, 10)
   const { data: webhook, isLoading, error } = useWebhook(webhookId)
 

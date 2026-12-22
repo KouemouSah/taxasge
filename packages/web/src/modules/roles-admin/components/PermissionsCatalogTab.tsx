@@ -60,7 +60,7 @@ export function PermissionsCatalogTab() {
   const [criticalFilter, setCriticalFilter] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'grouped' | 'list'>('grouped');
   const [currentPage, setCurrentPage] = useState(1);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Debounce search (300ms)
   useEffect(() => {

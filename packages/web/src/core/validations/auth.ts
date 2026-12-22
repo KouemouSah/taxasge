@@ -39,7 +39,7 @@ export const registerSchema = z.object({
     .length(9, 'Le numéro doit contenir exactement 9 chiffres'),
   role: z
     .enum(['citizen', 'business'], {
-      errorMap: () => ({ message: 'Rôle invalide' }),
+      error: 'Rôle invalide',
     })
     .default('citizen'),
   verification_code: z.string().min(6, 'Code de vérification requis'),

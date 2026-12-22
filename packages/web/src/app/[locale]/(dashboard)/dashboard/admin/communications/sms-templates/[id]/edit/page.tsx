@@ -1,4 +1,5 @@
-'use client'
+'use client';
+import { use } from "react";
 
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
@@ -13,13 +14,14 @@ import type { SmsTemplateCreate, SmsTemplateUpdate } from '@/modules/communicati
 import { Skeleton } from '@/components/ui/skeleton'
 
 interface PageProps {
-  params: {
+  params: Promise<{
     locale: string
     id: string
-  }
+  }>
 }
 
-export default function EditSmsTemplatePage({ params }: PageProps) {
+export default function EditSmsTemplatePage(props: PageProps) {
+  const params = use(props.params);
   const router = useRouter()
   const locale = useLocale()
   const t = useTranslations('communications.smsTemplates')

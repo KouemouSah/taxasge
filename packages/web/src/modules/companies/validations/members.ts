@@ -18,7 +18,7 @@ export const addMemberSchema = z.object({
   role: z.enum(
     ['company_owner', 'company_admin', 'company_accountant', 'company_member'],
     {
-      errorMap: () => ({ message: 'Invalid role selected' }),
+      error: 'Invalid role selected',
     }
   ),
 })
@@ -32,7 +32,7 @@ export const inviteMemberSchema = z.object({
   role: z.enum(
     ['company_owner', 'company_admin', 'company_accountant', 'company_member'],
     {
-      errorMap: () => ({ message: 'Invalid role selected' }),
+      error: 'Invalid role selected',
     }
   ),
   message: z.string().max(500, 'Message too long (max 500 characters)').optional(),
@@ -45,7 +45,7 @@ export const updateMemberRoleSchema = z.object({
   role: z.enum(
     ['company_owner', 'company_admin', 'company_accountant', 'company_member'],
     {
-      errorMap: () => ({ message: 'Invalid role selected' }),
+      error: 'Invalid role selected',
     }
   ),
 })

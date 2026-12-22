@@ -1,11 +1,13 @@
-'use client'
+'use client';
+import { use } from "react";
 
 import { SmsTemplateList } from '@/modules/communications/components/SmsTemplateList'
 
 interface PageProps {
-  params: { locale: string }
+  params: Promise<{ locale: string }>
 }
 
-export default function SmsTemplatesPage({ params }: PageProps) {
+export default function SmsTemplatesPage(props: PageProps) {
+  const params = use(props.params);
   return <SmsTemplateList locale={params.locale} />
 }

@@ -64,7 +64,7 @@ export function ForcedPasswordChange({ challenge, onSuccess, onCancel }: Props) 
     .refine(v => v.confirm === v.password, { path: ['confirm'], message: t('mismatch') })
   type Values = z.infer<typeof schema>
 
-  const form = useForm<Values>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { code: '', password: '', confirm: '' },
     mode: 'onTouched',

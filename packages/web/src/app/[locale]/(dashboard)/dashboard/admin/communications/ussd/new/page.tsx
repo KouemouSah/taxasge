@@ -62,7 +62,7 @@ function MenuBuilder({ value, onChange }: { value: MenuNode[]; onChange: (v: Men
 
 const menuActionTypes = ['balance', 'payment', 'tax_info', 'service_search', 'declaration_status', 'support', 'custom'] as const
 
-const menuNodeSchema: z.ZodType<MenuNode> = z.object({
+const menuNodeSchema: z.ZodType<MenuNode, MenuNode> = z.object({
   id: z.string(),
   titleEs: z.string(),
   titleFr: z.string().optional(),
@@ -74,7 +74,7 @@ const menuNodeSchema: z.ZodType<MenuNode> = z.object({
     labelEn: z.string().optional(),
     nextMenu: z.string().optional(),
     action: z.enum(menuActionTypes).optional(),
-    actionParams: z.record(z.unknown()).optional(),
+    actionParams: z.record(z.string(), z.unknown()).optional(),
   })),
   isRoot: z.boolean().optional(),
   parentMenu: z.string().optional(),
@@ -96,7 +96,7 @@ export default function NewUssdConfigPage() {
   const { data: operators } = useUssdOperators()
   const createMutation = useCreateUssdConfig()
 
-  const form = useForm<z.infer<typeof formSchema>>({
+  const form = useForm<z.input<typeof formSchema>, unknown, z.output<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       operatorName: 'getesa',

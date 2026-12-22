@@ -114,7 +114,7 @@ export function GEMapSVG({ data, colorBy, selected, onSelect }: GEMapProps) {
 
   const DEFAULT_VB = `350 0 ${GNQ_SVG_WIDTH - 300} ${GNQ_SVG_HEIGHT - 280}`
   const [animatedVB, setAnimatedVB] = useState(DEFAULT_VB)
-  const animRef = useRef<number>()
+  const animRef = useRef<number | undefined>(undefined)
 
   // Map DB provincia name → data
   const dataMap = useMemo(() => {

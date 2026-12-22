@@ -167,7 +167,7 @@ const workflowMappingSchema = z.object({
     .string()
     .min(1, 'Menu icon is required')
     .max(50, 'Icon must be at most 50 characters'),
-  display_order: z.coerce.number().int().min(0).default(0),
+  display_order: z.coerce.number<number>().int().min(0).default(0),
   include_pending: z.boolean().default(true),
   include_validation: z.boolean().default(true),
   include_appointments: z.boolean().default(false),
@@ -317,7 +317,7 @@ export function WorkflowMappingForm({
     return Math.max(...existingMappings.map((m) => m.display_order)) + 1;
   }, [existingMappings]);
 
-  const form = useForm<WorkflowMappingFormValues>({
+  const form = useForm<z.input<typeof workflowMappingSchema>, unknown, z.output<typeof workflowMappingSchema>>({
     resolver: zodResolver(workflowMappingSchema),
     defaultValues: {
       workflow_pattern: mapping?.workflow_pattern ?? '',

@@ -78,10 +78,10 @@ const webhookSchema = z.object({
   }),
   payloadTemplateJson: z.string().optional(),
   retryConfig: z.object({
-    maxRetries: z.coerce.number().min(0).max(10),
-    retryDelaySeconds: z.coerce.number().min(1).max(3600),
+    maxRetries: z.coerce.number<number>().min(0).max(10),
+    retryDelaySeconds: z.coerce.number<number>().min(1).max(3600),
   }),
-  timeoutSeconds: z.coerce.number().min(1).max(300),
+  timeoutSeconds: z.coerce.number<number>().min(1).max(300),
   events: z.array(z.string()),
   isActive: z.boolean(),
 })
@@ -106,7 +106,7 @@ export function WebhookForm({ webhook, locale }: WebhookFormProps) {
   const createMutation = useCreateWebhook()
   const updateMutation = useUpdateWebhook()
 
-  const form = useForm<WebhookFormData>({
+  const form = useForm<z.input<typeof webhookSchema>, unknown, z.output<typeof webhookSchema>>({
     resolver: zodResolver(webhookSchema),
     defaultValues: {
       name: webhook?.name || '',

@@ -87,7 +87,7 @@ export function NotificationTemplateForm({ template, locale, mode }: Notificatio
     watch,
     setValue,
     formState: { errors, isSubmitting },
-  } = useForm<FormData>({
+  } = useForm<z.input<typeof notificationTemplateSchema>, unknown, z.output<typeof notificationTemplateSchema>>({
     resolver: zodResolver(notificationTemplateSchema),
     defaultValues: template
       ? {

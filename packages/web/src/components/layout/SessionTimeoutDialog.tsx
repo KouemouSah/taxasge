@@ -23,9 +23,9 @@ export function SessionTimeoutDialog() {
   const [showWarning, setShowWarning] = useState(false);
   const [countdown, setCountdown] = useState(300); // 5 min in seconds
   const lastActivityRef = useRef(Date.now());
-  const warningTimerRef = useRef<ReturnType<typeof setTimeout>>();
-  const logoutTimerRef = useRef<ReturnType<typeof setTimeout>>();
-  const countdownRef = useRef<ReturnType<typeof setInterval>>();
+  const warningTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const logoutTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const countdownRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const pathname = usePathname();
   const t = useTranslations('dashboard');
 
