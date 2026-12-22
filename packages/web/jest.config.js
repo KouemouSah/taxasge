@@ -28,5 +28,16 @@ const customJestConfig = {
   ],
 }
 
+// next-intl 4 / use-intl ship ESM only: let SWC transform them (and only
+// them) instead of the blanket node_modules exclusion next/jest sets.
+const ESM_PACKAGES = ['next-intl', 'use-intl', 'intl-messageformat', '@formatjs', 'icu-minify', '@schummar/icu-type-parser']
+
 // createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async
-module.exports = createJestConfig(customJestConfig)
+module.exports = async () => {
+  const config = await createJestConfig(customJestConfig)()
+  config.transformIgnorePatterns = [
+    `/node_modules/(?!(${ESM_PACKAGES.join('|')})/)`,
+    '^.+\\.module\\.(css|sass|scss)$',
+  ]
+  return config
+}

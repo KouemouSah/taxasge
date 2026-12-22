@@ -2,20 +2,22 @@
 # TaxasGE Frontend - Production Dockerfile for Cloud Run
 # =============================================================================
 # Multi-stage build for optimized Next.js SSR deployment
-# Base: Node.js 20 Alpine (matches engines requirement in package.json)
+# Base: Node.js 22 Alpine (matches engines requirement in package.json)
 # =============================================================================
 
-FROM node:20-alpine AS base
+FROM node:22-alpine AS base
 
 # Install dependencies only when needed
 FROM base AS deps
 WORKDIR /app
 
-# Install dependencies based on package manager
-# Note: Using npm install instead of npm ci because this package is part of a
-# monorepo with npm workspaces, which keeps package-lock.json at the root level
-COPY package.json ./
-RUN npm install --legacy-peer-deps
+# Install exactly what packages/web/package-lock.json pins (versions +
+# sha512 integrity, incl. the SheetJS CDN tarball and the postcss override).
+# The build context is packages/web, so this standalone lockfile (not the
+# monorepo root one) is what ships; CI keeps it in sync with package.json
+# (`npm ci` fails on drift) and audits it.
+COPY package.json package-lock.json ./
+RUN npm ci --legacy-peer-deps --no-audit --no-fund
 
 # =============================================================================
 # Build stage

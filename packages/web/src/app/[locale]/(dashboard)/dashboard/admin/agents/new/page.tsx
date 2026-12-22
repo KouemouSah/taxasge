@@ -83,7 +83,7 @@ const agentSchema = z.object({
   preferred_language: z.enum(['es', 'fr', 'en']).default('es'),
   // Organization
   agent_type: z.nativeEnum(AgentType),
-  ministry_id: z.coerce.number().int().positive().optional(),
+  ministry_id: z.coerce.number<number>().int().positive().optional(),
   entity_id: z.string().uuid().optional().or(z.literal('')),
   entity_location_id: z.string().uuid().optional().nullable().or(z.literal('ALL_SITES')).or(z.literal('')),
   // Role
@@ -95,7 +95,7 @@ const agentSchema = z.object({
   can_reassign: z.boolean().default(false),
   // Approval
   can_approve_unlimited: z.boolean().default(false),
-  max_approval_amount: z.coerce.number().positive().optional(),
+  max_approval_amount: z.coerce.number<number>().positive().optional(),
   // Schedule
   working_hours_start: z.string().optional(),
   working_hours_end: z.string().optional(),
@@ -156,7 +156,7 @@ export default function CreateAgentPage() {
   const [pendingSubmitData, setPendingSubmitData] = useState<AgentFormData | null>(null);
 
   // --- Forms ---
-  const adminForm = useForm<AdminFormData>({
+  const adminForm = useForm<z.input<typeof adminSchema>, unknown, z.output<typeof adminSchema>>({
     resolver: zodResolver(adminSchema),
     defaultValues: {
       email: '',
@@ -167,7 +167,7 @@ export default function CreateAgentPage() {
     },
   });
 
-  const agentForm = useForm<AgentFormData>({
+  const agentForm = useForm<z.input<typeof agentSchema>, unknown, z.output<typeof agentSchema>>({
     resolver: zodResolver(agentSchema),
     defaultValues: {
       email: '',

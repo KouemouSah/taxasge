@@ -79,7 +79,7 @@ export default function FieldDashboardPage() {
   const [page, setPage] = useState(1)
 
   // Debounce search
-  const debounceRef = useRef<NodeJS.Timeout>()
+  const debounceRef = useRef<NodeJS.Timeout | undefined>(undefined)
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => {

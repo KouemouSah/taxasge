@@ -1,4 +1,5 @@
-'use client'
+'use client';
+import { use } from "react";
 
 import { useWebhook } from '@/modules/communications/hooks/useWebhooks'
 import { WebhookForm } from '@/modules/communications/components'
@@ -6,13 +7,14 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Card, CardContent } from '@/components/ui/card'
 
 interface EditWebhookPageProps {
-  params: {
+  params: Promise<{
     locale: string
     id: string
-  }
+  }>
 }
 
-export default function EditWebhookPage({ params }: EditWebhookPageProps) {
+export default function EditWebhookPage(props: EditWebhookPageProps) {
+  const params = use(props.params);
   const webhookId = parseInt(params.id, 10)
   const { data: webhook, isLoading, error } = useWebhook(webhookId)
 

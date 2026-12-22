@@ -38,11 +38,12 @@ env:
   ZIZMOR_VERSION: '1.33.1'
   PIP_AUDIT_VERSION: '2.10.1'
   # Ratchets measured 2026-12-16 — lower them when fixed, never raise them.
-  # 2026-12-16 deps PR: 4/26 -> 1/12. Left: next 14 EOL (critical, fix = Next 15.5
-  # major; image optimizer disabled meanwhile), firebase 13, sharp 0.35, zod 4,
-  # next-pwa/workbox (majors), xlsx (no upstream fix).
-  NPM_PROD_MAX_CRITICAL: '1'
-  NPM_PROD_MAX_HIGH: '12'
+  # 2026-12-16 deps PR: 4/26 -> 1/12. 2026-12-22 phase 6 (Next 15.5, React 19,
+  # zod 4, next-intl 4, SheetJS 0.20.3, sharp 0.35, unused firebase/next-pwa
+  # removed): 1/12 -> 0/0. Left: 5 moderate, build-time only (Sentry webpack
+  # plugin -> glob/minimatch; fix = @sentry/nextjs 11 major).
+  NPM_PROD_MAX_CRITICAL: '0'
+  NPM_PROD_MAX_HIGH: '0'
   PIP_MAX_VULNS: '0'       # was 17 (starlette x7, python-jose, ecdsa): fastapi 0.168 / starlette 1.x, jose removed
   STAGING_BACKEND: https://taxasge-backend-staging-xrlbgdr5eq-uc.a.run.app
   STAGING_FRONTEND: https://taxasge-frontend-staging-xrlbgdr5eq-uc.a.run.app
@@ -118,16 +119,37 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '20'
-      - name: Audit lockfile (no install)
+          node-version: '22'
+      - name: Audit lockfiles (no install)
         shell: bash
         run: |
-          npm audit --omit=dev --json > audit.json || true
-          read -r CRIT HIGH TOTAL < <(python3 -c "import json;m=json.load(open('audit.json'))['metadata']['vulnerabilities'];print(m['critical'],m['high'],m['total'])")
-          echo "npm prod: critical=$CRIT (max $NPM_PROD_MAX_CRITICAL) high=$HIGH (max $NPM_PROD_MAX_HIGH) total=$TOTAL" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$CRIT" -gt "$NPM_PROD_MAX_CRITICAL" ] || [ "$HIGH" -gt "$NPM_PROD_MAX_HIGH" ]; then
-            echo "::error::npm production vulnerabilities increased"; exit 1
-          fi
+          # Two lockfiles: the monorepo root one (CI tests) and
+          # packages/web/package-lock.json (what the web Docker image installs,
+          # build context = packages/web). Each is audited outside the
+          # workspace so npm does not fall back to the root lockfile.
+          fail=0
+          for lock in package-lock.json packages/web/package-lock.json; do
+            dir=$(mktemp -d)
+            cp "$(dirname "$lock")/package.json" "$lock" "$dir/"
+            (cd "$dir" && npm audit --omit=dev --json > audit.json) || true
+            read -r CRIT HIGH TOTAL < <(python3 -c "import json,sys;m=json.load(open(sys.argv[1]))['metadata']['vulnerabilities'];print(m['critical'],m['high'],m['total'])" "$dir/audit.json")
+            echo "npm prod [$lock]: critical=$CRIT (max $NPM_PROD_MAX_CRITICAL) high=$HIGH (max $NPM_PROD_MAX_HIGH) total=$TOTAL" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$CRIT" -gt "$NPM_PROD_MAX_CRITICAL" ] || [ "$HIGH" -gt "$NPM_PROD_MAX_HIGH" ]; then
+              echo "::error file=$lock::npm production vulnerabilities above the ratchet"; fail=1
+            fi
+          done
+          exit $fail
+
+      - name: Web image lockfile is in sync with package.json
+        shell: bash
+        run: |
+          # The web Dockerfile runs `npm ci` on packages/web/package-lock.json;
+          # npm ci refuses a lockfile that no longer matches package.json, so
+          # a dependency bump that forgets this lockfile fails here, not at
+          # deploy time.
+          dir=$(mktemp -d)
+          cp packages/web/package.json packages/web/package-lock.json "$dir/"
+          cd "$dir" && npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
 
   pip-audit:
     name: pip-audit (backend, ratchet)

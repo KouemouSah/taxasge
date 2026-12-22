@@ -49,7 +49,7 @@ export default function OMSLicensesPage() {
   const [search, setSearch] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const seqRef = useRef(0)
-  const debounceRef = useRef<NodeJS.Timeout>()
+  const debounceRef = useRef<NodeJS.Timeout | undefined>(undefined)
   const PAGE_SIZE = 20
 
   const fetchAll = useCallback(async () => {

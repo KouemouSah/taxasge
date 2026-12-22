@@ -98,12 +98,12 @@ import { getAuthData } from '@/core/auth/storage';
 const profileSchema = z.object({
   agent_type: z.nativeEnum(AgentType),
   is_supervisor: z.boolean(),
-  ministry_id: z.coerce.number().int().positive().optional().nullable(),
+  ministry_id: z.coerce.number<number>().int().positive().optional().nullable(),
   entity_id: z.string().uuid().optional().nullable().or(z.literal('')),
   entity_location_id: z.string().uuid().optional().nullable().or(z.literal('ALL_SITES')).or(z.literal('')),
   rbac_role_id: z.string().uuid().optional().nullable().or(z.literal('')),
   can_approve_unlimited: z.boolean(),
-  max_approval_amount: z.coerce.number().positive().optional().nullable(),
+  max_approval_amount: z.coerce.number<number>().positive().optional().nullable(),
   can_escalate: z.boolean(),
   can_assign_tasks: z.boolean(),
   can_reassign: z.boolean(),
@@ -187,7 +187,7 @@ export default function AgentDetailPage() {
   const reactivateMutation = useReactivateAgent();
 
   // --- Form ---
-  const form = useForm<ProfileFormData>({
+  const form = useForm<z.input<typeof profileSchema>, unknown, z.output<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
       agent_type: AgentType.MINISTRY_AGENT,

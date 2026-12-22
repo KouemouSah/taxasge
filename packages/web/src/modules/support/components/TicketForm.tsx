@@ -55,7 +55,7 @@ export function TicketForm({
   const t = useTranslations('support')
   const [submitting, setSubmitting] = useState(false)
 
-  const form = useForm<TicketFormValues>({
+  const form = useForm<z.input<typeof ticketFormSchema>, unknown, z.output<typeof ticketFormSchema>>({
     resolver: zodResolver(ticketFormSchema),
     defaultValues: {
       categoryId: '',

@@ -1,12 +1,13 @@
 import { WebhookForm } from '@/modules/communications/components'
 
 interface NewWebhookPageProps {
-  params: {
+  params: Promise<{
     locale: string
-  }
+  }>
 }
 
-export default function NewWebhookPage({ params }: NewWebhookPageProps) {
+export default async function NewWebhookPage(props: NewWebhookPageProps) {
+  const params = await props.params;
   return (
     <div className="space-y-6">
       <div>

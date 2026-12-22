@@ -92,7 +92,7 @@ export default function SupervisorSiteDashboardPage() {
   const [filterRegimen, setFilterRegimen] = useState('all')
   const [filterVerified, setFilterVerified] = useState('all')
   const [projectionMonths, setProjectionMonths] = useState(3)
-  const debounceRef = useRef<NodeJS.Timeout>()
+  const debounceRef = useRef<NodeJS.Timeout | undefined>(undefined)
   const seqRef = useRef(0)
 
   const fetchZone = async () => {

@@ -47,8 +47,7 @@ export function ReversementCreateDialog({
       const err = periodError(v.period_start, v.period_end);
       if (err) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['period_end'], message: t(`errors.codes.${err}`) });
     });
-  type Values = z.infer<typeof schema>;
-  const form = useForm<Values>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     // The parent remounts the dialog per pair (key), so defaults are fresh.
     defaultValues: { period_start: defaults.start, period_end: defaults.end, notes: '' },

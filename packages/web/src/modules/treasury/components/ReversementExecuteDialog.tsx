@@ -67,8 +67,7 @@ export function ReversementExecuteDialog({ batch, onClose }: { batch: Batch; onC
   const accounts = useReversementSourceAccounts(batch.debtor_entity_code, true);
   const bounds = useMemo(() => valueDateBounds(batch.period_end), [batch.period_end]);
   const schema = useMemo(() => executeSchema(batch.period_end, (k, v) => t(k, v)), [batch.period_end, t]);
-  type Values = z.infer<typeof schema>;
-  const form = useForm<Values>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: {
       transfer_reference: '',

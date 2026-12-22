@@ -47,7 +47,7 @@ const entityLocationSchema = z.object({
   entity_code: z.string().min(2, 'Entity code is required').max(50),
   city: z.string().min(2, 'City is required').max(100),
   region: z.enum(REGIONS, {
-    required_error: 'Region is required',
+    error: 'Region is required',
   }),
   location_name: z
     .string()
@@ -96,7 +96,7 @@ export function EntityLocationForm({
   const { data: apiCities, isLoading: citiesLoading } = useCitiesSimple(true)
   const { data: apiEntities, isLoading: entitiesLoading } = useEntitiesSimple(true)
 
-  const form = useForm<FormData>({
+  const form = useForm<z.input<typeof entityLocationSchema>, unknown, z.output<typeof entityLocationSchema>>({
     resolver: zodResolver(entityLocationSchema),
     defaultValues: {
       entity_code: location?.entity_code || '',

@@ -8,7 +8,7 @@
  */
 
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslations } from 'next-intl';
 import * as z from 'zod';
@@ -60,9 +60,9 @@ const agentProfileSchema = z.object({
   agent_type: z.nativeEnum(AgentType),
   is_supervisor: z.boolean().default(false),
   entity_id: z.string().uuid().optional().or(z.literal('')),
-  ministry_id: z.coerce.number().int().positive().optional(),
+  ministry_id: z.coerce.number<number>().int().positive().optional(),
   can_approve_unlimited: z.boolean().default(false),
-  max_approval_amount: z.coerce.number().positive().optional(),
+  max_approval_amount: z.coerce.number<number>().positive().optional(),
   can_escalate: z.boolean().default(true),
   can_assign_tasks: z.boolean().default(false),
   can_reassign: z.boolean().default(false),
@@ -81,7 +81,8 @@ const inviteAgentSchema = z.object({
 
 const updateAgentSchema = agentProfileSchema.partial();
 
-type InviteAgentFormData = z.infer<typeof inviteAgentSchema>;
+type AgentFormInput = z.input<typeof inviteAgentSchema>;
+type InviteAgentFormData = z.output<typeof inviteAgentSchema>;
 type UpdateAgentFormData = z.infer<typeof updateAgentSchema>;
 
 // =============================================================================
@@ -122,8 +123,15 @@ export function AgentProfileForm({
     initialData?.can_approve_unlimited === false && !!initialData?.max_approval_amount
   );
 
-  const form = useForm<InviteAgentFormData>({
-    resolver: zodResolver(mode === 'create' ? inviteAgentSchema : updateAgentSchema),
+  // Both modes render the same fields. Edit mode validates them with the
+  // partial profile schema (which drops `user`); handleSubmit strips `user`.
+  const resolver: Resolver<AgentFormInput, unknown, InviteAgentFormData> =
+    mode === 'create'
+      ? zodResolver(inviteAgentSchema)
+      : (zodResolver(updateAgentSchema) as unknown as Resolver<AgentFormInput, unknown, InviteAgentFormData>);
+
+  const form = useForm<AgentFormInput, unknown, InviteAgentFormData>({
+    resolver,
     defaultValues: {
       user: {
         email: '',

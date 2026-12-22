@@ -1,11 +1,11 @@
 /**
  * Guard for next.config.mjs security settings (incident follow-up 2026-12-16).
  *
- * Next 14.x is end-of-life: the Image Optimization API (/_next/image) has
- * unauthenticated RCE / DoS / SSRF advisories fixed only in 15.5.x. Until the
- * Next 15.5+ migration, the optimizer must stay disabled and no wildcard remote
- * host may be allowed (a wildcard on a shared platform such as *.run.app or
- * *.supabase.co accepts images hosted by anyone).
+ * The Image Optimization API (/_next/image) is the most exposed part of a
+ * self-hosted Next server (unauthenticated RCE / DoS / SSRF advisories up to
+ * 15.5.27). Decision 2026-12-22: it stays disabled after the Next 15.5
+ * migration, and no wildcard remote host may be allowed (a wildcard on a
+ * shared platform such as *.run.app or *.supabase.co accepts anyone's images).
  *
  * The config is ESM with top-level await (dynamic Sentry import), so it is
  * checked as source text rather than imported.
@@ -30,7 +30,7 @@ function imagesBlock(): string {
 }
 
 describe('next.config.mjs security', () => {
-  it('keeps the image optimizer disabled while Next is < 15.5', () => {
+  it('keeps the image optimizer disabled', () => {
     expect(imagesBlock()).toMatch(/unoptimized:\s*true/);
   });
 

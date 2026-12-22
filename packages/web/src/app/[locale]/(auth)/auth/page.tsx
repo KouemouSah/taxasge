@@ -206,7 +206,7 @@ export default function AuthPage() {
       if (error instanceof z.ZodError) {
         // Erreurs validation
         const errors: Record<string, string> = {}
-        error.errors.forEach((err) => {
+        error.issues.forEach((err) => {
           if (err.path[0]) {
             errors[err.path[0].toString()] = err.message
           }

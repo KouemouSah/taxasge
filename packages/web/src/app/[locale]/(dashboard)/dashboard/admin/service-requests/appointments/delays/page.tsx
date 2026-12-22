@@ -398,7 +398,7 @@ export default function DelayRulesPage() {
             <AlertDialogTitle>{t('deleteConfirmTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
               {t('deleteConfirmDescription', {
-                priority: PRIORITY_LABELS[selectedRule?.priority as AppointmentPriority] || selectedRule?.priority,
+                priority: PRIORITY_LABELS[selectedRule?.priority as AppointmentPriority] || selectedRule?.priority || '',
                 workflow: selectedRule?.workflow_code || t('default'),
               })}
             </AlertDialogDescription>

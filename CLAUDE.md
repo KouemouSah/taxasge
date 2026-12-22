@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Facil** is a government digital process services platform for Equatorial Guinea. It's a monorepo with:
 - **Backend**: Python 3.11+ / FastAPI / PostgreSQL (Supabase) / asyncpg
-- **Frontend**: Next.js 14 / React 18 / TypeScript / Tailwind CSS / Shadcn/UI
+- **Frontend**: Next.js 15.5 / React 19 / TypeScript / Tailwind CSS / Shadcn/UI
 - **Deployment**: Google Cloud Run (backend) + Firebase Hosting (frontend)
 - **AI**: Google Vertex AI (Gemini 2.0 Flash) + pgvector for RAG chatbot
 

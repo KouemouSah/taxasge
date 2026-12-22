@@ -1,12 +1,13 @@
 import { WebhookList } from '@/modules/communications/components'
 
 interface WebhooksPageProps {
-  params: {
+  params: Promise<{
     locale: string
-  }
+  }>
 }
 
-export default function WebhooksPage({ params }: WebhooksPageProps) {
+export default async function WebhooksPage(props: WebhooksPageProps) {
+  const params = await props.params;
   return <WebhookList locale={params.locale} />
 }
 

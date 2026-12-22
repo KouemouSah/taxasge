@@ -43,7 +43,7 @@ export default function EditUssdConfigPage() {
   const [menuStructure, setMenuStructure] = useState<MenuNode[]>([])
   const [menuChanged, setMenuChanged] = useState(false)
 
-  const form = useForm<z.infer<typeof formSchema>>({
+  const form = useForm<z.input<typeof formSchema>, unknown, z.output<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       operatorName: undefined,

@@ -467,7 +467,7 @@ export default function AdminSupportCategoriesPage() {
           <DialogHeader>
             <DialogTitle>{t('deleteCategory')}</DialogTitle>
             <DialogDescription>
-              {t('deleteCategoryConfirm', { name: deletingCategory?.nameEs })}
+              {t('deleteCategoryConfirm', { name: deletingCategory?.nameEs ?? '' })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

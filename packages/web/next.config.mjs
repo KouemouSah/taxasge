@@ -24,15 +24,16 @@ const nextConfig = {
   output: 'standalone', // Enable standalone output for Docker
 
   images: {
-    // SECURITY (2026-12-16): the /_next/image optimizer is DISABLED.
-    // Next 14.x is end-of-life and the Image Optimization API carries
-    // unauthenticated RCE / DoS / SSRF advisories fixed only in 15.5.x
-    // (GHSA-2xp9-vwfh-vxw4, GHSA-2464-fhr4-w9xw, GHSA-h64f-5h5j-jqjh,
-    // GHSA-9g9p-9gw9-jx7f, GHSA-3x4c-7xq6-9pq8). The previous remotePatterns
-    // (**.run.app, **.supabase.co, storage.googleapis.com) accepted images
-    // hosted by ANYONE on those platforms. Usage is tiny (logo, profile photo,
-    // QR data URL), so images are served as-is. Re-enable only after the
-    // Next 15.5+ migration, with remotePatterns pinned to our own hosts.
+    // SECURITY: the /_next/image optimizer stays DISABLED (decision
+    // 2026-12-22, kept after the Next 15.5 migration). The Image
+    // Optimization API is the most exposed part of a self-hosted Next
+    // server: unauthenticated RCE / DoS / SSRF advisories kept landing up to
+    // 15.5.27 (GHSA-2xp9-vwfh-vxw4, GHSA-2464-fhr4-w9xw, GHSA-h64f-5h5j-jqjh,
+    // GHSA-9g9p-9gw9-jx7f, GHSA-3x4c-7xq6-9pq8) and it burns Cloud Run CPU
+    // through sharp. Usage is tiny (logo, profile photo, QR data URL), so
+    // images are served as-is: no benefit worth that surface. Any future
+    // remotePatterns must name our own hosts, never a shared-platform
+    // wildcard (**.run.app / **.supabase.co accept anyone's images).
     // Guarded by src/__tests__/next-config-security.test.ts.
     unoptimized: true,
     remotePatterns: [],

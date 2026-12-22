@@ -530,7 +530,7 @@ export default function SupplementsTabContent() {
           <AlertDialogHeader>
             <AlertDialogTitle>{t('deleteConfirmTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('deleteConfirmDescription', { code: selectedSupplement?.code })}
+              {t('deleteConfirmDescription', { code: selectedSupplement?.code ?? '' })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

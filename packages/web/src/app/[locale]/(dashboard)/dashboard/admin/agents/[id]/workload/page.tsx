@@ -60,7 +60,7 @@ import type { AgentWorkloadUpdateRequest } from '@/modules/agents-admin/types';
 // =============================================================================
 
 const workloadSchema = z.object({
-  max_concurrent_assignments: z.coerce.number().int().min(1).max(100),
+  max_concurrent_assignments: z.coerce.number<number>().int().min(1).max(100),
   availability: z.nativeEnum(AgentAvailability),
   availability_reason: z.string().optional(),
   unavailable_until: z.string().optional(),
@@ -90,7 +90,7 @@ export default function AgentWorkloadPage() {
   const updateMutation = useUpdateAgentWorkload();
 
   // Form
-  const form = useForm<WorkloadFormData>({
+  const form = useForm<z.input<typeof workloadSchema>, unknown, z.output<typeof workloadSchema>>({
     resolver: zodResolver(workloadSchema),
     defaultValues: {
       max_concurrent_assignments: workload?.max_concurrent_assignments || 10,

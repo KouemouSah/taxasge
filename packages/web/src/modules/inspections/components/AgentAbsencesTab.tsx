@@ -48,7 +48,7 @@ export function AgentAbsencesTab({ locationFilter }: { locationFilter?: string }
     reason: z.string().min(1, t('absences.required')),
   }).refine((v) => v.date_to >= v.date_from, { path: ['date_to'], message: t('absences.badRange') }), [t])
   type AbsenceForm = z.infer<typeof schema>
-  const form = useForm<AbsenceForm>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { agent_id: '', date_from: today(), date_to: today(), reason: '' },
   })

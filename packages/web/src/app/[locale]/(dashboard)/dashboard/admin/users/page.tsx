@@ -143,7 +143,7 @@ export default function UsersPage() {
   }, [t, toast, page, activeTab, searchQuery]);
 
   // Debounce search (400ms) — avoid API call per keystroke
-  const debounceRef = useRef<NodeJS.Timeout>();
+  const debounceRef = useRef<NodeJS.Timeout | undefined>(undefined);
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => fetchUsers(), 400);

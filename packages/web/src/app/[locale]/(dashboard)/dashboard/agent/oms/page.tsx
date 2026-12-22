@@ -59,7 +59,7 @@ export default function OMSAgentDashboardPage() {
   const [detailEvents, setDetailEvents] = useState<ComplianceEvent[]>([])
   const [processNotes, setProcessNotes] = useState('')
 
-  const debounceRef = useRef<NodeJS.Timeout>()
+  const debounceRef = useRef<NodeJS.Timeout | undefined>(undefined)
   const seqRef = useRef(0)
   const PAGE_SIZE = 20
 

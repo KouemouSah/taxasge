@@ -46,8 +46,7 @@ function ResolveForm({ item }: { item: GatewayReviewItem }) {
       message: t('review.paymentIdRequired'),
       path: ['payment_id'],
     });
-  type Values = z.infer<typeof schema>;
-  const form = useForm<Values>({
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { resolution: options[0] ?? 'refund_required', note: '', payment_id: '' },
   });

@@ -6,12 +6,13 @@
 import { NotificationTemplateForm } from '@/modules/communications/components/NotificationTemplateForm'
 
 interface PageProps {
-  params: {
+  params: Promise<{
     locale: string
-  }
+  }>
 }
 
-export default function NewNotificationTemplatePage({ params }: PageProps) {
+export default async function NewNotificationTemplatePage(props: PageProps) {
+  const params = await props.params;
   return <NotificationTemplateForm locale={params.locale} mode="create" />
 }
 
