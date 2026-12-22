@@ -35,7 +35,12 @@ jest.mock('@core/auth/auth-storage', () => ({
 }));
 jest.mock('@core/security/biometric-login', () => ({
   clearBiometricCredentials: jest.fn(async () => undefined),
+  purgeLegacyPasswordCredentials: jest.fn(async () => undefined),
+  getBiometricMeta: jest.fn(async () => null),
+  getBiometricDeviceToken: jest.fn(async () => ({ status: 'unavailable' })),
+  saveBiometricDeviceCredential: jest.fn(async () => undefined),
 }));
+jest.mock('expo-device', () => ({ modelName: 'Test Phone' }));
 jest.mock('@core/observability/sentry', () => ({ setSentryUser: jest.fn() }));
 jest.mock('@core/observability/logrocket', () => ({ identifyLogRocket: jest.fn() }));
 jest.mock('@core/security/device-integrity', () => ({
@@ -124,7 +129,7 @@ describe('mobile AuthProvider — mandatory password change', () => {
     });
     expect(clearBiometricCredentials).toHaveBeenCalledTimes(1);
     expect(setTokens).toHaveBeenCalledWith('access-1', 'refresh-1');
-    // Biometric credentials (old password) are dropped before the session opens.
+    // Biometric device credentials (revoked server side) are dropped before the session opens.
     const clearOrder = (clearBiometricCredentials as jest.Mock).mock.invocationCallOrder[0];
     const storeOrder = (setTokens as jest.Mock).mock.invocationCallOrder[0];
     expect(clearOrder).toBeLessThan(storeOrder);

@@ -59,6 +59,7 @@
     "enableBiometric": "Biometric login",
     "enableBiometricDesc": "Enable quick fingerprint login?",
     "biometricLogin": "Fingerprint",
+    "biometricUnavailable": "Biometric login has expired or was turned off. Sign in with your password, then turn it on again in Settings.",
     "signOutTitle": "Sign out",
     "signOutMessage": "Are you sure you want to sign out?",
     "emailRequired": "Email is required",
@@ -444,13 +445,12 @@
       "title": "Biometric login",
       "toggle": "Use biometric login",
       "description": "Sign in with your fingerprint or face after entering your password once.",
-      "note": "Stored credentials are wiped on sign-out and on toggle off.",
+      "note": "No password is stored on the device: a revocable credential, unique to this device, is wiped on sign-out, on password change and on toggle off.",
       "unavailable": "Biometric authentication is not available or not enrolled on this device.",
       "confirmTitle": "Confirm your identity",
       "confirmBody": "Enter your account password to enable biometric login.",
       "enabled": "Biometric login enabled",
-      "disabled": "Biometric login disabled",
-      "requires2fa": "Disable 2FA before enabling biometric login."
+      "disabled": "Biometric login disabled"
     },
     "notifications": {
       "title": "Notifications"

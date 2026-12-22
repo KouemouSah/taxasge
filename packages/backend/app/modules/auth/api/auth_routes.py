@@ -4,7 +4,7 @@ JWT-based authentication with role-based access control (RBAC)
 Updated to use AuthService, PasswordService, and JWTService
 """
 
-from fastapi import APIRouter, HTTPException, Depends, status, Request
+from fastapi import APIRouter, HTTPException, Depends, status, Request, Path as PathParam
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, EmailStr, validator, model_validator
@@ -937,6 +937,101 @@ async def refresh_token(
     except Exception as e:
         logger.error(f"Token refresh error: {str(e)}")
         raise TranslatedException(ErrorCode.TOKEN_EXPIRED)
+
+
+# ---------------------------------------------------------------------------
+# Device credentials — biometric quick login without a stored password (365)
+# ---------------------------------------------------------------------------
+
+class DeviceEnrollRequest(BaseModel):
+    password: str = Field(..., min_length=1, max_length=128,
+                          description="Current password (step-up re-check)")
+    device_label: Optional[str] = Field(None, max_length=100)
+
+
+class DeviceEnrollResponse(BaseModel):
+    credential_id: str
+    device_token: str = Field(..., description="Shown once; store it behind the OS biometric gate")
+    expires_at: datetime
+
+
+class DeviceLoginRequest(BaseModel):
+    device_token: str = Field(..., min_length=40, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+@router.post("/device-credentials", response_model=DeviceEnrollResponse,
+             status_code=status.HTTP_201_CREATED)
+async def enroll_device_credential(
+    request: DeviceEnrollRequest,
+    req: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Enable biometric quick login on this device (current password required)."""
+    from app.modules.auth.services.device_credential_service import DeviceCredentialError
+    user_id = str(current_user.get("sub"))
+    is_allowed, _ = await check_rate_limit(
+        identifier=user_id, endpoint="/auth/device-credentials",
+        max_requests=5, window_seconds=900,
+    )
+    if not is_allowed:
+        raise TranslatedException(ErrorCode.TOO_MANY_ATTEMPTS)
+    ip_address, user_agent = get_client_info(req)
+    try:
+        issued = await get_auth_service().enroll_device(
+            user_id, request.password, request.device_label,
+            ip_address=ip_address, user_agent=user_agent,
+        )
+    except DeviceCredentialError:
+        raise TranslatedException(ErrorCode.INVALID_CREDENTIALS)
+    return DeviceEnrollResponse(
+        credential_id=issued.credential_id,
+        device_token=issued.device_token,
+        expires_at=issued.expires_at,
+    )
+
+
+@router.post("/device-login",
+             response_model=Union[TokenResponse, TwoFactorLoginResponse])
+async def device_login(request: DeviceLoginRequest, req: Request):
+    """Biometric quick login: exchange a device credential for a session.
+
+    Every refusal is the same 401 (no oracle on why); 2FA users get the usual
+    temp token and must still enter their code."""
+    from app.modules.auth.services.device_credential_service import DeviceCredentialError
+    is_allowed, _ = await check_rate_limit(
+        identifier=(get_client_ip(req) or "unknown"),
+        endpoint="/auth/device-login", max_requests=10, window_seconds=300,
+    )
+    if not is_allowed:
+        raise TranslatedException(ErrorCode.TOO_MANY_ATTEMPTS)
+    ip_address, user_agent = get_client_info(req)
+    try:
+        result = await get_auth_service().device_login(
+            request.device_token, ip_address=ip_address, user_agent=user_agent,
+        )
+    except DeviceCredentialError:
+        raise TranslatedException(ErrorCode.INVALID_CREDENTIALS)
+    if result.get("requires_2fa"):
+        return TwoFactorLoginResponse(**result)
+    token_resp = TokenResponse(**result)
+    response = JSONResponse(content=token_resp.model_dump(mode="json"))
+    _set_refresh_cookie(response, result["refresh_token"])
+    _set_access_cookie(response, result["access_token"])
+    return response
+
+
+@router.delete("/device-credentials/{credential_id}")
+async def revoke_device_credential(
+    credential_id: str = PathParam(..., pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Disable biometric quick login for one of the caller's own devices."""
+    from app.modules.auth.services.device_credential_service import (
+        get_device_credential_service,
+    )
+    revoked = await get_device_credential_service().revoke_one(
+        str(current_user.get("sub")), credential_id, "user")
+    return {"revoked": revoked}
 
 
 @router.post("/logout")

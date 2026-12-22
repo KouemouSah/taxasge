@@ -268,28 +268,7 @@ class AuthService:
             # enforced after the second factor, in verify_2fa_login)
             if user.two_factor_enabled:
                 logger.info(f"2FA required for user {user.email}")
-
-                # Generate temporary token for 2FA verification (short-lived: 5 minutes)
-                temp_token_user_data = {
-                    "email": user.email,
-                    "role": user.role.value,
-                    "type": "2fa_temp",
-                    "remember_me": remember_me,
-                    "ip_address": ip_address,
-                    "user_agent": user_agent,
-                }
-                temp_token = self.jwt_service.create_access_token(
-                    subject=user.id,
-                    user_data=temp_token_user_data,
-                    expires_delta=timedelta(minutes=5),  # Short-lived temp token
-                )
-
-                # Return temp token and 2FA requirement flag
-                return {
-                    "requires_2fa": True,
-                    "temp_token": temp_token,
-                    "message": "2FA verification required. Please provide your 2FA code.",
-                }
+                return self._two_factor_challenge(user, remember_me, ip_address, user_agent)
 
             # LOCKOUT: Reset failed login attempts on successful authentication
             await self.user_repo.reset_failed_login(user.id)
@@ -307,6 +286,111 @@ class AuthService:
         except Exception as e:
             logger.error(f"Login failed: {str(e)}")
             raise
+
+    def _two_factor_challenge(
+        self,
+        user: UserResponse,
+        remember_me: bool,
+        ip_address: Optional[str],
+        user_agent: Optional[str],
+    ) -> Dict[str, Any]:
+        """Short-lived (5 min) temp token for /login/2fa-verify — shared by the
+        password login and the device (biometric) login."""
+        temp_token = self.jwt_service.create_access_token(
+            subject=user.id,
+            user_data={
+                "email": user.email,
+                "role": user.role.value,
+                "type": "2fa_temp",
+                "remember_me": remember_me,
+                "ip_address": ip_address,
+                "user_agent": user_agent,
+            },
+            expires_delta=timedelta(minutes=5),
+        )
+        return {
+            "requires_2fa": True,
+            "temp_token": temp_token,
+            "message": "2FA verification required. Please provide your 2FA code.",
+        }
+
+    # ------------------------------------------------------------------
+    # Device credentials (biometric quick login, migration 365)
+    # ------------------------------------------------------------------
+    async def enroll_device(
+        self,
+        user_id: str,
+        password: str,
+        device_label: Optional[str],
+        ip_address: Optional[str] = None,
+        user_agent: Optional[str] = None,
+    ):
+        """Issue a device credential after re-checking the CURRENT password.
+
+        Wrong passwords feed the normal lockout counter, so this endpoint is
+        not a password oracle. Raises DeviceCredentialError on refusal."""
+        from app.modules.auth.services.device_credential_service import (
+            DeviceCredentialError, get_device_credential_service,
+        )
+        user_data = await self.user_repo.get_by_id(user_id)
+        if not user_data or not user_data.get("password_hash"):
+            raise DeviceCredentialError("UNKNOWN_USER")
+        if await self.user_repo.check_account_lockout(user_id):
+            raise DeviceCredentialError("ACCOUNT_LOCKED")
+        if not await self.password_service.verify_password(password, user_data["password_hash"]):
+            await self.user_repo.increment_failed_login(
+                user_id=user_id, ip_address=ip_address or "unknown")
+            _safe_create_task(self._audit_auth_event(
+                action="DEVICE_ENROLL_FAILURE", user_id=user_id,
+                ip_address=ip_address, user_agent=user_agent,
+                details={"reason": "INVALID_PASSWORD"},
+            ))
+            raise DeviceCredentialError("INVALID_PASSWORD")
+        await self.user_repo.reset_failed_login(user_id)
+        issued = await get_device_credential_service().issue(user_id, device_label, ip_address)
+        _safe_create_task(self._audit_auth_event(
+            action="DEVICE_ENROLLED", user_id=user_id,
+            ip_address=ip_address, user_agent=user_agent,
+            details={"credential_id": issued.credential_id},
+        ))
+        return issued
+
+    async def device_login(
+        self,
+        device_token: str,
+        ip_address: Optional[str] = None,
+        user_agent: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Open a session from a device credential.
+
+        Same gates as a password login: account status, lockout, pending forced
+        change (refused: the client falls back to the password form) and 2FA
+        (a temp token is returned, never a session)."""
+        from app.modules.auth.services.device_credential_service import (
+            DeviceCredentialError, get_device_credential_service,
+        )
+        try:
+            found = await get_device_credential_service().authenticate(device_token)
+        except DeviceCredentialError as e:
+            _safe_create_task(self._audit_auth_event(
+                action="LOGIN_DEVICE_FAILURE", user_id=None,
+                ip_address=ip_address, user_agent=user_agent,
+                details={"reason": e.code},
+            ))
+            raise
+        user_data = await self.user_repo.get_by_id(found["user_id"])
+        if not user_data:
+            raise DeviceCredentialError("UNKNOWN_USER")
+        user = self.user_repo._map_to_model(user_data)
+        if user.status != UserStatus.active:
+            raise DeviceCredentialError("ACCOUNT_NOT_ACTIVE")
+        if user.two_factor_enabled:
+            return self._two_factor_challenge(user, False, ip_address, user_agent)
+        return await self._finish_login(
+            user, user_data.get("role_id"),
+            ip_address=ip_address, user_agent=user_agent, remember_me=False,
+            audit_action="LOGIN_DEVICE_SUCCESS",
+        )
 
     # ------------------------------------------------------------------
     # Login completion (shared by password login, 2FA and forced change)
@@ -651,6 +735,11 @@ class AuthService:
                 # Revoke all user sessions
                 sessions_revoked = await self.session_repo.revoke_all_user_sessions(user_id)
                 await self.token_repo.revoke_all_user_tokens(user_id)
+                # "Log out everywhere" also ends biometric quick login (365).
+                from app.modules.auth.services.device_credential_service import (
+                    get_device_credential_service,
+                )
+                await get_device_credential_service().revoke_all(user_id, "logout_all")
                 logger.info(f"All sessions revoked for user: {user_id}")
 
             else:

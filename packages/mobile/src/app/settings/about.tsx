@@ -9,7 +9,8 @@
  */
 
 import React from 'react';
-import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { openExternalUrl } from '@core/utils/external-url';
 import { Divider, List, Text } from 'react-native-paper';
 import { Stack } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -34,11 +35,11 @@ export default function AboutScreen() {
   const currentYear = new Date().getFullYear();
 
   const handleEmailPress = () => {
-    Linking.openURL(`mailto:${COPYRIGHT_EMAIL}?subject=Facil%20mobile%20app`);
+    void openExternalUrl(`mailto:${COPYRIGHT_EMAIL}?subject=Facil%20mobile%20app`, { allowMailto: true });
   };
 
   const handleRepoPress = () => {
-    Linking.openURL(FRAMEWORK_REPO_URL);
+    void openExternalUrl(FRAMEWORK_REPO_URL);
   };
 
   return (

@@ -1,0 +1,19 @@
+---
+# mobsfscan configuration (CI: .github/workflows/mobile-security-scan.yml).
+# Every exclusion is justified; inline `mobsf-ignore:` comments in the source
+# carry their own justification next to the code.
+- ignore-paths:
+    # Tests use deliberately unsafe fixtures (http://, intent://...).
+    - __tests__
+    # Debug-only manifests: cleartext + backup are needed to reach the Metro
+    # dev server; they are never merged into the release APK/AAB.
+    - android/app/src/debug
+    - android/app/src/debugOptimized
+  ignore-rules:
+    # mobsfscan reads targetSdkVersion only from <uses-sdk> in the manifest;
+    # Expo/AGP sets it in Gradle (react-native libs.versions.toml: 36), so the
+    # scanner assumes 26. StrandHogg 1.0/2.0 are mitigated by the platform at
+    # targetSdk >= 28 / >= 29, and MainActivity also has taskAffinity=""
+    # (plugins/with-task-affinity.js, pinned by __tests__/plugins).
+    - android_task_hijacking1
+    - android_task_hijacking2

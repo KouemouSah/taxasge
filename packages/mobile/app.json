@@ -93,7 +93,8 @@
           "project": "react-native"
         }
       ],
-      "./plugins/with-adi-registration"
+      "./plugins/with-adi-registration",
+      "./plugins/with-task-affinity"
     ],
     "experiments": {
       "typedRoutes": true

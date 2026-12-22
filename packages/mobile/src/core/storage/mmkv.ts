@@ -155,7 +155,7 @@ function attachStore(store: DeferredStore, key: string | null): void {
   if (Platform.OS === 'web') {
     // Web MMKV is backed by localStorage and does not support encryption
     // (unchanged behaviour; the web build is a development target).
-    store.attach(new MMKV({ id: `${store.id}-v2` }));
+    store.attach(new MMKV({ id: `${store.id}-v2` })); // mobsf-ignore: js_mmkv_without_encryption (web build only)
     return;
   }
   if (!key) return;
@@ -179,7 +179,7 @@ async function generateKey(): Promise<string> {
 function wipeLegacyStores(): void {
   for (const id of LEGACY_STORE_IDS) {
     try {
-      new MMKV({ id }).clearAll();
+      new MMKV({ id }).clearAll(); // mobsf-ignore: js_mmkv_without_encryption (opened only to wipe legacy stores)
     } catch {
       // Unreadable or already gone: nothing to protect.
     }

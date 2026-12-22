@@ -551,6 +551,11 @@ async def force_password_change(
     from app.repositories.refresh_token_repository import RefreshTokenRepository
     revoked = await SessionRepository().revoke_all_user_sessions(user_id)
     await RefreshTokenRepository().revoke_all_user_tokens(user_id)
+    # The pending forced change already blocks them; revoke for the audit trail (365).
+    from app.modules.auth.services.device_credential_service import (
+        revoke_all_device_credentials,
+    )
+    await revoke_all_device_credentials(user_id, "admin")
 
     await user_repository.log_user_activity(UserActivity(
         user_id=admin_user.id,

@@ -24,15 +24,14 @@ import { loginSchema, type LoginInput } from '@modules/auth/validations';
 import {
   isBiometricAvailable,
   hasBiometricCredentials,
-  getBiometricCredentials,
-  saveBiometricCredentials,
+  getBiometricMeta,
 } from '@core/security/biometric-login';
 
 export default function SignInScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { colors, spacing, borderRadius } = useAppTheme();
-  const { signIn } = useAuth();
+  const { signIn, signInWithBiometric, enableBiometricLogin } = useAuth();
 
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -82,22 +81,29 @@ export default function SignInScreen() {
         // The submitted password is about to be replaced: never store it.
         router.push('/(auth)/forced-password-change');
       } else {
-        // Save credentials for biometric login (prompt only on first success)
+        // Offer biometric quick login once per account on this device. The
+        // password only goes to the backend, which returns a revocable device
+        // credential — the password itself is never stored.
         const available = await isBiometricAvailable();
         if (available) {
-          const hasCreds = await hasBiometricCredentials();
-          if (!hasCreds) {
+          const meta = await getBiometricMeta();
+          if (!meta || meta.email.toLowerCase() !== data.email.toLowerCase()) {
+            const password = data.password;
             Alert.alert(
               t('auth.enableBiometric'),
               t('auth.enableBiometricDesc'),
               [
                 { text: t('common.no'), style: 'cancel' },
-                { text: t('common.yes'), onPress: () => saveBiometricCredentials(data.email, data.password) },
+                {
+                  text: t('common.yes'),
+                  onPress: () => {
+                    enableBiometricLogin(password, t('auth.biometricPrompt')).catch(() => {
+                      // Optional convenience: the user can retry from Settings.
+                    });
+                  },
+                },
               ],
             );
-          } else {
-            // Update stored credentials silently
-            await saveBiometricCredentials(data.email, data.password);
           }
         }
         router.replace('/(tabs)');
@@ -114,12 +120,13 @@ export default function SignInScreen() {
     setBiometricLoading(true);
     setErrorMessage(null);
     try {
-      const creds = await getBiometricCredentials();
-      if (!creds) {
-        setBiometricLoading(false);
-        return; // User cancelled or failed
+      const result = await signInWithBiometric(t('auth.biometricPrompt'));
+      if (result.type === 'cancelled') return;
+      if (result.type === 'unavailable') {
+        setShowBiometric(false);
+        setErrorMessage(t('auth.biometricUnavailable'));
+        return;
       }
-      const result = await signIn(creds.email, creds.password);
       if (result.type === 'requires_2fa') {
         router.push({
           pathname: '/(auth)/verify-otp',
@@ -136,7 +143,7 @@ export default function SignInScreen() {
     } finally {
       setBiometricLoading(false);
     }
-  }, [signIn, router, t]);
+  }, [signInWithBiometric, router, t]);
 
   return (
     <SafeAreaView

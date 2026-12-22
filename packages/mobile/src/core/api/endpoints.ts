@@ -49,6 +49,10 @@ export const API_ENDPOINTS = {
     emailResend: '/auth/email/resend',
     /** Complete login when 2FA is required (separate from 2FA setup verify) */
     login2faVerify: '/auth/login/2fa-verify',
+    /** Biometric quick login: enrol (POST) / revoke (DELETE /{id}) a device credential */
+    deviceCredentials: '/auth/device-credentials',
+    /** Biometric quick login: exchange the device credential for a session */
+    deviceLogin: '/auth/device-login',
     twoFactorEnable: '/auth/2fa/enable',
     twoFactorVerify: '/auth/2fa/verify',
     twoFactorDisable: '/auth/2fa/disable',
