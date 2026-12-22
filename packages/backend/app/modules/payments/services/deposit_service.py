@@ -88,6 +88,12 @@ SESSION_AMOUNT = """
     END"""
 
 
+def cash_handlers(d: Dict[str, Any]) -> set:
+    """People who handled the cash of a deposit (preparer, carrier, sender):
+    four eyes — none of them ever confirms or resolves it."""
+    return {d.get("prepared_by"), d.get("carried_by"), d.get("sent_by")} - {None}
+
+
 async def _event(conn, deposit_id, action: str, actor, frm: Optional[str], to: Optional[str],
                  details: Optional[Dict[str, Any]] = None) -> None:
     await conn.execute("""
@@ -287,7 +293,7 @@ class DepositService:
         """Actions the UI may offer (every one is re-checked)."""
         s, uid = d["status"], access.user_id
         mine = access.can_read(d["entity_code"])
-        third = uid not in (d.get("prepared_by"), d.get("carried_by"))
+        third = uid not in cash_handlers(d)
         acts: List[str] = []
         if s == "prepared" and access.can_prepare and mine:
             acts.append("send")
@@ -446,7 +452,7 @@ class DepositService:
             raise DepositError("INVALID_AMOUNT")
         async with conn.transaction():
             d = await _lock(conn, deposit_id)
-            if access.user_id in (d["prepared_by"], d["carried_by"]):
+            if access.user_id in cash_handlers(d):
                 raise DepositError("FOUR_EYES")
             new = await DepositService.apply_bank_amount(
                 conn, d, amount=Decimal(amount), mode="manual", actor=access.user_id,
@@ -465,7 +471,7 @@ class DepositService:
         async with conn.transaction():
             d = await _lock(conn, deposit_id)
             _require(d, "discrepancy")
-            if access.user_id in (d["prepared_by"], d["carried_by"]):
+            if access.user_id in cash_handlers(d):
                 raise DepositError("FOUR_EYES")
             await conn.execute("""
                 UPDATE bank_deposits

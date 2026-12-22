@@ -103,10 +103,12 @@ CREATE TABLE IF NOT EXISTS bank_deposits (
     CONSTRAINT bd_confirmed CHECK (status NOT IN ('confirmed', 'discrepancy')
         OR (confirmation_mode IS NOT NULL AND confirmed_amount IS NOT NULL AND confirmed_at IS NOT NULL)),
     CONSTRAINT bd_mode CHECK (confirmation_mode IS NULL OR confirmation_mode IN ('statement', 'manual')),
-    -- Four eyes: a manual confirmation is never made by the preparer or the carrier.
+    -- Four eyes: a manual confirmation is never made by a cash handler
+    -- (preparer, carrier, sender).
     CONSTRAINT bd_four_eyes CHECK (confirmation_mode IS DISTINCT FROM 'manual'
         OR (confirmed_by IS NOT NULL AND confirmed_by <> prepared_by
-            AND confirmed_by IS DISTINCT FROM carried_by)),
+            AND confirmed_by IS DISTINCT FROM carried_by
+            AND confirmed_by IS DISTINCT FROM sent_by)),
     -- A statement match made by a person must also come from a third party.
     CONSTRAINT bd_four_eyes_statement CHECK (confirmation_mode IS DISTINCT FROM 'statement'
         OR confirmed_by IS NULL
@@ -115,7 +117,9 @@ CREATE TABLE IF NOT EXISTS bank_deposits (
     CONSTRAINT bd_statement CHECK (confirmation_mode IS DISTINCT FROM 'statement'
         OR statement_line_id IS NOT NULL),
     CONSTRAINT bd_resolved CHECK (resolved_at IS NULL
-        OR (resolved_by IS NOT NULL AND length(btrim(coalesce(resolution_note, ''))) >= 10)),
+        OR (resolved_by IS NOT NULL AND length(btrim(coalesce(resolution_note, ''))) >= 10
+            AND resolved_by <> prepared_by AND resolved_by IS DISTINCT FROM carried_by
+            AND resolved_by IS DISTINCT FROM sent_by)),
     CONSTRAINT bd_cancelled CHECK (status <> 'cancelled'
         OR (cancelled_by IS NOT NULL AND length(btrim(coalesce(cancel_reason, ''))) >= 10))
 );

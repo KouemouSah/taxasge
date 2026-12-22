@@ -31,7 +31,11 @@ import asyncpg
 from loguru import logger
 
 from app.modules.payments.services import treasury_common as tc
-from app.modules.payments.services.deposit_service import DepositError, DepositService
+from app.modules.payments.services.deposit_service import (
+    DepositError,
+    DepositService,
+    cash_handlers,
+)
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MIN_NOTE = 10
@@ -301,7 +305,7 @@ class BankReconciliationService:
         # by matching a line themselves nor through a statement they imported
         # (a forged file would otherwise confirm their own deposit). Such a
         # line stays in the manual queue for a third person.
-        handlers = {d["prepared_by"], d["carried_by"], d.get("sent_by")} - {None}
+        handlers = cash_handlers(dict(d))
         if actor is not None and actor in handlers:
             raise DepositError("FOUR_EYES")
         if actor is None:

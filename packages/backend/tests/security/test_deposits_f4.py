@@ -194,6 +194,9 @@ class TestMigration:
                   "uq_bds_active_session", "uq_bsl_movement", "uq_bs_file_statement"):
             assert c in sql
         assert "'deposited'" in sql  # accounting_status
+        # the sender is a cash handler in every four-eyes CHECK
+        assert sql.count("confirmed_by IS DISTINCT FROM sent_by") == 2  # manual + statement
+        assert "resolved_by <> prepared_by AND resolved_by IS DISTINCT FROM carried_by AND resolved_by IS DISTINCT FROM sent_by" in sql
 
     def test_permissions_menus_rules_templates(self):
         for s in ("treasury.prepare_deposit", "treasury.import_statement",
@@ -248,6 +251,7 @@ class TestAccess:
         d = deposit("in_transit")
         assert "confirm_manual" in D.allowed_actions(d, reconciler(B))
         assert "confirm_manual" not in D.allowed_actions(d, DepositAccess(A, True, True, True, None))
+        assert "confirm_manual" not in D.allowed_actions(deposit(sent_by=C), DepositAccess(C, True, True, True, None))
         assert D.allowed_actions(deposit("prepared"), preparer())[:2] == ["send", "cancel"]
         assert "cancel" not in D.allowed_actions(deposit("confirmed"), reconciler())
 
@@ -415,9 +419,10 @@ class TestConfirmation:
         assert not any("UPDATE service_payments" in s for s in conn.sql())
         assert no_side_effects["sent"][0][1]["confirmed"] == "900"
 
-    @pytest.mark.parametrize("who", [A, C])
+    @pytest.mark.parametrize("who", [A, C, B])
     def test_four_eyes(self, who):
-        d = deposit(carried_by=C)
+        # preparer A, carrier C, sender B: none of them confirms
+        d = deposit(carried_by=C, sent_by=B)
         with pytest.raises(DepositError, match="FOUR_EYES"):
             run(D.confirm_manual(Conn([("FOR UPDATE", d)]), d["id"], reconciler(who),
                                  amount=Decimal(1000), note="Avis de crédit reçu"))
@@ -431,8 +436,10 @@ class TestConfirmation:
         conn = Conn([("FOR UPDATE", d)])
         assert run(D.resolve(conn, d["id"], reconciler(), "Écart accepté, frais bancaires"))["status"] == "confirmed"
         assert any("UPDATE service_payments" in s for s in conn.sql())
-        with pytest.raises(DepositError, match="FOUR_EYES"):
-            run(D.resolve(Conn([("FOR UPDATE", d)]), d["id"], reconciler(A), "Écart accepté, frais"))
+        for who in (A, C):  # preparer and sender
+            sent = deposit("discrepancy", confirmed_amount=Decimal(900), sent_by=C)
+            with pytest.raises(DepositError, match="FOUR_EYES"):
+                run(D.resolve(Conn([("FOR UPDATE", sent)]), sent["id"], reconciler(who), "Écart accepté, frais"))
         with pytest.raises(DepositError, match="INVALID_STATUS"):
             run(D.resolve(Conn([("FOR UPDATE", deposit())]), d["id"], reconciler(), "Écart accepté, frais"))
 
