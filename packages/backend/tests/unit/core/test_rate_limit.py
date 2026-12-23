@@ -216,26 +216,69 @@ async def test_malformed_auth_header_falls_back_to_ip(monkeypatch):
 
 
 # ─────────────────────────────────────────────────────────────
-# T7 — X-Forwarded-For is honored for the IP bucket
+# T7 — IP bucket uses the trusted X-Forwarded-For hop, never the
+#      caller-controlled leftmost entry (app/core/client_ip.py)
 # ─────────────────────────────────────────────────────────────
 
 
-@pytest.mark.asyncio
-async def test_x_forwarded_for_is_honored(monkeypatch):
-    get_calls = _patch_check_rate_limit(monkeypatch, [(True, 29)])
-    dep = rl.rate_limit_dep(
-        endpoint="test_ep", user_max=10, user_window=60,
-    )
-    req = SimpleNamespace(
-        headers={
-            "x-forwarded-for": "203.0.113.7, 10.0.0.1",
-            "accept-language": "es",
-        },
-        client=SimpleNamespace(host="10.0.0.1"),
+def _xff_request(xff: str, peer: str = "169.254.169.126"):
+    return SimpleNamespace(
+        headers={"x-forwarded-for": xff, "accept-language": "es"},
+        client=SimpleNamespace(host=peer),
         state=SimpleNamespace(),
     )
 
-    await _run_dep(dep, req)
 
-    calls = get_calls()
-    assert calls[0]["identifier"] == "ip:203.0.113.7"
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "hops, xff, expected",
+    [
+        # direct *.run.app: the Google front end appends the real client
+        (1, "198.51.100.23", "ip:198.51.100.23"),
+        # forged leftmost entry is ignored
+        (1, "203.0.113.7, 198.51.100.23", "ip:198.51.100.23"),
+        # behind the external HTTPS LB: "<client>, <lb-ip>" appended
+        (2, "203.0.113.7, 198.51.100.23, 34.120.0.1", "ip:198.51.100.23"),
+    ],
+)
+async def test_ip_bucket_uses_trusted_hop(monkeypatch, hops, xff, expected):
+    import app.core.client_ip as client_ip
+
+    monkeypatch.setattr(client_ip, "_trusted_hops", lambda: hops)
+    get_calls = _patch_check_rate_limit(monkeypatch, [(True, 29)])
+    dep = rl.rate_limit_dep(endpoint="test_ep", user_max=10, user_window=60)
+
+    await _run_dep(dep, _xff_request(xff))
+
+    assert get_calls()[0]["identifier"] == expected
+
+
+@pytest.mark.asyncio
+async def test_spoofed_xff_does_not_open_a_fresh_bucket(monkeypatch):
+    """Rotating a forged leftmost XFF entry must keep hitting the same bucket
+    (otherwise any attacker bypasses the login brute-force limit)."""
+    import app.core.client_ip as client_ip
+
+    monkeypatch.setattr(client_ip, "_trusted_hops", lambda: 1)
+    get_calls = _patch_check_rate_limit(monkeypatch, [(True, 29), (True, 28)])
+    dep = rl.rate_limit_dep(endpoint="test_ep", user_max=10, user_window=60)
+
+    await _run_dep(dep, _xff_request("1.1.1.1, 198.51.100.23"))
+    await _run_dep(dep, _xff_request("8.8.8.8, 198.51.100.23"))
+
+    ids = {c["identifier"] for c in get_calls()}
+    assert ids == {"ip:198.51.100.23"}
+
+
+@pytest.mark.asyncio
+async def test_short_xff_falls_back_to_peer_not_forged_value(monkeypatch):
+    """Fewer XFF entries than trusted hops: use the socket peer."""
+    import app.core.client_ip as client_ip
+
+    monkeypatch.setattr(client_ip, "_trusted_hops", lambda: 2)
+    get_calls = _patch_check_rate_limit(monkeypatch, [(True, 29)])
+    dep = rl.rate_limit_dep(endpoint="test_ep", user_max=10, user_window=60)
+
+    await _run_dep(dep, _xff_request("203.0.113.7", peer="10.0.0.9"))
+
+    assert get_calls()[0]["identifier"] == "ip:10.0.0.9"
