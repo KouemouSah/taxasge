@@ -22,7 +22,11 @@ from app.modules.service_requests.workflows.conducir_workflow import (
     DuplicadoMotivo,
     get_conducir_workflow
 )
+from uuid import uuid4
+
 from app.modules.service_requests.workflows.workflow_interface import (
+    DocumentConditionType,
+    RenovacionMotivo,
     WorkflowContext,
     StepType,
 )
@@ -32,6 +36,32 @@ from app.modules.service_requests.models.enums import (
     WorkflowCategory,
     EntityCode,
 )
+
+
+def _ctx(sub_type=None, form_data=None, motivo=None, extracted=None):
+    """WorkflowContext as the engine builds it (sub_type -> solicitud_type)."""
+    solicitud_type, _ = ConducirWorkflow.SUBTYPE_TO_SOLICITUD_MOTIVO.get(
+        sub_type, (SolicitudType.EXPEDICION, None)
+    )
+    return WorkflowContext(
+        service_request_id=uuid4(),
+        user_id=uuid4(),
+        workflow_code=WorkflowCode.CONDUCIR_NUEVO,
+        solicitud_type=solicitud_type,
+        sub_type=sub_type,
+        motivo=motivo,
+        form_data=form_data or {},
+        extracted_data=extracted or {},
+    )
+
+
+def _codes(reqs):
+    return {r.document_code: r for r in reqs}
+
+
+def _section(workflow, step_id, section_id):
+    step = workflow.get_step_by_id(step_id)
+    return next(s for s in step.config.get("sections", []) if s["id"] == section_id)
 
 
 class TestConducirWorkflowV2Properties:
@@ -76,294 +106,167 @@ class TestConducirWorkflowV2Properties:
 class TestConducirWorkflowV2Steps:
     """Test workflow steps are correctly defined."""
 
+    EXPECTED_ORDER = [
+        "select_type",
+        "select_applicant_type",
+        "select_classes",
+        "select_motivo",
+        "upload_documents",
+        "form_review_1",
+        "form_review_2",
+        "form_review_3",
+        "appointment",
+        "payment",
+        "confirmation",
+    ]
+
     def test_total_steps(self):
-        workflow = ConducirWorkflow()
-        assert workflow.get_total_steps() == 10  # Steps 0-9
+        assert ConducirWorkflow().get_total_steps() == len(self.EXPECTED_ORDER)
 
     def test_form_review_steps_exist(self):
         workflow = ConducirWorkflow()
-        form_review_1 = workflow.get_step_by_id("form_review_1")
-        form_review_2 = workflow.get_step_by_id("form_review_2")
-
-        assert form_review_1 is not None
-        assert form_review_2 is not None
-        assert form_review_1.step_type == StepType.FORM_REVIEW
-        assert form_review_2.step_type == StepType.FORM_REVIEW
+        for step_id in ("form_review_1", "form_review_2", "form_review_3"):
+            step = workflow.get_step_by_id(step_id)
+            assert step is not None, step_id
+            assert step.step_type == StepType.FORM_REVIEW
 
     def test_step_order(self):
-        workflow = ConducirWorkflow()
-        steps = workflow.get_steps()
-        step_ids = [s.step_id for s in steps]
-
-        expected_order = [
-            "select_type",
-            "select_applicant_type",
-            "select_classes",
-            "select_motivo",
-            "upload_documents",
-            "form_review_1",
-            "form_review_2",
-            "payment",
-            "appointment",
-            "confirmation"
-        ]
-        assert step_ids == expected_order
+        """Appointment is booked before payment (slot confirmed first)."""
+        step_ids = [s.step_id for s in ConducirWorkflow().get_steps()]
+        assert step_ids == self.EXPECTED_ORDER
 
 
 class TestFormReview1Config:
-    """Test form_review_1 configuration (personal data)."""
+    """form_review_1: single 'datos_personales' section (merged in 8ea98bf17,
+    aligned with the Pasaporte pattern)."""
 
-    def test_form_review_1_has_sections(self):
-        workflow = ConducirWorkflow()
-        step = workflow.get_step_by_id("form_review_1")
-        sections = step.config.get("sections", [])
+    def test_single_personal_data_section(self):
+        step = ConducirWorkflow().get_step_by_id("form_review_1")
+        assert [s["id"] for s in step.config.get("sections", [])] == ["datos_personales"]
 
-        assert len(sections) == 2  # identificacion + datos_personales
-
-    def test_form_review_1_section_ids(self):
-        workflow = ConducirWorkflow()
-        step = workflow.get_step_by_id("form_review_1")
-        sections = step.config.get("sections", [])
-        section_ids = [s["id"] for s in sections]
-
-        assert "identificacion" in section_ids
-        assert "datos_personales" in section_ids
-
-    def test_identificacion_section_fields(self):
-        workflow = ConducirWorkflow()
-        step = workflow.get_step_by_id("form_review_1")
-        sections = step.config.get("sections", [])
-        identificacion = next(s for s in sections if s["id"] == "identificacion")
-
-        field_keys = [f["key"] for f in identificacion["fields"]]
-        assert "tipo_identificacion" in field_keys
-        assert "numero_identificacion" in field_keys
-
-    def test_datos_personales_section_fields(self):
-        workflow = ConducirWorkflow()
-        step = workflow.get_step_by_id("form_review_1")
-        sections = step.config.get("sections", [])
-        datos_personales = next(s for s in sections if s["id"] == "datos_personales")
-
-        field_keys = [f["key"] for f in datos_personales["fields"]]
-        assert "apellidos" in field_keys
-        assert "nombres" in field_keys
-        assert "fecha_nacimiento" in field_keys
-        assert "nacionalidad" in field_keys
-        assert "domicilio" in field_keys
+    def test_datos_personales_fields(self):
+        section = _section(ConducirWorkflow(), "form_review_1", "datos_personales")
+        field_keys = {f["key"] for f in section["fields"]}
+        assert field_keys == {
+            "tipo_identificacion", "numero_identificacion", "apellidos",
+            "nombres", "fecha_nacimiento", "nacionalidad", "domicilio",
+        }
 
 
 class TestFormReview2Config:
-    """Test form_review_2 configuration (request-specific data)."""
+    """form_review_2: request data (wizard selections)."""
 
-    def test_form_review_2_has_sections(self):
-        workflow = ConducirWorkflow()
-        step = workflow.get_step_by_id("form_review_2")
-        sections = step.config.get("sections", [])
+    def test_single_request_section(self):
+        step = ConducirWorkflow().get_step_by_id("form_review_2")
+        assert [s["id"] for s in step.config.get("sections", [])] == ["solicitud"]
 
-        assert len(sections) == 4  # solicitud + certificado_actual + permiso_extranjero + aptitud_medica
+    def test_solicitud_fields(self):
+        section = _section(ConducirWorkflow(), "form_review_2", "solicitud")
+        field_keys = {f["key"] for f in section["fields"]}
+        assert {"tipo_solicitud", "clases_solicitadas", "motivo_duplicado"} <= field_keys
 
-    def test_form_review_2_section_ids(self):
-        workflow = ConducirWorkflow()
-        step = workflow.get_step_by_id("form_review_2")
-        sections = step.config.get("sections", [])
-        section_ids = [s["id"] for s in sections]
 
-        assert "solicitud" in section_ids
-        assert "certificado_actual" in section_ids
-        assert "permiso_extranjero" in section_ids
-        assert "aptitud_medica" in section_ids
+class TestFormReview3Config:
+    """form_review_3: sub-type specific sections, each shown conditionally."""
+
+    def test_section_ids(self):
+        step = ConducirWorkflow().get_step_by_id("form_review_3")
+        assert [s["id"] for s in step.config.get("sections", [])] == [
+            "certificado_actual", "permiso_extranjero", "aptitud_medica",
+        ]
 
     def test_certificado_actual_condition(self):
-        """certificado_actual should only show for RENOVACION/EXTENSION."""
-        workflow = ConducirWorkflow()
-        step = workflow.get_step_by_id("form_review_2")
-        sections = step.config.get("sections", [])
-        cert_section = next(s for s in sections if s["id"] == "certificado_actual")
-
-        condition = cert_section.get("condition")
-        assert condition is not None
-        assert "OR" in condition
-        or_conditions = condition["OR"]
-        sub_types = [c.get("sub_type") for c in or_conditions]
-        assert "RENOVACION" in sub_types
-        assert "EXTENSION" in sub_types
+        """certificado_actual only for RENOVACION/EXTENSION."""
+        condition = _section(ConducirWorkflow(), "form_review_3", "certificado_actual")["condition"]
+        assert {c["sub_type"] for c in condition["OR"]} == {"RENOVACION", "EXTENSION"}
 
     def test_permiso_extranjero_condition(self):
-        """permiso_extranjero should only show for CANJE."""
-        workflow = ConducirWorkflow()
-        step = workflow.get_step_by_id("form_review_2")
-        sections = step.config.get("sections", [])
-        perm_section = next(s for s in sections if s["id"] == "permiso_extranjero")
-
-        condition = perm_section.get("condition")
-        assert condition is not None
-        assert condition.get("sub_type") == "CANJE"
+        """permiso_extranjero only for CANJE."""
+        condition = _section(ConducirWorkflow(), "form_review_3", "permiso_extranjero")["condition"]
+        assert condition == {"sub_type": "CANJE"}
 
     def test_aptitud_medica_condition(self):
-        """aptitud_medica should only show for NUEVO/EXTENSION."""
-        workflow = ConducirWorkflow()
-        step = workflow.get_step_by_id("form_review_2")
-        sections = step.config.get("sections", [])
-        aptitud_section = next(s for s in sections if s["id"] == "aptitud_medica")
-
-        condition = aptitud_section.get("condition")
-        assert condition is not None
-        assert "OR" in condition
-        or_conditions = condition["OR"]
-        sub_types = [c.get("sub_type") for c in or_conditions]
-        assert "NUEVO" in sub_types
-        assert "EXTENSION" in sub_types
+        """aptitud_medica only for NUEVO/EXTENSION."""
+        condition = _section(ConducirWorkflow(), "form_review_3", "aptitud_medica")["condition"]
+        assert {c["sub_type"] for c in condition["OR"]} == {"NUEVO", "EXTENSION"}
 
 
 class TestDocumentRequirements:
-    """Test document requirements by request type."""
+    """Document requirements by request type."""
 
-    def test_nuevo_requires_medical_certificate(self):
-        """NUEVO should require medical certificate."""
+    def _reqs(self, sub_type, motivo=None):
         workflow = ConducirWorkflow()
-        context = WorkflowContext(
-            request_id="test",
-            user_id="test",
-            sub_type="NUEVO",
-            form_data={"sub_type": "NUEVO", "applicant_type": "CITIZEN_GQ"}
-        )
-        reqs = workflow.get_document_requirements(SolicitudType.EXPEDICION, context=context)
-        doc_codes = [r.document_code for r in reqs]
+        ctx = _ctx(sub_type, form_data={"sub_type": sub_type}, motivo=motivo)
+        return _codes(workflow.get_document_requirements(ctx.solicitud_type, context=ctx))
 
-        assert "certificado_medico" in doc_codes
+    def test_identity_document_depends_on_nationality(self):
+        """DIP for nationals, residence permit for foreigners (filtered by
+        condition_type downstream), plus the ID photo."""
+        reqs = self._reqs("NUEVO")
+        assert reqs["dip"].condition_type == DocumentConditionType.IS_NATIONAL
+        assert reqs["permiso_residencia"].condition_type == DocumentConditionType.IS_FOREIGN
+        assert reqs["photo_carnet"].is_required is True
 
-    def test_canje_no_medical_certificate(self):
-        """CANJE should NOT require medical certificate."""
-        workflow = ConducirWorkflow()
-        context = WorkflowContext(
-            request_id="test",
-            user_id="test",
-            sub_type="CANJE",
-            form_data={"sub_type": "CANJE", "applicant_type": "RESIDENT"}
-        )
-        reqs = workflow.get_document_requirements(SolicitudType.RENOVACION, context=context)
-        doc_codes = [r.document_code for r in reqs]
+    @pytest.mark.parametrize("sub_type", ["NUEVO", "EXTENSION"])
+    def test_medical_certificate_optional(self, sub_type):
+        """Listed but optional (78de191a5): the agent may request it later."""
+        reqs = self._reqs(sub_type)
+        assert reqs["certificado_medico"].is_required is False
 
-        assert "certificado_medico" not in doc_codes
-        assert "permiso_extranjero" in doc_codes
+    @pytest.mark.parametrize("sub_type", ["CANJE", "RENOVACION", "DUPLICADO"])
+    def test_no_medical_certificate(self, sub_type):
+        assert "certificado_medico" not in self._reqs(sub_type)
 
-    def test_renovacion_no_medical_certificate(self):
-        """RENOVACION should NOT require medical certificate."""
-        workflow = ConducirWorkflow()
-        context = WorkflowContext(
-            request_id="test",
-            user_id="test",
-            sub_type="RENOVACION",
-            form_data={"sub_type": "RENOVACION", "applicant_type": "CITIZEN_GQ"}
-        )
-        reqs = workflow.get_document_requirements(SolicitudType.RENOVACION, context=context)
-        doc_codes = [r.document_code for r in reqs]
+    def test_canje_requires_foreign_permit(self):
+        reqs = self._reqs("CANJE")
+        assert reqs["permiso_extranjero"].is_required is True
+        assert "certificado_actual" not in reqs
 
-        assert "certificado_medico" not in doc_codes
-        assert "certificado_actual" in doc_codes
+    @pytest.mark.parametrize("sub_type", ["RENOVACION", "EXTENSION"])
+    def test_current_certificate_required(self, sub_type):
+        assert self._reqs(sub_type)["certificado_actual"].is_required is True
 
-    def test_duplicado_perdida_requires_denuncia(self):
-        """DUPLICADO with PERDIDA motivo should require denuncia."""
-        workflow = ConducirWorkflow()
-        context = WorkflowContext(
-            request_id="test",
-            user_id="test",
-            sub_type="DUPLICADO",
-            form_data={"sub_type": "DUPLICADO", "applicant_type": "CITIZEN_GQ", "motivo": "PERDIDA"}
-        )
-        reqs = workflow.get_document_requirements(SolicitudType.DUPLICADO, context=context)
-        doc_codes = [r.document_code for r in reqs]
-
-        assert "denuncia" in doc_codes
+    @pytest.mark.parametrize("motivo", [RenovacionMotivo.PERDIDA, RenovacionMotivo.ROBO])
+    def test_duplicado_lost_or_stolen_requires_denuncia(self, motivo):
+        assert self._reqs("DUPLICADO", motivo=motivo)["denuncia"].is_required is True
 
     def test_duplicado_deterioro_no_denuncia(self):
-        """DUPLICADO with DETERIORO motivo should NOT require denuncia."""
-        workflow = ConducirWorkflow()
-        context = WorkflowContext(
-            request_id="test",
-            user_id="test",
-            sub_type="DUPLICADO",
-            form_data={"sub_type": "DUPLICADO", "applicant_type": "CITIZEN_GQ", "motivo": "DETERIORO"}
-        )
-        reqs = workflow.get_document_requirements(SolicitudType.DUPLICADO, context=context)
-        doc_codes = [r.document_code for r in reqs]
-
-        assert "denuncia" not in doc_codes
-
-    def test_extension_requires_medical_and_current_certificate(self):
-        """EXTENSION should require both medical certificate and current certificate."""
-        workflow = ConducirWorkflow()
-        context = WorkflowContext(
-            request_id="test",
-            user_id="test",
-            sub_type="EXTENSION",
-            form_data={"sub_type": "EXTENSION", "applicant_type": "CITIZEN_GQ"}
-        )
-        reqs = workflow.get_document_requirements(SolicitudType.RENOVACION, context=context)
-        doc_codes = [r.document_code for r in reqs]
-
-        assert "certificado_medico" in doc_codes
-        assert "certificado_actual" in doc_codes
+        assert "denuncia" not in self._reqs("DUPLICADO", motivo=RenovacionMotivo.DETERIORO)
 
 
 class TestTariffCalculation:
-    """Test tariff calculation."""
+    """Tariff calculation (XAF)."""
 
-    def test_nuevo_tariff(self):
-        workflow = ConducirWorkflow()
-        context = WorkflowContext(
-            request_id="test",
-            user_id="test",
-            sub_type="NUEVO",
-            form_data={}
-        )
-        assert workflow.calculate_tariff(context) == 30000
+    @pytest.mark.parametrize(
+        "sub_type, amount",
+        [("NUEVO", 30000), ("CANJE", 35000), ("RENOVACION", 25000), ("DUPLICADO", 20000)],
+    )
+    def test_fixed_tariffs(self, sub_type, amount):
+        assert ConducirWorkflow().calculate_tariff(_ctx(sub_type)) == amount
 
-    def test_canje_tariff(self):
-        workflow = ConducirWorkflow()
-        context = WorkflowContext(
-            request_id="test",
-            user_id="test",
-            sub_type="CANJE",
-            form_data={}
-        )
-        assert workflow.calculate_tariff(context) == 35000
+    def test_extension_charges_each_requested_class(self):
+        ctx = _ctx("EXTENSION", form_data={"select_classes": ["C", "D"]})
+        assert ConducirWorkflow().calculate_tariff(ctx) == 30000
 
-    def test_renovacion_tariff(self):
-        workflow = ConducirWorkflow()
-        context = WorkflowContext(
-            request_id="test",
-            user_id="test",
-            sub_type="RENOVACION",
-            form_data={}
+    def test_extension_does_not_charge_classes_already_held(self):
+        """Held classes come from the extracted current certificate, the same
+        source as the blocking extension_clase_nueva check."""
+        ctx = _ctx(
+            "EXTENSION",
+            form_data={"select_classes": "B, C, D"},
+            extracted={"certificado_actual": {"permiso": {"clases_permiso": ["B"]}}},
         )
-        assert workflow.calculate_tariff(context) == 25000
+        assert ConducirWorkflow().calculate_tariff(ctx) == 30000
 
-    def test_duplicado_tariff(self):
+    def test_extension_requesting_held_class_is_blocked(self):
         workflow = ConducirWorkflow()
-        context = WorkflowContext(
-            request_id="test",
-            user_id="test",
-            sub_type="DUPLICADO",
-            form_data={}
+        ctx = _ctx(
+            "EXTENSION",
+            form_data={"select_classes": ["B", "C"]},
+            extracted={"certificado_actual": {"permiso": {"clases_permiso": ["B"]}}},
         )
-        assert workflow.calculate_tariff(context) == 20000
-
-    def test_extension_tariff_per_class(self):
-        """EXTENSION should be 15,000 XAF per new class."""
-        workflow = ConducirWorkflow()
-        context = WorkflowContext(
-            request_id="test",
-            user_id="test",
-            sub_type="EXTENSION",
-            form_data={
-                "clases_solicitadas": ["B", "C", "D"],
-                "clases_actuales": ["B"]
-            }
-        )
-        # 2 new classes (C, D) x 15,000 = 30,000
-        assert workflow.calculate_tariff(context) == 30000
+        results = workflow.validate_step(workflow.get_step_by_id("form_review_3").step_number, ctx)
+        assert any(r.rule_id == "extension_clase_nueva" and r.is_error for r in results)
 
 
 class TestRequestTypeEligibility:
@@ -427,58 +330,26 @@ class TestAgeValidation:
 
 
 class TestValidateStepAgeBlocking:
-    """Test validate_step integration with age validation."""
+    """validate_step integrates the blocking age check."""
 
-    def test_validate_step_blocks_underage_for_class_c(self):
-        """validate_step should return errors for underage applicant requesting class C."""
-        from packages.backend.app.modules.service_requests.workflows.workflow_interface import WorkflowContext
+    @staticmethod
+    def _age_ctx(years, classes):
+        birth = (date.today() - timedelta(days=years * 365)).strftime("%Y-%m-%d")
+        return _ctx("NUEVO", form_data={"fecha_nacimiento": birth, "select_classes": classes})
 
+    @pytest.mark.parametrize("step_id", ["form_review_1", "form_review_2", "form_review_3"])
+    def test_blocks_underage_for_class_c(self, step_id):
         workflow = ConducirWorkflow()
-
-        # Create context with underage person (20 years old) requesting class C (21+)
-        birth_20_years_ago = (date.today() - timedelta(days=20*365)).strftime("%Y-%m-%d")
-        context = WorkflowContext(
-            request_id="test-123",
-            user_id="user-456",
-            workflow_code="CONDUCIR_NUEVO",
-            form_data={
-                "fecha_nacimiento": birth_20_years_ago,
-                "clases_solicitadas": ["C", "D"]
-            }
-        )
-
-        # Validate form_review_1 step (step 5)
-        results = workflow.validate_step(5, context)
-
-        # Should have blocking errors
+        step_number = workflow.get_step_by_id(step_id).step_number
+        results = workflow.validate_step(step_number, self._age_ctx(20, ["C", "D"]))
         errors = [r for r in results if r.is_error]
-        assert len(errors) >= 1
         assert any("edad_minima" in e.rule_id for e in errors)
 
-    def test_validate_step_allows_eligible_age(self):
-        """validate_step should pass for eligible age."""
-        from packages.backend.app.modules.service_requests.workflows.workflow_interface import WorkflowContext
-
+    def test_allows_eligible_age(self):
         workflow = ConducirWorkflow()
-
-        # Create context with 25-year-old requesting class B (18+)
-        birth_25_years_ago = (date.today() - timedelta(days=25*365)).strftime("%Y-%m-%d")
-        context = WorkflowContext(
-            request_id="test-123",
-            user_id="user-456",
-            workflow_code="CONDUCIR_NUEVO",
-            form_data={
-                "fecha_nacimiento": birth_25_years_ago,
-                "clases_solicitadas": ["B"]
-            }
-        )
-
-        # Validate form_review_1 step
-        results = workflow.validate_step(5, context)
-
-        # Should have no age-related errors
-        age_errors = [r for r in results if r.is_error and "edad_minima" in r.rule_id]
-        assert len(age_errors) == 0
+        step_number = workflow.get_step_by_id("form_review_1").step_number
+        results = workflow.validate_step(step_number, self._age_ctx(25, ["B"]))
+        assert not [r for r in results if r.is_error and "edad_minima" in r.rule_id]
 
 
 class TestSingleton:
