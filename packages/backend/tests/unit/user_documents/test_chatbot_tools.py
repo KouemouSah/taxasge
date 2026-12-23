@@ -471,6 +471,37 @@ class TestSuggestNextUploads:
 class TestPrepareRenewal:
     """Test prepare_renewal chatbot tool."""
 
+    @pytest.fixture(autouse=True)
+    def _grant_prepare_renewal(self, mock_db):
+        """prepare_renewal is a level-2 tool: the user must hold an active
+        'prepare_renewal' permission (user_agent_permissions). Granted through
+        the DB mock so the real check_tool_level still runs."""
+        mock_db.fetchval.return_value = True
+
+    @pytest.mark.asyncio
+    async def test_permission_checked_with_level_2(self, mock_db):
+        mock_db.fetchrow.return_value = None
+        await prepare_renewal(mock_db, user_id="test-id", document_id="doc-id")
+        args = mock_db.fetchval.await_args.args
+        assert "user_agent_permissions" in args[0]
+        assert args[1:] == ("test-id", "prepare_renewal", 2)
+
+    @pytest.mark.asyncio
+    async def test_without_permission_document_is_never_read(self, mock_db):
+        mock_db.fetchval.return_value = False
+        result = await prepare_renewal(mock_db, user_id="test-id", document_id="doc-id")
+        assert result["status"] == "permission_required"
+        assert result["permission_type"] == "prepare_renewal"
+        assert result["level"] == 2
+        mock_db.fetchrow.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_permission_db_error_fails_closed(self, mock_db):
+        mock_db.fetchval.side_effect = RuntimeError("db down")
+        result = await prepare_renewal(mock_db, user_id="test-id", document_id="doc-id")
+        assert result["status"] == "permission_required"
+        mock_db.fetchrow.assert_not_awaited()
+
     @pytest.mark.asyncio
     async def test_requires_user_id(self, mock_db):
         result = await prepare_renewal(mock_db, user_id="", document_id="doc-id")
@@ -763,6 +794,13 @@ class TestGetAgentMemory:
 
 class TestWorkflowMapCompleteness:
     """Validate the document_type -> workflow_code mapping in prepare_renewal."""
+
+    @pytest.fixture(autouse=True)
+    def _grant_prepare_renewal(self, mock_db):
+        """prepare_renewal is a level-2 tool: the user must hold an active
+        'prepare_renewal' permission (user_agent_permissions). Granted through
+        the DB mock so the real check_tool_level still runs."""
+        mock_db.fetchval.return_value = True
 
     EXPECTED_MAPPINGS = {
         "dip": "verificacion_funcionario",
