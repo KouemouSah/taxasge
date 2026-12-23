@@ -286,3 +286,100 @@ def test_real_migration_337_is_not_split():
                                 mode="migrations-only", applied_by="test", result=result))
     assert conn.calls[0] == path.read_text(encoding="utf-8")
     assert result.applied == 1
+
+
+# ---------------------------------------------------------------------------
+# Fresh-install plan (2026-12-23): baseline -> seeds -> migrations, seeds
+# never replayed on a live DB, stop at the first failed migration.
+# ---------------------------------------------------------------------------
+
+class TestPlanSteps:
+    @pytest.mark.parametrize(
+        "mode, db_empty, has_baseline, expected",
+        [
+            # fresh DB: the root migrations are APPLIED after the baseline
+            ("hybrid", True, True, ["baseline", "seeds", "migrations"]),
+            ("auto", True, True, ["baseline", "seeds", "migrations"]),
+            # live DB: pending migrations only, the seed snapshot is not replayed
+            ("hybrid", False, True, ["migrations"]),
+            ("auto", False, True, ["migrations"]),
+            ("strict", False, True, ["migrations"]),
+            ("migrations-only", False, True, ["migrations"]),
+            ("legacy-compat", False, True, ["migrations"]),
+            # baseline only in auto/hybrid
+            ("strict", True, True, ["migrations"]),
+            ("hybrid", True, False, ["migrations"]),
+            # explicit reseed
+            ("seeds-only", False, True, ["seeds"]),
+            ("seeds-only", True, True, ["seeds"]),
+        ],
+    )
+    def test_plan(self, mode, db_empty, has_baseline, expected) -> None:
+        assert init_db.plan_steps(mode, db_empty=db_empty, has_baseline=has_baseline) == expected
+
+
+def test_root_migrations_are_all_later_than_the_baseline() -> None:
+    """plan_steps() applies every root migration after the baseline: this is
+    only correct if the baseline covers exactly migrations/historical/."""
+    def numbers(directory: Path) -> list[int]:
+        return [int(p.name.split("_", 1)[0]) for p in directory.glob("*.sql")
+                if p.name.split("_", 1)[0].isdigit()]
+
+    historical = numbers(init_db.MIGRATIONS_DIR / "historical")
+    root = numbers(init_db.MIGRATIONS_DIR)
+    assert historical and root
+    assert min(root) > max(historical)
+
+
+class TestApplyDirectoryStopsOnFailure:
+    def _files(self, tmp_path: Path) -> list:
+        out = []
+        for name in ("401_a.sql", "402_b.sql", "403_c.sql"):
+            f = tmp_path / name
+            f.write_text(f"SELECT '{name}';", encoding="utf-8")
+            out.append(init_db.MigrationFile.from_path(f))
+        return out
+
+    def _run_with_failure_on(self, monkeypatch, files, mode: str, failing: str) -> list[str]:
+        applied: list[str] = []
+
+        async def fake_apply_one_file(conn, mig, *, mode, applied_by, result):
+            applied.append(mig.filename)
+            if mig.filename == failing:
+                result.failed += 1
+            else:
+                result.applied += 1
+
+        monkeypatch.setattr(init_db, "apply_one_file", fake_apply_one_file)
+        _run(init_db.apply_directory(
+            None, files, mode=mode, applied_by="test",
+            applied_versions={}, result=init_db.ApplyResult(),
+        ))
+        return applied
+
+    @pytest.mark.parametrize("mode", ["hybrid", "auto", "strict", "migrations-only"])
+    def test_later_files_not_applied_after_failure(self, tmp_path, monkeypatch, mode) -> None:
+        applied = self._run_with_failure_on(monkeypatch, self._files(tmp_path), mode, "402_b.sql")
+        assert applied == ["401_a.sql", "402_b.sql"]
+
+    def test_legacy_compat_keeps_going(self, tmp_path, monkeypatch) -> None:
+        applied = self._run_with_failure_on(
+            monkeypatch, self._files(tmp_path), "legacy-compat", "402_b.sql"
+        )
+        assert applied == ["401_a.sql", "402_b.sql", "403_c.sql"]
+
+
+class TestHasActiveAdmin:
+    class _Conn:
+        def __init__(self, value):
+            self.value, self.sql = value, ""
+
+        async def fetchval(self, sql, *args):
+            self.sql = sql
+            return self.value
+
+    @pytest.mark.parametrize("value, expected", [(True, True), (False, False), (None, False)])
+    def test_reports_presence(self, value, expected) -> None:
+        conn = self._Conn(value)
+        assert _run(init_db.has_active_admin(conn)) is expected
+        assert "super_admin" in conn.sql and "status = 'active'" in conn.sql

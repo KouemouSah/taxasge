@@ -15,8 +15,8 @@ auto         Same as hybrid for now (Phase A). Will detect baseline vs
 hybrid       Default. Uses schema_migrations if present (skip applied).
              Falls back to legacy "replay-all with already-exists skip"
              for entries that error on first apply (smooth rollout).
-             For a FRESH DB this is the recommended mode: applies all
-             319 migrations + 9 TIER_0 seeds in one shot.
+             Recommended for a FRESH DB: baseline + seeds, then the
+             migrations once an admin exists (see "Fresh DB workflow").
 strict       Errors out on any unexpected SQL exception. No legacy fallback.
              Use only after Phase G validation has confirmed all migrations
              apply cleanly on a fresh DB.
@@ -29,15 +29,17 @@ migrations-only Apply only DDL migrations, skip seeds.
 
 Fresh DB workflow
 -----------------
-For a brand-new Postgres DB (new env, fork install, dev local):
+For a brand-new Postgres DB (new env, disaster recovery, CI):
 
     DATABASE_URL=postgresql://... \
       python scripts/deploy/init_database.py --mode=hybrid
 
-This applies (in order):
-  1. The 319 migrations in database/migrations/   (idempotent skip on
-     re-runs once schema_migrations is populated)
-  2. The 9 TIER_0 seeds in database/seeds/        (ON CONFLICT DO UPDATE)
+Run 1 applies database/baseline/ (schema up to the migrations kept in
+migrations/historical/) then database/seeds/, and exits with code 4 because
+the permission migrations need an active admin account. Create one, then
+run the same command again: the DB is no longer empty, so only the
+migrations in database/migrations/ (all later than the baseline) are applied.
+An existing DB only ever gets the pending migrations (see plan_steps()).
 
 After this, the boot of the FastAPI app calls initialize_permissions()
 which auto-syncs any new permissions added in code since the last run.
@@ -59,6 +61,8 @@ Exit codes
 1  Configuration error (missing env, missing migration dir, etc.).
 2  At least one migration failed (any mode except legacy-compat).
 3  Could not acquire advisory lock within timeout (concurrent deploy).
+4  Fresh install: baseline + seeds applied, an active admin is required
+   before the migrations (create it, then re-run).
 """
 
 from __future__ import annotations
@@ -490,9 +494,54 @@ async def apply_directory(
             result.warned_checksum_mismatch += 1
             continue
 
+        failed_before = result.failed
         await apply_one_file(
             conn, mig, mode=mode, applied_by=applied_by, result=result
         )
+        if result.failed > failed_before and mode != "legacy-compat":
+            # Later files may depend on this one: never apply them out of order.
+            log("ERROR", f"  Stopping after {mig.filename}: later files are not applied.")
+            return
+
+
+def plan_steps(mode: str, *, db_empty: bool, has_baseline: bool) -> list[str]:
+    """Ordered steps for a run (pure, unit-tested).
+
+    The baseline captures the schema up to the migrations moved to
+    ``migrations/historical/``; ``migrations/`` (root) only holds LATER
+    migrations. Fresh DB (auto/hybrid): baseline -> seeds -> root migrations
+    (seeds first: later migrations grant/revoke permissions by joining roles).
+    Existing DB: root migrations only. The seeds are a 2026-05-09 snapshot
+    with ON CONFLICT DO UPDATE: replaying them on a live DB would re-grant
+    permissions revoked since (e.g. migration 341), so they only run on a
+    fresh DB or with --mode=seeds-only.
+
+    Before 2026-12-23 a fresh install applied the baseline and only *marked*
+    the root migrations as applied: it silently lacked 337+ (e.g.
+    users.password_must_change, the cash module, reversements).
+    """
+    fresh = mode in ("auto", "hybrid") and has_baseline and db_empty
+    steps: list[str] = []
+    if fresh:
+        steps += ["baseline", "seeds"]
+    elif mode == "seeds-only":
+        steps.append("seeds")
+    if mode != "seeds-only":
+        steps.append("migrations")
+    return steps
+
+
+async def has_active_admin(conn: asyncpg.Connection) -> bool:
+    """Permission migrations attribute their audit trail to an active
+    admin (FK to users) and RAISE without one (339, 341, 343, 351, 363)."""
+    return bool(await conn.fetchval(
+        """
+        SELECT EXISTS (
+            SELECT 1 FROM users u JOIN roles r ON r.id = u.role_id
+            WHERE r.code IN ('super_admin', 'admin') AND u.status = 'active'
+        )
+        """
+    ))
 
 
 # ---------------------------------------------------------------------------
@@ -546,86 +595,41 @@ async def main(argv: Optional[list[str]] = None) -> int:
                 f"recorded.")
 
             result = ApplyResult()
+            has_baseline = bool(discover_files(BASELINE_DIR, filetype="baseline"))
+            db_empty = await is_database_empty(conn) if has_baseline else False
+            steps = plan_steps(args.mode, db_empty=db_empty, has_baseline=has_baseline)
+            log("INFO", f"Plan: {' -> '.join(steps) or 'nothing'}")
 
-            # ---- Baseline-first detection (auto / hybrid only) ----
-            # If the DB is empty AND a baseline/*.sql exists, prefer it
-            # over replaying the 319 incremental migrations (≈30s vs ≈4min
-            # on a fresh DB). Falls back to migrations otherwise.
-            applied_baseline = False
-            if args.mode in ("auto", "hybrid") and BASELINE_DIR.exists():
-                baselines = discover_files(BASELINE_DIR, filetype="baseline")
-                if baselines and await is_database_empty(conn):
-                    log("INFO",
-                        f"Empty DB detected — applying {len(baselines)} "
-                        f"baseline file(s) from "
-                        f"{BASELINE_DIR.relative_to(REPO_ROOT)}")
-                    await apply_directory(
-                        conn, baselines,
-                        mode=args.mode,
-                        applied_by=args.applied_by,
-                        applied_versions=applied_versions,
-                        result=result,
-                    )
-                    applied_baseline = True
-                    # Mark every existing migration as applied (so future
-                    # `--mode=hybrid` runs skip them — they're already
-                    # captured by the baseline).
-                    pending_migs = discover_files(
-                        MIGRATIONS_DIR, filetype="migration"
-                    )
-                    log("INFO",
-                        f"Marking {len(pending_migs)} legacy migration(s) "
-                        f"as applied via baseline (no replay needed).")
-                    for mig in pending_migs:
-                        await conn.execute(
-                            """
-                            INSERT INTO schema_migrations
-                                (version, checksum, applied_by, filename, filetype)
-                            VALUES ($1, $2, $3, $4, 'migration')
-                            ON CONFLICT (version) DO NOTHING
-                            """,
-                            mig.version, mig.checksum,
-                            f"{args.applied_by}:via-baseline",
-                            mig.filename,
-                        )
-
-            if not applied_baseline and args.mode != "seeds-only":
-                migs = discover_files(MIGRATIONS_DIR, filetype="migration")
-                log("INFO",
-                    f"Discovered {len(migs)} migration files "
-                    f"(baseline {'absent' if not BASELINE_DIR.exists() else 'skipped'}).")
+            for step in steps:
+                if step == "migrations" and "baseline" in steps and not await has_active_admin(conn):
+                    log("ERROR",
+                        "Fresh install: baseline and seeds applied, but the "
+                        "permission migrations need an active admin account to "
+                        "attribute their audit trail to. Create one (role admin "
+                        "or super_admin, status active), then re-run: the DB is "
+                        "no longer empty, so only the migrations will be applied.")
+                    return 4
+                if step == "baseline":
+                    files = discover_files(BASELINE_DIR, filetype="baseline")
+                    source = BASELINE_DIR
+                elif step == "migrations":
+                    files = discover_files(MIGRATIONS_DIR, filetype="migration")
+                    source = MIGRATIONS_DIR
+                else:
+                    files = discover_files(SEEDS_DIR, filetype="seed")
+                    source = SEEDS_DIR
+                if not files:
+                    log("INFO", f"No {step} files in {source.relative_to(REPO_ROOT)} — skipping.")
+                    continue
+                log("INFO", f"Applying {len(files)} {step} file(s) from "
+                            f"{source.relative_to(REPO_ROOT)}")
                 await apply_directory(
-                    conn, migs,
+                    conn, files,
                     mode=args.mode,
                     applied_by=args.applied_by,
                     applied_versions=applied_versions,
                     result=result,
                 )
-
-            if args.mode in ("auto", "hybrid", "strict", "seeds-only"):
-                # Apply TIER_0 seeds (RBAC + communication templates).
-                # Idempotent ON CONFLICT DO UPDATE — safe to re-apply.
-                if SEEDS_DIR.exists():
-                    seeds = discover_files(SEEDS_DIR, filetype="seed")
-                    if seeds:
-                        log("INFO",
-                            f"Applying {len(seeds)} seed files from "
-                            f"{SEEDS_DIR.relative_to(REPO_ROOT)}")
-                        await apply_directory(
-                            conn, seeds,
-                            mode=args.mode,
-                            applied_by=args.applied_by,
-                            applied_versions=applied_versions,
-                            result=result,
-                        )
-                    else:
-                        log("INFO",
-                            f"No seed files in {SEEDS_DIR.relative_to(REPO_ROOT)} "
-                            f"— skipping seeds step.")
-                else:
-                    log("INFO",
-                        "No seeds/ directory found — skipping seeds step. "
-                        "(Generate with deploy/scripts/extract_seeds.py)")
 
             log("INFO",
                 f"Summary: applied={result.applied} skipped={result.skipped} "
