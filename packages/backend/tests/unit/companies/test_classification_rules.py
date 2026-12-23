@@ -204,6 +204,38 @@ class TestR4R5PersonaFisicaCommercial:
         })
         assert result.regimen_fiscal == "declarativo"
 
+    def test_autonomo_primario_flags_objeto_social_check(self):
+        # Primary sector: no zone bundle exists for farming/fishing, so the
+        # agent asks a human to confirm there is no commercial activity.
+        result = agent._rules_classify({
+            "forma_juridica": "autonomo",
+            "sector_actividad": "Primario",
+        })
+        assert result.regimen_fiscal == "declarativo"
+        assert "R4_primario_not_presumed_commercial" in result.rules_applied
+        assert "verify_objeto_social_for_commercial_activity" in result.suggested_actions
+
+    def test_autonomo_primario_with_pe_registration_stays_bundle(self):
+        # Registration at the Padrón Empresarial is proof of commercial activity.
+        result = agent._rules_classify({
+            "forma_juridica": "autonomo",
+            "sector_actividad": "primario",
+            "registration_number": "PE-1234",
+        })
+        assert result.regimen_fiscal == "bundle"
+
+    def test_autonomo_primario_with_commerce_type_stays_bundle(self):
+        result = agent._rules_classify({
+            "forma_juridica": "autonomo",
+            "sector_actividad": "primario",
+            "commerce_type": "abaceria",
+        })
+        assert result.regimen_fiscal == "bundle"
+
+    def test_autonomo_unknown_sector_still_presumed_commercial(self):
+        result = agent._rules_classify({"forma_juridica": "autonomo"})
+        assert result.regimen_fiscal == "bundle"
+
     def test_sl_non_commercial_is_declarativo(self):
         result = agent._rules_classify({
             "forma_juridica": "sociedad_limitada",

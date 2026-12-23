@@ -686,7 +686,19 @@ class CompanyClassificationAgent(LLMAgentMixin):
             )
 
         # ── Rule 4: Commercial activity check (persona fisica only) ──
-        is_commercial = forma in PERSONA_FISICA_FORMAS  # Autonomos presumed commercial
+        # Autonomos are presumed commercial (most Padrón Empresarial activity),
+        # EXCEPT in the primary sector (agriculture, livestock, fishing,
+        # forestry): every zone bundle covers a commercial, artisanal or service
+        # activity (abacerías, talleres, bares…, migration 206) and the Patente
+        # Tributario Único of the Régimen Especial de Actividades Menores
+        # (Ley 1/2024 art. 94, Orden PG 1/2025, LPGE 2026 art. 14) targets the
+        # same trades. A farmer with no commercial marker has no bundle to
+        # price, so presuming one would create obligations that cannot exist.
+        # PE-XXXX registration (rule 2b) or an explicit commerce_type still win.
+        is_primary = sector.lower() == "primario"
+        is_commercial = forma in PERSONA_FISICA_FORMAS and not is_primary
+        if is_primary:
+            rules_applied.append("R4_primario_not_presumed_commercial")
         if sector.lower() == "terciario" and subsector in COMMERCIAL_SUBSECTORS:
             is_commercial = True
             rules_applied.append("R4_terciario_commercial")
