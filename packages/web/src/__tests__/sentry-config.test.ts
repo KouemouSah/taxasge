@@ -11,8 +11,8 @@
  * source text; the data-collection policy is a plain object and is imported.
  */
 import { describe, it, expect } from '@jest/globals';
-import { readFileSync } from 'fs';
-import { join } from 'path';
+import { readdirSync, readFileSync } from 'fs';
+import { join, relative } from 'path';
 
 import {
   SENTRY_DATA_COLLECTION,
@@ -97,4 +97,34 @@ describe('Sentry build options (next.config.mjs)', () => {
       expect(code).not.toMatch(new RegExp(`\\b${option}\\s*:`));
     },
   );
+});
+
+describe('Sentry error boundaries', () => {
+  /** Every App Router error boundary under src/app, found on disk. */
+  function boundaries(dir = join(WEB, 'src', 'app')): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) return boundaries(full);
+      return /^(global-)?error\.tsx$/.test(entry.name) ? [full] : [];
+    });
+  }
+
+  it('a root global-error boundary exists', () => {
+    expect(boundaries().some((f) => f.endsWith('global-error.tsx'))).toBe(true);
+  });
+
+  it('every boundary reports the error it swallows', () => {
+    const files = boundaries();
+    expect(files.length).toBeGreaterThanOrEqual(4);
+    for (const file of files) {
+      const code = read(relative(WEB, file));
+      expect([file, /Sentry\.captureException\(error\)/.test(code)]).toEqual([file, true]);
+    }
+  });
+});
+
+describe('Sentry build telemetry', () => {
+  it('is switched off', () => {
+    expect(read('next.config.mjs')).toMatch(/telemetry:\s*false/);
+  });
 });

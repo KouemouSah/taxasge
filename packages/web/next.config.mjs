@@ -191,6 +191,8 @@ const finalConfig = withSentryConfig
       org: 'taxasge',
       project: 'javascript-nextjs',
       silent: !process.env.CI,
+      // No build telemetry sent to Sentry about our builds.
+      telemetry: false,
       // Only upload sourcemaps when the auth token is present (CI build).
       // Without this guard, local `next build` would error.
       authToken: process.env.SENTRY_AUTH_TOKEN,
