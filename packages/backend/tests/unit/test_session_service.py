@@ -10,7 +10,7 @@ COVERAGE:
 """
 
 import pytest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -34,7 +34,8 @@ def session_service(mock_session_repo):
 def mock_sessions():
     """Fixture: Mock list of sessions"""
     user_id = str(uuid4())
-    now = datetime.utcnow()
+    # sessions.* are timestamptz: asyncpg yields tz-aware datetimes
+    now = datetime.now(timezone.utc)
 
     return [
         SessionResponse(
@@ -89,7 +90,8 @@ class TestGetActiveSessions:
 
         # Should return only 2 non-expired sessions (not 3)
         assert len(result) == 2
-        assert all(session["expires_at"] > datetime.utcnow() for session in result)
+        now = datetime.now(timezone.utc)
+        assert all(session["expires_at"] > now for session in result)
 
     @pytest.mark.asyncio
     async def test_get_active_sessions_marks_current(
@@ -355,16 +357,40 @@ class TestHelperMethods:
         result = session_service._extract_browser(user_agent)
         assert result == "Edge"
 
-    def test_get_location_placeholder(self, session_service):
-        """Test: Location returns IP (placeholder for geolocation)"""
-        ip_address = "192.168.1.1"
-        result = session_service._get_location(ip_address)
-        assert result == ip_address
-
-    def test_get_location_none(self, session_service):
+    @pytest.mark.asyncio
+    async def test_get_location_none(self, session_service):
         """Test: Location returns Unknown when IP is None"""
-        result = session_service._get_location(None)
-        assert result == "Unknown"
+        assert await session_service._get_location(None) == "Unknown"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("ip", ["192.168.1.1", "10.0.0.5", "127.0.0.1", "172.20.1.1"])
+    async def test_get_location_private_ip_never_leaves(self, session_service, ip):
+        """Test: Private IPs are labelled locally, no outbound lookup."""
+        with patch("httpx.AsyncClient") as client_cls:
+            result = await session_service._get_location(ip)
+        assert result == f"Red interna ({ip})"
+        client_cls.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_get_location_public_ip_network_failure_falls_back(self, session_service):
+        """Test: Lookup failure on a public IP returns the raw IP."""
+        cache = AsyncMock()
+        cache.get.return_value = None
+        with patch("app.core.cache.get_cache", return_value=cache), \
+             patch("httpx.AsyncClient", side_effect=RuntimeError("network down")):
+            result = await session_service._get_location("203.0.113.7")
+        assert result == "203.0.113.7"
+
+    @pytest.mark.asyncio
+    async def test_get_location_uses_cache(self, session_service):
+        """Test: Cached location is returned without any outbound call."""
+        cache = AsyncMock()
+        cache.get.return_value = "Malabo, Equatorial Guinea"
+        with patch("app.core.cache.get_cache", return_value=cache), \
+             patch("httpx.AsyncClient") as client_cls:
+            result = await session_service._get_location("203.0.113.7")
+        assert result == "Malabo, Equatorial Guinea"
+        client_cls.assert_not_called()
 
 
 class TestSessionStats:
