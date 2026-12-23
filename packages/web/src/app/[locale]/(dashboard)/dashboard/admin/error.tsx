@@ -1,5 +1,6 @@
 'use client'
 
+import * as Sentry from '@sentry/nextjs'
 import { useEffect } from 'react'
 import { useTranslations } from 'next-intl'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
@@ -16,7 +17,8 @@ export default function AdminError({
   const t = useTranslations('admin')
 
   useEffect(() => {
-    console.error('[Admin Error Boundary]', error)
+    // The boundary swallows the error: report it, or Sentry never sees it.
+    Sentry.captureException(error)
   }, [error])
 
   return (

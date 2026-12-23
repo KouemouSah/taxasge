@@ -1,5 +1,6 @@
 'use client'
 
+import * as Sentry from '@sentry/nextjs'
 import { useEffect } from 'react'
 import { useLocale } from 'next-intl'
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react'
@@ -23,7 +24,8 @@ export default function PublicError({
   const t = texts[locale as keyof typeof texts] || texts.es
 
   useEffect(() => {
-    console.error('[Public Page Error]', error)
+    // The boundary swallows the error: report it, or Sentry never sees it.
+    Sentry.captureException(error)
   }, [error])
 
   return (
