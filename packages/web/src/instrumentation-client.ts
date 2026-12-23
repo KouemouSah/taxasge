@@ -1,24 +1,32 @@
 /**
  * Sentry — browser SDK init.
  *
- * Loaded automatically by @sentry/nextjs on every client-side mount of any
- * page. Captures uncaught exceptions, unhandled promise rejections, and
- * 5% sample of navigation transactions.
+ * `instrumentation-client.ts` is the Next.js (15.3+) convention for code that
+ * runs in the browser before the app becomes interactive. It replaces the
+ * `sentry.client.config.ts` file that @sentry/nextjs used to inject through
+ * webpack (deprecated in Sentry v11, ignored by Turbopack).
  *
- * Gating mirrors LogRocket: no-op in dev, no-op when DSN empty (forks).
+ * Captures uncaught exceptions, unhandled promise rejections, and a 5% sample
+ * of navigations. Gating mirrors LogRocket: no-op in dev, no-op when the DSN
+ * is empty (forks, contributors without secrets).
  *
- * Sourcemaps: uploaded by `withSentryConfig` in next.config.mjs at build
- * time. Stack traces in Sentry Issues are unminified once the build that
- * produced the bundle has uploaded its sourcemaps.
+ * Sourcemaps: uploaded by `withSentryConfig` in next.config.mjs at build time,
+ * then deleted from the build output so they are never served publicly.
  *
- * PII: send_default_pii=false. The wrapper additionally scrubs auth
- * routes via beforeSend.
+ * Data: nothing that came from the user is collected
+ * (see src/core/observability/sentry-data-collection.ts). beforeSend below is
+ * defense in depth on top of that policy.
  *
- * Bridge with LogRocket: every Sentry event gets `extra.logrocketURL`
- * attached so an Issue links straight to its replay
- * (see packages/web/src/core/observability/logrocket.ts:108).
+ * Bridge with LogRocket: every Sentry event gets `extra.logrocketURL` attached
+ * so an Issue links straight to its replay
+ * (see src/core/observability/logrocket.ts).
  */
 import * as Sentry from '@sentry/nextjs';
+
+import {
+  SENTRY_DATA_COLLECTION,
+  SENTRY_TUNNEL_PATH,
+} from '@/core/observability/sentry-data-collection';
 
 const DSN = process.env.NEXT_PUBLIC_SENTRY_DSN ?? '';
 const IS_DEV = process.env.NODE_ENV === 'development';
@@ -36,11 +44,15 @@ if (DSN && !IS_DEV) {
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 0,
 
-    sendDefaultPii: false,
+    dataCollection: SENTRY_DATA_COLLECTION,
+
+    // Same-origin tunnel served by the Node server (serveTunnelIntegration in
+    // sentry.server.config.ts) so ad-blockers do not drop events.
+    tunnel: { path: SENTRY_TUNNEL_PATH },
 
     beforeSend(event) {
       // Defense-in-depth: strip Authorization / Cookie if a future SDK
-      // bump starts capturing them despite sendDefaultPii=false.
+      // bump starts capturing them despite the dataCollection policy.
       if (event.request?.headers) {
         const h = event.request.headers as Record<string, string>;
         for (const k of Object.keys(h)) {
@@ -77,3 +89,7 @@ if (DSN && !IS_DEV) {
 
   Sentry.setTag('service', 'taxasge-web');
 }
+
+// App Router navigation spans. Next.js calls this hook on every client-side
+// transition; it is a no-op when Sentry was not initialised above.
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;

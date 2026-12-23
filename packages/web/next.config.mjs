@@ -10,7 +10,7 @@ const withNextIntl = createNextIntlPlugin('./i18n.ts');
 // load the SDK from packages/web/node_modules/@sentry/nextjs directly.
 let withSentryConfig = null;
 try {
-  ({ withSentryConfig } = await import('@sentry/nextjs'));
+  ({ withSentryConfig } = await import('@sentry/nextjs/config'));
 } catch (err) {
   console.warn(
     '[next.config] @sentry/nextjs build wrapper unavailable - skipping sourcemap upload.',
@@ -194,13 +194,13 @@ const finalConfig = withSentryConfig
       // Only upload sourcemaps when the auth token is present (CI build).
       // Without this guard, local `next build` would error.
       authToken: process.env.SENTRY_AUTH_TOKEN,
-      // Hide sourcemap files from the public bundle once uploaded.
-      hideSourceMaps: true,
-      // Disable Sentry's CLI logger spam in CI logs.
-      disableLogger: true,
-      // Tunnel SDK requests through /monitoring to bypass adblockers (saves
-      // ~5-15% of would-be-dropped events on browsers with uBlock Origin).
-      tunnelRoute: '/monitoring',
+      // Never serve sourcemaps: Sentry removes every client map from the
+      // build output, uploaded or not (also without an auth token).
+      sourcemaps: { delete: true },
+      // Strip the SDK's own debug logger from the bundle.
+      bundleSizeOptimizations: { excludeDebugStatements: true },
+      // The browser tunnel (/monitoring) is configured at runtime:
+      // instrumentation-client.ts + serveTunnelIntegration on the server.
     })
   : withNextIntl(nextConfig);
 
