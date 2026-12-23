@@ -107,12 +107,12 @@ class TestUserUpdateModel:
     def test_user_update_valid_phone_e164(self):
         """Test: Valid E.164 phone accepted and formatted"""
         user = UserUpdate(phone="+240222123456")
-        assert user.phone == "+240222123456"
+        assert user.phone_number == "+240222123456"
 
     def test_user_update_valid_phone_e164_alternative_country(self):
         """Test: Valid E.164 phone with different country code"""
         user = UserUpdate(phone="+34912345678")
-        assert user.phone == "+34912345678"
+        assert user.phone_number == "+34912345678"
 
     def test_user_update_invalid_phone_missing_plus(self):
         """Test: Phone without + prefix rejected"""
@@ -126,7 +126,7 @@ class TestUserUpdateModel:
         # phonenumbers library auto-strips dashes - this is CORRECT behavior
         user_update = UserUpdate(phone="+240-222-123-456")
         # Should be formatted to E.164 (no dashes)
-        assert user_update.phone == "+240222123456"
+        assert user_update.phone_number == "+240222123456"
 
     def test_user_update_invalid_phone_too_short(self):
         """Test: Phone number too short rejected"""
@@ -138,7 +138,7 @@ class TestUserUpdateModel:
     def test_user_update_phone_none_allowed(self):
         """Test: Phone can be None (optional field)"""
         user = UserUpdate(phone=None)
-        assert user.phone is None
+        assert user.phone_number is None
 
     def test_user_update_email_none_allowed(self):
         """Test: Email can be None (optional field in update)"""
@@ -157,21 +157,30 @@ class TestUserUpdateModel:
         assert user.first_name == "John"
         assert user.last_name == "Doe"
         assert user.email == "john.doe@example.com"
-        assert user.phone == "+240222123456"
+        assert user.phone_number == "+240222123456"
         assert user.city == "Malabo"
 
     def test_user_update_language_validation(self):
         """Test: Language must be valid (es/fr/en)"""
         # Valid languages
         user_es = UserUpdate(language="es")
-        assert user_es.language == "es"
+        assert user_es.preferred_language == "es"
 
         user_fr = UserUpdate(language="fr")
-        assert user_fr.language == "fr"
+        assert user_fr.preferred_language == "fr"
 
         user_en = UserUpdate(language="en")
-        assert user_en.language == "en"
+        assert user_en.preferred_language == "en"
 
         # Invalid language
         with pytest.raises(ValidationError):
             UserUpdate(language="de")
+
+    def test_user_update_db_field_names_and_legacy_aliases(self):
+        """Test: legacy 'phone'/'language' and DB names are both accepted, and
+        the dump uses the DB column names (phone_number, preferred_language)."""
+        legacy = UserUpdate(phone="+240222123456", language="fr")
+        current = UserUpdate(phone_number="+240222123456", preferred_language="fr")
+        assert legacy == current
+        dumped = current.model_dump(by_alias=True, exclude_none=True)
+        assert dumped == {"phone_number": "+240222123456", "preferred_language": "fr"}

@@ -1,50 +1,64 @@
 """
-Unit tests for UserRepository (TASK-M01-005 STEP 3)
-Tests for password hash retrieval methods
+Unit tests for UserRepository.get_password_hash (UC-USER-010).
 
-COVERAGE:
-- get_password_hash() method (STEP 1 fixes)
+The DB layer is mocked: these tests pin the repository contract (parameterized
+query, not-found handling, no driver error leaking to the caller). The former
+version imported a removed module path and used
+``pytest.raises((ValueError, Exception))`` against the real DB, which passed on
+any error, connection failures included.
 """
 
-import pytest
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
-from app.repositories.user_repository import UserRepository
-from app.services.password_service import PasswordService
+
+import pytest
+
+from app.modules.users.repositories.user_repository import UserRepository
 
 
-class TestUserRepositoryPasswordMethods:
-    """Unit tests for UserRepository password methods (STEP 1)"""
+@pytest.fixture
+def repo():
+    return UserRepository()
 
-    @pytest.mark.asyncio
-    async def test_get_password_hash_nonexistent_user(self):
-        """Test: Get password hash for nonexistent user raises ValueError"""
-        repo = UserRepository()
-        nonexistent_id = str(uuid4())
 
-        with pytest.raises(ValueError) as exc_info:
-            await repo.get_password_hash(nonexistent_id)
-
-        error_msg = str(exc_info.value).lower()
-        assert "not found" in error_msg or "user" in error_msg
+class TestGetPasswordHash:
 
     @pytest.mark.asyncio
-    async def test_get_password_hash_invalid_uuid(self):
-        """Test: Get password hash with invalid UUID raises error"""
-        repo = UserRepository()
+    async def test_returns_hash_with_parameterized_query(self, repo):
+        user_id = str(uuid4())
+        db = AsyncMock()
+        db.execute_single.return_value = {"password_hash": "$2b$12$abcdefghijklmnopqrstuv"}
 
-        with pytest.raises((ValueError, Exception)):
-            await repo.get_password_hash("invalid-uuid")
+        with patch.object(repo, "db_manager", db):
+            result = await repo.get_password_hash(user_id)
+
+        assert result == "$2b$12$abcdefghijklmnopqrstuv"
+        query, param = db.execute_single.call_args.args
+        assert "$1" in query and user_id not in query
+        assert param == user_id
 
     @pytest.mark.asyncio
-    async def test_get_password_hash_empty_string(self):
-        """Test: Get password hash with empty string raises error"""
-        repo = UserRepository()
+    async def test_nonexistent_user_raises_not_found(self, repo):
+        db = AsyncMock()
+        db.execute_single.return_value = None
 
-        with pytest.raises((ValueError, Exception)):
-            await repo.get_password_hash("")
+        with patch.object(repo, "db_manager", db):
+            with pytest.raises(ValueError, match="not found"):
+                await repo.get_password_hash(str(uuid4()))
 
-    # NOTE: Test for existing user requires database setup and is covered in integration tests
-    # Integration test will verify:
-    # - Password hash retrieval for existing user
-    # - Hash format validation (bcrypt $2b$ prefix)
-    # - Hash length validation
+    @pytest.mark.asyncio
+    async def test_driver_error_is_not_leaked(self, repo):
+        """A driver error (e.g. invalid UUID, connection string in the message)
+        becomes a generic ValueError: nothing from the DB reaches the caller."""
+        db = AsyncMock()
+        db.execute_single.side_effect = RuntimeError(
+            "invalid input syntax for type uuid; dsn=postgresql://u:secret@host/db"
+        )
+
+        with patch.object(repo, "db_manager", db):
+            with pytest.raises(ValueError) as exc_info:
+                await repo.get_password_hash("invalid-uuid")
+
+        message = str(exc_info.value)
+        assert message == "Error retrieving user password"
+        assert "secret" not in message and "postgresql" not in message
