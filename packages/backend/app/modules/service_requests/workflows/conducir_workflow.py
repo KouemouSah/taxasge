@@ -979,14 +979,15 @@ class ConducirWorkflow(PredefinedWorkflow):
         """
         sub_type = self._resolve_sub_type(solicitud_type, context)
 
-        # EXTENSION: price per new class (classes already on the current
-        # certificate are not charged; same source as the blocking check)
+        # EXTENSION: price per distinct requested class. Nothing is deducted
+        # for classes "already held": the current certificate data can be
+        # edited by the citizen (confirm_document overwrites extracted_data),
+        # so it must never lower the price. An overlap is rejected by the
+        # blocking extension_clase_nueva check instead.
         if sub_type == "EXTENSION" and context and context.form_data:
-            nuevas_clases = set(self._requested_classes(context)) - set(
-                self._current_certificate_classes(context)
-            )
-            if nuevas_clases:
-                return len(nuevas_clases) * self.TARIFFS["EXTENSION"]
+            clases = set(self._requested_classes(context))
+            if clases:
+                return len(clases) * self.TARIFFS["EXTENSION"]
 
         return self.TARIFFS.get(sub_type, 30000)
 

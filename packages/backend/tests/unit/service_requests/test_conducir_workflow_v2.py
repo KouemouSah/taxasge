@@ -248,14 +248,18 @@ class TestTariffCalculation:
         ctx = _ctx("EXTENSION", form_data={"select_classes": ["C", "D"]})
         assert ConducirWorkflow().calculate_tariff(ctx) == 30000
 
-    def test_extension_does_not_charge_classes_already_held(self):
-        """Held classes come from the extracted current certificate, the same
-        source as the blocking extension_clase_nueva check."""
+    def test_extension_price_not_lowered_by_declared_held_classes(self):
+        """The current-certificate data is citizen-editable (confirm_document):
+        declaring classes as already held must never reduce the price."""
         ctx = _ctx(
             "EXTENSION",
             form_data={"select_classes": "B, C, D"},
-            extracted={"certificado_actual": {"permiso": {"clases_permiso": ["B"]}}},
+            extracted={"certificado_actual": {"permiso": {"clases_permiso": ["B", "C", "D"]}}},
         )
+        assert ConducirWorkflow().calculate_tariff(ctx) == 45000
+
+    def test_extension_duplicate_selection_charged_once(self):
+        ctx = _ctx("EXTENSION", form_data={"select_classes": ["C", "C", "D"]})
         assert ConducirWorkflow().calculate_tariff(ctx) == 30000
 
     def test_extension_requesting_held_class_is_blocked(self):
