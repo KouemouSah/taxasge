@@ -3,9 +3,9 @@
 /**
  * OMS Agent Escalations — Read-only view of obligations the agent has escalated.
  *
- * Shows escalated service_requests linked to bundle obligations.
- * No action buttons — supervisor handles resolution.
- * Pattern: mirrors treasury/escalations/page.tsx for OMS context.
+ * Source: GET /agent/service-requests/my-escalations?direction=sent (the
+ * escalations this agent sent to a supervisor). No action buttons — the
+ * supervisor handles resolution.
  *
  * @route /[locale]/dashboard/agent/oms/escalations
  */
@@ -24,30 +24,23 @@ import { Card, CardContent } from '@/components/ui/card'
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
-import apiClient from '@/core/api/client'
+import {
+  agentRequestsApi,
+  type EscalationListItem,
+} from '@/modules/agent-dashboard/services/agent-requests-api'
 
-interface EscalationItem {
-  id: string
-  reference: string
-  workflowCode: string
-  status: string
-  escalationReason: string
-  escalatedAt: string
-  assignedToName: string | null
-  escalationStatus: string
-}
+const PAGE_SIZE = 50
 
-function fmtDate(d: string | null | undefined, locale = 'es-GQ'): string {
-  if (!d) return '—'
+function fmtDate(d: string | null | undefined, locale: string): string {
+  if (!d) return 'N/A'
   try { return new Date(d).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }
   catch { return d }
 }
 
-const STATUS_COLORS: Record<string, string> = {
+const STATUS_COLORS: Record<EscalationListItem['escalationStatus'], string> = {
   pending: 'bg-amber-100 text-amber-800',
   in_review: 'bg-blue-100 text-blue-800',
   resolved: 'bg-green-100 text-green-800',
-  reassigned: 'bg-purple-100 text-purple-800',
 }
 
 export default function OmsEscalationsPage() {
@@ -55,31 +48,14 @@ export default function OmsEscalationsPage() {
   const locale = useLocale()
   const router = useRouter()
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['oms-my-escalations'],
-    queryFn: async () => {
-      const { data: resp } = await apiClient.get('/agent/requests', {
-        params: { escalated: true, page_size: 50 },
-      })
-      // Transform snake_case → camelCase
-      const items = (resp.items || resp.requests || []).map((r: Record<string, unknown>) => ({
-        id: r.id,
-        reference: r.reference,
-        workflowCode: r.workflow_code,
-        status: r.status,
-        escalationReason: r.escalation_reason || '',
-        escalatedAt: r.escalated_at,
-        assignedToName: r.assigned_to_name || null,
-        escalationStatus: r.escalated ? (r.assigned_to ? 'in_review' : 'pending') : 'resolved',
-      }))
-      return items as EscalationItem[]
-    },
+    queryFn: () => agentRequestsApi.getMyEscalations({ direction: 'sent', pageSize: PAGE_SIZE }),
     staleTime: 30_000,
   })
 
-  const escalations = data ?? []
+  const escalations = data?.items ?? []
   const pendingCount = escalations.filter(e => e.escalationStatus === 'pending').length
-  const _resolvedCount = escalations.filter(e => e.escalationStatus === 'resolved').length
 
   return (
     <div className="space-y-4 p-4">
@@ -90,17 +66,15 @@ export default function OmsEscalationsPage() {
         <div className="flex-1">
           <h1 className="text-xl font-bold flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-amber-500" />
-            {t('escalations.myTitle', { defaultValue: 'Mis Escalaciones' })}
+            {t('escalations.myTitle')}
           </h1>
-          <p className="text-sm text-muted-foreground">
-            {t('escalations.mySubtitle', { defaultValue: 'Obligaciones escaladas a su supervisor' })}
-          </p>
+          <p className="text-sm text-muted-foreground">{t('escalations.mySubtitle')}</p>
         </div>
         <div className="flex items-center gap-2">
           {pendingCount > 0 && (
-            <Badge variant="destructive" className="text-xs">{pendingCount} {t('escalations.pending', { defaultValue: 'pendientes' })}</Badge>
+            <Badge variant="destructive" className="text-xs">{t('escalations.pendingCount', { count: pendingCount })}</Badge>
           )}
-          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isLoading}>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isLoading} aria-label={t('escalations.refresh')}>
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
           </Button>
         </div>
@@ -111,21 +85,24 @@ export default function OmsEscalationsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="text-xs">{t('escalations.reference', { defaultValue: 'Referencia' })}</TableHead>
-                <TableHead className="text-xs">{t('escalations.reason', { defaultValue: 'Motivo' })}</TableHead>
-                <TableHead className="text-xs">{t('escalations.date', { defaultValue: 'Fecha' })}</TableHead>
-                <TableHead className="text-xs">{t('escalations.assignedTo', { defaultValue: 'Asignado a' })}</TableHead>
-                <TableHead className="text-xs">{t('escalations.status', { defaultValue: 'Estado' })}</TableHead>
+                <TableHead className="text-xs">{t('escalations.reference')}</TableHead>
+                <TableHead className="text-xs">{t('escalations.reason')}</TableHead>
+                <TableHead className="text-xs">{t('escalations.date')}</TableHead>
+                <TableHead className="text-xs">{t('escalations.status')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow><TableCell colSpan={5} className="text-center py-8">...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={4} className="text-center py-8">{t('escalations.loading')}</TableCell></TableRow>
+              ) : isError ? (
+                <TableRow>
+                  <TableCell colSpan={4} className="text-center py-8 text-destructive">{t('escalations.loadError')}</TableCell>
+                </TableRow>
               ) : escalations.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={4} className="text-center py-12 text-muted-foreground">
                     <CheckCircle2 className="h-8 w-8 mx-auto mb-2 opacity-30" />
-                    <p>{t('escalations.noEscalations', { defaultValue: 'No tiene escalaciones activas' })}</p>
+                    <p>{t('escalations.noEscalations')}</p>
                   </TableCell>
                 </TableRow>
               ) : escalations.map(esc => (
@@ -133,30 +110,34 @@ export default function OmsEscalationsPage() {
                   <TableCell className="text-xs">
                     <div className="flex items-center gap-1.5">
                       <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
-                      <span className="font-mono font-medium">{esc.reference}</span>
+                      <span className="font-mono font-medium">{esc.caseReference}</span>
                     </div>
-                    <span className="text-[10px] text-muted-foreground">{esc.workflowCode}</span>
+                    <span className="text-[10px] text-muted-foreground">{esc.caseType}</span>
                   </TableCell>
-                  <TableCell className="text-xs max-w-[200px] truncate">{esc.escalationReason || '—'}</TableCell>
+                  <TableCell className="text-xs max-w-[320px] truncate" title={esc.reason}>{esc.reason || 'N/A'}</TableCell>
                   <TableCell className="text-xs">
                     <span className="flex items-center gap-1">
                       <Calendar className="h-3 w-3" />
                       {fmtDate(esc.escalatedAt, locale)}
                     </span>
                   </TableCell>
-                  <TableCell className="text-xs">{esc.assignedToName || '—'}</TableCell>
                   <TableCell>
-                    <Badge className={`text-[10px] ${STATUS_COLORS[esc.escalationStatus] || 'bg-gray-100'}`}>
+                    <Badge className={`text-[10px] ${STATUS_COLORS[esc.escalationStatus] ?? 'bg-gray-100'}`}>
                       {esc.escalationStatus === 'pending' && <Clock className="h-3 w-3 mr-1" />}
                       {esc.escalationStatus === 'in_review' && <AlertTriangle className="h-3 w-3 mr-1" />}
                       {esc.escalationStatus === 'resolved' && <CheckCircle2 className="h-3 w-3 mr-1" />}
-                      {esc.escalationStatus}
+                      {t(`escalations.statusLabel.${esc.escalationStatus}`)}
                     </Badge>
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
+          {data && data.total > escalations.length && (
+            <p className="px-4 py-2 text-xs text-muted-foreground border-t">
+              {t('escalations.showingOf', { shown: escalations.length, total: data.total })}
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>

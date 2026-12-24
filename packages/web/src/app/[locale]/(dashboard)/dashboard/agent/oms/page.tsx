@@ -31,7 +31,9 @@ import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription,
 } from '@/components/ui/sheet'
 import { useToast } from '@/hooks/use-toast'
+import Link from 'next/link'
 import { omsQueueApi } from '@/modules/oms/services/api'
+import { agentRequestsApi } from '@/modules/agent-dashboard/services/agent-requests-api'
 import type { AgentQueueItem, AgentQueueStats, ComplianceEvent } from '@/modules/oms/types'
 
 import { useTranslations } from 'next-intl'
@@ -165,7 +167,7 @@ export default function OMSAgentDashboardPage() {
   }
 
   const handleEscalate = async (item: AgentQueueItem) => {
-    const reason = window.prompt(t('queue.escalateReason', { defaultValue: 'Motivo de la escalación (min 10 caracteres):' }))
+    const reason = window.prompt(t('queue.escalateReason'))?.trim()
     if (!reason || reason.length < 10) return
     // Escalate the service_request linked to this obligation's license
     try {
@@ -177,11 +179,9 @@ export default function OMSAgentDashboardPage() {
         toast({ title: t('queue.error'), variant: 'destructive' })
         return
       }
-      await apiClient.post(`/agent/requests/${srId}/escalate`, {
-        reason,
-        level: 'medium',
-      })
-      toast({ title: t('queue.escalated', { defaultValue: 'Escalada enviada al supervisor' }) })
+      // POST /agent/service-requests/{id}/escalate (EscalationRequest: reason, priority_boost)
+      await agentRequestsApi.escalate(srId, reason)
+      toast({ title: t('queue.escalated') })
       fetchAll()
     } catch {
       toast({ title: t('queue.error'), variant: 'destructive' })
@@ -236,6 +236,11 @@ export default function OMSAgentDashboardPage() {
           <p className="text-sm text-muted-foreground">{t('queue.subtitle')}</p>
         </div>
         <div className="flex gap-1">
+        <Button variant="outline" size="sm" asChild>
+          <Link href={`/${locale}/dashboard/agent/oms/escalations`}>
+            <AlertTriangle className="h-3.5 w-3.5 mr-1" /> {t('escalations.myTitle')}
+          </Link>
+        </Button>
         <Button variant="outline" size="sm" onClick={() => {
           if (!queue?.items?.length) return
           exportToExcel(queue.items.map(i => ({

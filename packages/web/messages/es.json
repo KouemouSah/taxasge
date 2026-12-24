@@ -6082,7 +6082,9 @@
       "batchConfirm": "¿Procesar {count} obligaciones?",
       "feeTypeTesoro": "Tesoro",
       "feeTypeMunicipal": "Municipal",
-      "feeTypeChamber": "Cámara"
+      "feeTypeChamber": "Cámara",
+      "escalateReason": "Motivo de la escalación (mínimo 10 caracteres):",
+      "escalated": "Escalación enviada al supervisor"
     },
     "status": {
       "pending": "Pendiente",
@@ -6200,6 +6202,25 @@
       "reminderSent": "Relance enviada a",
       "reminderDesc": "Notificación de obligación vencida",
       "loadError": "Error al cargar datos de cumplimiento"
+    },
+    "escalations": {
+      "myTitle": "Mis escalaciones",
+      "mySubtitle": "Obligaciones que ha escalado a su supervisor",
+      "pendingCount": "{count} pendientes",
+      "refresh": "Actualizar",
+      "reference": "Referencia",
+      "reason": "Motivo",
+      "date": "Fecha",
+      "status": "Estado",
+      "loading": "Cargando…",
+      "loadError": "No se pudieron cargar las escalaciones",
+      "noEscalations": "No tiene escalaciones activas",
+      "showingOf": "Mostrando {shown} de {total}",
+      "statusLabel": {
+        "pending": "Pendiente",
+        "in_review": "En revisión",
+        "resolved": "Resuelta"
+      }
     }
   },
   "enrichment": {
@@ -9425,7 +9446,9 @@
         "vencimiento": "Vencimiento",
         "perdida": "Pérdida",
         "robo": "Robo",
-        "deterioro": "Deterioro"
+        "deterioro": "Deterioro",
+        "agent": "Agente",
+        "allAgents": "Todos los agentes"
       },
       "priorityUrgent": "Urgente",
       "priorityHigh": "Alta",
@@ -9573,13 +9596,6 @@
           "complexValidation": "Validación compleja requiere experiencia",
           "other": "Otro motivo"
         },
-        "escalationBanner": {
-          "title": "Solicitud escalada",
-          "since": "Escalada el {date}",
-          "resolve": "Resolver",
-          "resolved": "Escalación resuelta",
-          "resolveError": "Error al resolver la escalación"
-        },
         "waitingDocuments": "Esperando documentos del ciudadano. Las acciones estaran disponibles cuando los documentos sean reenviados."
       },
       "extractedFields": {
@@ -9631,6 +9647,12 @@
         "takeover": "Tomar a cargo",
         "takeoverSuccess": "Solicitud tomada a cargo exitosamente",
         "takeoverError": "Error al tomar a cargo la solicitud"
+      },
+      "quickApprove": {
+        "title": "¿Aprobar esta solicitud?",
+        "description": "Va a aprobar la solicitud {reference}. Pulse Intro para confirmar o Escape para cancelar.",
+        "confirm": "Aprobar",
+        "cancel": "Cancelar"
       }
     },
     "accessDenied": {

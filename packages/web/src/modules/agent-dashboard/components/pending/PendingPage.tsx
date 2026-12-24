@@ -26,6 +26,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { useEntityServiceRequests } from '../../hooks/useEntityServiceRequests';
 import { useRequestPreview } from '../../hooks/useRequestPreview';
 import { agentRequestsApi } from '../../services/agent-requests-api';
@@ -34,6 +44,7 @@ import { RequestPreview } from './RequestPreview';
 import { PreviewSkeleton } from './PreviewSkeleton';
 import { DEFAULT_LIST_COLUMNS } from './RequestListItem';
 import { useAgentDashboard } from '../../hooks/useAgentDashboard';
+import { isRequestReadOnly, isShortcutAllowed, toTeamAgentOptions } from './actionability';
 import type { EntityCode } from '../../types';
 import type { ActionType, Priority } from '../../services/agent-requests-api';
 
@@ -68,16 +79,20 @@ export function PendingPage({ entityCode, action = 'pending' }: PendingPageProps
   const [page, setPage] = useState(1);
   const [showRejectDialog, setShowRejectDialog] = useState(false);
   const [showRequestDocsDialog, setShowRequestDocsDialog] = useState(false);
+  const [showApproveConfirm, setShowApproveConfirm] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   // Synchronous guard to prevent double-click / keyboard race conditions
   const actionInFlightRef = useRef(false);
 
-  // Fetch team agents for supervisor filter dropdown
-  const { data: teamAgents } = useQuery<Array<{ agent_profile_id: string; agent_name: string }>>({
-    queryKey: ['supervisor', 'agents', 'list'],
+  // Fetch team agents for supervisor filter dropdown (all agents, even at
+  // full capacity: the filter is about whose files to show, not who is free).
+  const { data: teamAgents } = useQuery({
+    queryKey: ['supervisor', 'agents', 'filter-options'],
     queryFn: async () => {
-      const res = await apiClient.get('/supervisor/agents');
-      return res.data?.agents || [];
+      const res = await apiClient.get('/supervisor/agents', {
+        params: { include_unavailable: true },
+      });
+      return toTeamAgentOptions(res.data);
     },
     enabled: isSupervisor,
     staleTime: 5 * 60 * 1000,
@@ -234,18 +249,6 @@ export function PendingPage({ entityCode, action = 'pending' }: PendingPageProps
     }
   }, [selectedId, afterAction]);
 
-  // Handle resolve escalation (de-escalate)
-  const handleResolveEscalation = useCallback(async () => {
-    if (!selectedId || actionInFlightRef.current) return;
-    actionInFlightRef.current = true;
-    try {
-      await agentRequestsApi.resolveEscalation(selectedId);
-      afterAction();
-    } finally {
-      actionInFlightRef.current = false;
-    }
-  }, [selectedId, afterAction]);
-
   // Handle appointment created - refresh preview
   const handleAppointmentCreated = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['request-preview'] });
@@ -253,12 +256,13 @@ export function PendingPage({ entityCode, action = 'pending' }: PendingPageProps
 
   // Handle supervisor takeover (reassign to self)
   const handleTakeover = useCallback(async () => {
-    if (!selectedId || !context?.userId || actionInFlightRef.current) return;
+    // The endpoint expects an agent_profiles.id, not a users.id.
+    if (!selectedId || !context?.agentProfileId || actionInFlightRef.current) return;
     actionInFlightRef.current = true;
     setIsProcessing(true);
     try {
       await apiClient.post(`/supervisor/requests/${selectedId}/reassign`, {
-        target_agent_id: context.userId,
+        target_agent_id: context.agentProfileId,
         reason: 'supervisor_takeover',
       });
       toast.success(t('teamView.takeoverSuccess'));
@@ -270,18 +274,38 @@ export function PendingPage({ entityCode, action = 'pending' }: PendingPageProps
       actionInFlightRef.current = false;
       setIsProcessing(false);
     }
-  }, [selectedId, context?.userId, afterAction, t]);
+  }, [selectedId, context?.agentProfileId, afterAction, t]);
+
+  // Same rule as the preview buttons: no decision shortcut on a request the
+  // buttons show as read-only (history, escalated, waiting for documents).
+  const canDecide =
+    !!selectedId &&
+    !!preview &&
+    !isRequestReadOnly({ action, status: preview.status, escalatedAt: selectedRequest?.escalatedAt });
+
+  // Approve from the confirmation dialog opened by the 'A' shortcut.
+  const handleConfirmApprove = useCallback(async () => {
+    setShowApproveConfirm(false);
+    setIsProcessing(true);
+    try {
+      await handleApprove();
+      toast.success(t('preview.approveSuccess'));
+    } catch {
+      toast.error(t('preview.approveError'));
+    } finally {
+      setIsProcessing(false);
+    }
+  }, [handleApprove, t]);
 
   // Keyboard navigation and shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore if typing in input or dialog is open
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-        return;
-      }
+      // Bare, deliberate key press only: no modifier (Ctrl+A), no auto-repeat,
+      // not while typing, not while any dialog is open.
+      if (!isShortcutAllowed(e)) return;
 
       // Ignore if processing an action
-      if (isProcessing) return;
+      if (isProcessing || actionInFlightRef.current) return;
 
       switch (e.key) {
         case 'ArrowUp':
@@ -294,36 +318,25 @@ export function PendingPage({ entityCode, action = 'pending' }: PendingPageProps
           break;
         case 'a':
         case 'A':
-          // Quick approve with 'A' key (disabled for history/read-only mode)
-          if (action !== 'history' && selectedId && preview && !showRejectDialog && !actionInFlightRef.current) {
+          // 'A' asks for confirmation (Enter confirms): a stray key press
+          // must never approve a request on its own.
+          if (canDecide) {
             e.preventDefault();
-            setIsProcessing(true);
-            handleApprove().finally(() => setIsProcessing(false));
+            setShowApproveConfirm(true);
           }
           break;
         case 'r':
         case 'R':
-          // Open reject dialog with 'R' key (disabled for history/read-only mode)
-          if (action !== 'history' && selectedId && preview && !showRejectDialog && !showRequestDocsDialog) {
+          if (canDecide) {
             e.preventDefault();
             setShowRejectDialog(true);
           }
           break;
         case 'd':
         case 'D':
-          // Open request documents dialog with 'D' key
-          if (action !== 'history' && selectedId && preview && !showRejectDialog && !showRequestDocsDialog) {
+          if (canDecide) {
             e.preventDefault();
             setShowRequestDocsDialog(true);
-          }
-          break;
-        case 'Escape':
-          // Close dialogs with Escape
-          if (showRejectDialog) {
-            setShowRejectDialog(false);
-          }
-          if (showRequestDocsDialog) {
-            setShowRequestDocsDialog(false);
           }
           break;
       }
@@ -331,7 +344,7 @@ export function PendingPage({ entityCode, action = 'pending' }: PendingPageProps
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleNavigate, handleApprove, selectedId, preview, showRejectDialog, showRequestDocsDialog, isProcessing, action]);
+  }, [handleNavigate, canDecide, isProcessing]);
 
   return (
     <div className="dashboard-full-bleed flex flex-col h-[calc(100vh-3rem)]">
@@ -379,13 +392,13 @@ export function PendingPage({ entityCode, action = 'pending' }: PendingPageProps
             >
               <SelectTrigger className="h-9 w-full">
                 <Users className="h-4 w-4 mr-2" />
-                <SelectValue placeholder={t('filters.agent') || 'Agent'} />
+                <SelectValue placeholder={t('filters.agent')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">{t('filters.allAgents') || 'Todos los agentes'}</SelectItem>
+                <SelectItem value="all">{t('filters.allAgents')}</SelectItem>
                 {teamAgents?.map((agent) => (
-                  <SelectItem key={agent.agent_profile_id} value={agent.agent_profile_id}>
-                    {agent.agent_name}
+                  <SelectItem key={agent.userId} value={agent.userId}>
+                    {agent.name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -453,10 +466,10 @@ export function PendingPage({ entityCode, action = 'pending' }: PendingPageProps
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t('filters.all')}</SelectItem>
-              <SelectItem value="URGENT">Urgente</SelectItem>
-              <SelectItem value="HIGH">Alta</SelectItem>
-              <SelectItem value="NORMAL">Normal</SelectItem>
-              <SelectItem value="LOW">Baja</SelectItem>
+              <SelectItem value="URGENT">{t('priorityUrgent')}</SelectItem>
+              <SelectItem value="HIGH">{t('priorityHigh')}</SelectItem>
+              <SelectItem value="NORMAL">{t('priorityNormal')}</SelectItem>
+              <SelectItem value="LOW">{t('priorityLow')}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -518,7 +531,6 @@ export function PendingPage({ entityCode, action = 'pending' }: PendingPageProps
               onReject={handleReject}
               onRequestDocuments={handleRequestDocuments}
               onEscalate={handleEscalate}
-              onResolveEscalation={action === 'escalations' ? handleResolveEscalation : undefined}
               onNavigate={handleNavigate}
               canNavigatePrev={selectedIndex > 0}
               canNavigateNext={selectedIndex < requests.length - 1}
@@ -527,7 +539,6 @@ export function PendingPage({ entityCode, action = 'pending' }: PendingPageProps
               showRequestDocsDialog={showRequestDocsDialog}
               onRequestDocsDialogChange={setShowRequestDocsDialog}
               onAppointmentCreated={handleAppointmentCreated}
-              escalationReason={selectedRequest?.escalationReason}
               escalatedAt={selectedRequest?.escalatedAt}
             />
           ) : (
@@ -537,6 +548,23 @@ export function PendingPage({ entityCode, action = 'pending' }: PendingPageProps
           )}
         </div>
       </div>
+
+      <AlertDialog open={showApproveConfirm} onOpenChange={setShowApproveConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('quickApprove.title')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('quickApprove.description', { reference: preview?.reference ?? '' })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('quickApprove.cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmApprove} autoFocus>
+              {t('quickApprove.confirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

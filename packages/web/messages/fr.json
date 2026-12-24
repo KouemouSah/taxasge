@@ -6082,7 +6082,9 @@
       "batchConfirm": "Traiter {count} obligations ?",
       "feeTypeTesoro": "Trésor",
       "feeTypeMunicipal": "Municipal",
-      "feeTypeChamber": "Chambre"
+      "feeTypeChamber": "Chambre",
+      "escalateReason": "Motif de l'escalade (10 caractères minimum) :",
+      "escalated": "Escalade envoyée au superviseur"
     },
     "status": {
       "pending": "En attente",
@@ -6200,6 +6202,25 @@
       "reminderSent": "Relance envoyée à",
       "reminderDesc": "Notification d'obligation en retard",
       "loadError": "Erreur lors du chargement des données de conformité"
+    },
+    "escalations": {
+      "myTitle": "Mes escalades",
+      "mySubtitle": "Obligations que vous avez escaladées à votre superviseur",
+      "pendingCount": "{count} en attente",
+      "refresh": "Actualiser",
+      "reference": "Référence",
+      "reason": "Motif",
+      "date": "Date",
+      "status": "Statut",
+      "loading": "Chargement…",
+      "loadError": "Impossible de charger les escalades",
+      "noEscalations": "Vous n'avez aucune escalade active",
+      "showingOf": "{shown} affichées sur {total}",
+      "statusLabel": {
+        "pending": "En attente",
+        "in_review": "En cours de revue",
+        "resolved": "Résolue"
+      }
     }
   },
   "enrichment": {
@@ -9425,7 +9446,9 @@
         "vencimiento": "Expiration",
         "perdida": "Perte",
         "robo": "Vol",
-        "deterioro": "Détérioration"
+        "deterioro": "Détérioration",
+        "agent": "Agent",
+        "allAgents": "Tous les agents"
       },
       "priorityUrgent": "Urgent",
       "priorityHigh": "Haute",
@@ -9573,13 +9596,6 @@
           "complexValidation": "Validation complexe nécessitant une expertise",
           "other": "Autre motif"
         },
-        "escalationBanner": {
-          "title": "Demande escaladée",
-          "since": "Escaladée le {date}",
-          "resolve": "Résoudre",
-          "resolved": "Escalade résolue",
-          "resolveError": "Erreur lors de la résolution de l'escalade"
-        },
         "waitingDocuments": "En attente de documents du citoyen. Les actions seront disponibles lorsque les documents seront renvoyes."
       },
       "extractedFields": {
@@ -9631,6 +9647,12 @@
         "takeover": "Prendre en charge",
         "takeoverSuccess": "Demande prise en charge avec succes",
         "takeoverError": "Erreur lors de la prise en charge"
+      },
+      "quickApprove": {
+        "title": "Approuver cette demande ?",
+        "description": "Vous allez approuver la demande {reference}. Appuyez sur Entrée pour confirmer ou Échap pour annuler.",
+        "confirm": "Approuver",
+        "cancel": "Annuler"
       }
     },
     "accessDenied": {
