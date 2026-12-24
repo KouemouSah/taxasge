@@ -324,11 +324,35 @@ SECRET_WORDS = re.compile(
     r"(secret|password|passwd|token|encrypted|apikey|privatekey|accesskey|"
     r"authkey|authorization|bearer|credential|signingkey|clientkey)"
 )
-# A secret-looking key that only names a location (token_endpoint,
-# auth_url...) keeps its value, but only if that value is a plain location:
-# no userinfo, no query string, no scheme-prefixed credential.
-LOCATION_KEY_SUFFIX = re.compile(r"(endpoint|url|uri|path|type|header|expiry|ttl)$")
-NOT_A_PLAIN_LOCATION = re.compile(r"(@|\?|^\s*(bearer|basic)\s)", re.IGNORECASE)
+# A secret-named key that only names a location or a kind (token_endpoint,
+# auth_type, token_ttl...) keeps its value when that value has the expected
+# shape (positive allowlist); anything else is nulled.
+_PLAIN_PATH = r"/[A-Za-z0-9._~{}%/-]*"
+LOCATION_VALUE_SHAPES = (
+    (re.compile(r"(endpoint|url|uri|path)$"),
+     re.compile(rf"^(?:{_PLAIN_PATH}|https?://[A-Za-z0-9.-]+(?::\d+)?(?:{_PLAIN_PATH})?)$")),
+    (re.compile(r"header$"), re.compile(r"^[A-Za-z][A-Za-z0-9-]{0,63}$")),
+    (re.compile(r"type$"), re.compile(r"^[A-Za-z0-9_-]{1,32}$")),
+    (re.compile(r"(expiry|ttl)$"), re.compile(r"^\d{1,9}[smhd]?$")),
+)
+
+# Secret-shaped values, whatever their key or column: Fernet tokens, JWTs,
+# PEM keys, URLs carrying credentials, auth headers, well-known API key
+# prefixes. Checked on the value because a name-based matcher only sees
+# what someone thought to call a secret.
+SECRET_VALUE = re.compile(
+    r"(^gAAAAA[\w-]{20,}"
+    r"|\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*"
+    r"|-----BEGIN [A-Z ]*KEY"
+    r"|://[^/\s:@'\"]+:[^/\s@'\"]+@"
+    r"|[?&](?:access_token|api_key|apikey|key|token|secret|password|sig|signature)=(?!\{\{)[^&\s'\"]+"
+    r"|^\s*(?:bearer|basic)\s+[A-Za-z0-9+/=._~-]{16,}\s*$"
+    r"|\b(?:sk_live_|rk_live_|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|xox[abp]-|ghp_|github_pat_|SG\.[\w-]{16,}\.))",
+    re.IGNORECASE,
+)
+# Normalised names that are secrets on their own, too short for SECRET_WORDS
+# (which would then match "passport", "author"...).
+SECRET_EXACT_NAMES = frozenset({"pass", "pwd", "auth", "signature", "hmac", "pin"})
 
 
 def _normalized(name: str) -> str:
@@ -336,7 +360,12 @@ def _normalized(name: str) -> str:
 
 
 def is_secret_name(name: str) -> bool:
-    return bool(SECRET_WORDS.search(_normalized(name)))
+    norm = _normalized(name)
+    return norm in SECRET_EXACT_NAMES or bool(SECRET_WORDS.search(norm))
+
+
+def looks_like_secret_value(value: Any) -> bool:
+    return isinstance(value, str) and bool(SECRET_VALUE.search(value))
 
 
 def secret_columns(columns: list[str]) -> frozenset[str]:
@@ -344,21 +373,22 @@ def secret_columns(columns: list[str]) -> frozenset[str]:
 
 
 def _keeps_value(key: str, value: Any) -> bool:
-    """A secret-named JSON key keeps its value only when it is a location."""
-    return (
-        bool(LOCATION_KEY_SUFFIX.search(_normalized(key)))
-        and isinstance(value, str)
-        and not NOT_A_PLAIN_LOCATION.search(value)
-    )
+    """A secret-named JSON key keeps its value only if it has the shape
+    its name announces (a plain location, a header name, a short kind)."""
+    if not isinstance(value, str) or looks_like_secret_value(value):
+        return False
+    norm = _normalized(key)
+    return any(k.search(norm) and v.match(value) for k, v in LOCATION_VALUE_SHAPES)
 
 
 def redact_json_secrets(value: Any) -> Any:
-    """Copy of a decoded JSON value with every secret-named key nulled.
+    """Copy of a decoded JSON value with secrets nulled.
 
     Name-based column redaction misses credentials kept inside JSON
     configuration (seed 009 shipped the WhatsApp webhook verify token in
     communication_provider_settings.config). Fail-closed: a secret-named
-    key loses its whole value, nested objects and lists included.
+    key loses its whole value, nested objects and lists included, and a
+    secret-shaped string is nulled whatever its key.
     """
     if isinstance(value, dict):
         out = {}
@@ -370,7 +400,23 @@ def redact_json_secrets(value: Any) -> Any:
         return out
     if isinstance(value, list):
         return [redact_json_secrets(v) for v in value]
+    if looks_like_secret_value(value):
+        return None
     return value
+
+
+def refuse_secret_text(info: "TableInfo", rows) -> None:
+    """Text columns are not rewritten (nulling part of a template would
+    corrupt it): a secret-shaped value stops the extraction instead."""
+    for row in rows:
+        for c in info.columns:
+            if c in info.detached_columns or c in info.json_columns:
+                continue
+            if looks_like_secret_value(row[c]):
+                raise ValueError(
+                    f"{info.name}.{c} holds a secret-shaped value: clean the source "
+                    f"row or add the column to the redacted set before extracting."
+                )
 
 
 def redact_json_column(value: Any) -> Any:
@@ -509,6 +555,7 @@ async def extract_table(
         )
     info = await fetch_table_info(conn, table, seeded)
     rows = await conn.fetch(f'SELECT * FROM public."{table}"')
+    refuse_secret_text(info, rows)
     sql = render_seed_sql(info, rows)
     out_file = output_dir / f"{seed_index:03d}_{table}.sql"
     out_file.write_text(sql, encoding="utf-8")

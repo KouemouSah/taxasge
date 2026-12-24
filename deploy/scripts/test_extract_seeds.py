@@ -330,11 +330,11 @@ class TestJsonSecretsRedacted:
 
     def test_nested_secret_keys_are_nulled(self) -> None:
         value = {"phone_number_id": "123", "webhook_verify_token": "x",
-                 "auth": {"client_secret": "y", "token_endpoint": "/oauth/token"},
+                 "oauth": {"client_secret": "y", "token_endpoint": "/oauth/token"},
                  "items": [{"password": "z", "label": "ok"}], "api_key": None}
         assert es.redact_json_secrets(value) == {
             "phone_number_id": "123", "webhook_verify_token": None,
-            "auth": {"client_secret": None, "token_endpoint": "/oauth/token"},
+            "oauth": {"client_secret": None, "token_endpoint": "/oauth/token"},
             "items": [{"password": None, "label": "ok"}], "api_key": None,
         }
 
@@ -378,9 +378,9 @@ class TestJsonSecretsRedacted:
 class TestRedactionFailsClosed:
     def test_secret_key_loses_nested_object_and_list_values(self) -> None:
         value = {"credentials": {"user": "u", "pass": "p"}, "api_keys": ["k1", "k2"],
-                 "auth": {"tokens": [{"v": "t"}]}}
+                 "oauth": {"tokens": [{"v": "t"}]}, "auth": {"type": "bearer"}}
         assert es.redact_json_secrets(value) == {
-            "credentials": None, "api_keys": None, "auth": {"tokens": None},
+            "credentials": None, "api_keys": None, "oauth": {"tokens": None}, "auth": None,
         }
 
     @pytest.mark.parametrize("key", ["apiKey", "API-KEY", "api_key", "apikey",
@@ -400,3 +400,68 @@ class TestRedactionFailsClosed:
     def test_ordinary_keys_are_untouched(self) -> None:
         value = {"sender_id": "Facil", "phone_number_id": "123", "keywords": ["a"]}
         assert es.redact_json_secrets(value) == value
+
+
+class TestValueShapedSecrets:
+    @pytest.mark.parametrize("leak", [
+        "gAAAAABpSAIiA0_pcsF-JlLKW62xFwnqLP-MV5OB",
+        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.sig",
+        "-----BEGIN PRIVATE KEY-----",
+        "https://user:pw@api.example.com/v1",
+        "https://api.example.com/v1?api_key=abc123",
+        "Bearer abcdefghijklmnopqrstuvwxyz012345",
+        "AKIAABCDEFGHIJKLMNOP",
+        "sk_live_abc",
+    ])
+    def test_secret_shaped_values_are_detected(self, leak: str) -> None:
+        assert es.looks_like_secret_value(leak)
+        assert es.redact_json_secrets({"note": leak, "list": [leak]}) == {"note": None, "list": [None]}
+
+    @pytest.mark.parametrize("ordinary", [
+        "Basic procedure to register a company",
+        "https://facil.gq/reset?token={{token}}",
+        "https://api.infobip.com/sms/2/text/advanced",
+        "Licencia de apertura",
+    ])
+    def test_ordinary_text_is_not_flagged(self, ordinary: str) -> None:
+        assert not es.looks_like_secret_value(ordinary)
+
+    @pytest.mark.parametrize("key,value,kept", [
+        ("token_endpoint", "/oauth/token", True),
+        ("token_url", "https://auth.example.com/oauth/token", True),
+        ("token_url", "https://auth.example.com/oauth/token#frag", False),
+        ("token_endpoint", "/oauth/token?client_id=x", False),
+        ("token_header", "X-Api-Key", True),
+        ("token_header", "X-Api-Key: abc", False),
+        ("token_type", "bearer", True),
+        ("token_ttl", "3600", True),
+        ("token_ttl", "abcdefabcdef", False),
+    ])
+    def test_location_keys_use_a_positive_allowlist(self, key, value, kept) -> None:
+        assert es.redact_json_secrets({key: value}) == {key: value if kept else None}
+
+    @pytest.mark.parametrize("name", ["pass", "PWD", "auth", "signature", "hmac", "pin"])
+    def test_short_secret_names(self, name: str) -> None:
+        assert es.is_secret_name(name)
+
+    @pytest.mark.parametrize("name", ["passport_number", "author", "pinned", "auth_level_label"])
+    def test_short_names_do_not_overmatch(self, name: str) -> None:
+        assert not es.is_secret_name(name)
+
+    def test_secret_shaped_text_column_stops_extraction(self) -> None:
+        info = es.TableInfo(name="t", columns=["id", "api_base_url"], pk_columns=["id"])
+        with pytest.raises(ValueError, match="t.api_base_url"):
+            es.refuse_secret_text(info, [FakeRecord(id=1, api_base_url="https://u:p@host/x")])
+        es.refuse_secret_text(info, [FakeRecord(id=1, api_base_url="https://host/x")])
+
+
+def test_committed_seeds_hold_no_secret_shaped_value() -> None:
+    import re as _re
+    seeds = Path(__file__).resolve().parents[2] / "packages" / "backend" / "database" / "seeds"
+    flagged = [
+        f.name
+        for f in sorted(seeds.glob("*.sql"))
+        for m in _re.finditer(r"'((?:[^']|'')*)'", f.read_text(encoding="utf-8"))
+        if es.looks_like_secret_value(m.group(1).replace("''", "'"))
+    ]
+    assert flagged == []
