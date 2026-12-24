@@ -25,9 +25,12 @@ from app.modules.user_documents.services import auto_classify_service
 # ---------------------------------------------------------------------------
 # Test isolation: the real `batch_requests.services.document_classifier` module
 # imports Vertex AI bindings that aren't available in the unit test env. We
-# inject a stub module into sys.modules BEFORE the service-under-test tries to
-# import it, so the lazy `from ... import batch_document_classifier` inside
-# `_auto_classify_impl` picks up our controlled fake.
+# inject a stub module into sys.modules for each test (monkeypatch restores
+# the real entry afterwards), so the lazy `from ... import
+# batch_document_classifier` inside `_auto_classify_impl` picks up our
+# controlled fake. A module-level assignment leaked the stub into every
+# later test module of the session (tests/security failed to import
+# batch_requests when run in the same process).
 # ---------------------------------------------------------------------------
 
 @dataclass
@@ -58,12 +61,14 @@ _fake_module = types.ModuleType(
 )
 _fake_module.batch_document_classifier = _fake_classifier  # type: ignore[attr-defined]
 _fake_module.ClassificationResult = _FakeClassificationResult  # type: ignore[attr-defined]
-sys.modules["app.modules.batch_requests.services.document_classifier"] = _fake_module
 
 
 @pytest.fixture(autouse=True)
-def _reset_classifier_between_tests():
-    """Reset the fake classifier state between tests for isolation."""
+def _reset_classifier_between_tests(monkeypatch):
+    """Install the fake classifier module and reset its state per test."""
+    monkeypatch.setitem(
+        sys.modules, "app.modules.batch_requests.services.document_classifier", _fake_module,
+    )
     _fake_classifier.enabled = True
     _fake_classifier._queued_results = []
     yield

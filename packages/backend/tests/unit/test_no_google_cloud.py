@@ -1,0 +1,35 @@
+"""The suite never reaches a real Google Cloud project (tests/conftest.py)."""
+
+import pytest
+from google.auth.exceptions import DefaultCredentialsError
+
+
+def test_credential_discovery_is_refused() -> None:
+    import google.auth
+
+    with pytest.raises(DefaultCredentialsError, match="disabled in tests"):
+        google.auth.default()
+
+
+def test_storage_client_cannot_reach_the_bucket() -> None:
+    from google.cloud import storage
+
+    with pytest.raises(DefaultCredentialsError):
+        storage.Client(project="taxasge-dev")
+
+
+def test_no_database_or_redis_from_backend_env() -> None:
+    """CI parity: a stray pool or cache never reaches a real server."""
+    from app.config import get_settings
+
+    settings = get_settings()
+    assert not settings.DATABASE_URL
+    assert not settings.REDIS_URL
+
+
+@pytest.mark.asyncio
+async def test_pool_refuses_to_open_without_network() -> None:
+    from app.database.connection import DatabaseManager
+
+    with pytest.raises(ValueError, match="DATABASE_URL is not configured"):
+        await DatabaseManager().connect()
