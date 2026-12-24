@@ -5,11 +5,18 @@
 -- DO NOT EDIT MANUALLY. Re-run the extractor to regenerate.
 -- =============================================================
 
+-- Functions are created before the views/functions their bodies use
+-- (moved before the constraints/indexes that call them, as pg_dump does).
+SET check_function_bodies = false;
+
 -- ---------- 1. Extensions ----------
 CREATE EXTENSION IF NOT EXISTS "btree_gin";
 CREATE EXTENSION IF NOT EXISTS "pg_trgm";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+-- pgvector: omitted by the 2026-05-09 extraction (filter listed "pgvector",
+-- the extname is "vector"); the schema uses public.vector columns/indexes.
+CREATE EXTENSION IF NOT EXISTS "vector";
 
 -- ---------- 2. Enums ----------
 DO $$ BEGIN
@@ -323,7 +330,7 @@ CREATE TABLE IF NOT EXISTS "public"."agent_query_logs" (
     "time_period_days" integer,
     "metric" varchar(100),
     "created_at" timestamp with time zone NOT NULL DEFAULT now(),
-    "embedding" "public"."vector"
+    "embedding" "public"."vector"(768)
 );
 
 CREATE TABLE IF NOT EXISTS "public"."agent_work_queue" (
@@ -1505,7 +1512,7 @@ CREATE TABLE IF NOT EXISTS "public"."fiscal_services" (
     "created_by" uuid,
     "updated_by" uuid,
     "search_vector" tsvector,
-    "embedding" "public"."vector",
+    "embedding" "public"."vector"(768),
     "embedding_generated_at" timestamp with time zone,
     "embedding_model" varchar(50) DEFAULT 'text-embedding-004'::character varying,
     "embedding_version" integer DEFAULT 1,
@@ -1621,7 +1628,7 @@ CREATE TABLE IF NOT EXISTS "public"."legislacion_documents" (
     "page_number" integer,
     "chunk_id" text NOT NULL,
     "content" text NOT NULL,
-    "embedding" "public"."vector",
+    "embedding" "public"."vector"(768),
     "created_at" timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
     "updated_at" timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
     "embedding_generated_at" timestamp with time zone,
@@ -3121,1456 +3128,7 @@ CREATE TABLE IF NOT EXISTS "public"."workflows" (
     "priority_weight" integer NOT NULL DEFAULT 50
 );
 
--- ---------- 6. Primary keys ----------
-ALTER TABLE "public"."_backup_role_menu_config_phase1" ADD CONSTRAINT "_backup_role_menu_config_phase1_pkey" PRIMARY KEY (role_code);
-ALTER TABLE "public"."adjustment_reasons" ADD CONSTRAINT "adjustment_reasons_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."agent_executive_audit_log" ADD CONSTRAINT "agent_executive_audit_log_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."agent_performance_stats" ADD CONSTRAINT "agent_performance_stats_pkey" PRIMARY KEY (agent_profile_id);
-ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."agent_query_logs" ADD CONSTRAINT "agent_query_logs_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."agent_workflow_proficiency" ADD CONSTRAINT "agent_workflow_proficiency_pkey" PRIMARY KEY (agent_profile_id, workflow_code);
-ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "ai_call_metrics_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."ai_pricing_config" ADD CONSTRAINT "ai_pricing_config_pkey" PRIMARY KEY (model_name);
-ALTER TABLE "public"."anomaly_actions" ADD CONSTRAINT "anomaly_actions_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."app_migrations" ADD CONSTRAINT "app_migrations_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."appointment_blocked_dates" ADD CONSTRAINT "appointment_blocked_dates_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."appointment_delay_rules" ADD CONSTRAINT "appointment_delay_rules_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."appointment_holds" ADD CONSTRAINT "appointment_holds_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."appointment_reservations" ADD CONSTRAINT "appointment_reservations_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."appointment_slot_configs" ADD CONSTRAINT "appointment_slot_configs_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."assignment_outbox" ADD CONSTRAINT "assignment_outbox_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."assignment_rules" ADD CONSTRAINT "assignment_rules_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."assignments" ADD CONSTRAINT "assignments_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."audit_logs" ADD CONSTRAINT "audit_logs_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."bank_configurations" ADD CONSTRAINT "bank_configurations_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."bank_transactions" ADD CONSTRAINT "bank_transactions_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."batch_request_items" ADD CONSTRAINT "batch_request_items_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."batch_requests" ADD CONSTRAINT "batch_requests_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."calculation_history" ADD CONSTRAINT "calculation_history_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."categories" ADD CONSTRAINT "categories_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."chatbot_conversations" ADD CONSTRAINT "chatbot_conversations_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."chatbot_feedback" ADD CONSTRAINT "chatbot_feedback_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."chatbot_user_preferences" ADD CONSTRAINT "chatbot_user_preferences_pkey" PRIMARY KEY (user_id);
-ALTER TABLE "public"."cities" ADD CONSTRAINT "cities_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."commerce_zones" ADD CONSTRAINT "commerce_zones_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."communication_provider_settings" ADD CONSTRAINT "communication_provider_settings_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."companies" ADD CONSTRAINT "companies_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."company_classification_history" ADD CONSTRAINT "company_classification_history_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "dashboard_registrations_pkey" PRIMARY KEY (dashboard_id);
-ALTER TABLE "public"."declaration_amount_adjustments" ADD CONSTRAINT "declaration_amount_adjustments_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."declaration_corrections" ADD CONSTRAINT "declaration_corrections_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."declaration_irpf_data" ADD CONSTRAINT "declaration_irpf_data_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."declaration_iva_details" ADD CONSTRAINT "declaration_iva_details_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "declaration_other_details_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."declaration_petroliferos_details" ADD CONSTRAINT "declaration_petroliferos_details_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."declaration_retencion_details" ADD CONSTRAINT "declaration_retencion_details_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "document_processing_queue_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."document_templates" ADD CONSTRAINT "document_templates_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."document_verification_config" ADD CONSTRAINT "document_verification_config_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."email_templates" ADD CONSTRAINT "email_templates_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."enrichment_queue" ADD CONSTRAINT "enrichment_queue_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."entities" ADD CONSTRAINT "entities_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."entity_locations" ADD CONSTRAINT "entity_locations_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."entity_translations" ADD CONSTRAINT "entity_translations_pkey" PRIMARY KEY (entity_type, entity_code, language_code, field_name);
-ALTER TABLE "public"."export_templates" ADD CONSTRAINT "export_templates_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."extraction_schemas" ADD CONSTRAINT "extraction_schemas_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."field_missions" ADD CONSTRAINT "field_missions_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "fiscal_service_data_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."fiscal_service_pricing" ADD CONSTRAINT "fiscal_service_pricing_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "fiscal_services_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."form_templates" ADD CONSTRAINT "form_templates_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."gemini_processing_logs" ADD CONSTRAINT "gemini_processing_logs_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."import_batch_items" ADD CONSTRAINT "import_batch_items_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."legislacion_documents" ADD CONSTRAINT "legislacion_documents_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."license_compliance_events" ADD CONSTRAINT "license_compliance_events_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."ministries" ADD CONSTRAINT "ministries_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."ministry_validation_config" ADD CONSTRAINT "ministry_validation_config_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."notification_log" ADD CONSTRAINT "notification_log_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."notification_templates" ADD CONSTRAINT "notification_templates_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."ocr_extraction_results" ADD CONSTRAINT "ocr_extraction_results_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."payment_anomalies" ADD CONSTRAINT "payment_anomalies_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."payment_lock_history" ADD CONSTRAINT "payment_lock_history_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."payment_method_configurations" ADD CONSTRAINT "payment_method_configurations_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."payment_receipts" ADD CONSTRAINT "payment_receipts_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."payment_validation_audit" ADD CONSTRAINT "payment_validation_audit_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."pending_registrations" ADD CONSTRAINT "pending_registrations_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."permission_audit_log" ADD CONSTRAINT "permission_audit_log_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."permission_audit_log_archive" ADD CONSTRAINT "permission_audit_log_archive_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."permissions" ADD CONSTRAINT "permissions_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."procedure_template_steps" ADD CONSTRAINT "procedure_template_steps_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."procedure_templates" ADD CONSTRAINT "procedure_templates_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."push_templates" ADD CONSTRAINT "push_templates_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."refresh_tokens" ADD CONSTRAINT "refresh_tokens_id_key" PRIMARY KEY (id);
-ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "request_telemetry_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."role_permissions" ADD CONSTRAINT "role_permissions_pkey" PRIMARY KEY (role_id, permission_id);
-ALTER TABLE "public"."roles" ADD CONSTRAINT "roles_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."sectors" ADD CONSTRAINT "sectors_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."service_bundle_item_audit" ADD CONSTRAINT "service_bundle_item_audit_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."service_document_assignments" ADD CONSTRAINT "service_document_assignments_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."service_keywords" ADD CONSTRAINT "service_keywords_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."service_procedure_assignments" ADD CONSTRAINT "service_procedure_assignments_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."service_request_documents" ADD CONSTRAINT "service_request_documents_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."service_request_history" ADD CONSTRAINT "service_request_history_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."sessions" ADD CONSTRAINT "sessions_id_key" PRIMARY KEY (id);
-ALTER TABLE "public"."sms_templates" ADD CONSTRAINT "sms_templates_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."supervisor_filter_presets" ADD CONSTRAINT "supervisor_filter_presets_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."support_attachments" ADD CONSTRAINT "support_attachments_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."support_categories" ADD CONSTRAINT "support_categories_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."support_messages" ADD CONSTRAINT "support_messages_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."support_tickets" ADD CONSTRAINT "support_tickets_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."system_rules" ADD CONSTRAINT "system_rules_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."tariff_supplements" ADD CONSTRAINT "tariff_supplements_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."tax_declarations" ADD CONSTRAINT "tax_declarations_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."translations" ADD CONSTRAINT "translations_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."treasury_exports" ADD CONSTRAINT "treasury_exports_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "uploaded_files_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."user_agent_memory" ADD CONSTRAINT "user_agent_memory_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."user_agent_permissions" ADD CONSTRAINT "user_agent_permissions_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."user_company_roles" ADD CONSTRAINT "user_company_roles_pkey" PRIMARY KEY (user_id, company_id);
-ALTER TABLE "public"."user_document_access_log" ADD CONSTRAINT "user_document_access_log_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."user_document_alerts" ADD CONSTRAINT "user_document_alerts_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."user_document_workflow_tags" ADD CONSTRAINT "user_document_workflow_tags_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."user_favorites" ADD CONSTRAINT "user_favorites_pkey" PRIMARY KEY (user_id, fiscal_service_code);
-ALTER TABLE "public"."user_permissions" ADD CONSTRAINT "user_permissions_pkey" PRIMARY KEY (user_id, permission_id);
-ALTER TABLE "public"."users" ADD CONSTRAINT "users_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."ussd_configurations" ADD CONSTRAINT "ussd_configurations_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."valid_workflow_codes" ADD CONSTRAINT "valid_workflow_codes_pkey" PRIMARY KEY (code);
-ALTER TABLE "public"."verificacion_fraud_log" ADD CONSTRAINT "verificacion_fraud_log_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."verificacion_funcionario" ADD CONSTRAINT "verificacion_funcionario_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."verification_queue" ADD CONSTRAINT "verification_queue_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."verified_identifiers" ADD CONSTRAINT "verified_identifiers_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."verified_identifiers_audit" ADD CONSTRAINT "verified_identifiers_audit_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."webhook_configurations" ADD CONSTRAINT "webhook_configurations_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."webhook_logs" ADD CONSTRAINT "webhook_logs_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."workflow_display_config" ADD CONSTRAINT "workflow_display_config_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."workflow_document_requirements" ADD CONSTRAINT "workflow_document_requirements_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."workflow_menu_mapping" ADD CONSTRAINT "workflow_menu_mapping_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."workflow_supplement_config" ADD CONSTRAINT "workflow_supplement_config_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."workflow_tariffs" ADD CONSTRAINT "workflow_tariffs_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."workflow_transitions" ADD CONSTRAINT "workflow_transitions_pkey" PRIMARY KEY (id);
-ALTER TABLE "public"."workflows" ADD CONSTRAINT "workflows_pkey" PRIMARY KEY (code);
-
--- ---------- 7. Unique constraints ----------
-ALTER TABLE "public"."adjustment_reasons" ADD CONSTRAINT "adjustment_reasons_reason_code_key" UNIQUE (reason_code);
-ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_user_id_key" UNIQUE (user_id);
-ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "unique_queue_item" UNIQUE (item_type, item_id);
-ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_agent_id_key" UNIQUE (agent_id);
-ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_agent_profile_id_key" UNIQUE (agent_profile_id);
-ALTER TABLE "public"."app_migrations" ADD CONSTRAINT "app_migrations_version_key" UNIQUE (version);
-ALTER TABLE "public"."appointment_blocked_dates" ADD CONSTRAINT "unique_blocked_date" UNIQUE (entity_code, blocked_date);
-ALTER TABLE "public"."appointment_delay_rules" ADD CONSTRAINT "unique_delay_rule" UNIQUE (entity_code, workflow_code, priority);
-ALTER TABLE "public"."appointment_holds" ADD CONSTRAINT "unique_active_hold_per_request" UNIQUE (service_request_id) DEFERRABLE INITIALLY DEFERRED;
-ALTER TABLE "public"."bank_configurations" ADD CONSTRAINT "bank_configurations_bank_code_key" UNIQUE (bank_code);
-ALTER TABLE "public"."bank_transactions" ADD CONSTRAINT "bank_transactions_bank_code_bank_reference_key" UNIQUE (bank_code, bank_reference);
-ALTER TABLE "public"."batch_requests" ADD CONSTRAINT "batch_requests_reference_key" UNIQUE (reference);
-ALTER TABLE "public"."categories" ADD CONSTRAINT "categories_category_code_key" UNIQUE (category_code);
-ALTER TABLE "public"."chatbot_conversations" ADD CONSTRAINT "chatbot_conversations_conversation_id_key" UNIQUE (conversation_id);
-ALTER TABLE "public"."cities" ADD CONSTRAINT "cities_name_key" UNIQUE (name);
-ALTER TABLE "public"."commerce_zones" ADD CONSTRAINT "commerce_zones_zone_code_key" UNIQUE (zone_code);
-ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_company_id_bundle_id_fiscal_year_key" UNIQUE (company_id, bundle_id, fiscal_year);
-ALTER TABLE "public"."communication_provider_settings" ADD CONSTRAINT "communication_provider_settings_provider_code_key" UNIQUE (provider_code);
-ALTER TABLE "public"."companies" ADD CONSTRAINT "companies_tax_id_key" UNIQUE (tax_id);
-ALTER TABLE "public"."declaration_irpf_data" ADD CONSTRAINT "declaration_irpf_data_tax_declaration_id_key" UNIQUE (tax_declaration_id);
-ALTER TABLE "public"."declaration_iva_details" ADD CONSTRAINT "declaration_iva_details_tax_declaration_id_key" UNIQUE (tax_declaration_id);
-ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "declaration_other_details_tax_declaration_id_key" UNIQUE (tax_declaration_id);
-ALTER TABLE "public"."declaration_petroliferos_details" ADD CONSTRAINT "declaration_petroliferos_details_tax_declaration_id_key" UNIQUE (tax_declaration_id);
-ALTER TABLE "public"."declaration_retencion_details" ADD CONSTRAINT "declaration_retencion_details_tax_declaration_id_key" UNIQUE (tax_declaration_id);
-ALTER TABLE "public"."document_templates" ADD CONSTRAINT "document_templates_template_code_key" UNIQUE (template_code);
-ALTER TABLE "public"."document_verification_config" ADD CONSTRAINT "document_verification_config_document_code_identifier_type_key" UNIQUE (document_code, identifier_type);
-ALTER TABLE "public"."email_templates" ADD CONSTRAINT "email_templates_template_code_key" UNIQUE (template_code);
-ALTER TABLE "public"."entities" ADD CONSTRAINT "entities_code_key" UNIQUE (code);
-ALTER TABLE "public"."entity_locations" ADD CONSTRAINT "unique_entity_location_name" UNIQUE (entity_code, location_name);
-ALTER TABLE "public"."export_templates" ADD CONSTRAINT "export_templates_code_key" UNIQUE (code);
-ALTER TABLE "public"."extraction_schemas" ADD CONSTRAINT "extraction_schemas_category_key" UNIQUE (category);
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "uq_inspection_agent_company_day" UNIQUE (agent_id, company_id, inspection_date);
-ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_mission_id_agent_id_key" UNIQUE (mission_id, agent_id);
-ALTER TABLE "public"."field_missions" ADD CONSTRAINT "field_missions_entity_id_entity_location_id_mission_date_key" UNIQUE (entity_id, entity_location_id, mission_date);
-ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "fiscal_services_service_code_key" UNIQUE (service_code);
-ALTER TABLE "public"."form_templates" ADD CONSTRAINT "form_templates_template_code_key" UNIQUE (template_code);
-ALTER TABLE "public"."form_templates" ADD CONSTRAINT "form_templates_template_code_version_key" UNIQUE (template_code, version);
-ALTER TABLE "public"."import_batch_items" ADD CONSTRAINT "import_batch_items_batch_id_row_number_key" UNIQUE (batch_id, row_number);
-ALTER TABLE "public"."legislacion_documents" ADD CONSTRAINT "legislacion_documents_document_name_chunk_id_key" UNIQUE (document_name, chunk_id);
-ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_license_id_bundle_item_id_key" UNIQUE (license_id, bundle_item_id);
-ALTER TABLE "public"."ministries" ADD CONSTRAINT "ministries_ministry_code_key" UNIQUE (ministry_code);
-ALTER TABLE "public"."ministry_validation_config" ADD CONSTRAINT "ministry_validation_config_ministry_id_service_type_key" UNIQUE (ministry_id, service_type);
-ALTER TABLE "public"."notification_templates" ADD CONSTRAINT "notification_templates_template_code_key" UNIQUE (template_code);
-ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_payment_plan_id_installment_number_key" UNIQUE (payment_plan_id, installment_number);
-ALTER TABLE "public"."payment_method_configurations" ADD CONSTRAINT "payment_method_configurations_code_key" UNIQUE (code);
-ALTER TABLE "public"."payment_receipts" ADD CONSTRAINT "payment_receipts_file_path_key" UNIQUE (file_path);
-ALTER TABLE "public"."payment_receipts" ADD CONSTRAINT "payment_receipts_receipt_number_key" UNIQUE (receipt_number);
-ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_bank_reference_key" UNIQUE (bank_reference);
-ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_idempotency_key_key" UNIQUE (idempotency_key);
-ALTER TABLE "public"."pending_registrations" ADD CONSTRAINT "pending_registrations_email_key" UNIQUE (email);
-ALTER TABLE "public"."permissions" ADD CONSTRAINT "permissions_name_key" UNIQUE (name);
-ALTER TABLE "public"."procedure_template_steps" ADD CONSTRAINT "procedure_template_steps_template_id_step_number_key" UNIQUE (template_id, step_number);
-ALTER TABLE "public"."procedure_templates" ADD CONSTRAINT "procedure_templates_template_code_key" UNIQUE (template_code);
-ALTER TABLE "public"."push_templates" ADD CONSTRAINT "push_templates_template_code_key" UNIQUE (template_code);
-ALTER TABLE "public"."refresh_tokens" ADD CONSTRAINT "refresh_tokens_token_key" UNIQUE (token);
-ALTER TABLE "public"."roles" ADD CONSTRAINT "roles_code_key" UNIQUE (code);
-ALTER TABLE "public"."roles" ADD CONSTRAINT "roles_name_key" UNIQUE (name);
-ALTER TABLE "public"."sectors" ADD CONSTRAINT "sectors_sector_code_key" UNIQUE (sector_code);
-ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_bundle_zone_service_feetype_key" UNIQUE (bundle_id, fiscal_service_id, zone_id, fee_type);
-ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_bundle_code_key" UNIQUE (bundle_code);
-ALTER TABLE "public"."service_document_assignments" ADD CONSTRAINT "service_document_assignments_fiscal_service_id_document_tem_key" UNIQUE (fiscal_service_id, document_template_id);
-ALTER TABLE "public"."service_keywords" ADD CONSTRAINT "service_keywords_fiscal_service_id_keyword_language_code_key" UNIQUE (fiscal_service_id, keyword, language_code);
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "idx_service_payments_gateway_txn_id" UNIQUE (gateway_transaction_id);
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_payment_reference_key" UNIQUE (payment_reference);
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_receipt_number_key" UNIQUE (receipt_number);
-ALTER TABLE "public"."service_procedure_assignments" ADD CONSTRAINT "service_procedure_assignments_fiscal_service_id_template_id_key" UNIQUE (fiscal_service_id, template_id);
-ALTER TABLE "public"."service_request_documents" ADD CONSTRAINT "unique_document_per_request" UNIQUE (service_request_id, document_code);
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_reference_key" UNIQUE (reference);
-ALTER TABLE "public"."sms_templates" ADD CONSTRAINT "sms_templates_template_code_key" UNIQUE (template_code);
-ALTER TABLE "public"."supervisor_filter_presets" ADD CONSTRAINT "supervisor_filter_presets_user_id_preset_name_table_key_key" UNIQUE (user_id, preset_name, table_key);
-ALTER TABLE "public"."support_categories" ADD CONSTRAINT "support_categories_code_key" UNIQUE (code);
-ALTER TABLE "public"."support_tickets" ADD CONSTRAINT "support_tickets_ticket_number_key" UNIQUE (ticket_number);
-ALTER TABLE "public"."system_rules" ADD CONSTRAINT "system_rules_rule_code_key" UNIQUE (rule_code);
-ALTER TABLE "public"."tariff_supplements" ADD CONSTRAINT "tariff_supplements_code_key" UNIQUE (code);
-ALTER TABLE "public"."tax_declarations" ADD CONSTRAINT "tax_declarations_declaration_number_key" UNIQUE (declaration_number);
-ALTER TABLE "public"."translations" ADD CONSTRAINT "unique_translation_key" UNIQUE (category, key_code, context);
-ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "uploaded_files_file_path_key" UNIQUE (file_path);
-ALTER TABLE "public"."user_document_workflow_tags" ADD CONSTRAINT "user_document_workflow_tags_user_document_id_workflow_code__key" UNIQUE (user_document_id, workflow_code, document_code);
-ALTER TABLE "public"."users" ADD CONSTRAINT "users_email_key" UNIQUE (email);
-ALTER TABLE "public"."users" ADD CONSTRAINT "users_matricula_funcionario_key" UNIQUE (matricula_funcionario);
-ALTER TABLE "public"."users" ADD CONSTRAINT "users_matricule_key" UNIQUE (matricule);
-ALTER TABLE "public"."ussd_configurations" ADD CONSTRAINT "ussd_configurations_operator_code_unique" UNIQUE (operator_code);
-ALTER TABLE "public"."verification_queue" ADD CONSTRAINT "uq_vq_request" UNIQUE (service_request_id);
-ALTER TABLE "public"."verified_identifiers" ADD CONSTRAINT "unique_identifier_per_type" UNIQUE (blind_index, identifier_type);
-ALTER TABLE "public"."workflow_display_config" ADD CONSTRAINT "workflow_display_config_workflow_pattern_key" UNIQUE (workflow_code);
-ALTER TABLE "public"."workflow_document_requirements" ADD CONSTRAINT "unique_workflow_document" UNIQUE (workflow_code, document_code);
-ALTER TABLE "public"."workflow_supplement_config" ADD CONSTRAINT "unique_workflow_supplement" UNIQUE (workflow_code, supplement_code);
-ALTER TABLE "public"."workflow_transitions" ADD CONSTRAINT "workflow_transitions_from_status_to_status_key" UNIQUE (from_status, to_status);
-
--- ---------- 8. CHECK constraints ----------
-ALTER TABLE "public"."adjustment_reasons" ADD CONSTRAINT "adjustment_reasons_category_check" CHECK (((category)::text = ANY ((ARRAY['exoneration'::character varying, 'reduction'::character varying, 'error_correction'::character varying, 'special_regime'::character varying, 'administrative'::character varying, 'other'::character varying])::text[])));
-ALTER TABLE "public"."agent_executive_audit_log" ADD CONSTRAINT "agent_executive_audit_log_outcome_check" CHECK (((outcome)::text = ANY ((ARRAY['issued'::character varying, 'redeemed'::character varying, 'expired'::character varying, 'invalid_args'::character varying, 'rate_limited'::character varying, 'execution_failed'::character varying])::text[])));
-ALTER TABLE "public"."agent_executive_audit_log" ADD CONSTRAINT "agent_executive_audit_log_tool_name_check" CHECK (((tool_name)::text = ANY ((ARRAY['submit_prepared_request'::character varying, 'book_appointment'::character varying])::text[])));
-ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_agent_type_check" CHECK (((agent_type)::text = ANY ((ARRAY['ministry_agent'::character varying, 'entity_agent'::character varying])::text[])));
-ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "chk_agent_has_assignment" CHECK (((ministry_id IS NOT NULL) OR (entity_id IS NOT NULL)));
-ALTER TABLE "public"."agent_query_logs" ADD CONSTRAINT "agent_query_logs_agent_type_check" CHECK (((agent_type)::text = ANY ((ARRAY['treasury'::character varying, 'admin'::character varying])::text[])));
-ALTER TABLE "public"."agent_query_logs" ADD CONSTRAINT "agent_query_logs_intent_confidence_check" CHECK (((intent_confidence >= (0)::double precision) AND (intent_confidence <= (1)::double precision)));
-ALTER TABLE "public"."agent_query_logs" ADD CONSTRAINT "agent_query_logs_response_time_ms_check" CHECK ((response_time_ms >= 0));
-ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_item_type_check" CHECK (((item_type)::text = ANY ((ARRAY['payment'::character varying, 'declaration'::character varying, 'service_request'::character varying])::text[])));
-ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_sla_status_check" CHECK (((sla_status)::text = ANY ((ARRAY['on_time'::character varying, 'warning'::character varying, 'critical'::character varying, 'breached'::character varying])::text[])));
-ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'assigned'::character varying, 'in_progress'::character varying, 'completed'::character varying, 'cancelled'::character varying, 'waiting_documents'::character varying, 'escalated'::character varying])::text[])));
-ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_capacity_percentage_check" CHECK (((capacity_percentage >= (0)::numeric) AND (capacity_percentage <= (100)::numeric)));
-ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_current_assignments_check" CHECK ((current_assignments >= 0));
-ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_deadline_compliance_rate_check" CHECK (((deadline_compliance_rate >= (0)::numeric) AND (deadline_compliance_rate <= (1)::numeric)));
-ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_in_progress_declarations_check" CHECK ((in_progress_declarations >= 0));
-ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_max_concurrent_assignments_check" CHECK ((max_concurrent_assignments > 0));
-ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_pending_declarations_check" CHECK ((pending_declarations >= 0));
-ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_quality_score_avg_check" CHECK (((quality_score_avg >= (0)::numeric) AND (quality_score_avg <= (10)::numeric)));
-ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_success_rate_check" CHECK (((success_rate >= (0)::numeric) AND (success_rate <= (1)::numeric)));
-ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "valid_pending_sum" CHECK ((current_assignments >= (pending_declarations + in_progress_declarations)));
-ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_cost_nonneg" CHECK ((cost_xaf >= (0)::numeric));
-ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_injection_risk" CHECK (((injection_risk IS NULL) OR (injection_risk = ANY (ARRAY['none'::text, 'low'::text, 'medium'::text, 'high'::text]))));
-ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_injection_score_nonneg" CHECK (((injection_score IS NULL) OR (injection_score >= 0)));
-ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_latency_nonneg" CHECK ((latency_ms >= 0));
-ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_operation" CHECK ((operation = ANY (ARRAY['chat'::text, 'embeddings'::text, 'completion'::text])));
-ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_prompt_hash_format" CHECK (((prompt_hash IS NULL) OR (prompt_hash ~ '^[a-f0-9]{16}$'::text)));
-ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_provider" CHECK ((provider = ANY (ARRAY['gemini'::text, 'vertex_embedding'::text, 'vertex_ai'::text])));
-ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_span_id_format" CHECK (((span_id IS NULL) OR (span_id ~ '^[a-f0-9]{16}$'::text)));
-ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_status" CHECK ((status = ANY (ARRAY['success'::text, 'error'::text, 'rate_limited'::text, 'json_parse_error'::text, 'timeout'::text, 'content_blocked'::text])));
-ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_tokens_nonneg" CHECK (((input_tokens >= 0) AND (output_tokens >= 0)));
-ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_trace_id_format" CHECK (((trace_id IS NULL) OR (trace_id ~ '^[a-f0-9]{32}$'::text)));
-ALTER TABLE "public"."ai_pricing_config" ADD CONSTRAINT "chk_aipc_nonneg" CHECK (((input_xaf_per_1m_tokens >= (0)::numeric) AND (output_xaf_per_1m_tokens >= (0)::numeric)));
-ALTER TABLE "public"."ai_pricing_config" ADD CONSTRAINT "chk_aipc_provider" CHECK ((provider = ANY (ARRAY['gemini'::text, 'vertex_embedding'::text, 'vertex_ai'::text, 'openai'::text, 'anthropic'::text])));
-ALTER TABLE "public"."ai_pricing_config" ADD CONSTRAINT "chk_aipc_validity" CHECK (((effective_until IS NULL) OR (effective_until > effective_from)));
-ALTER TABLE "public"."anomaly_actions" ADD CONSTRAINT "valid_action" CHECK (((action)::text = ANY ((ARRAY['status_change'::character varying, 'comment'::character varying, 'escalate'::character varying, 'assign'::character varying, 'update_severity'::character varying])::text[])));
-ALTER TABLE "public"."appointment_reservations" ADD CONSTRAINT "valid_status" CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'confirmed'::character varying, 'completed'::character varying, 'cancelled'::character varying, 'no_show'::character varying, 'rescheduled'::character varying])::text[])));
-ALTER TABLE "public"."appointment_slot_configs" ADD CONSTRAINT "appointment_slot_configs_day_of_week_check" CHECK (((day_of_week >= 0) AND (day_of_week <= 6)));
-ALTER TABLE "public"."appointment_slot_configs" ADD CONSTRAINT "chk_slot_duration_positive" CHECK ((slot_duration_minutes > 0));
-ALTER TABLE "public"."appointment_slot_configs" ADD CONSTRAINT "valid_time_range" CHECK ((end_time > start_time));
-ALTER TABLE "public"."assignment_outbox" ADD CONSTRAINT "assignment_outbox_status_check" CHECK ((status = ANY (ARRAY['pending'::text, 'processing'::text, 'completed'::text, 'failed'::text, 'dead_letter'::text])));
-ALTER TABLE "public"."assignment_rules" ADD CONSTRAINT "assignment_rules_priority_check" CHECK (((priority >= 1) AND (priority <= 100)));
-ALTER TABLE "public"."assignment_rules" ADD CONSTRAINT "assignment_rules_success_rate_check" CHECK (((success_rate >= (0)::numeric) AND (success_rate <= (1)::numeric)));
-ALTER TABLE "public"."assignment_rules" ADD CONSTRAINT "valid_actions" CHECK ((jsonb_array_length(actions) > 0));
-ALTER TABLE "public"."assignment_rules" ADD CONSTRAINT "valid_conditions" CHECK ((jsonb_array_length(conditions) > 0));
-ALTER TABLE "public"."assignments" ADD CONSTRAINT "assignments_auto_assignment_score_check" CHECK (((auto_assignment_score >= (0)::numeric) AND (auto_assignment_score <= (100)::numeric)));
-ALTER TABLE "public"."assignments" ADD CONSTRAINT "assignments_priority_level_check" CHECK (((priority_level >= 1) AND (priority_level <= 10)));
-ALTER TABLE "public"."assignments" ADD CONSTRAINT "assignments_quality_score_check" CHECK (((quality_score >= (0)::numeric) AND (quality_score <= (10)::numeric)));
-ALTER TABLE "public"."assignments" ADD CONSTRAINT "valid_processing_times" CHECK ((((started_at IS NULL) OR (started_at >= assigned_at)) AND ((completed_at IS NULL) OR (completed_at >= COALESCE(started_at, assigned_at)))));
-ALTER TABLE "public"."assignments" ADD CONSTRAINT "valid_score_breakdown" CHECK (((auto_assignment_score IS NULL) OR ((score_breakdown IS NOT NULL) AND (jsonb_typeof(score_breakdown) = 'object'::text))));
-ALTER TABLE "public"."bank_configurations" ADD CONSTRAINT "bank_configurations_bank_code_check" CHECK (((bank_code)::text = ANY ((ARRAY['BANGE'::character varying, 'BGFI'::character varying, 'CCEIBANK'::character varying, 'SGBGE'::character varying, 'ECOBANK'::character varying])::text[])));
-ALTER TABLE "public"."bank_transactions" ADD CONSTRAINT "bank_transactions_amount_check" CHECK ((amount > (0)::numeric));
-ALTER TABLE "public"."bank_transactions" ADD CONSTRAINT "bank_transactions_bank_code_check" CHECK (((bank_code)::text = ANY ((ARRAY['BANGE'::character varying, 'BGFI'::character varying, 'CCEIBANK'::character varying, 'SGBGE'::character varying, 'ECOBANK'::character varying])::text[])));
-ALTER TABLE "public"."bank_transactions" ADD CONSTRAINT "bank_transactions_status_check" CHECK (((status)::text = ANY ((ARRAY['unreconciled'::character varying, 'reconciled'::character varying, 'disputed'::character varying, 'reversed'::character varying])::text[])));
-ALTER TABLE "public"."calculation_history" ADD CONSTRAINT "calculation_history_calculation_type_check" CHECK (((calculation_type)::text = ANY ((ARRAY['expedition'::character varying, 'renewal'::character varying])::text[])));
-ALTER TABLE "public"."calculation_history" ADD CONSTRAINT "valid_service_code_calc" CHECK (((fiscal_service_code)::text ~ '^T-[0-9]{3}$'::text));
-ALTER TABLE "public"."categories" ADD CONSTRAINT "categories_hierarchy_check" CHECK ((((sector_id IS NOT NULL) AND (ministry_id IS NULL)) OR ((sector_id IS NULL) AND (ministry_id IS NOT NULL))));
-ALTER TABLE "public"."categories" ADD CONSTRAINT "valid_category_code" CHECK (((category_code)::text ~ '^C-[0-9]{3}$'::text));
-ALTER TABLE "public"."chatbot_feedback" ADD CONSTRAINT "chatbot_feedback_rating_check" CHECK (((rating >= 1) AND (rating <= 5)));
-ALTER TABLE "public"."cities" ADD CONSTRAINT "valid_region" CHECK (((region)::text = ANY ((ARRAY['Insular'::character varying, 'Continental'::character varying])::text[])));
-ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_amount_paid_check" CHECK ((amount_paid >= (0)::numeric));
-ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_penalty_amount_check" CHECK ((penalty_amount >= (0)::numeric));
-ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_processing_mode_check" CHECK (((processing_mode)::text = ANY ((ARRAY['per_line'::character varying, 'consolidated'::character varying])::text[])));
-ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_status_check" CHECK (((status)::text = ANY ((ARRAY['open'::character varying, 'partial'::character varying, 'complete'::character varying, 'overdue'::character varying, 'suspended'::character varying, 'closed'::character varying])::text[])));
-ALTER TABLE "public"."communication_provider_settings" ADD CONSTRAINT "check_timeout" CHECK (((timeout_seconds > 0) AND (timeout_seconds <= 300)));
-ALTER TABLE "public"."companies" ADD CONSTRAINT "chk_companies_nif_format" CHECK (((nif IS NULL) OR ((nif)::text ~ '^[A-Z0-9]{5,20}$'::text)));
-ALTER TABLE "public"."companies" ADD CONSTRAINT "chk_companies_reg_num_format" CHECK (((registration_number IS NULL) OR ((registration_number)::text ~ '^PE-[0-9]{3,10}$'::text) OR ((registration_number)::text ~ '^[A-Z0-9-]{3,30}$'::text)));
-ALTER TABLE "public"."companies" ADD CONSTRAINT "companies_regimen_fiscal_check" CHECK (((regimen_fiscal)::text = ANY ((ARRAY['bundle'::character varying, 'declarativo'::character varying, 'exento'::character varying, 'pendiente'::character varying])::text[])));
-ALTER TABLE "public"."company_classification_history" ADD CONSTRAINT "company_classification_history_triggered_by_check" CHECK (((triggered_by)::text = ANY ((ARRAY['initial'::character varying, 'manual'::character varying, 'annual_cron'::character varying, 'data_change'::character varying, 'csv_import'::character varying])::text[])));
-ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_regimen_fiscal_check" CHECK (((regimen_fiscal IS NULL) OR ((regimen_fiscal)::text = ANY ((ARRAY['bundle'::character varying, 'declarativo'::character varying, 'exento'::character varying, 'pendiente'::character varying])::text[]))));
-ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_source_type_check" CHECK (((source_type)::text = ANY ((ARRAY['upload'::character varying, 'csv'::character varying, 'manual'::character varying])::text[])));
-ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_status_check" CHECK (((status)::text = ANY ((ARRAY['pending_review'::character varying, 'approved'::character varying, 'rejected'::character varying, 'needs_info'::character varying, 'auto_approved'::character varying, 'error'::character varying])::text[])));
-ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_category_value" CHECK (((category IS NULL) OR (category = ANY (ARRAY['executive'::text, 'finance'::text, 'operations'::text, 'security'::text, 'business'::text, 'product'::text]))));
-ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_default_time_range_format" CHECK ((default_time_range ~ '^now(-[0-9]+[smhdwMy])?$'::text));
-ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_embed_mode_value" CHECK ((embed_mode = ANY (ARRAY['kiosk'::text, 'solo'::text, 'panel'::text])));
-ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_grafana_dashboard_uid_format" CHECK (((grafana_dashboard_uid IS NULL) OR (grafana_dashboard_uid ~ '^[a-zA-Z0-9_-]{4,40}$'::text)));
-ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_grafana_uid_required_when_grafana" CHECK (((provider <> 'grafana'::dashboard_provider_enum) OR ((grafana_dashboard_uid IS NOT NULL) AND (length(grafana_dashboard_uid) >= 4))));
-ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_looker_page_id_format" CHECK (((looker_page_id IS NULL) OR (looker_page_id ~ '^[a-zA-Z0-9_]{1,32}$'::text)));
-ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_looker_report_id_format" CHECK (((looker_report_id IS NULL) OR (looker_report_id ~ '^[a-zA-Z0-9_-]{8,64}$'::text)));
-ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_panel_id_for_solo" CHECK (((embed_mode = 'kiosk'::text) OR (panel_id IS NOT NULL)));
-ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_rls_mode_value" CHECK ((rls_mode = ANY (ARRAY['public'::text, 'authenticated'::text, 'entity'::text, 'agent_via_join'::text, 'admin_only'::text])));
-ALTER TABLE "public"."declaration_amount_adjustments" ADD CONSTRAINT "declaration_amount_adjustments_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'approved'::character varying, 'rejected'::character varying, 'cancelled'::character varying])::text[])));
-ALTER TABLE "public"."declaration_corrections" ADD CONSTRAINT "chk_no_circular_correction" CHECK ((original_declaration_id <> rectificative_declaration_id));
-ALTER TABLE "public"."declaration_corrections" ADD CONSTRAINT "declaration_corrections_correction_type_check" CHECK (((correction_type)::text = ANY ((ARRAY['amount_adjustment'::character varying, 'data_error'::character varying, 'omission'::character varying, 'calculation_error'::character varying, 'tax_regime_change'::character varying, 'other'::character varying])::text[])));
-ALTER TABLE "public"."declaration_corrections" ADD CONSTRAINT "declaration_corrections_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'approved'::character varying, 'rejected'::character varying, 'cancelled'::character varying])::text[])));
-ALTER TABLE "public"."declaration_irpf_data" ADD CONSTRAINT "chk_irpf_adjustment_reason" CHECK (((adjusted_amount IS NULL) OR ((adjusted_amount IS NOT NULL) AND ((adjustment_reason_id IS NOT NULL) OR (adjustment_reason_custom IS NOT NULL)))));
-ALTER TABLE "public"."declaration_iva_details" ADD CONSTRAINT "chk_iva_adjustment_reason" CHECK (((adjusted_amount IS NULL) OR ((adjusted_amount IS NOT NULL) AND ((adjustment_reason_id IS NOT NULL) OR (adjustment_reason_custom IS NOT NULL)))));
-ALTER TABLE "public"."declaration_iva_details" ADD CONSTRAINT "valid_iva_subtype" CHECK (((iva_subtype)::text = ANY ((ARRAY['destajo'::character varying, 'real'::character varying])::text[])));
-ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "chk_generic_adjustment_reason" CHECK (((adjusted_amount IS NULL) OR ((adjusted_amount IS NOT NULL) AND ((adjustment_reason_id IS NOT NULL) OR (adjustment_reason_custom IS NOT NULL)))));
-ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "valid_form_code" CHECK (((form_code)::text = ANY ((ARRAY['ISSP'::character varying, 'ISSC'::character varying, 'CMFP'::character varying, 'CMFC'::character varying, 'IC'::character varying, 'IL'::character varying])::text[])));
-ALTER TABLE "public"."declaration_petroliferos_details" ADD CONSTRAINT "chk_petro_adjustment_reason" CHECK (((adjusted_amount IS NULL) OR ((adjusted_amount IS NOT NULL) AND ((adjustment_reason_id IS NOT NULL) OR (adjustment_reason_custom IS NOT NULL)))));
-ALTER TABLE "public"."declaration_petroliferos_details" ADD CONSTRAINT "declaration_petroliferos_dat_petroleum_declaration_subtyp_check" CHECK (((petroleum_declaration_subtype)::text = ANY ((ARRAY['imp_prod_fmi'::character varying, 'imp_prod_ivs'::character varying, 'residentes_3'::character varying, 'residentes_5'::character varying, 'no_residentes_10'::character varying, 'cuota_min_petrolera'::character varying])::text[])));
-ALTER TABLE "public"."declaration_retencion_details" ADD CONSTRAINT "coherent_subtype_tasa" CHECK (((((retencion_subtype)::text = '3pct_petrolero'::text) AND (tasa_retencion = (3)::numeric)) OR (((retencion_subtype)::text = '5pct_petrolero'::text) AND (tasa_retencion = (5)::numeric)) OR (((retencion_subtype)::text ~~ '10pct%'::text) AND (tasa_retencion = (10)::numeric))));
-ALTER TABLE "public"."declaration_retencion_details" ADD CONSTRAINT "positive_amounts" CHECK (((total_servicios_sujetos >= (0)::numeric) AND (total_gastos_reembolsados >= (0)::numeric) AND (sub_total >= (0)::numeric) AND (total_a_ingresar >= (0)::numeric)));
-ALTER TABLE "public"."declaration_retencion_details" ADD CONSTRAINT "valid_retencion_subtype" CHECK (((retencion_subtype)::text = ANY ((ARRAY['3pct_petrolero'::character varying, '5pct_petrolero'::character varying, '10pct_no_residentes_petrolero'::character varying, '10pct_no_residentes_comun'::character varying])::text[])));
-ALTER TABLE "public"."declaration_retencion_details" ADD CONSTRAINT "valid_tasa" CHECK ((tasa_retencion = ANY (ARRAY[(3)::numeric, (5)::numeric, (10)::numeric])));
-ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "document_processing_queue_ocr_engine_primary_check" CHECK (((ocr_engine_primary)::text = ANY ((ARRAY['cloud_vision'::character varying, 'tesseract'::character varying, 'manual'::character varying])::text[])));
-ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "document_processing_queue_priority_check" CHECK (((priority)::text = ANY ((ARRAY['low'::character varying, 'normal'::character varying, 'high'::character varying, 'critical'::character varying])::text[])));
-ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "document_processing_queue_processing_type_check" CHECK (((processing_type)::text = ANY ((ARRAY['ocr_extraction'::character varying, 'validation'::character varying, 'conversion'::character varying, 'compression'::character varying])::text[])));
-ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "document_processing_queue_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'completed'::character varying, 'failed'::character varying, 'dead_letter'::character varying])::text[])));
-ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "valid_retry_logic" CHECK ((retry_count <= max_retries));
-ALTER TABLE "public"."document_templates" ADD CONSTRAINT "doc_template_code_format" CHECK (((template_code)::text ~ '^[A-Z0-9_]+$'::text));
-ALTER TABLE "public"."document_templates" ADD CONSTRAINT "document_templates_usage_count_check" CHECK ((usage_count >= 0));
-ALTER TABLE "public"."document_templates" ADD CONSTRAINT "document_templates_validity_duration_months_check" CHECK ((validity_duration_months > 0));
-ALTER TABLE "public"."enrichment_queue" ADD CONSTRAINT "enrichment_queue_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'completed'::character varying, 'failed'::character varying, 'skipped'::character varying])::text[])));
-ALTER TABLE "public"."enrichment_queue" ADD CONSTRAINT "enrichment_queue_task_type_check" CHECK (((task_type)::text = ANY (ARRAY['generate_description'::text, 'generate_keywords'::text, 'translate_fr'::text, 'translate_en'::text, 'generate_ministry_description'::text])));
-ALTER TABLE "public"."entity_translations" ADD CONSTRAINT "entity_translations_field_name_check" CHECK (((field_name)::text = ANY ((ARRAY['name'::character varying, 'description'::character varying, 'instructions'::character varying])::text[])));
-ALTER TABLE "public"."entity_translations" ADD CONSTRAINT "entity_translations_language_code_check" CHECK (((language_code)::text = ANY ((ARRAY['fr'::character varying, 'en'::character varying])::text[])));
-ALTER TABLE "public"."entity_translations" ADD CONSTRAINT "entity_translations_translation_quality_check" CHECK (((translation_quality >= (0)::numeric) AND (translation_quality <= (1)::numeric)));
-ALTER TABLE "public"."entity_translations" ADD CONSTRAINT "entity_translations_translation_source_check" CHECK (((translation_source)::text = ANY ((ARRAY['manual'::character varying, 'import'::character varying, 'ai'::character varying, 'google_translate'::character varying])::text[])));
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_duration_minutes_check" CHECK (((duration_minutes IS NULL) OR ((duration_minutes > 0) AND (duration_minutes <= 480))));
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_result_check" CHECK (((result)::text = ANY ((ARRAY['conforme'::character varying, 'non_conforme'::character varying, 'pending'::character varying])::text[])));
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_seal_reason_check" CHECK (((seal_reason IS NULL) OR ((seal_reason)::text = ANY ((ARRAY['non_paiement_apres_med'::character varying, 'activite_non_autorisee'::character varying, 'fraude_fiscale'::character varying, 'faux_documents'::character varying, 'refus_controle'::character varying, 'non_conformite_grave'::character varying, 'decision_judiciaire'::character varying, 'ordre_ministeriel'::character varying])::text[]))));
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_status_check" CHECK (((status)::text = ANY ((ARRAY['in_progress'::character varying, 'completed'::character varying, 'mise_en_demeure'::character varying, 'seal_proposed'::character varying, 'seal_approved'::character varying, 'seal_rejected'::character varying, 'cancelled'::character varying])::text[])));
-ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_actual_inspections_check" CHECK ((actual_inspections >= 0));
-ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_status_check" CHECK (((status)::text = ANY ((ARRAY['assigned'::character varying, 'active'::character varying, 'completed'::character varying, 'absent'::character varying])::text[])));
-ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_target_inspections_check" CHECK (((target_inspections > 0) AND (target_inspections <= 100)));
-ALTER TABLE "public"."field_missions" ADD CONSTRAINT "field_missions_status_check" CHECK (((status)::text = ANY ((ARRAY['planned'::character varying, 'in_progress'::character varying, 'completed'::character varying, 'cancelled'::character varying])::text[])));
-ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_config_type_check" CHECK (((config_type)::text = ANY ((ARRAY['penalty'::character varying, 'deadline'::character varying, 'installment'::character varying, 'processing_mode'::character varying])::text[])));
-ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_fee_type_check" CHECK (((fee_type IS NULL) OR ((fee_type)::text = ANY ((ARRAY['tesoro'::character varying, 'municipal'::character varying, 'chamber'::character varying])::text[]))));
-ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "check_date_emission_before_expiration" CHECK (((date_emission IS NULL) OR (date_expiration IS NULL) OR (date_emission < date_expiration)));
-ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "chk_dias_validez_positive" CHECK (((dias_validez IS NULL) OR (dias_validez >= 1)));
-ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "fiscal_service_data_status_check" CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'submitted'::character varying, 'under_review'::character varying, 'approved'::character varying, 'rejected'::character varying, 'completed'::character varying])::text[])));
-ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "fiscal_services_complexity_level_check" CHECK (((complexity_level >= 1) AND (complexity_level <= 5)));
-ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "has_expedition_or_renewal" CHECK (((tasa_expedicion > (0)::numeric) OR (tasa_renovacion > (0)::numeric) OR (calculation_method <> ALL (ARRAY['fixed_expedition'::calculation_method_enum, 'fixed_renewal'::calculation_method_enum, 'fixed_both'::calculation_method_enum]))));
-ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "valid_service_code" CHECK (((service_code)::text ~ '^T-[0-9]{3,6}$'::text));
-ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "valid_tariff_dates" CHECK (((tariff_effective_to IS NULL) OR (tariff_effective_to > tariff_effective_from)));
-ALTER TABLE "public"."form_templates" ADD CONSTRAINT "chk_form_template_link" CHECK ((((declaration_type IS NOT NULL) AND (fiscal_service_id IS NULL)) OR ((declaration_type IS NULL) AND (fiscal_service_id IS NOT NULL))));
-ALTER TABLE "public"."form_templates" ADD CONSTRAINT "form_templates_template_category_check" CHECK (((template_category)::text = ANY ((ARRAY['tax_declaration'::character varying, 'fiscal_service'::character varying])::text[])));
-ALTER TABLE "public"."gemini_processing_logs" ADD CONSTRAINT "valid_confidence" CHECK ((((classification_confidence IS NULL) OR ((classification_confidence >= (0)::numeric) AND (classification_confidence <= (1)::numeric))) AND ((extraction_confidence IS NULL) OR ((extraction_confidence >= (0)::numeric) AND (extraction_confidence <= (1)::numeric))) AND ((risk_score IS NULL) OR ((risk_score >= (0)::numeric) AND (risk_score <= (1)::numeric)))));
-ALTER TABLE "public"."import_batch_items" ADD CONSTRAINT "import_batch_items_row_number_check" CHECK ((row_number > 0));
-ALTER TABLE "public"."import_batch_items" ADD CONSTRAINT "import_batch_items_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'validating'::character varying, 'valid'::character varying, 'invalid'::character varying, 'processing'::character varying, 'success'::character varying, 'failed'::character varying])::text[])));
-ALTER TABLE "public"."import_batches" ADD CONSTRAINT "chk_import_stats" CHECK ((rows_processed <= total_rows));
-ALTER TABLE "public"."import_batches" ADD CONSTRAINT "chk_import_success_fail" CHECK (((rows_success + rows_failed) <= rows_processed));
-ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_import_type_check" CHECK (((import_type)::text = ANY ((ARRAY['declarations_iva'::character varying, 'declarations_irpf'::character varying, 'declarations_petroliferos'::character varying, 'declarations_generic'::character varying, 'payments'::character varying, 'companies'::character varying, 'users'::character varying])::text[])));
-ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_rows_failed_check" CHECK ((rows_failed >= 0));
-ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_rows_processed_check" CHECK ((rows_processed >= 0));
-ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_rows_success_check" CHECK ((rows_success >= 0));
-ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'validating'::character varying, 'processing'::character varying, 'completed'::character varying, 'partial'::character varying, 'failed'::character varying])::text[])));
-ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_total_rows_check" CHECK ((total_rows > 0));
-ALTER TABLE "public"."license_compliance_events" ADD CONSTRAINT "license_compliance_events_event_type_check" CHECK (((event_type)::text = ANY ((ARRAY['license_created'::character varying, 'obligation_created'::character varying, 'payment_initiated'::character varying, 'payment_validated'::character varying, 'obligation_routed'::character varying, 'agent_approved'::character varying, 'agent_rejected'::character varying, 'document_issued'::character varying, 'obligation_completed'::character varying, 'overdue_flagged'::character varying, 'penalty_applied'::character varying, 'reminder_sent'::character varying, 'license_completed'::character varying, 'license_renewed'::character varying, 'license_suspended'::character varying, 'config_changed'::character varying, 'waived'::character varying])::text[])));
-ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_amount_check" CHECK ((amount >= (0)::numeric));
-ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_fee_type_check" CHECK (((fee_type)::text = ANY ((ARRAY['tesoro'::character varying, 'municipal'::character varying, 'chamber'::character varying])::text[])));
-ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_penalty_amount_check" CHECK ((penalty_amount >= (0)::numeric));
-ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'selected'::character varying, 'payment_pending'::character varying, 'paid'::character varying, 'processing'::character varying, 'completed'::character varying, 'overdue'::character varying, 'waived'::character varying, 'cancelled'::character varying])::text[])));
-ALTER TABLE "public"."ministries" ADD CONSTRAINT "valid_ministry_code" CHECK (((ministry_code)::text ~ '^M-[0-9]{3}$'::text));
-ALTER TABLE "public"."ministry_validation_config" ADD CONSTRAINT "valid_auto_approval_amount" CHECK (((auto_approval_enabled = false) OR ((auto_approval_enabled = true) AND (auto_approval_max_amount >= (0)::numeric))));
-ALTER TABLE "public"."ministry_validation_config" ADD CONSTRAINT "valid_sla_hours" CHECK (((target_review_hours > 0) AND (warning_threshold_hours < target_review_hours) AND (escalation_hours > target_review_hours)));
-ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_day_of_month_check" CHECK (((day_of_month IS NULL) OR ((day_of_month >= 1) AND (day_of_month <= 28))));
-ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_day_of_week_check" CHECK (((day_of_week IS NULL) OR ((day_of_week >= 0) AND (day_of_week <= 6))));
-ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_recurrence_check" CHECK (((recurrence)::text = ANY ((ARRAY['daily'::character varying, 'weekly'::character varying, 'biweekly'::character varying, 'monthly'::character varying])::text[])));
-ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_target_inspections_per_agent_check" CHECK (((target_inspections_per_agent > 0) AND (target_inspections_per_agent <= 100)));
-ALTER TABLE "public"."notification_log" ADD CONSTRAINT "valid_channel" CHECK (((channel)::text = ANY ((ARRAY['email'::character varying, 'sms'::character varying, 'push'::character varying, 'in_app'::character varying, 'whatsapp'::character varying])::text[])));
-ALTER TABLE "public"."notification_log" ADD CONSTRAINT "valid_status" CHECK (((status)::text = ANY ((ARRAY['queued'::character varying, 'sending'::character varying, 'sent'::character varying, 'delivered'::character varying, 'failed'::character varying, 'bounced'::character varying, 'opened'::character varying, 'clicked'::character varying])::text[])));
-ALTER TABLE "public"."notification_templates" ADD CONSTRAINT "chk_notification_type" CHECK (((notification_type IS NULL) OR ((notification_type)::text = ANY ((ARRAY['info'::character varying, 'success'::character varying, 'warning'::character varying, 'error'::character varying])::text[]))));
-ALTER TABLE "public"."notification_templates" ADD CONSTRAINT "chk_priority" CHECK (((priority)::text = ANY ((ARRAY['low'::character varying, 'normal'::character varying, 'high'::character varying, 'urgent'::character varying])::text[])));
-ALTER TABLE "public"."ocr_extraction_results" ADD CONSTRAINT "ocr_extraction_results_confidence_score_check" CHECK (((confidence_score >= (0)::numeric) AND (confidence_score <= (1)::numeric)));
-ALTER TABLE "public"."ocr_extraction_results" ADD CONSTRAINT "ocr_extraction_results_status_check" CHECK (((status)::text = ANY ((ARRAY['pending_validation'::character varying, 'validated'::character varying, 'rejected'::character varying, 'corrected'::character varying])::text[])));
-ALTER TABLE "public"."payment_anomalies" ADD CONSTRAINT "valid_entity_type" CHECK (((entity_type)::text = ANY ((ARRAY['service_payment'::character varying, 'bank_transaction'::character varying, 'payment'::character varying, 'user'::character varying])::text[])));
-ALTER TABLE "public"."payment_anomalies" ADD CONSTRAINT "valid_resolution" CHECK (((status <> ALL (ARRAY['resolved'::anomaly_status_enum, 'false_positive'::anomaly_status_enum])) OR ((resolved_at IS NOT NULL) AND (resolution_notes IS NOT NULL))));
-ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "chk_installment_amounts" CHECK ((amount_paid <= (amount_due + late_fee)));
-ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_amount_due_check" CHECK ((amount_due > (0)::numeric));
-ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_amount_paid_check" CHECK ((amount_paid >= (0)::numeric));
-ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_installment_number_check" CHECK ((installment_number > 0));
-ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_late_fee_check" CHECK ((late_fee >= (0)::numeric));
-ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'paid'::character varying, 'overdue'::character varying, 'partially_paid'::character varying, 'cancelled'::character varying])::text[])));
-ALTER TABLE "public"."payment_lock_history" ADD CONSTRAINT "payment_lock_history_unlock_reason_check" CHECK (((unlock_reason)::text = ANY ((ARRAY['completed_work'::character varying, 'manual_unlock'::character varying, 'auto_expired'::character varying, 'escalated'::character varying, 'reassigned'::character varying])::text[])));
-ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "chk_payment_plan_amounts" CHECK ((total_paid <= total_amount));
-ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "chk_payment_plan_source" CHECK (((service_payment_id IS NOT NULL) OR (tax_declaration_id IS NOT NULL)));
-ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_installment_amount_check" CHECK ((installment_amount > (0)::numeric));
-ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_installment_frequency_check" CHECK (((installment_frequency)::text = ANY ((ARRAY['monthly'::character varying, 'quarterly'::character varying, 'custom'::character varying])::text[])));
-ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_number_of_installments_check" CHECK (((number_of_installments >= 1) AND (number_of_installments <= 12)));
-ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_status_check" CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'completed'::character varying, 'defaulted'::character varying, 'cancelled'::character varying])::text[])));
-ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_total_amount_check" CHECK ((total_amount > (0)::numeric));
-ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_total_paid_check" CHECK ((total_paid >= (0)::numeric));
-ALTER TABLE "public"."payments" ADD CONSTRAINT "chk_payment_installment" CHECK (((installment_id IS NULL) OR ((installment_id IS NOT NULL) AND (payment_plan_id IS NOT NULL))));
-ALTER TABLE "public"."payments" ADD CONSTRAINT "chk_payment_source" CHECK ((((fiscal_service_id IS NOT NULL) AND (tax_declaration_id IS NULL)) OR ((fiscal_service_id IS NULL) AND (tax_declaration_id IS NOT NULL))));
-ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_base_amount_check" CHECK ((base_amount > (0)::numeric));
-ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_currency_check" CHECK (((currency)::text = ANY ((ARRAY['XAF'::character varying, 'EUR'::character varying, 'USD'::character varying])::text[])));
-ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_interest_check" CHECK ((interest >= (0)::numeric));
-ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_payment_method_check" CHECK (((payment_method)::text = ANY ((ARRAY['bank_transfer'::character varying, 'mobile_money'::character varying, 'cash'::character varying, 'check'::character varying, 'card'::character varying])::text[])));
-ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_penalties_check" CHECK ((penalties >= (0)::numeric));
-ALTER TABLE "public"."procedure_template_steps" ADD CONSTRAINT "procedure_template_steps_estimated_duration_minutes_check" CHECK ((estimated_duration_minutes > 0));
-ALTER TABLE "public"."procedure_template_steps" ADD CONSTRAINT "procedure_template_steps_step_number_check" CHECK (((step_number > 0) AND (step_number <= 100)));
-ALTER TABLE "public"."procedure_templates" ADD CONSTRAINT "procedure_templates_usage_count_check" CHECK ((usage_count >= 0));
-ALTER TABLE "public"."procedure_templates" ADD CONSTRAINT "template_code_format" CHECK (((template_code)::text ~ '^[A-Z0-9_]+$'::text));
-ALTER TABLE "public"."push_templates" ADD CONSTRAINT "chk_platform" CHECK (((platform)::text = ANY ((ARRAY['all'::character varying, 'ios'::character varying, 'android'::character varying, 'web'::character varying])::text[])));
-ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "chk_rt_bytes" CHECK ((((request_bytes IS NULL) OR (request_bytes >= 0)) AND ((response_bytes IS NULL) OR (response_bytes >= 0))));
-ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "chk_rt_country" CHECK (((geo_country IS NULL) OR (length(geo_country) <= 5)));
-ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "chk_rt_device" CHECK (((device_type IS NULL) OR (device_type = ANY (ARRAY['mobile'::text, 'desktop'::text, 'tablet'::text, 'bot'::text, 'unknown'::text]))));
-ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "chk_rt_latency" CHECK (((latency_ms IS NULL) OR (latency_ms >= 0)));
-ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "chk_rt_method" CHECK ((method = ANY (ARRAY['GET'::text, 'POST'::text, 'PUT'::text, 'PATCH'::text, 'DELETE'::text, 'OPTIONS'::text, 'HEAD'::text])));
-ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "chk_rt_sampled_pct" CHECK (((sampled_pct > (0)::numeric) AND (sampled_pct <= (100)::numeric)));
-ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "chk_rt_status" CHECK (((status_code IS NULL) OR ((status_code >= 100) AND (status_code < 600))));
-ALTER TABLE "public"."roles" ADD CONSTRAINT "chk_roles_menu_config_valid" CHECK (validate_menu_config(menu_config));
-ALTER TABLE "public"."sectors" ADD CONSTRAINT "valid_sector_code" CHECK (((sector_code)::text ~ '^S-[0-9]{3}$'::text));
-ALTER TABLE "public"."service_bundle_item_audit" ADD CONSTRAINT "service_bundle_item_audit_action_check" CHECK (((action)::text = ANY ((ARRAY['INSERT'::character varying, 'UPDATE'::character varying, 'DELETE'::character varying])::text[])));
-ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "chk_fee_type" CHECK (((fee_type)::text = ANY ((ARRAY['tesoro'::character varying, 'municipal'::character varying, 'chamber'::character varying])::text[])));
-ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_amount_check" CHECK ((amount >= (0)::numeric));
-ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_deadline_day_check" CHECK (((deadline_day >= 1) AND (deadline_day <= 31)));
-ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_deadline_month_check" CHECK (((deadline_month >= 1) AND (deadline_month <= 12)));
-ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_installment_frequency_check" CHECK (((installment_frequency)::text = ANY ((ARRAY['monthly'::character varying, 'bi-monthly'::character varying, 'quarterly'::character varying])::text[])));
-ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_max_installments_check" CHECK (((max_installments >= 1) AND (max_installments <= 12)));
-ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_processing_mode_check" CHECK (((processing_mode)::text = ANY ((ARRAY['per_line'::character varying, 'consolidated'::character varying])::text[])));
-ALTER TABLE "public"."service_keywords" ADD CONSTRAINT "service_keywords_language_code_check" CHECK (((language_code)::text = ANY ((ARRAY['es'::character varying, 'fr'::character varying, 'en'::character varying])::text[])));
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "chk_service_request_required" CHECK (((service_request_id IS NOT NULL) OR (created_at < '2026-01-11'::date)));
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_collection_type_check" CHECK (((collection_type)::text = ANY ((ARRAY['office'::character varying, 'field'::character varying, 'online'::character varying])::text[])));
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_fee_type_check" CHECK (((fee_type)::text = ANY ((ARRAY['tesoro'::character varying, 'municipal'::character varying, 'chamber'::character varying])::text[])));
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_payment_type_check" CHECK (((payment_type)::text = ANY ((ARRAY['full'::character varying, 'partial'::character varying, 'installment'::character varying, 'complementary'::character varying, 'expedition'::character varying, 'renewal'::character varying])::text[])));
-ALTER TABLE "public"."service_procedure_assignments" ADD CONSTRAINT "service_procedure_assignments_applies_to_check" CHECK (((applies_to)::text = ANY ((ARRAY['expedition'::character varying, 'renewal'::character varying, 'both'::character varying])::text[])));
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "chk_escalation_fields_populated" CHECK (((escalated = false) OR ((escalated_at IS NOT NULL) AND (escalated_by IS NOT NULL) AND (escalation_reason IS NOT NULL))));
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "chk_sr_source" CHECK (((source)::text = ANY ((ARRAY['citizen_wizard'::character varying, 'field_inspection'::character varying, 'admin_import'::character varying, 'batch'::character varying])::text[])));
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "valid_amounts" CHECK ((((base_amount IS NULL) OR (base_amount >= (0)::numeric)) AND (supplements_amount >= (0)::numeric) AND (penalties_amount >= (0)::numeric) AND ((total_amount IS NULL) OR (total_amount >= (0)::numeric))));
-ALTER TABLE "public"."sessions" ADD CONSTRAINT "sessions_status_check" CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'expired'::character varying, 'revoked'::character varying])::text[])));
-ALTER TABLE "public"."system_rules" ADD CONSTRAINT "chk_rule_dates" CHECK (((effective_until IS NULL) OR (effective_until > effective_from)));
-ALTER TABLE "public"."system_rules" ADD CONSTRAINT "system_rules_rule_category_check" CHECK (((rule_category)::text = ANY ((ARRAY['validation'::character varying, 'penalty'::character varying, 'exemption'::character varying, 'calculation'::character varying, 'workflow'::character varying, 'compliance'::character varying, 'feature_flag'::character varying])::text[])));
-ALTER TABLE "public"."system_rules" ADD CONSTRAINT "system_rules_value_type_check" CHECK (((value_type)::text = ANY ((ARRAY['number'::character varying, 'percentage'::character varying, 'date'::character varying, 'boolean'::character varying, 'string'::character varying, 'json'::character varying])::text[])));
-ALTER TABLE "public"."tariff_supplements" ADD CONSTRAINT "valid_supplement_amount" CHECK ((amount >= (0)::numeric));
-ALTER TABLE "public"."tax_declarations" ADD CONSTRAINT "tax_declarations_declaration_nature_check" CHECK (((declaration_nature)::text = ANY ((ARRAY['original'::character varying, 'rectificative'::character varying, 'complementary'::character varying, 'annulation'::character varying])::text[])));
-ALTER TABLE "public"."treasury_exports" ADD CONSTRAINT "valid_format" CHECK (((export_format)::text = ANY ((ARRAY['csv'::character varying, 'xlsx'::character varying, 'pdf'::character varying, 'xml'::character varying, 'json'::character varying])::text[])));
-ALTER TABLE "public"."treasury_exports" ADD CONSTRAINT "valid_period" CHECK ((period_end >= period_start));
-ALTER TABLE "public"."treasury_exports" ADD CONSTRAINT "valid_progress" CHECK (((progress_percentage >= 0) AND (progress_percentage <= 100)));
-ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "chk_uploaded_file_link" CHECK (((tax_declaration_id IS NOT NULL) OR (service_payment_id IS NOT NULL)));
-ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "uploaded_files_file_size_bytes_check" CHECK ((file_size_bytes > 0));
-ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "uploaded_files_ocr_status_check" CHECK (((ocr_status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'completed'::character varying, 'failed'::character varying, 'skipped'::character varying])::text[])));
-ALTER TABLE "public"."user_agent_memory" ADD CONSTRAINT "user_agent_memory_confidence_check" CHECK (((confidence >= (0)::numeric) AND (confidence <= (1)::numeric)));
-ALTER TABLE "public"."user_agent_memory" ADD CONSTRAINT "user_agent_memory_learned_from_check" CHECK (((learned_from)::text = ANY ((ARRAY['explicit_feedback'::character varying, 'action_confirmed'::character varying, 'action_rejected'::character varying, 'preference_detected'::character varying, 'pattern_detected'::character varying, 'conversation_analysis'::character varying])::text[])));
-ALTER TABLE "public"."user_agent_memory" ADD CONSTRAINT "user_agent_memory_memory_type_check" CHECK (((memory_type)::text = ANY ((ARRAY['preference'::character varying, 'behavioral'::character varying, 'correction'::character varying, 'capability'::character varying, 'context'::character varying])::text[])));
-ALTER TABLE "public"."user_agent_permissions" ADD CONSTRAINT "user_agent_permissions_level_check" CHECK ((level = ANY (ARRAY[1, 2])));
-ALTER TABLE "public"."user_agent_permissions" ADD CONSTRAINT "user_agent_permissions_permission_type_check" CHECK (((permission_type)::text = ANY ((ARRAY['prepare_renewal'::character varying, 'prepare_request'::character varying, 'suggest_appointments'::character varying, 'proactive_alerts'::character varying, 'auto_classify'::character varying])::text[])));
-ALTER TABLE "public"."user_document_access_log" ADD CONSTRAINT "user_document_access_log_access_type_check" CHECK (((access_type)::text = ANY ((ARRAY['view'::character varying, 'download'::character varying, 'share'::character varying, 'attach'::character varying, 'print'::character varying, 'reclassify'::character varying, 'delete'::character varying, 'archive'::character varying, 'upload'::character varying, 'bulk_archive'::character varying, 'bulk_delete'::character varying, 'bulk_download'::character varying])::text[])));
-ALTER TABLE "public"."user_document_alerts" ADD CONSTRAINT "user_document_alerts_alert_type_check" CHECK (((alert_type)::text = ANY ((ARRAY['expiry_90d'::character varying, 'expiry_60d'::character varying, 'expiry_30d'::character varying, 'expiry_7d'::character varying, 'expired'::character varying, 'renewal_suggestion'::character varying, 'missing_for_workflow'::character varying, 'upload_suggestion'::character varying, 'quota_80'::character varying, 'quota_95'::character varying, 'new_generated'::character varying, 'request_needs_docs'::character varying, 'proactive_preparation'::character varying])::text[])));
-ALTER TABLE "public"."user_document_alerts" ADD CONSTRAINT "user_document_alerts_severity_check" CHECK (((severity)::text = ANY ((ARRAY['info'::character varying, 'warning'::character varying, 'critical'::character varying])::text[])));
-ALTER TABLE "public"."user_document_workflow_tags" ADD CONSTRAINT "user_document_workflow_tags_relevance_score_check" CHECK (((relevance_score >= (0)::numeric) AND (relevance_score <= (1)::numeric)));
-ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_classification_method_check" CHECK (((classification_method)::text = ANY ((ARRAY['manual'::character varying, 'gemini'::character varying, 'rules'::character varying])::text[])));
-ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_document_category_check" CHECK (((document_category)::text = ANY ((ARRAY['identity'::character varying, 'vehicle'::character varying, 'legal'::character varying, 'financial'::character varying, 'administrative'::character varying, 'medical'::character varying, 'education'::character varying, 'photo'::character varying, 'business'::character varying, 'employment'::character varying, 'other'::character varying])::text[])));
-ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_extraction_confidence_check" CHECK (((extraction_confidence IS NULL) OR ((extraction_confidence >= (0)::numeric) AND (extraction_confidence <= (1)::numeric))));
-ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_extraction_status_check" CHECK (((extraction_status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'completed'::character varying, 'failed'::character varying])::text[])));
-ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_file_size_bytes_check" CHECK ((file_size_bytes >= 0));
-ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_generation_type_check" CHECK (((generation_type IS NULL) OR ((generation_type)::text = ANY ((ARRAY['payment_receipt'::character varying, 'request_validation'::character varying, 'request_summary'::character varying, 'appointment_confirmation'::character varying, 'certificate'::character varying, 'notification_letter'::character varying, 'inspection_report'::character varying, 'license_dossier'::character varying])::text[]))));
-ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_source_check" CHECK (((source)::text = ANY ((ARRAY['personal'::character varying, 'wizard_import'::character varying, 'platform_generated'::character varying])::text[])));
-ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_status_check" CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'archived'::character varying, 'expired'::character varying, 'deleted'::character varying])::text[])));
-ALTER TABLE "public"."user_favorites" ADD CONSTRAINT "valid_service_code_fav" CHECK (((fiscal_service_code)::text ~ '^T-[0-9]{3}$'::text));
-ALTER TABLE "public"."users" ADD CONSTRAINT "users_max_concurrent_assignments_check" CHECK ((max_concurrent_assignments > 0));
-ALTER TABLE "public"."users" ADD CONSTRAINT "users_preferred_language_check" CHECK (((preferred_language)::text = ANY ((ARRAY['es'::character varying, 'fr'::character varying, 'en'::character varying])::text[])));
-ALTER TABLE "public"."verificacion_funcionario" ADD CONSTRAINT "chk_approval_requires_verification" CHECK ((((status)::text <> 'aprobado'::text) OR ((verificacion_matricula_existe = true) AND (verificacion_nombre_coincide = true))));
-ALTER TABLE "public"."verificacion_funcionario" ADD CONSTRAINT "chk_rejection_requires_reason" CHECK ((((status)::text <> 'rechazado'::text) OR (rejection_reason IS NOT NULL)));
-ALTER TABLE "public"."verificacion_funcionario" ADD CONSTRAINT "verificacion_funcionario_status_check" CHECK (((status)::text = ANY ((ARRAY['pendiente'::character varying, 'aprobado'::character varying, 'rechazado'::character varying])::text[])));
-ALTER TABLE "public"."verification_queue" ADD CONSTRAINT "vq_valid_status" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'completed'::character varying, 'failed'::character varying])::text[])));
-ALTER TABLE "public"."verified_identifiers_audit" ADD CONSTRAINT "verified_identifiers_audit_operation_check" CHECK (((operation)::text = ANY ((ARRAY['INSERT'::character varying, 'UPDATE'::character varying, 'DELETE'::character varying, 'SEARCH'::character varying, 'DEACTIVATE'::character varying])::text[])));
-ALTER TABLE "public"."webhook_configurations" ADD CONSTRAINT "chk_auth_type" CHECK (((auth_type IS NULL) OR ((auth_type)::text = ANY ((ARRAY['none'::character varying, 'api_key'::character varying, 'bearer'::character varying, 'basic'::character varying])::text[]))));
-ALTER TABLE "public"."webhook_configurations" ADD CONSTRAINT "chk_http_method" CHECK (((http_method)::text = ANY ((ARRAY['GET'::character varying, 'POST'::character varying, 'PUT'::character varying, 'PATCH'::character varying, 'DELETE'::character varying])::text[])));
-ALTER TABLE "public"."webhook_configurations" ADD CONSTRAINT "chk_webhook_type" CHECK (((webhook_type)::text = ANY ((ARRAY['whatsapp'::character varying, 'custom'::character varying])::text[])));
-ALTER TABLE "public"."workflow_supplement_config" ADD CONSTRAINT "valid_quantity" CHECK ((quantity_per_request > 0));
-ALTER TABLE "public"."workflow_tariffs" ADD CONSTRAINT "check_tariff_config" CHECK (((((tariff_type)::text = 'FIXED'::text) AND (amount >= (0)::numeric)) OR (((tariff_type)::text = 'PERCENTAGE'::text) AND (percentage_rate > (0)::numeric)) OR ((tariff_type)::text = 'NOTA_INGRESO'::text)));
-ALTER TABLE "public"."workflow_tariffs" ADD CONSTRAINT "valid_date_range" CHECK (((effective_to IS NULL) OR (effective_to > effective_from)));
-ALTER TABLE "public"."workflow_tariffs" ADD CONSTRAINT "valid_tariff_amount" CHECK ((amount >= (0)::numeric));
-
--- ---------- 9. Foreign keys ----------
-ALTER TABLE "public"."agent_executive_audit_log" ADD CONSTRAINT "agent_executive_audit_log_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."agent_performance_stats" ADD CONSTRAINT "agent_performance_stats_agent_profile_id_fkey" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id) ON DELETE CASCADE;
-ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_assigned_by_fkey" FOREIGN KEY (assigned_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_backup_for_profile_id_fkey" FOREIGN KEY (backup_for_profile_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
-ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_deactivated_by_fkey" FOREIGN KEY (deactivated_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_entity_id_fkey" FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE SET NULL;
-ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_entity_location_id_fkey" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
-ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE SET NULL;
-ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_assigned_to_fkey" FOREIGN KEY (assigned_to) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_completed_by_fkey" FOREIGN KEY (completed_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_escalated_by_fkey" FOREIGN KEY (escalated_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE CASCADE;
-ALTER TABLE "public"."agent_workflow_proficiency" ADD CONSTRAINT "agent_workflow_proficiency_agent_profile_id_fkey" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id) ON DELETE CASCADE;
-ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_agent_profile_id_fkey" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id) ON DELETE CASCADE;
-ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "ai_call_metrics_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."ai_pricing_config" ADD CONSTRAINT "ai_pricing_config_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."anomaly_actions" ADD CONSTRAINT "anomaly_actions_anomaly_id_fkey" FOREIGN KEY (anomaly_id) REFERENCES payment_anomalies(id) ON DELETE CASCADE;
-ALTER TABLE "public"."anomaly_actions" ADD CONSTRAINT "anomaly_actions_performed_by_fkey" FOREIGN KEY (performed_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."appointment_blocked_dates" ADD CONSTRAINT "appointment_blocked_dates_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."appointment_delay_rules" ADD CONSTRAINT "appointment_delay_rules_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."appointment_delay_rules" ADD CONSTRAINT "appointment_delay_rules_workflow_code_fkey" FOREIGN KEY (workflow_code) REFERENCES workflows(code) ON DELETE CASCADE;
-ALTER TABLE "public"."appointment_holds" ADD CONSTRAINT "appointment_holds_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE CASCADE;
-ALTER TABLE "public"."appointment_holds" ADD CONSTRAINT "appointment_holds_slot_config_id_fkey" FOREIGN KEY (slot_config_id) REFERENCES appointment_slot_configs(id);
-ALTER TABLE "public"."appointment_holds" ADD CONSTRAINT "fk_hold_entity_location" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
-ALTER TABLE "public"."appointment_reservations" ADD CONSTRAINT "appointment_reservations_cancelled_by_fkey" FOREIGN KEY (cancelled_by) REFERENCES users(id);
-ALTER TABLE "public"."appointment_reservations" ADD CONSTRAINT "appointment_reservations_completed_by_fkey" FOREIGN KEY (completed_by) REFERENCES users(id);
-ALTER TABLE "public"."appointment_reservations" ADD CONSTRAINT "appointment_reservations_rescheduled_from_fkey" FOREIGN KEY (rescheduled_from) REFERENCES appointment_reservations(id);
-ALTER TABLE "public"."appointment_reservations" ADD CONSTRAINT "appointment_reservations_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE CASCADE;
-ALTER TABLE "public"."appointment_reservations" ADD CONSTRAINT "fk_reservation_entity_location" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
-ALTER TABLE "public"."appointment_slot_configs" ADD CONSTRAINT "appointment_slot_configs_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."appointment_slot_configs" ADD CONSTRAINT "fk_slot_entity_location" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
-ALTER TABLE "public"."assignment_outbox" ADD CONSTRAINT "assignment_outbox_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id);
-ALTER TABLE "public"."assignment_rules" ADD CONSTRAINT "assignment_rules_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."assignment_rules" ADD CONSTRAINT "assignment_rules_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."assignments" ADD CONSTRAINT "assignments_rule_applied_id_fkey" FOREIGN KEY (rule_applied_id) REFERENCES assignment_rules(id) ON DELETE SET NULL;
-ALTER TABLE "public"."assignments" ADD CONSTRAINT "fk_assignments_agent_profile" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."assignments" ADD CONSTRAINT "fk_assignments_assigned_by_profile" FOREIGN KEY (assigned_by_profile_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
-ALTER TABLE "public"."assignments" ADD CONSTRAINT "fk_assignments_reassigned_to_profile" FOREIGN KEY (reassigned_to_profile_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
-ALTER TABLE "public"."audit_logs" ADD CONSTRAINT "audit_logs_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id);
-ALTER TABLE "public"."bank_transactions" ADD CONSTRAINT "bank_transactions_reconciled_by_fkey" FOREIGN KEY (reconciled_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."bank_transactions" ADD CONSTRAINT "fk_bank_transactions_service_payment" FOREIGN KEY (service_payment_id) REFERENCES service_payments(id);
-ALTER TABLE "public"."batch_request_items" ADD CONSTRAINT "batch_request_items_batch_id_fkey" FOREIGN KEY (batch_id) REFERENCES batch_requests(id) ON DELETE CASCADE;
-ALTER TABLE "public"."batch_request_items" ADD CONSTRAINT "batch_request_items_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id);
-ALTER TABLE "public"."batch_requests" ADD CONSTRAINT "batch_requests_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id);
-ALTER TABLE "public"."batch_requests" ADD CONSTRAINT "batch_requests_submitted_by_fkey" FOREIGN KEY (submitted_by) REFERENCES users(id);
-ALTER TABLE "public"."calculation_history" ADD CONSTRAINT "calculation_history_fiscal_service_code_fkey" FOREIGN KEY (fiscal_service_code) REFERENCES fiscal_services(service_code) ON DELETE CASCADE;
-ALTER TABLE "public"."calculation_history" ADD CONSTRAINT "calculation_history_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."categories" ADD CONSTRAINT "categories_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE CASCADE;
-ALTER TABLE "public"."categories" ADD CONSTRAINT "categories_sector_id_fkey" FOREIGN KEY (sector_id) REFERENCES sectors(id) ON DELETE CASCADE;
-ALTER TABLE "public"."chatbot_conversations" ADD CONSTRAINT "chatbot_conversations_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."chatbot_feedback" ADD CONSTRAINT "chatbot_feedback_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."chatbot_user_preferences" ADD CONSTRAINT "chatbot_user_preferences_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."cities" ADD CONSTRAINT "cities_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."cities" ADD CONSTRAINT "cities_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
-ALTER TABLE "public"."cities" ADD CONSTRAINT "cities_zone_id_fkey" FOREIGN KEY (zone_id) REFERENCES commerce_zones(id);
-ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_bundle_id_fkey" FOREIGN KEY (bundle_id) REFERENCES service_bundles(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_city_id_fkey" FOREIGN KEY (city_id) REFERENCES cities(id) ON DELETE SET NULL;
-ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE SET NULL;
-ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_zone_id_fkey" FOREIGN KEY (zone_id) REFERENCES commerce_zones(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."communication_provider_settings" ADD CONSTRAINT "communication_provider_settings_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."communication_provider_settings" ADD CONSTRAINT "communication_provider_settings_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
-ALTER TABLE "public"."companies" ADD CONSTRAINT "companies_archived_by_fkey" FOREIGN KEY (archived_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."companies" ADD CONSTRAINT "companies_city_id_fkey" FOREIGN KEY (city_id) REFERENCES cities(id);
-ALTER TABLE "public"."companies" ADD CONSTRAINT "companies_zone_id_fkey" FOREIGN KEY (zone_id) REFERENCES commerce_zones(id);
-ALTER TABLE "public"."company_classification_history" ADD CONSTRAINT "company_classification_history_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE;
-ALTER TABLE "public"."company_classification_history" ADD CONSTRAINT "company_classification_history_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_created_company_id_fkey" FOREIGN KEY (created_company_id) REFERENCES companies(id) ON DELETE SET NULL;
-ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_reviewer_id_fkey" FOREIGN KEY (reviewer_id) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_source_file_id_fkey" FOREIGN KEY (source_file_id) REFERENCES uploaded_files(id) ON DELETE SET NULL;
-ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "fk_draft_created_license" FOREIGN KEY (created_license_id) REFERENCES commercial_licenses(id) ON DELETE SET NULL;
-ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "dashboard_registrations_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."declaration_amount_adjustments" ADD CONSTRAINT "declaration_amount_adjustments_adjusted_by_fkey" FOREIGN KEY (adjusted_by) REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."declaration_amount_adjustments" ADD CONSTRAINT "declaration_amount_adjustments_adjustment_reason_id_fkey" FOREIGN KEY (adjustment_reason_id) REFERENCES adjustment_reasons(id) ON DELETE SET NULL;
-ALTER TABLE "public"."declaration_amount_adjustments" ADD CONSTRAINT "declaration_amount_adjustments_approved_by_fkey" FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."declaration_amount_adjustments" ADD CONSTRAINT "declaration_amount_adjustments_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
-ALTER TABLE "public"."declaration_corrections" ADD CONSTRAINT "declaration_corrections_approved_by_fkey" FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."declaration_corrections" ADD CONSTRAINT "declaration_corrections_original_declaration_id_fkey" FOREIGN KEY (original_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
-ALTER TABLE "public"."declaration_corrections" ADD CONSTRAINT "declaration_corrections_rectificative_declaration_id_fkey" FOREIGN KEY (rectificative_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
-ALTER TABLE "public"."declaration_irpf_data" ADD CONSTRAINT "declaration_irpf_data_adjusted_by_fkey" FOREIGN KEY (adjusted_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."declaration_irpf_data" ADD CONSTRAINT "declaration_irpf_data_adjustment_reason_id_fkey" FOREIGN KEY (adjustment_reason_id) REFERENCES adjustment_reasons(id) ON DELETE SET NULL;
-ALTER TABLE "public"."declaration_irpf_data" ADD CONSTRAINT "declaration_irpf_data_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
-ALTER TABLE "public"."declaration_iva_details" ADD CONSTRAINT "declaration_iva_data_adjusted_by_fkey" FOREIGN KEY (adjusted_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."declaration_iva_details" ADD CONSTRAINT "declaration_iva_data_adjustment_reason_id_fkey" FOREIGN KEY (adjustment_reason_id) REFERENCES adjustment_reasons(id) ON DELETE SET NULL;
-ALTER TABLE "public"."declaration_iva_details" ADD CONSTRAINT "declaration_iva_details_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
-ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "declaration_data_generic_adjusted_by_fkey" FOREIGN KEY (adjusted_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "declaration_data_generic_adjustment_reason_id_fkey" FOREIGN KEY (adjustment_reason_id) REFERENCES adjustment_reasons(id) ON DELETE SET NULL;
-ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "declaration_data_generic_form_template_id_fkey" FOREIGN KEY (form_template_id) REFERENCES form_templates(id);
-ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "declaration_other_details_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
-ALTER TABLE "public"."declaration_petroliferos_details" ADD CONSTRAINT "declaration_petroliferos_data_adjusted_by_fkey" FOREIGN KEY (adjusted_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."declaration_petroliferos_details" ADD CONSTRAINT "declaration_petroliferos_data_adjustment_reason_id_fkey" FOREIGN KEY (adjustment_reason_id) REFERENCES adjustment_reasons(id) ON DELETE SET NULL;
-ALTER TABLE "public"."declaration_petroliferos_details" ADD CONSTRAINT "declaration_petroliferos_details_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
-ALTER TABLE "public"."declaration_retencion_details" ADD CONSTRAINT "declaration_retencion_details_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
-ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "document_processing_queue_form_template_id_fkey" FOREIGN KEY (form_template_id) REFERENCES form_templates(id) ON DELETE SET NULL;
-ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "document_processing_queue_uploaded_file_id_fkey" FOREIGN KEY (uploaded_file_id) REFERENCES uploaded_files(id) ON DELETE CASCADE;
-ALTER TABLE "public"."document_verification_config" ADD CONSTRAINT "document_verification_config_workflow_document_requirement_fkey" FOREIGN KEY (workflow_document_requirement_id) REFERENCES workflow_document_requirements(id);
-ALTER TABLE "public"."email_templates" ADD CONSTRAINT "email_templates_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."email_templates" ADD CONSTRAINT "email_templates_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
-ALTER TABLE "public"."entities" ADD CONSTRAINT "entities_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."entities" ADD CONSTRAINT "entities_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE SET NULL;
-ALTER TABLE "public"."entities" ADD CONSTRAINT "entities_parent_entity_id_fkey" FOREIGN KEY (parent_entity_id) REFERENCES entities(id) ON DELETE CASCADE;
-ALTER TABLE "public"."entities" ADD CONSTRAINT "entities_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
-ALTER TABLE "public"."entity_locations" ADD CONSTRAINT "entity_locations_city_id_fkey" FOREIGN KEY (city_id) REFERENCES cities(id);
-ALTER TABLE "public"."entity_locations" ADD CONSTRAINT "entity_locations_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."entity_locations" ADD CONSTRAINT "entity_locations_entity_id_fkey" FOREIGN KEY (entity_id) REFERENCES entities(id);
-ALTER TABLE "public"."entity_locations" ADD CONSTRAINT "entity_locations_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_agent_id_fkey" FOREIGN KEY (agent_id) REFERENCES users(id);
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_agent_profile_id_fkey" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id);
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id);
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_entity_id_fkey" FOREIGN KEY (entity_id) REFERENCES entities(id);
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_entity_location_id_fkey" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_license_id_fkey" FOREIGN KEY (license_id) REFERENCES commercial_licenses(id);
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_mission_id_fkey" FOREIGN KEY (mission_id) REFERENCES field_missions(id);
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_payment_id_fkey" FOREIGN KEY (payment_id) REFERENCES service_payments(id);
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_seal_approved_by_fkey" FOREIGN KEY (seal_approved_by) REFERENCES users(id);
-ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_zone_id_fkey" FOREIGN KEY (zone_id) REFERENCES commerce_zones(id);
-ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_agent_id_fkey" FOREIGN KEY (agent_id) REFERENCES users(id);
-ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_agent_profile_id_fkey" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id);
-ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_mission_id_fkey" FOREIGN KEY (mission_id) REFERENCES field_missions(id) ON DELETE CASCADE;
-ALTER TABLE "public"."field_missions" ADD CONSTRAINT "field_missions_entity_id_fkey" FOREIGN KEY (entity_id) REFERENCES entities(id);
-ALTER TABLE "public"."field_missions" ADD CONSTRAINT "field_missions_entity_location_id_fkey" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
-ALTER TABLE "public"."field_missions" ADD CONSTRAINT "field_missions_supervisor_id_fkey" FOREIGN KEY (supervisor_id) REFERENCES users(id);
-ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_bundle_id_fkey" FOREIGN KEY (bundle_id) REFERENCES service_bundles(id) ON DELETE CASCADE;
-ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_item_id_fkey" FOREIGN KEY (item_id) REFERENCES service_bundle_items(id) ON DELETE CASCADE;
-ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE CASCADE;
-ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "fiscal_service_data_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id);
-ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "fiscal_service_data_ocr_extraction_id_fkey" FOREIGN KEY (ocr_extraction_id) REFERENCES ocr_extraction_results(id);
-ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "fiscal_service_data_reviewed_by_fkey" FOREIGN KEY (reviewed_by) REFERENCES users(id);
-ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "fiscal_service_data_uploaded_file_id_fkey" FOREIGN KEY (uploaded_file_id) REFERENCES uploaded_files(id);
-ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "fiscal_service_data_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id);
-ALTER TABLE "public"."fiscal_service_pricing" ADD CONSTRAINT "fiscal_service_pricing_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE CASCADE;
-ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "fiscal_services_category_id_fkey" FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE;
-ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "fiscal_services_parent_service_id_fkey" FOREIGN KEY (parent_service_id) REFERENCES fiscal_services(id);
-ALTER TABLE "public"."form_templates" ADD CONSTRAINT "form_templates_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id);
-ALTER TABLE "public"."gemini_processing_logs" ADD CONSTRAINT "gemini_processing_logs_document_id_fkey" FOREIGN KEY (document_id) REFERENCES service_request_documents(id) ON DELETE SET NULL;
-ALTER TABLE "public"."gemini_processing_logs" ADD CONSTRAINT "gemini_processing_logs_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE SET NULL;
-ALTER TABLE "public"."gemini_processing_logs" ADD CONSTRAINT "gemini_processing_logs_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."import_batch_items" ADD CONSTRAINT "import_batch_items_batch_id_fkey" FOREIGN KEY (batch_id) REFERENCES import_batches(id) ON DELETE CASCADE;
-ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_uploaded_by_fkey" FOREIGN KEY (uploaded_by) REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."license_compliance_events" ADD CONSTRAINT "license_compliance_events_license_id_fkey" FOREIGN KEY (license_id) REFERENCES commercial_licenses(id) ON DELETE CASCADE;
-ALTER TABLE "public"."license_compliance_events" ADD CONSTRAINT "license_compliance_events_obligation_id_fkey" FOREIGN KEY (obligation_id) REFERENCES license_obligations(id) ON DELETE SET NULL;
-ALTER TABLE "public"."license_compliance_events" ADD CONSTRAINT "license_compliance_events_triggered_by_fkey" FOREIGN KEY (triggered_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_bundle_item_id_fkey" FOREIGN KEY (bundle_item_id) REFERENCES service_bundle_items(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_issued_document_id_fkey" FOREIGN KEY (issued_document_id) REFERENCES uploaded_files(id) ON DELETE SET NULL;
-ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_license_id_fkey" FOREIGN KEY (license_id) REFERENCES commercial_licenses(id) ON DELETE CASCADE;
-ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE SET NULL;
-ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_payment_id_fkey" FOREIGN KEY (payment_id) REFERENCES service_payments(id) ON DELETE SET NULL;
-ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_user_document_id_fkey" FOREIGN KEY (user_document_id) REFERENCES uploaded_files(id) ON DELETE SET NULL;
-ALTER TABLE "public"."ministry_validation_config" ADD CONSTRAINT "ministry_validation_config_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."ministry_validation_config" ADD CONSTRAINT "ministry_validation_config_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE CASCADE;
-ALTER TABLE "public"."ministry_validation_config" ADD CONSTRAINT "ministry_validation_config_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
-ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_entity_id_fkey" FOREIGN KEY (entity_id) REFERENCES entities(id);
-ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_entity_location_id_fkey" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
-ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_last_created_mission_id_fkey" FOREIGN KEY (last_created_mission_id) REFERENCES field_missions(id);
-ALTER TABLE "public"."notification_log" ADD CONSTRAINT "notification_log_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE SET NULL;
-ALTER TABLE "public"."notification_log" ADD CONSTRAINT "notification_log_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."notification_templates" ADD CONSTRAINT "notification_templates_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."ocr_extraction_results" ADD CONSTRAINT "ocr_extraction_results_uploaded_file_id_fkey" FOREIGN KEY (uploaded_file_id) REFERENCES uploaded_files(id) ON DELETE CASCADE;
-ALTER TABLE "public"."ocr_extraction_results" ADD CONSTRAINT "ocr_extraction_results_validated_by_fkey" FOREIGN KEY (validated_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."payment_anomalies" ADD CONSTRAINT "payment_anomalies_resolved_by_fkey" FOREIGN KEY (resolved_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."payment_anomalies" ADD CONSTRAINT "payment_anomalies_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE SET NULL;
-ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_payment_plan_id_fkey" FOREIGN KEY (payment_plan_id) REFERENCES payment_plans(id) ON DELETE CASCADE;
-ALTER TABLE "public"."payment_lock_history" ADD CONSTRAINT "payment_lock_history_agent_profile_id_fkey" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
-ALTER TABLE "public"."payment_lock_history" ADD CONSTRAINT "payment_lock_history_payment_id_fkey" FOREIGN KEY (payment_id) REFERENCES service_payments(id) ON DELETE CASCADE;
-ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_approved_by_fkey" FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_service_payment_id_fkey" FOREIGN KEY (service_payment_id) REFERENCES service_payments(id) ON DELETE CASCADE;
-ALTER TABLE "public"."payment_receipts" ADD CONSTRAINT "payment_receipts_generated_by_fkey" FOREIGN KEY (generated_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."payment_receipts" ADD CONSTRAINT "payment_receipts_service_payment_id_fkey" FOREIGN KEY (service_payment_id) REFERENCES service_payments(id);
-ALTER TABLE "public"."payment_validation_audit" ADD CONSTRAINT "payment_validation_audit_agent_profile_id_fkey" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
-ALTER TABLE "public"."payment_validation_audit" ADD CONSTRAINT "payment_validation_audit_agent_user_id_fkey" FOREIGN KEY (agent_user_id) REFERENCES users(id);
-ALTER TABLE "public"."payment_validation_audit" ADD CONSTRAINT "payment_validation_audit_payment_id_fkey" FOREIGN KEY (payment_id) REFERENCES service_payments(id) ON DELETE CASCADE;
-ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_bank_transaction_id_fkey" FOREIGN KEY (bank_transaction_id) REFERENCES bank_transactions(id) ON DELETE SET NULL;
-ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_installment_id_fkey" FOREIGN KEY (installment_id) REFERENCES payment_installments(id) ON DELETE SET NULL;
-ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_payment_plan_id_fkey" FOREIGN KEY (payment_plan_id) REFERENCES payment_plans(id) ON DELETE SET NULL;
-ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."permission_audit_log" ADD CONSTRAINT "permission_audit_log_changed_by_fkey" FOREIGN KEY (changed_by) REFERENCES users(id);
-ALTER TABLE "public"."permission_audit_log" ADD CONSTRAINT "permission_audit_log_permission_id_fkey" FOREIGN KEY (permission_id) REFERENCES permissions(id);
-ALTER TABLE "public"."permission_audit_log" ADD CONSTRAINT "permission_audit_log_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id);
-ALTER TABLE "public"."procedure_template_steps" ADD CONSTRAINT "procedure_template_steps_template_id_fkey" FOREIGN KEY (template_id) REFERENCES procedure_templates(id) ON DELETE CASCADE;
-ALTER TABLE "public"."push_templates" ADD CONSTRAINT "push_templates_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."refresh_tokens" ADD CONSTRAINT "refresh_tokens_session_id_fkey" FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE;
-ALTER TABLE "public"."refresh_tokens" ADD CONSTRAINT "refresh_tokens_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "request_telemetry_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."role_permissions" ADD CONSTRAINT "role_permissions_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."role_permissions" ADD CONSTRAINT "role_permissions_permission_id_fkey" FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE;
-ALTER TABLE "public"."role_permissions" ADD CONSTRAINT "role_permissions_role_id_fkey" FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE;
-ALTER TABLE "public"."roles" ADD CONSTRAINT "roles_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."roles" ADD CONSTRAINT "roles_parent_role_id_fkey" FOREIGN KEY (parent_role_id) REFERENCES roles(id);
-ALTER TABLE "public"."sectors" ADD CONSTRAINT "sectors_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE CASCADE;
-ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_bundle_id_fkey" FOREIGN KEY (bundle_id) REFERENCES service_bundles(id) ON DELETE CASCADE;
-ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_document_template_id_fkey" FOREIGN KEY (document_template_id) REFERENCES document_templates(id) ON DELETE SET NULL;
-ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE SET NULL;
-ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_zone_id_fkey" FOREIGN KEY (zone_id) REFERENCES commerce_zones(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."service_document_assignments" ADD CONSTRAINT "service_document_assignments_document_template_id_fkey" FOREIGN KEY (document_template_id) REFERENCES document_templates(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."service_document_assignments" ADD CONSTRAINT "service_document_assignments_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE CASCADE;
-ALTER TABLE "public"."service_keywords" ADD CONSTRAINT "service_keywords_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE CASCADE;
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_assigned_agent_profile_id_fkey" FOREIGN KEY (assigned_agent_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_bank_transaction_id_fkey" FOREIGN KEY (bank_transaction_id) REFERENCES bank_transactions(id);
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_batch_id_fkey" FOREIGN KEY (batch_id) REFERENCES batch_requests(id);
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_collected_by_fkey" FOREIGN KEY (collected_by) REFERENCES users(id);
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id);
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_escalated_to_agent_profile_id_fkey" FOREIGN KEY (escalated_to_agent_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_field_inspection_id_fkey" FOREIGN KEY (field_inspection_id) REFERENCES field_inspections(id);
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE SET NULL;
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id);
-ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_validated_by_agent_profile_id_fkey" FOREIGN KEY (validated_by_agent_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
-ALTER TABLE "public"."service_procedure_assignments" ADD CONSTRAINT "service_procedure_assignments_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE CASCADE;
-ALTER TABLE "public"."service_procedure_assignments" ADD CONSTRAINT "service_procedure_assignments_template_id_fkey" FOREIGN KEY (template_id) REFERENCES procedure_templates(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."service_request_documents" ADD CONSTRAINT "service_request_documents_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE CASCADE;
-ALTER TABLE "public"."service_request_documents" ADD CONSTRAINT "service_request_documents_uploaded_by_fkey" FOREIGN KEY (uploaded_by) REFERENCES users(id);
-ALTER TABLE "public"."service_request_documents" ADD CONSTRAINT "service_request_documents_validated_by_fkey" FOREIGN KEY (validated_by) REFERENCES users(id);
-ALTER TABLE "public"."service_request_history" ADD CONSTRAINT "service_request_history_performed_by_fkey" FOREIGN KEY (performed_by) REFERENCES users(id);
-ALTER TABLE "public"."service_request_history" ADD CONSTRAINT "service_request_history_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE CASCADE;
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "fk_request_entity_location" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "fk_sr_commercial_license" FOREIGN KEY (commercial_license_id) REFERENCES commercial_licenses(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "fk_sr_valid_workflow_code" FOREIGN KEY (workflow_code) REFERENCES valid_workflow_codes(code);
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_assigned_to_fkey" FOREIGN KEY (assigned_to) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_batch_id_fkey" FOREIGN KEY (batch_id) REFERENCES batch_requests(id);
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_bundle_id_fkey" FOREIGN KEY (bundle_id) REFERENCES service_bundles(id) ON DELETE SET NULL;
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id);
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_escalated_by_fkey" FOREIGN KEY (escalated_by) REFERENCES users(id);
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE SET NULL;
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_zone_id_fkey" FOREIGN KEY (zone_id) REFERENCES commerce_zones(id) ON DELETE SET NULL;
-ALTER TABLE "public"."sessions" ADD CONSTRAINT "sessions_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."sms_templates" ADD CONSTRAINT "sms_templates_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."sms_templates" ADD CONSTRAINT "sms_templates_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
-ALTER TABLE "public"."supervisor_filter_presets" ADD CONSTRAINT "supervisor_filter_presets_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."support_attachments" ADD CONSTRAINT "support_attachments_message_id_fkey" FOREIGN KEY (message_id) REFERENCES support_messages(id) ON DELETE CASCADE;
-ALTER TABLE "public"."support_messages" ADD CONSTRAINT "support_messages_sender_id_fkey" FOREIGN KEY (sender_id) REFERENCES users(id);
-ALTER TABLE "public"."support_messages" ADD CONSTRAINT "support_messages_ticket_id_fkey" FOREIGN KEY (ticket_id) REFERENCES support_tickets(id) ON DELETE CASCADE;
-ALTER TABLE "public"."support_tickets" ADD CONSTRAINT "support_tickets_assigned_to_fkey" FOREIGN KEY (assigned_to) REFERENCES users(id);
-ALTER TABLE "public"."support_tickets" ADD CONSTRAINT "support_tickets_category_id_fkey" FOREIGN KEY (category_id) REFERENCES support_categories(id);
-ALTER TABLE "public"."support_tickets" ADD CONSTRAINT "support_tickets_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."system_rules" ADD CONSTRAINT "system_rules_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."tariff_supplements" ADD CONSTRAINT "tariff_supplements_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."tariff_supplements" ADD CONSTRAINT "tariff_supplements_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
-ALTER TABLE "public"."tax_declarations" ADD CONSTRAINT "tax_declarations_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id);
-ALTER TABLE "public"."tax_declarations" ADD CONSTRAINT "tax_declarations_original_declaration_id_fkey" FOREIGN KEY (original_declaration_id) REFERENCES tax_declarations(id) ON DELETE SET NULL;
-ALTER TABLE "public"."tax_declarations" ADD CONSTRAINT "tax_declarations_processed_by_fkey" FOREIGN KEY (processed_by) REFERENCES users(id);
-ALTER TABLE "public"."tax_declarations" ADD CONSTRAINT "tax_declarations_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id);
-ALTER TABLE "public"."translations" ADD CONSTRAINT "translations_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."translations" ADD CONSTRAINT "translations_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."treasury_exports" ADD CONSTRAINT "treasury_exports_downloaded_by_fkey" FOREIGN KEY (downloaded_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."treasury_exports" ADD CONSTRAINT "treasury_exports_requested_by_fkey" FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "uploaded_files_service_payment_id_fkey" FOREIGN KEY (service_payment_id) REFERENCES service_payments(id);
-ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "uploaded_files_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
-ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "uploaded_files_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."user_agent_memory" ADD CONSTRAINT "user_agent_memory_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."user_agent_permissions" ADD CONSTRAINT "user_agent_permissions_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."user_company_roles" ADD CONSTRAINT "user_company_roles_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE;
-ALTER TABLE "public"."user_company_roles" ADD CONSTRAINT "user_company_roles_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."user_document_access_log" ADD CONSTRAINT "user_document_access_log_accessed_by_fkey" FOREIGN KEY (accessed_by) REFERENCES users(id);
-ALTER TABLE "public"."user_document_access_log" ADD CONSTRAINT "user_document_access_log_user_document_id_fkey" FOREIGN KEY (user_document_id) REFERENCES user_documents(id) ON DELETE CASCADE;
-ALTER TABLE "public"."user_document_alerts" ADD CONSTRAINT "user_document_alerts_user_document_id_fkey" FOREIGN KEY (user_document_id) REFERENCES user_documents(id) ON DELETE CASCADE;
-ALTER TABLE "public"."user_document_alerts" ADD CONSTRAINT "user_document_alerts_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."user_document_workflow_tags" ADD CONSTRAINT "user_document_workflow_tags_user_document_id_fkey" FOREIGN KEY (user_document_id) REFERENCES user_documents(id) ON DELETE CASCADE;
-ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_replaces_document_id_fkey" FOREIGN KEY (replaces_document_id) REFERENCES user_documents(id) ON DELETE SET NULL;
-ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."user_favorites" ADD CONSTRAINT "user_favorites_fiscal_service_code_fkey" FOREIGN KEY (fiscal_service_code) REFERENCES fiscal_services(service_code) ON DELETE CASCADE;
-ALTER TABLE "public"."user_favorites" ADD CONSTRAINT "user_favorites_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."user_permissions" ADD CONSTRAINT "user_permissions_granted_by_fkey" FOREIGN KEY (granted_by) REFERENCES users(id);
-ALTER TABLE "public"."user_permissions" ADD CONSTRAINT "user_permissions_permission_id_fkey" FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE;
-ALTER TABLE "public"."user_permissions" ADD CONSTRAINT "user_permissions_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."users" ADD CONSTRAINT "users_funcionario_verified_by_fkey" FOREIGN KEY (funcionario_verified_by) REFERENCES users(id);
-ALTER TABLE "public"."users" ADD CONSTRAINT "users_role_id_fkey" FOREIGN KEY (role_id) REFERENCES roles(id);
-ALTER TABLE "public"."users" ADD CONSTRAINT "users_supervisor_id_fkey" FOREIGN KEY (supervisor_id) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."ussd_configurations" ADD CONSTRAINT "ussd_configurations_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."verificacion_fraud_log" ADD CONSTRAINT "verificacion_fraud_log_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id);
-ALTER TABLE "public"."verificacion_funcionario" ADD CONSTRAINT "verificacion_funcionario_processed_by_fkey" FOREIGN KEY (processed_by) REFERENCES users(id);
-ALTER TABLE "public"."verificacion_funcionario" ADD CONSTRAINT "verificacion_funcionario_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-ALTER TABLE "public"."verification_queue" ADD CONSTRAINT "verification_queue_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE CASCADE;
-ALTER TABLE "public"."verified_identifiers" ADD CONSTRAINT "verified_identifiers_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."verified_identifiers" ADD CONSTRAINT "verified_identifiers_verified_by_fkey" FOREIGN KEY (verified_by) REFERENCES users(id);
-ALTER TABLE "public"."verified_identifiers_audit" ADD CONSTRAINT "verified_identifiers_audit_performed_by_fkey" FOREIGN KEY (performed_by) REFERENCES users(id);
-ALTER TABLE "public"."webhook_configurations" ADD CONSTRAINT "webhook_configurations_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."webhook_logs" ADD CONSTRAINT "webhook_logs_webhook_id_fkey" FOREIGN KEY (webhook_id) REFERENCES webhook_configurations(id) ON DELETE CASCADE;
-ALTER TABLE "public"."workflow_document_requirements" ADD CONSTRAINT "fk_wdr_workflow_code" FOREIGN KEY (workflow_code) REFERENCES workflows(code) ON UPDATE CASCADE ON DELETE CASCADE;
-ALTER TABLE "public"."workflow_document_requirements" ADD CONSTRAINT "workflow_document_requirements_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."workflow_document_requirements" ADD CONSTRAINT "workflow_document_requirements_document_template_id_fkey" FOREIGN KEY (document_template_id) REFERENCES document_templates(id) ON DELETE SET NULL;
-ALTER TABLE "public"."workflow_supplement_config" ADD CONSTRAINT "fk_wsc_workflow_code" FOREIGN KEY (workflow_code) REFERENCES workflows(code) ON UPDATE CASCADE ON DELETE CASCADE;
-ALTER TABLE "public"."workflow_supplement_config" ADD CONSTRAINT "workflow_supplement_config_supplement_code_fkey" FOREIGN KEY (supplement_code) REFERENCES tariff_supplements(code) ON DELETE CASCADE;
-ALTER TABLE "public"."workflow_tariffs" ADD CONSTRAINT "fk_wt_workflow_code" FOREIGN KEY (workflow_code) REFERENCES workflows(code) ON UPDATE CASCADE ON DELETE CASCADE;
-ALTER TABLE "public"."workflow_tariffs" ADD CONSTRAINT "workflow_tariffs_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE "public"."workflow_tariffs" ADD CONSTRAINT "workflow_tariffs_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
-ALTER TABLE "public"."workflows" ADD CONSTRAINT "workflows_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
-ALTER TABLE "public"."workflows" ADD CONSTRAINT "workflows_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
-
--- ---------- 10. Indexes ----------
-CREATE INDEX idx_abd_date ON public.appointment_blocked_dates USING btree (blocked_date);
-CREATE INDEX idx_abd_entity ON public.appointment_blocked_dates USING btree (entity_code);
-CREATE INDEX idx_abd_lookup ON public.appointment_blocked_dates USING btree (entity_code, blocked_date);
-CREATE INDEX idx_adr_entity ON public.appointment_delay_rules USING btree (entity_code) WHERE (entity_code IS NOT NULL);
-CREATE INDEX idx_adr_lookup ON public.appointment_delay_rules USING btree (workflow_code, priority, is_active) WHERE (is_active = true);
-CREATE INDEX idx_adr_priority ON public.appointment_delay_rules USING btree (priority);
-CREATE INDEX idx_adr_workflow ON public.appointment_delay_rules USING btree (workflow_code);
-CREATE INDEX idx_aeal_outcome ON public.agent_executive_audit_log USING btree (outcome);
-CREATE INDEX idx_aeal_user_issued ON public.agent_executive_audit_log USING btree (user_id, issued_at DESC);
-CREATE INDEX idx_agent_perf_stats_profile ON public.agent_performance_stats USING btree (agent_profile_id);
-CREATE INDEX idx_agent_profiles_agent_type ON public.agent_profiles USING btree (agent_type);
-CREATE INDEX idx_agent_profiles_dashboard_overrides ON public.agent_profiles USING gin (dashboard_overrides);
-CREATE INDEX idx_agent_profiles_entity_id ON public.agent_profiles USING btree (entity_id);
-CREATE INDEX idx_agent_profiles_entity_location ON public.agent_profiles USING btree (entity_location_id) WHERE (entity_location_id IS NOT NULL);
-CREATE INDEX idx_agent_profiles_is_active ON public.agent_profiles USING btree (is_active) WHERE (is_active = true);
-CREATE INDEX idx_agent_profiles_is_supervisor ON public.agent_profiles USING btree (is_supervisor) WHERE (is_supervisor = true);
-CREATE INDEX idx_agent_profiles_menu_overrides ON public.agent_profiles USING gin (menu_overrides);
-CREATE INDEX idx_agent_profiles_ministry_id ON public.agent_profiles USING btree (ministry_id);
-CREATE INDEX idx_agent_profiles_user_id ON public.agent_profiles USING btree (user_id);
-CREATE INDEX idx_agent_query_logs_embedding ON public.agent_query_logs USING ivfflat (embedding vector_cosine_ops) WITH (lists='10') WHERE (embedding IS NOT NULL);
-CREATE INDEX idx_agent_query_logs_embedding_agent ON public.agent_query_logs USING btree (agent_type) WHERE ((embedding IS NOT NULL) AND (was_successful = true) AND (ground_truth_intent IS NOT NULL));
-CREATE INDEX idx_agent_work_queue_entity_pending ON public.agent_work_queue USING btree (entity_code) WHERE ((status)::text = 'pending'::text);
-CREATE INDEX idx_agent_workloads_availability ON public.agent_workloads USING btree (availability);
-CREATE INDEX idx_agent_workloads_capacity ON public.agent_workloads USING btree (capacity_percentage);
-CREATE INDEX idx_agent_workloads_last_assignment ON public.agent_workloads USING btree (last_assignment_at) WHERE (last_assignment_at IS NOT NULL);
-CREATE INDEX idx_agent_workloads_ministry_availability ON public.agent_workloads USING btree (agent_profile_id, workload_status, availability);
-CREATE INDEX idx_agent_workloads_profile_id ON public.agent_workloads USING btree (agent_profile_id);
-CREATE INDEX idx_agent_workloads_specializations ON public.agent_workloads USING gin (active_specializations);
-CREATE INDEX idx_agent_workloads_status ON public.agent_workloads USING btree (workload_status);
-CREATE INDEX idx_ah_slot_date_status ON public.appointment_holds USING btree (slot_config_id, appointment_date) WHERE (status = ANY (ARRAY['held'::appointment_hold_status, 'confirmed'::appointment_hold_status]));
-CREATE INDEX idx_aim_feature_time ON public.ai_call_metrics USING btree (feature, "timestamp" DESC);
-CREATE INDEX idx_aim_high_risk ON public.ai_call_metrics USING btree ("timestamp" DESC, feature) WHERE (injection_risk = ANY (ARRAY['medium'::text, 'high'::text]));
-CREATE INDEX idx_aim_model_time ON public.ai_call_metrics USING btree (model_name, "timestamp" DESC);
-CREATE INDEX idx_aim_prompt_hash ON public.ai_call_metrics USING btree (prompt_hash, "timestamp" DESC) WHERE (prompt_hash IS NOT NULL);
-CREATE INDEX idx_aim_status_errors ON public.ai_call_metrics USING btree (status, "timestamp" DESC) WHERE (status <> 'success'::text);
-CREATE INDEX idx_aim_timestamp ON public.ai_call_metrics USING btree ("timestamp" DESC);
-CREATE INDEX idx_aim_trace_id ON public.ai_call_metrics USING btree (trace_id) WHERE (trace_id IS NOT NULL);
-CREATE INDEX idx_aim_user_time ON public.ai_call_metrics USING btree (user_id, "timestamp" DESC) WHERE (user_id IS NOT NULL);
-CREATE INDEX idx_aipc_active ON public.ai_pricing_config USING btree (is_active, model_name) WHERE (is_active = true);
-CREATE UNIQUE INDEX idx_amount_adjustments_audit_id ON public.v_amount_adjustments_audit USING btree (adjustment_id);
-CREATE INDEX idx_amount_adjustments_audit_status ON public.v_amount_adjustments_audit USING btree (adjustment_status);
-CREATE INDEX idx_anomalies_detected_at ON public.payment_anomalies USING btree (detected_at DESC);
-CREATE INDEX idx_anomalies_entity ON public.payment_anomalies USING btree (entity_type, entity_id);
-CREATE INDEX idx_anomalies_metadata_user ON public.payment_anomalies USING gin (((metadata -> 'user_id'::text)));
-CREATE INDEX idx_anomalies_open ON public.payment_anomalies USING btree (status, severity DESC, detected_at DESC) WHERE (status = ANY (ARRAY['open'::anomaly_status_enum, 'investigating'::anomaly_status_enum]));
-CREATE INDEX idx_anomalies_payment_ref ON public.payment_anomalies USING btree (payment_reference) WHERE (payment_reference IS NOT NULL);
-CREATE INDEX idx_anomalies_service_request ON public.payment_anomalies USING btree (service_request_id) WHERE (service_request_id IS NOT NULL);
-CREATE INDEX idx_anomalies_severity_status ON public.payment_anomalies USING btree (severity, status);
-CREATE INDEX idx_anomalies_type ON public.payment_anomalies USING btree (anomaly_type);
-CREATE INDEX idx_anomaly_actions_anomaly ON public.anomaly_actions USING btree (anomaly_id, performed_at DESC);
-CREATE INDEX idx_ap_live_status ON public.agent_profiles USING btree (entity_id, last_activity_at DESC NULLS LAST) WHERE (is_active = true);
-CREATE INDEX idx_appointment_holds_expires ON public.appointment_holds USING btree (expires_at) WHERE (status = 'held'::appointment_hold_status);
-CREATE INDEX idx_appointment_holds_status ON public.appointment_holds USING btree (status) WHERE (status = 'held'::appointment_hold_status);
-CREATE INDEX idx_aql_agent_type_created ON public.agent_query_logs USING btree (agent_type, created_at DESC);
-CREATE INDEX idx_aql_ground_truth ON public.agent_query_logs USING btree (ground_truth_intent, created_at DESC) WHERE (ground_truth_intent IS NOT NULL);
-CREATE INDEX idx_aql_retrain_window ON public.agent_query_logs USING btree (created_at DESC) WHERE ((ground_truth_intent IS NOT NULL) AND (was_successful = true));
-CREATE INDEX idx_aql_session ON public.agent_query_logs USING btree (session_id, created_at DESC) WHERE (session_id IS NOT NULL);
-CREATE INDEX idx_ar_pending_reminders ON public.appointment_reservations USING btree (appointment_date) WHERE (((status)::text = 'scheduled'::text) AND (reminder_sent_at IS NULL));
-CREATE INDEX idx_ar_service_request ON public.appointment_reservations USING btree (service_request_id);
-CREATE INDEX idx_ar_status ON public.appointment_reservations USING btree (status);
-CREATE INDEX idx_asc_active ON public.appointment_slot_configs USING btree (entity_code, is_active) WHERE (is_active = true);
-CREATE INDEX idx_asc_day ON public.appointment_slot_configs USING btree (day_of_week);
-CREATE INDEX idx_assignment_outbox_dead_letter ON public.assignment_outbox USING btree (created_at DESC) WHERE (status = 'dead_letter'::text);
-CREATE INDEX idx_assignment_outbox_pending ON public.assignment_outbox USING btree (next_retry_at) WHERE (status = 'pending'::text);
-CREATE UNIQUE INDEX idx_assignment_outbox_sr_active ON public.assignment_outbox USING btree (service_request_id) WHERE (status = ANY (ARRAY['pending'::text, 'processing'::text, 'completed'::text]));
-CREATE INDEX idx_assignment_rules_conditions ON public.assignment_rules USING gin (conditions);
-CREATE INDEX idx_assignment_rules_created_by ON public.assignment_rules USING btree (created_by);
-CREATE INDEX idx_assignment_rules_entity ON public.assignment_rules USING btree (entity_type, entity_id);
-CREATE INDEX idx_assignment_rules_priority ON public.assignment_rules USING btree (priority) WHERE (status = 'active'::rule_status_enum);
-CREATE INDEX idx_assignment_rules_status ON public.assignment_rules USING btree (status);
-CREATE INDEX idx_assignments_agent_profile_id ON public.assignments USING btree (agent_profile_id);
-CREATE INDEX idx_assignments_agent_profile_status ON public.assignments USING btree (agent_profile_id, status);
-CREATE INDEX idx_assignments_assigned_by_profile_id ON public.assignments USING btree (assigned_by_profile_id);
-CREATE INDEX idx_assignments_assignment_method ON public.assignments USING btree (assignment_method);
-CREATE INDEX idx_assignments_created_at ON public.assignments USING btree (created_at DESC);
-CREATE INDEX idx_assignments_deadline ON public.assignments USING btree (deadline) WHERE (deadline IS NOT NULL);
-CREATE INDEX idx_assignments_item ON public.assignments USING btree (item_id, item_type);
-CREATE INDEX idx_assignments_priority ON public.assignments USING btree (priority_level DESC);
-CREATE INDEX idx_assignments_reassigned_to_profile_id ON public.assignments USING btree (reassigned_to_profile_id);
-CREATE INDEX idx_assignments_rule_applied ON public.assignments USING btree (rule_applied_id) WHERE (rule_applied_id IS NOT NULL);
-CREATE INDEX idx_assignments_status ON public.assignments USING btree (status);
-CREATE INDEX idx_audit_logs_created_at ON public.audit_logs USING btree (created_at);
-CREATE INDEX idx_audit_logs_entity ON public.audit_logs USING btree (entity_type, entity_id);
-CREATE INDEX idx_audit_logs_user_id ON public.audit_logs USING btree (user_id);
-CREATE INDEX idx_awp_updated ON public.agent_workflow_proficiency USING btree (updated_at);
-CREATE INDEX idx_awp_workflow ON public.agent_workflow_proficiency USING btree (workflow_code);
-CREATE INDEX idx_bank_config_gateway_type ON public.bank_configurations USING btree (gateway_type) WHERE ((gateway_type IS NOT NULL) AND (is_active = true));
-CREATE INDEX idx_bank_transactions_bank_code ON public.bank_transactions USING btree (bank_code);
-CREATE INDEX idx_bank_transactions_service_payment_id ON public.bank_transactions USING btree (service_payment_id) WHERE (service_payment_id IS NOT NULL);
-CREATE INDEX idx_bank_transactions_status ON public.bank_transactions USING btree (status);
-CREATE INDEX idx_bank_transactions_unreconciled ON public.bank_transactions USING btree (bank_transaction_date DESC) WHERE ((status)::text = 'unreconciled'::text);
-CREATE UNIQUE INDEX idx_batch_gateway_txn ON public.batch_requests USING btree (gateway_transaction_id) WHERE (gateway_transaction_id IS NOT NULL);
-CREATE INDEX idx_batch_items_batch ON public.batch_request_items USING btree (batch_id);
-CREATE INDEX idx_batch_items_identifier ON public.batch_request_items USING btree (beneficiary_identifier) WHERE (beneficiary_identifier IS NOT NULL);
-CREATE INDEX idx_batch_items_sr ON public.batch_request_items USING btree (service_request_id) WHERE (service_request_id IS NOT NULL);
-CREATE INDEX idx_batch_items_status ON public.batch_request_items USING btree (status);
-CREATE INDEX idx_batch_requests_company ON public.batch_requests USING btree (company_id) WHERE (company_id IS NOT NULL);
-CREATE UNIQUE INDEX idx_batch_requests_reference_unique ON public.batch_requests USING btree (reference);
-CREATE INDEX idx_batch_requests_status ON public.batch_requests USING btree (status);
-CREATE INDEX idx_batch_requests_submitted_by ON public.batch_requests USING btree (submitted_by);
-CREATE INDEX idx_batch_requests_workflow_code ON public.batch_requests USING btree (workflow_code);
-CREATE INDEX idx_bt_unreconciled ON public.bank_transactions USING btree (created_at) WHERE ((status)::text = 'unreconciled'::text);
-CREATE INDEX idx_bundle_items_active ON public.service_bundle_items USING btree (bundle_id) WHERE (is_active = true);
-CREATE INDEX idx_bundle_items_bundle_zone ON public.service_bundle_items USING btree (bundle_id, zone_id);
-CREATE INDEX idx_bundle_items_service ON public.service_bundle_items USING btree (fiscal_service_id);
-CREATE INDEX idx_categories_code ON public.categories USING btree (category_code);
-CREATE INDEX idx_categories_ministry_direct ON public.categories USING btree (ministry_id) WHERE (ministry_id IS NOT NULL);
-CREATE INDEX idx_categories_sector ON public.categories USING btree (sector_id) WHERE (sector_id IS NOT NULL);
-CREATE INDEX idx_categories_with_services_code ON public.categories_with_services USING btree (category_code);
-CREATE UNIQUE INDEX idx_categories_with_services_id ON public.categories_with_services USING btree (id);
-CREATE INDEX idx_categories_with_services_ministry ON public.categories_with_services USING btree (ministry_id);
-CREATE INDEX idx_categories_with_services_sector ON public.categories_with_services USING btree (sector_id);
-CREATE INDEX idx_chatbot_conv_last_msg ON public.chatbot_conversations USING btree (last_message_at);
-CREATE INDEX idx_chatbot_conv_user ON public.chatbot_conversations USING btree (user_id);
-CREATE INDEX idx_chatbot_feedback_conversation ON public.chatbot_feedback USING btree (conversation_id);
-CREATE INDEX idx_chatbot_feedback_created ON public.chatbot_feedback USING btree (created_at DESC);
-CREATE INDEX idx_chatbot_feedback_rating ON public.chatbot_feedback USING btree (rating);
-CREATE INDEX idx_chatbot_feedback_user ON public.chatbot_feedback USING btree (user_id) WHERE (user_id IS NOT NULL);
-CREATE INDEX idx_chatbot_user_prefs_updated ON public.chatbot_user_preferences USING btree (updated_at DESC);
-CREATE INDEX idx_cities_active ON public.cities USING btree (is_active) WHERE (is_active = true);
-CREATE INDEX idx_cities_name ON public.cities USING btree (name);
-CREATE INDEX idx_cities_provincia ON public.cities USING btree (provincia) WHERE (provincia IS NOT NULL);
-CREATE INDEX idx_cities_region ON public.cities USING btree (region);
-CREATE INDEX idx_cities_zone ON public.cities USING btree (zone_id) WHERE (zone_id IS NOT NULL);
-CREATE INDEX idx_cl_company ON public.commercial_licenses USING btree (company_id);
-CREATE INDEX idx_cl_deadline ON public.commercial_licenses USING btree (deadline) WHERE ((status)::text = ANY ((ARRAY['open'::character varying, 'partial'::character varying])::text[]));
-CREATE INDEX idx_cl_fiscal_year ON public.commercial_licenses USING btree (fiscal_year, status);
-CREATE INDEX idx_cl_service_request ON public.commercial_licenses USING btree (service_request_id) WHERE (service_request_id IS NOT NULL);
-CREATE INDEX idx_cl_status ON public.commercial_licenses USING btree (status) WHERE ((status)::text = ANY ((ARRAY['open'::character varying, 'partial'::character varying, 'overdue'::character varying])::text[]));
-CREATE INDEX idx_class_history_company ON public.company_classification_history USING btree (company_id, created_at DESC);
-CREATE INDEX idx_class_history_trigger ON public.company_classification_history USING btree (triggered_by, created_at DESC);
-CREATE INDEX idx_comm_provider_active ON public.communication_provider_settings USING btree (is_active);
-CREATE INDEX idx_comm_provider_default ON public.communication_provider_settings USING btree (is_default) WHERE (is_default = true);
-CREATE INDEX idx_comm_provider_type ON public.communication_provider_settings USING btree (provider_type);
-CREATE UNIQUE INDEX idx_comm_provider_unique_default_per_type ON public.communication_provider_settings USING btree (provider_type) WHERE (is_default = true);
-CREATE INDEX idx_commerce_zones_tier ON public.commerce_zones USING btree (zone_tier);
-CREATE INDEX idx_commercial_licenses_company_year ON public.commercial_licenses USING btree (company_id, fiscal_year);
-CREATE INDEX idx_companies_active_regimen_zone ON public.companies USING btree (is_active, regimen_fiscal, zone_id);
-CREATE INDEX idx_companies_archived_at ON public.companies USING btree (archived_at) WHERE (archived_at IS NOT NULL);
-CREATE INDEX idx_companies_city_id ON public.companies USING btree (city_id) WHERE (city_id IS NOT NULL);
-CREATE INDEX idx_companies_commerce_type ON public.companies USING btree (commerce_type) WHERE (commerce_type IS NOT NULL);
-CREATE INDEX idx_companies_cursor_pagination ON public.companies USING btree (created_at DESC, id DESC);
-CREATE INDEX idx_companies_forma_juridica ON public.companies USING btree (forma_juridica) WHERE (forma_juridica IS NOT NULL);
-CREATE INDEX idx_companies_legal_name_trgm ON public.companies USING gin (legal_name gin_trgm_ops);
-CREATE UNIQUE INDEX idx_companies_nif ON public.companies USING btree (nif) WHERE (nif IS NOT NULL);
-CREATE INDEX idx_companies_nif_trgm ON public.companies USING gin (nif gin_trgm_ops) WHERE (nif IS NOT NULL);
-CREATE INDEX idx_companies_public_directory ON public.companies USING btree (is_active, is_verified) WHERE ((is_active = true) AND (is_verified = true));
-CREATE UNIQUE INDEX idx_companies_reg_num ON public.companies USING btree (registration_number) WHERE (registration_number IS NOT NULL);
-CREATE INDEX idx_companies_regimen ON public.companies USING btree (regimen_fiscal) WHERE (regimen_fiscal IS NOT NULL);
-CREATE INDEX idx_companies_search_vector ON public.companies USING gin (search_vector);
-CREATE INDEX idx_companies_zone ON public.companies USING btree (zone_id) WHERE (zone_id IS NOT NULL);
-CREATE INDEX idx_dashboard_registrations_active ON public.dashboard_registrations USING btree (is_active) WHERE (is_active = true);
-CREATE INDEX idx_dashboard_registrations_order ON public.dashboard_registrations USING btree (display_order, dashboard_id) WHERE (is_active = true);
-CREATE INDEX idx_declaration_amount_adjustments_adjusted_by ON public.declaration_amount_adjustments USING btree (adjusted_by);
-CREATE INDEX idx_declaration_amount_adjustments_status ON public.declaration_amount_adjustments USING btree (status);
-CREATE INDEX idx_declaration_amount_adjustments_tax_declaration_id ON public.declaration_amount_adjustments USING btree (tax_declaration_id);
-CREATE INDEX idx_declaration_corrections_original_id ON public.declaration_corrections USING btree (original_declaration_id);
-CREATE INDEX idx_declaration_corrections_rectificative_id ON public.declaration_corrections USING btree (rectificative_declaration_id);
-CREATE INDEX idx_declaration_corrections_status ON public.declaration_corrections USING btree (status);
-CREATE INDEX idx_declaration_data_generic_subtype ON public.declaration_other_details USING btree (form_code);
-CREATE INDEX idx_declaration_data_generic_tax_declaration_id ON public.declaration_other_details USING btree (tax_declaration_id);
-CREATE INDEX idx_declaration_irpf_data_tax_declaration_id ON public.declaration_irpf_data USING btree (tax_declaration_id);
-CREATE INDEX idx_declaration_iva_details_tax_declaration_id ON public.declaration_iva_details USING btree (tax_declaration_id);
-CREATE INDEX idx_declaration_petroliferos_data_subtype ON public.declaration_petroliferos_details USING btree (petroleum_declaration_subtype);
-CREATE INDEX idx_declaration_petroliferos_data_tax_declaration_id ON public.declaration_petroliferos_details USING btree (tax_declaration_id);
-CREATE UNIQUE INDEX idx_declarations_dashboard_id ON public.v_declarations_dashboard USING btree (declaration_id);
-CREATE INDEX idx_declarations_dashboard_status ON public.v_declarations_dashboard USING btree (declaration_status);
-CREATE INDEX idx_declarations_dashboard_type ON public.v_declarations_dashboard USING btree (data_type);
-CREATE UNIQUE INDEX idx_declarations_stats_type_code ON public.v_declarations_stats_by_type USING btree (declaration_type_code);
-CREATE UNIQUE INDEX idx_declarations_type ON public.v_declarations_stats USING btree (declaration_type);
-CREATE INDEX idx_doc_queue_dead_letter ON public.document_processing_queue USING btree (status, error_code) WHERE ((status)::text = 'dead_letter'::text);
-CREATE INDEX idx_doc_queue_retry ON public.document_processing_queue USING btree (next_retry_at) WHERE (((status)::text = 'failed'::text) AND (retry_count < max_retries));
-CREATE INDEX idx_doc_queue_status_priority ON public.document_processing_queue USING btree (status, priority DESC, next_retry_at) WHERE ((status)::text = ANY ((ARRAY['pending'::character varying, 'failed'::character varying])::text[]));
-CREATE INDEX idx_doc_queue_uploaded_file ON public.document_processing_queue USING btree (uploaded_file_id);
-CREATE UNIQUE INDEX idx_doc_template_stats_code ON public.v_document_templates_stats USING btree (template_code);
-CREATE INDEX idx_document_templates_category ON public.document_templates USING btree (category);
-CREATE INDEX idx_document_templates_code ON public.document_templates USING btree (template_code);
-CREATE INDEX idx_draft_batch ON public.company_creation_drafts USING btree (batch_id) WHERE (batch_id IS NOT NULL);
-CREATE INDEX idx_draft_confidence ON public.company_creation_drafts USING btree (classification_confidence) WHERE ((status)::text = 'pending_review'::text);
-CREATE INDEX idx_draft_created_at ON public.company_creation_drafts USING btree (created_at DESC);
-CREATE INDEX idx_draft_reviewer ON public.company_creation_drafts USING btree (reviewer_id) WHERE (reviewer_id IS NOT NULL);
-CREATE INDEX idx_draft_status ON public.company_creation_drafts USING btree (status);
-CREATE INDEX idx_dvc_active ON public.document_verification_config USING btree (document_code) WHERE (is_active = true);
-CREATE INDEX idx_effective_perms_perm ON public.effective_permissions_mv USING btree (permission_name);
-CREATE INDEX idx_effective_perms_user ON public.effective_permissions_mv USING btree (user_id);
-CREATE UNIQUE INDEX idx_effective_perms_user_perm ON public.effective_permissions_mv USING btree (user_id, permission_name);
-CREATE INDEX idx_email_templates_active ON public.email_templates USING btree (is_active);
-CREATE INDEX idx_email_templates_category ON public.email_templates USING btree (category);
-CREATE INDEX idx_email_templates_code ON public.email_templates USING btree (template_code);
-CREATE INDEX idx_enrichment_pending ON public.enrichment_queue USING btree (status, priority DESC, created_at) WHERE ((status)::text = 'pending'::text);
-CREATE INDEX idx_enrichment_service ON public.enrichment_queue USING btree (fiscal_service_id, task_type);
-CREATE INDEX idx_entities_active ON public.entities USING btree (is_active) WHERE (is_active = true);
-CREATE INDEX idx_entities_code ON public.entities USING btree (code);
-CREATE INDEX idx_entities_entity_type ON public.entities USING btree (entity_type);
-CREATE INDEX idx_entities_ministry_id ON public.entities USING btree (ministry_id);
-CREATE INDEX idx_entities_parent_entity_id ON public.entities USING btree (parent_entity_id);
-CREATE INDEX idx_entities_workflow_codes ON public.entities USING gin (workflow_codes jsonb_path_ops);
-CREATE INDEX idx_entities_workflow_codes_gin ON public.entities USING gin (workflow_codes);
-CREATE INDEX idx_entity_locations_active ON public.entity_locations USING btree (is_active) WHERE (is_active = true);
-CREATE INDEX idx_entity_locations_city ON public.entity_locations USING btree (city);
-CREATE INDEX idx_entity_locations_city_id ON public.entity_locations USING btree (city_id);
-CREATE INDEX idx_entity_locations_entity ON public.entity_locations USING btree (entity_code);
-CREATE INDEX idx_entity_locations_entity_active ON public.entity_locations USING btree (entity_code, is_active) WHERE (is_active = true);
-CREATE INDEX idx_entity_locations_entity_id ON public.entity_locations USING btree (entity_id);
-CREATE INDEX idx_entity_locations_region ON public.entity_locations USING btree (region);
-CREATE INDEX idx_et_type_lang_field_code ON public.entity_translations USING btree (entity_type, language_code, field_name, entity_code) INCLUDE (translation_text);
-CREATE INDEX idx_exports_period ON public.treasury_exports USING btree (period_start, period_end);
-CREATE INDEX idx_exports_requested_at ON public.treasury_exports USING btree (requested_at DESC);
-CREATE INDEX idx_exports_status ON public.treasury_exports USING btree (status) WHERE (status = ANY (ARRAY['pending'::export_status_enum, 'processing'::export_status_enum]));
-CREATE INDEX idx_exports_type ON public.treasury_exports USING btree (export_type);
-CREATE INDEX idx_exports_user ON public.treasury_exports USING btree (requested_by);
-CREATE INDEX idx_fcr_bundle ON public.fiscal_config_rules USING btree (bundle_id, config_type) WHERE (bundle_id IS NOT NULL);
-CREATE INDEX idx_fcr_resolution ON public.fiscal_config_rules USING btree (config_type, specificity DESC, effective_from, effective_to) WHERE (is_enabled = true);
-CREATE UNIQUE INDEX idx_fcr_unique_scope ON public.fiscal_config_rules USING btree (config_type, COALESCE((bundle_id)::text, '__ALL__'::text), COALESCE(fee_type, '__ALL__'::character varying), COALESCE((ministry_id)::text, '__ALL__'::text), COALESCE((item_id)::text, '__ALL__'::text));
-CREATE INDEX idx_fi_agent ON public.field_inspections USING btree (agent_id, inspection_date DESC);
-CREATE INDEX idx_fi_company ON public.field_inspections USING btree (company_id, inspection_date DESC);
-CREATE INDEX idx_fi_company_id ON public.field_inspections USING btree (company_id) WHERE (company_id IS NOT NULL);
-CREATE INDEX idx_fi_date ON public.field_inspections USING btree (inspection_date DESC);
-CREATE INDEX idx_fi_entity ON public.field_inspections USING btree (entity_id, inspection_date DESC);
-CREATE INDEX idx_fi_license ON public.field_inspections USING btree (license_id);
-CREATE INDEX idx_fi_med_deadline ON public.field_inspections USING btree (mise_en_demeure_deadline) WHERE ((mise_en_demeure_issued = true) AND ((status)::text = 'mise_en_demeure'::text));
-CREATE INDEX idx_fi_mission ON public.field_inspections USING btree (mission_id) WHERE (mission_id IS NOT NULL);
-CREATE INDEX idx_fi_pending_seals ON public.field_inspections USING btree (entity_id, seal_proposed_at) WHERE ((status)::text = 'seal_proposed'::text);
-CREATE INDEX idx_fi_status ON public.field_inspections USING btree (status) WHERE ((status)::text = ANY ((ARRAY['in_progress'::character varying, 'seal_proposed'::character varying])::text[]));
-CREATE INDEX idx_fi_zone ON public.field_inspections USING btree (zone_id, inspection_date DESC) WHERE (zone_id IS NOT NULL);
-CREATE INDEX idx_field_inspections_agent_id ON public.field_inspections USING btree (agent_id) WHERE (agent_id IS NOT NULL);
-CREATE INDEX idx_field_inspections_license_id ON public.field_inspections USING btree (license_id) WHERE (license_id IS NOT NULL);
-CREATE INDEX idx_fiscal_service_data_date_emission ON public.fiscal_service_data USING btree (date_emission) WHERE (date_emission IS NOT NULL);
-CREATE INDEX idx_fiscal_service_data_date_expiration ON public.fiscal_service_data USING btree (date_expiration) WHERE (date_expiration IS NOT NULL);
-CREATE INDEX idx_fiscal_service_data_fiscal_service_id ON public.fiscal_service_data USING btree (fiscal_service_id);
-CREATE INDEX idx_fiscal_service_data_organisme ON public.fiscal_service_data USING btree (organisme_emetteur) WHERE (organisme_emetteur IS NOT NULL);
-CREATE INDEX idx_fiscal_service_data_status ON public.fiscal_service_data USING btree (status);
-CREATE INDEX idx_fiscal_service_data_type_compte ON public.fiscal_service_data USING btree (type_compte) WHERE (type_compte IS NOT NULL);
-CREATE UNIQUE INDEX idx_fiscal_service_data_unique_numero_nota ON public.fiscal_service_data USING btree (user_id, numero_nota) WHERE (numero_nota IS NOT NULL);
-CREATE INDEX idx_fiscal_service_data_user_id ON public.fiscal_service_data USING btree (user_id);
-CREATE INDEX idx_fiscal_services_active ON public.fiscal_services USING btree (status, service_type) WHERE (status = 'active'::service_status_enum);
-CREATE INDEX idx_fiscal_services_category ON public.fiscal_services USING btree (category_id, status);
-CREATE INDEX idx_fiscal_services_embedding_hnsw ON public.fiscal_services USING hnsw (embedding vector_cosine_ops) WITH (m='16', ef_construction='64');
-CREATE INDEX idx_fiscal_services_search_vector ON public.fiscal_services USING gin (search_vector);
-CREATE INDEX idx_fm_entity_date ON public.field_missions USING btree (entity_id, mission_date DESC);
-CREATE INDEX idx_fm_location_date ON public.field_missions USING btree (entity_location_id, mission_date DESC);
-CREATE INDEX idx_fm_status ON public.field_missions USING btree (status) WHERE ((status)::text = ANY ((ARRAY['planned'::character varying, 'in_progress'::character varying])::text[]));
-CREATE INDEX idx_fm_supervisor ON public.field_missions USING btree (supervisor_id, mission_date DESC);
-CREATE INDEX idx_fma_active ON public.field_mission_agents USING btree (mission_id) WHERE ((status)::text = ANY ((ARRAY['assigned'::character varying, 'active'::character varying])::text[]));
-CREATE INDEX idx_fma_agent ON public.field_mission_agents USING btree (agent_id, created_at DESC);
-CREATE INDEX idx_fma_mission ON public.field_mission_agents USING btree (mission_id);
-CREATE INDEX idx_fma_profile ON public.field_mission_agents USING btree (agent_profile_id);
-CREATE INDEX idx_form_templates_category ON public.form_templates USING btree (template_category);
-CREATE INDEX idx_form_templates_template_code ON public.form_templates USING btree (template_code) WHERE (is_active = true);
-CREATE INDEX idx_fraud_log_created ON public.verificacion_fraud_log USING btree (created_at DESC);
-CREATE INDEX idx_fraud_log_reason ON public.verificacion_fraud_log USING btree (reason);
-CREATE INDEX idx_fraud_log_user ON public.verificacion_fraud_log USING btree (user_id);
-CREATE UNIQUE INDEX idx_fsp_service_id ON public.fiscal_service_pricing USING btree (fiscal_service_id);
-CREATE INDEX idx_gpl_analytics ON public.gemini_processing_logs USING btree (created_at DESC, document_category, recommendation);
-CREATE INDEX idx_gpl_category ON public.gemini_processing_logs USING btree (document_category);
-CREATE INDEX idx_gpl_created_at ON public.gemini_processing_logs USING btree (created_at DESC);
-CREATE INDEX idx_gpl_document_id ON public.gemini_processing_logs USING btree (document_id);
-CREATE INDEX idx_gpl_document_type ON public.gemini_processing_logs USING btree (document_type_detected);
-CREATE INDEX idx_gpl_errors ON public.gemini_processing_logs USING btree (has_error) WHERE (has_error = true);
-CREATE INDEX idx_gpl_processor ON public.gemini_processing_logs USING btree (processor);
-CREATE INDEX idx_gpl_recommendation ON public.gemini_processing_logs USING btree (recommendation);
-CREATE INDEX idx_gpl_service_request ON public.gemini_processing_logs USING btree (service_request_id);
-CREATE INDEX idx_gpl_user_id ON public.gemini_processing_logs USING btree (user_id);
-CREATE INDEX idx_gpl_workflow ON public.gemini_processing_logs USING btree (workflow_code);
-CREATE UNIQUE INDEX idx_homepage_stats_singleton ON public.homepage_stats USING btree ((1));
-CREATE INDEX idx_import_batch_items_batch_id ON public.import_batch_items USING btree (batch_id);
-CREATE INDEX idx_import_batch_items_status ON public.import_batch_items USING btree (status);
-CREATE INDEX idx_import_batches_created_at ON public.import_batches USING btree (created_at DESC);
-CREATE INDEX idx_import_batches_status ON public.import_batches USING btree (status);
-CREATE UNIQUE INDEX idx_import_batches_summary_id ON public.v_import_batches_summary USING btree (batch_id);
-CREATE INDEX idx_import_batches_summary_status ON public.v_import_batches_summary USING btree (batch_status);
-CREATE INDEX idx_import_batches_uploaded_by ON public.import_batches USING btree (uploaded_by);
-CREATE INDEX idx_iva_details_subtype ON public.declaration_iva_details USING btree (iva_subtype);
-CREATE INDEX idx_lce_license ON public.license_compliance_events USING btree (license_id, created_at DESC);
-CREATE INDEX idx_lce_obligation ON public.license_compliance_events USING btree (obligation_id, created_at DESC) WHERE (obligation_id IS NOT NULL);
-CREATE INDEX idx_lce_type ON public.license_compliance_events USING btree (event_type, created_at DESC);
-CREATE INDEX idx_legislacion_documents_embedding_hnsw ON public.legislacion_documents USING hnsw (embedding vector_cosine_ops) WITH (m='16', ef_construction='64');
-CREATE INDEX idx_lo_fee_type ON public.license_obligations USING btree (license_id, fee_type);
-CREATE INDEX idx_lo_fee_type_status_active ON public.license_obligations USING btree (fee_type, status) WHERE ((status)::text = ANY ((ARRAY['paid'::character varying, 'processing'::character varying, 'pending'::character varying, 'overdue'::character varying])::text[]));
-CREATE INDEX idx_lo_license ON public.license_obligations USING btree (license_id);
-CREATE INDEX idx_lo_license_paid_status ON public.license_obligations USING btree (license_id) WHERE ((status)::text = ANY ((ARRAY['paid'::character varying, 'processing'::character varying, 'completed'::character varying])::text[]));
-CREATE INDEX idx_lo_overdue ON public.license_obligations USING btree (due_date, status) WHERE (((status)::text = 'pending'::text) AND (due_date IS NOT NULL));
-CREATE INDEX idx_lo_payment ON public.license_obligations USING btree (payment_id) WHERE (payment_id IS NOT NULL);
-CREATE INDEX idx_lo_processing ON public.license_obligations USING btree (fee_type, ministry_id, status) WHERE ((status)::text = ANY ((ARRAY['paid'::character varying, 'processing'::character varying])::text[]));
-CREATE INDEX idx_migration_map_ma_id ON public._migration_agent_map USING btree (ministry_agent_id);
-CREATE INDEX idx_ministries_active ON public.ministries USING btree (is_active) WHERE (is_active = true);
-CREATE INDEX idx_ministries_code ON public.ministries USING btree (ministry_code);
-CREATE UNIQUE INDEX idx_ministries_with_stats_id ON public.ministries_with_stats USING btree (id);
-CREATE INDEX idx_ministries_with_stats_services_count ON public.ministries_with_stats USING btree (services_count DESC);
-CREATE INDEX idx_mt_entity ON public.mission_templates USING btree (entity_id, is_active);
-CREATE INDEX idx_mt_recurrence ON public.mission_templates USING btree (recurrence) WHERE (is_active = true);
-CREATE INDEX idx_mv_agent_daily_agent ON public.mv_agent_daily_workload USING btree (agent_profile_id, report_date DESC);
-CREATE INDEX idx_mv_agent_daily_date ON public.mv_agent_daily_workload USING btree (report_date DESC);
-CREATE UNIQUE INDEX idx_mv_agent_daily_pk ON public.mv_agent_daily_workload USING btree (report_date, agent_profile_id);
-CREATE INDEX idx_mv_catalog_category ON public.mv_fiscal_services_catalog USING btree (category_id) WHERE (status = 'active'::service_status_enum);
-CREATE UNIQUE INDEX idx_mv_catalog_id ON public.mv_fiscal_services_catalog USING btree (id);
-CREATE INDEX idx_mv_catalog_ministry ON public.mv_fiscal_services_catalog USING btree (ministry_id) WHERE (status = 'active'::service_status_enum);
-CREATE INDEX idx_mv_catalog_service_code ON public.mv_fiscal_services_catalog USING btree (service_code);
-CREATE INDEX idx_mv_catalog_status_calc ON public.mv_fiscal_services_catalog USING btree (status, calculation_count DESC);
-CREATE UNIQUE INDEX idx_mv_company_analytics_pk ON public.mv_company_analytics USING btree (id);
-CREATE UNIQUE INDEX idx_mv_global_stats_pk ON public.mv_company_global_stats USING btree ((1));
-CREATE INDEX idx_mv_iza_entity_week ON public.mv_inspection_zone_analytics USING btree (entity_id, week_start DESC);
-CREATE INDEX idx_mv_iza_tier ON public.mv_inspection_zone_analytics USING btree (zone_tier, week_start DESC);
-CREATE UNIQUE INDEX idx_mv_iza_unique ON public.mv_inspection_zone_analytics USING btree (COALESCE(entity_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(zone_id, '00000000-0000-0000-0000-000000000000'::uuid), week_start);
-CREATE INDEX idx_mv_iza_zone ON public.mv_inspection_zone_analytics USING btree (zone_id, week_start DESC);
-CREATE INDEX idx_mv_kpis_date ON public.mv_treasury_daily_kpis USING btree (report_date DESC);
-CREATE INDEX idx_mv_kpis_entity ON public.mv_treasury_daily_kpis USING btree (entity_code);
-CREATE INDEX idx_mv_kpis_method ON public.mv_treasury_daily_kpis USING btree (payment_method);
-CREATE UNIQUE INDEX idx_mv_kpis_unique ON public.mv_treasury_daily_kpis USING btree (report_date, payment_method, COALESCE(entity_code, ''::character varying), COALESCE(service_code, ''::character varying), COALESCE(workflow_code, ''::character varying), COALESCE(solicitud_type, ''::character varying));
-CREATE INDEX idx_mv_kpis_workflow ON public.mv_treasury_daily_kpis USING btree (workflow_code) WHERE (workflow_code IS NOT NULL);
-CREATE INDEX idx_mv_ministry_stats_ministry ON public.mv_obligation_stats_by_ministry USING btree (ministry_id);
-CREATE UNIQUE INDEX idx_mv_ministry_stats_pk ON public.mv_obligation_stats_by_ministry USING btree (ministry_id, fee_type, COALESCE(zone_id, '00000000-0000-0000-0000-000000000000'::uuid));
-CREATE INDEX idx_mv_recon_bank ON public.mv_reconciliation_stats USING btree (bank_code);
-CREATE INDEX idx_mv_recon_date ON public.mv_reconciliation_stats USING btree (report_date DESC);
-CREATE UNIQUE INDEX idx_mv_recon_unique ON public.mv_reconciliation_stats USING btree (report_date, bank_code);
-CREATE UNIQUE INDEX idx_mv_rth_pk ON public.mv_request_telemetry_hourly USING btree (hour, geo_country, device_type, user_role, method);
-CREATE INDEX idx_mv_services_category ON public.mv_services_translated USING btree (category_id);
-CREATE INDEX idx_mv_services_ministry ON public.mv_services_translated USING btree (ministry_id);
-CREATE INDEX idx_mv_services_name_es ON public.mv_services_translated USING btree (name_es);
-CREATE UNIQUE INDEX idx_mv_services_translated_id ON public.mv_services_translated USING btree (id);
-CREATE INDEX idx_mv_services_type ON public.mv_services_translated USING btree (service_type);
-CREATE UNIQUE INDEX idx_mv_zone_stats_zone_id ON public.mv_company_stats_by_zone USING btree (zone_id);
-CREATE INDEX idx_nl_analytics ON public.notification_log USING btree (created_at DESC, channel, status);
-CREATE INDEX idx_nl_channel ON public.notification_log USING btree (channel);
-CREATE INDEX idx_nl_created_at ON public.notification_log USING btree (created_at DESC);
-CREATE INDEX idx_nl_external_id ON public.notification_log USING btree (external_id) WHERE (external_id IS NOT NULL);
-CREATE INDEX idx_nl_retry ON public.notification_log USING btree (next_retry_at) WHERE (((status)::text = 'failed'::text) AND (next_retry_at IS NOT NULL) AND (retry_count < 3));
-CREATE INDEX idx_nl_service_request ON public.notification_log USING btree (service_request_id) WHERE (service_request_id IS NOT NULL);
-CREATE INDEX idx_nl_status ON public.notification_log USING btree (status) WHERE ((status)::text = ANY ((ARRAY['queued'::character varying, 'failed'::character varying])::text[]));
-CREATE INDEX idx_nl_user_id ON public.notification_log USING btree (user_id);
-CREATE INDEX idx_notification_templates_active ON public.notification_templates USING btree (is_active);
-CREATE INDEX idx_notification_templates_code ON public.notification_templates USING btree (template_code);
-CREATE INDEX idx_notification_templates_type ON public.notification_templates USING btree (notification_type);
-CREATE INDEX idx_obligations_due_date ON public.license_obligations USING btree (due_date) WHERE ((status)::text <> ALL ((ARRAY['paid'::character varying, 'cancelled'::character varying])::text[]));
-CREATE INDEX idx_obligations_license_id ON public.license_obligations USING btree (license_id);
-CREATE INDEX idx_obligations_ministry_status ON public.license_obligations USING btree (ministry_id, status);
-CREATE INDEX idx_ocr_extraction_results_status ON public.ocr_extraction_results USING btree (status);
-CREATE INDEX idx_ocr_extraction_results_uploaded_file_id ON public.ocr_extraction_results USING btree (uploaded_file_id);
-CREATE INDEX idx_ocr_stats_date ON public.v_ocr_extraction_stats USING btree (extraction_date);
-CREATE INDEX idx_ocr_stats_template ON public.v_ocr_extraction_stats USING btree (template_code);
-CREATE INDEX idx_other_details_form_data_gin ON public.declaration_other_details USING gin (form_data);
-CREATE INDEX idx_payment_audit_agent_date ON public.payment_validation_audit USING btree (agent_id, created_at DESC);
-CREATE INDEX idx_payment_audit_payment_action ON public.payment_validation_audit USING btree (payment_id, action, created_at);
-CREATE INDEX idx_payment_installments_due_date ON public.payment_installments USING btree (due_date) WHERE ((status)::text = 'pending'::text);
-CREATE INDEX idx_payment_installments_payment_plan_id ON public.payment_installments USING btree (payment_plan_id);
-CREATE INDEX idx_payment_installments_status ON public.payment_installments USING btree (status);
-CREATE INDEX idx_payment_lock_history_profile ON public.payment_lock_history USING btree (agent_profile_id);
-CREATE INDEX idx_payment_plans_monitoring_alert ON public.v_payment_plans_monitoring USING btree (alert_status);
-CREATE UNIQUE INDEX idx_payment_plans_monitoring_id ON public.v_payment_plans_monitoring USING btree (payment_plan_id);
-CREATE INDEX idx_payment_plans_service_payment ON public.payment_plans USING btree (service_payment_id) WHERE (service_payment_id IS NOT NULL);
-CREATE INDEX idx_payment_plans_status ON public.payment_plans USING btree (status);
-CREATE INDEX idx_payment_plans_tax_declaration_id ON public.payment_plans USING btree (tax_declaration_id);
-CREATE INDEX idx_payment_validation_audit_profile ON public.payment_validation_audit USING btree (agent_profile_id);
-CREATE INDEX idx_payments_created_at ON public.payments USING btree (created_at DESC);
-CREATE UNIQUE INDEX idx_payments_dashboard_id ON public.v_payments_dashboard USING btree (payment_id);
-CREATE INDEX idx_payments_dashboard_source ON public.v_payments_dashboard USING btree (payment_source_type);
-CREATE INDEX idx_payments_dashboard_status ON public.v_payments_dashboard USING btree (payment_status);
-CREATE INDEX idx_payments_declaration ON public.payments USING btree (tax_declaration_id);
-CREATE INDEX idx_payments_fiscal_service_id ON public.payments USING btree (fiscal_service_id) WHERE (fiscal_service_id IS NOT NULL);
-CREATE INDEX idx_payments_payment_plan_id ON public.payments USING btree (payment_plan_id) WHERE (payment_plan_id IS NOT NULL);
-CREATE INDEX idx_payments_status ON public.payments USING btree (status);
-CREATE INDEX idx_payments_tax_declaration_id ON public.payments USING btree (tax_declaration_id) WHERE (tax_declaration_id IS NOT NULL);
-CREATE INDEX idx_payments_user_id ON public.payments USING btree (user_id);
-CREATE INDEX idx_payments_user_status ON public.payments USING btree (user_id, status);
-CREATE INDEX idx_pending_registrations_email ON public.pending_registrations USING btree (email);
-CREATE INDEX idx_pending_registrations_expires_at ON public.pending_registrations USING btree (expires_at);
-CREATE INDEX idx_pending_registrations_type ON public.pending_registrations USING btree (((metadata ->> 'registration_type'::text)));
-CREATE INDEX idx_permission_audit_log_changed_at ON public.permission_audit_log USING btree (changed_at);
-CREATE INDEX idx_permission_audit_log_permission ON public.permission_audit_log USING btree (permission_id);
-CREATE INDEX idx_permission_audit_log_table ON public.permission_audit_log USING btree (table_name);
-CREATE INDEX idx_permission_audit_log_user ON public.permission_audit_log USING btree (user_id);
-CREATE INDEX idx_permissions_module ON public.permissions USING btree (module_name);
-CREATE INDEX idx_permissions_name ON public.permissions USING btree (name);
-CREATE INDEX idx_permissions_resource ON public.permissions USING btree (resource);
-CREATE INDEX idx_procedure_templates_category ON public.procedure_templates USING btree (category);
-CREATE INDEX idx_procedure_templates_code ON public.procedure_templates USING btree (template_code);
-CREATE INDEX idx_push_templates_active ON public.push_templates USING btree (is_active);
-CREATE INDEX idx_push_templates_code ON public.push_templates USING btree (template_code);
-CREATE INDEX idx_push_templates_platform ON public.push_templates USING btree (platform);
-CREATE INDEX idx_pva_agent_user_action ON public.payment_validation_audit USING btree (agent_user_id, created_at DESC) WHERE (agent_user_id IS NOT NULL);
-CREATE INDEX idx_pva_created_action ON public.payment_validation_audit USING btree (created_at, action) WHERE (action = ANY (ARRAY['approve'::agent_action_type, 'reject'::agent_action_type]));
-CREATE INDEX idx_pva_profile_action_created ON public.payment_validation_audit USING btree (agent_profile_id, created_at DESC) WHERE (action = ANY (ARRAY['approve'::agent_action_type, 'reject'::agent_action_type]));
-CREATE INDEX idx_queue_assigned_agent ON public.agent_work_queue USING btree (assigned_to, status) WHERE ((assigned_to IS NOT NULL) AND ((status)::text = ANY ((ARRAY['assigned'::character varying, 'in_progress'::character varying])::text[])));
-CREATE INDEX idx_queue_escalated ON public.agent_work_queue USING btree (escalated, escalated_at DESC) WHERE (escalated = true);
-CREATE INDEX idx_queue_ministry_pending ON public.agent_work_queue USING btree (ministry_id, status, priority_score DESC) WHERE ((status)::text = 'pending'::text);
-CREATE INDEX idx_queue_sla_critical ON public.agent_work_queue USING btree (sla_status, sla_deadline) WHERE (((sla_status)::text = ANY ((ARRAY['warning'::character varying, 'critical'::character varying, 'breached'::character varying])::text[])) AND ((status)::text <> 'completed'::text));
-CREATE INDEX idx_queue_status_priority ON public.agent_work_queue USING btree (status, priority_score DESC, sla_deadline) WHERE ((status)::text = ANY ((ARRAY['pending'::character varying, 'assigned'::character varying])::text[]));
-CREATE INDEX idx_refresh_tokens_expired_valid ON public.refresh_tokens USING btree (expires_at) WHERE (is_revoked = false);
-CREATE INDEX idx_refresh_tokens_expires_at ON public.refresh_tokens USING btree (expires_at);
-CREATE INDEX idx_refresh_tokens_is_revoked ON public.refresh_tokens USING btree (is_revoked);
-CREATE INDEX idx_refresh_tokens_session_id ON public.refresh_tokens USING btree (session_id);
-CREATE INDEX idx_refresh_tokens_token ON public.refresh_tokens USING btree (token);
-CREATE INDEX idx_refresh_tokens_token_active ON public.refresh_tokens USING btree (token) WHERE (is_revoked = false);
-CREATE INDEX idx_refresh_tokens_token_valid ON public.refresh_tokens USING btree (token) WHERE (is_revoked = false);
-CREATE INDEX idx_refresh_tokens_user_id ON public.refresh_tokens USING btree (user_id);
-CREATE INDEX idx_retencion_details_subtype ON public.declaration_retencion_details USING btree (retencion_subtype);
-CREATE INDEX idx_retencion_details_tasa ON public.declaration_retencion_details USING btree (tasa_retencion);
-CREATE INDEX idx_retencion_details_tax_declaration ON public.declaration_retencion_details USING btree (tax_declaration_id);
-CREATE INDEX idx_retencion_details_total ON public.declaration_retencion_details USING btree (total_a_ingresar);
-CREATE INDEX idx_retencion_proveedores_gin ON public.declaration_retencion_details USING gin (proveedores);
-CREATE INDEX idx_role_permissions_permission ON public.role_permissions USING btree (permission_id);
-CREATE INDEX idx_role_permissions_role ON public.role_permissions USING btree (role_id);
-CREATE INDEX idx_role_permissions_scope ON public.role_permissions USING gin (scope) WHERE (scope IS NOT NULL);
-CREATE INDEX idx_roles_code ON public.roles USING btree (code);
-CREATE INDEX idx_roles_dashboard_config ON public.roles USING gin (dashboard_config);
-CREATE INDEX idx_roles_entity_type ON public.roles USING btree (entity_type);
-CREATE INDEX idx_roles_menu_config ON public.roles USING gin (menu_config);
-CREATE INDEX idx_roles_parent_role_id ON public.roles USING btree (parent_role_id) WHERE (parent_role_id IS NOT NULL);
-CREATE INDEX idx_rt_device_time ON public.request_telemetry USING btree (device_type, "timestamp" DESC);
-CREATE INDEX idx_rt_geo_time ON public.request_telemetry USING btree (geo_country, "timestamp" DESC) WHERE (geo_country IS NOT NULL);
-CREATE INDEX idx_rt_ip_time ON public.request_telemetry USING btree (ip_address, "timestamp" DESC);
-CREATE INDEX idx_rt_status_errors ON public.request_telemetry USING btree (status_code, "timestamp" DESC) WHERE (status_code >= 400);
-CREATE INDEX idx_rt_suspicious ON public.request_telemetry USING btree ("timestamp" DESC) WHERE (is_suspicious = true);
-CREATE INDEX idx_rt_timestamp ON public.request_telemetry USING btree ("timestamp" DESC);
-CREATE INDEX idx_rt_trace ON public.request_telemetry USING btree (trace_id) WHERE (trace_id IS NOT NULL);
-CREATE INDEX idx_rt_user_time ON public.request_telemetry USING btree (user_id, "timestamp" DESC) WHERE (user_id IS NOT NULL);
-CREATE INDEX idx_sbi_audit_batch_id ON public.service_bundle_item_audit USING btree (batch_id) WHERE (batch_id IS NOT NULL);
-CREATE INDEX idx_sbi_audit_bundle_id ON public.service_bundle_item_audit USING btree (bundle_id);
-CREATE INDEX idx_sbi_audit_changed_at ON public.service_bundle_item_audit USING btree (changed_at);
-CREATE INDEX idx_sbi_audit_item_id ON public.service_bundle_item_audit USING btree (item_id);
-CREATE INDEX idx_sbi_fee_type ON public.service_bundle_items USING btree (fee_type) WHERE ((fee_type)::text <> 'tesoro'::text);
-CREATE INDEX idx_sectors_code ON public.sectors USING btree (sector_code);
-CREATE INDEX idx_sectors_ministry ON public.sectors USING btree (ministry_id, is_active);
-CREATE UNIQUE INDEX idx_sectors_with_stats_id ON public.sectors_with_stats USING btree (id);
-CREATE INDEX idx_sectors_with_stats_services_count ON public.sectors_with_stats USING btree (services_count DESC);
-CREATE INDEX idx_service_bundles_active ON public.service_bundles USING btree (is_active) WHERE (is_active = true);
-CREATE INDEX idx_service_bundles_commerce ON public.service_bundles USING btree (commerce_type);
-CREATE INDEX idx_service_doc_assignments_service ON public.service_document_assignments USING btree (fiscal_service_id);
-CREATE INDEX idx_service_doc_assignments_template ON public.service_document_assignments USING btree (document_template_id);
-CREATE INDEX idx_service_keywords_language ON public.service_keywords USING btree (language_code);
-CREATE INDEX idx_service_keywords_search ON public.service_keywords USING gin (keyword gin_trgm_ops);
-CREATE INDEX idx_service_keywords_service ON public.service_keywords USING btree (fiscal_service_id);
-CREATE INDEX idx_service_payments_assigned_profile ON public.service_payments USING btree (assigned_agent_id);
-CREATE UNIQUE INDEX idx_service_payments_bank_transaction_id ON public.service_payments USING btree (bank_transaction_id) WHERE (bank_transaction_id IS NOT NULL);
-CREATE INDEX idx_service_payments_cash_pending_sla ON public.service_payments USING btree (created_at) WHERE ((payment_method = ANY (ARRAY['cash'::payment_method_enum, 'check'::payment_method_enum])) AND (status = 'pending'::payment_status_enum) AND (validated_at IS NULL));
-CREATE INDEX idx_service_payments_escalated_profile ON public.service_payments USING btree (escalated_to_agent_id);
-CREATE INDEX idx_service_payments_pending_validation ON public.service_payments USING btree (workflow_status, payment_method, created_at) WHERE (workflow_status = 'pending_agent_review'::payment_workflow_status);
-CREATE INDEX idx_service_payments_reconciliation ON public.service_payments USING btree (currency, workflow_status, validated_at DESC) WHERE (workflow_status = 'completed'::payment_workflow_status);
-CREATE INDEX idx_service_payments_request_status ON public.service_payments USING btree (service_request_id, status, workflow_status) WHERE (service_request_id IS NOT NULL);
-CREATE INDEX idx_service_payments_stale_locks ON public.service_payments USING btree (assigned_at) WHERE ((assigned_agent_id IS NOT NULL) AND (workflow_status = 'agent_reviewing'::payment_workflow_status));
-CREATE INDEX idx_service_payments_user ON public.service_payments USING btree (user_id, status, created_at);
-CREATE INDEX idx_service_payments_user_id ON public.service_payments USING btree (user_id);
-CREATE INDEX idx_service_proc_assignments_service ON public.service_procedure_assignments USING btree (fiscal_service_id);
-CREATE INDEX idx_service_proc_assignments_template ON public.service_procedure_assignments USING btree (template_id);
-CREATE INDEX idx_service_procedures_denorm_code ON public.v_service_procedures_denormalized USING btree (service_code);
-CREATE INDEX idx_service_requests_active_pipeline ON public.service_requests USING btree (status) WHERE (status <> 'DRAFT'::service_request_status_enum);
-CREATE INDEX idx_service_requests_bundle ON public.service_requests USING btree (bundle_id) WHERE (bundle_id IS NOT NULL);
-CREATE INDEX idx_service_requests_entity_location ON public.service_requests USING btree (entity_location_id) WHERE (entity_location_id IS NOT NULL);
-CREATE INDEX idx_service_requests_escalated ON public.service_requests USING btree (entity_code, escalated_at DESC) WHERE (escalated = true);
-CREATE UNIQUE INDEX idx_services_ministry ON public.v_services_by_ministry USING btree (ministry_code);
-CREATE UNIQUE INDEX idx_services_preview_code ON public.v_services_with_preview USING btree (service_code);
-CREATE INDEX idx_sessions_access_token ON public.sessions USING btree (access_token);
-CREATE INDEX idx_sessions_access_token_active ON public.sessions USING btree (access_token) WHERE ((status)::text = 'active'::text);
-CREATE INDEX idx_sessions_active_user ON public.sessions USING btree (user_id, status) WHERE ((status)::text = 'active'::text);
-CREATE INDEX idx_sessions_context_data ON public.sessions USING gin (context_data);
-CREATE INDEX idx_sessions_expired_active ON public.sessions USING btree (expires_at) WHERE ((status)::text = 'active'::text);
-CREATE INDEX idx_sessions_expires_at ON public.sessions USING btree (expires_at);
-CREATE INDEX idx_sessions_refresh_token_active ON public.sessions USING btree (refresh_token) WHERE ((status)::text = 'active'::text);
-CREATE INDEX idx_sessions_status ON public.sessions USING btree (status);
-CREATE INDEX idx_sessions_termination ON public.sessions USING btree (termination_reason, revoked_at) WHERE (termination_reason IS NOT NULL);
-CREATE INDEX idx_sessions_user_active_recent ON public.sessions USING btree (user_id, created_at DESC) WHERE ((status)::text = 'active'::text);
-CREATE INDEX idx_sessions_user_id ON public.sessions USING btree (user_id);
-CREATE UNIQUE INDEX idx_sfp_single_default ON public.supervisor_filter_presets USING btree (user_id, table_key) WHERE (is_default = true);
-CREATE INDEX idx_sfp_user_table ON public.supervisor_filter_presets USING btree (user_id, table_key);
-CREATE INDEX idx_slot_entity_location ON public.appointment_slot_configs USING btree (entity_location_id);
-CREATE INDEX idx_sms_templates_active ON public.sms_templates USING btree (is_active);
-CREATE INDEX idx_sms_templates_category ON public.sms_templates USING btree (category);
-CREATE INDEX idx_sms_templates_code ON public.sms_templates USING btree (template_code);
-CREATE INDEX idx_sms_templates_is_active ON public.sms_templates USING btree (is_active);
-CREATE INDEX idx_sp_batch ON public.service_payments USING btree (batch_id) WHERE (batch_id IS NOT NULL);
-CREATE INDEX idx_sp_collection_type ON public.service_payments USING btree (collection_type, created_at DESC) WHERE ((collection_type)::text = 'field'::text);
-CREATE INDEX idx_sp_company_id ON public.service_payments USING btree (company_id) WHERE (company_id IS NOT NULL);
-CREATE INDEX idx_sp_completed_validated_at ON public.service_payments USING btree (validated_at) WHERE (workflow_status = 'completed'::payment_workflow_status);
-CREATE INDEX idx_sp_created_at ON public.service_payments USING btree (created_at);
-CREATE INDEX idx_sp_entity_completed ON public.service_payments USING btree (entity_code, validated_at, total_amount) WHERE (workflow_status = 'completed'::payment_workflow_status);
-CREATE INDEX idx_sp_entity_pending ON public.service_payments USING btree (entity_code, assigned_agent_id, created_at) WHERE (workflow_status = ANY (ARRAY['pending_agent_review'::payment_workflow_status, 'agent_reviewing'::payment_workflow_status]));
-CREATE INDEX idx_sp_fee_type ON public.service_payments USING btree (fee_type) WHERE (fee_type IS NOT NULL);
-CREATE INDEX idx_sp_field_reconciliation ON public.service_payments USING btree (entity_code, collected_by, created_at DESC) WHERE (((collection_type)::text = 'field'::text) AND (workflow_status = 'field_collected'::payment_workflow_status));
-CREATE INDEX idx_sp_field_sla_pending ON public.service_payments USING btree (created_at) WHERE (((collection_type)::text = 'field'::text) AND (workflow_status = 'field_collected'::payment_workflow_status) AND (field_sla_warning_sent = false));
-CREATE INDEX idx_sp_gateway_pending ON public.service_payments USING btree (created_at) WHERE ((status = ANY (ARRAY['pending'::payment_status_enum, 'processing'::payment_status_enum])) AND (gateway_transaction_id IS NOT NULL));
-CREATE INDEX idx_sp_pending_created ON public.service_payments USING btree (created_at, sla_target_date) WHERE ((workflow_status = ANY (ARRAY['pending_agent_review'::payment_workflow_status, 'agent_reviewing'::payment_workflow_status])) AND (requires_agent_validation = true));
-CREATE INDEX idx_sp_pending_validation ON public.service_payments USING btree (created_at DESC) WHERE (workflow_status = 'pending_agent_review'::payment_workflow_status);
-CREATE INDEX idx_sp_queue_pending_status ON public.service_payments USING btree (workflow_status, created_at) WHERE (workflow_status = ANY (ARRAY['pending_agent_review'::payment_workflow_status, 'submitted'::payment_workflow_status, 'auto_processing'::payment_workflow_status]));
-CREATE INDEX idx_sp_sla_target ON public.service_payments USING btree (sla_target_date) WHERE ((workflow_status = ANY (ARRAY['pending_agent_review'::payment_workflow_status, 'agent_reviewing'::payment_workflow_status])) AND (requires_agent_validation = true) AND (sla_target_date IS NOT NULL));
-CREATE INDEX idx_sp_validated_agent_date ON public.service_payments USING btree (validated_by_agent_id, validated_at DESC) WHERE (validated_by_agent_id IS NOT NULL);
-CREATE INDEX idx_sr_active_status ON public.service_requests USING btree (status, created_at DESC) WHERE (status <> ALL (ARRAY['COMPLETED'::service_request_status_enum, 'CANCELLED'::service_request_status_enum, 'EXPIRED'::service_request_status_enum]));
-CREATE INDEX idx_sr_assigned_to ON public.service_requests USING btree (assigned_to) WHERE (assigned_to IS NOT NULL);
-CREATE INDEX idx_sr_batch ON public.service_requests USING btree (batch_id) WHERE (batch_id IS NOT NULL);
-CREATE UNIQUE INDEX idx_sr_commercial_license_unique ON public.service_requests USING btree (commercial_license_id) WHERE ((commercial_license_id IS NOT NULL) AND (status <> ALL (ARRAY['PAID'::service_request_status_enum, 'EXPIRED'::service_request_status_enum])));
-CREATE INDEX idx_sr_company ON public.service_requests USING btree (company_id) WHERE (company_id IS NOT NULL);
-CREATE INDEX idx_sr_created_at ON public.service_requests USING btree (created_at DESC);
-CREATE INDEX idx_sr_entity_code ON public.service_requests USING btree (entity_code) WHERE (entity_code IS NOT NULL);
-CREATE INDEX idx_sr_entity_status_created ON public.service_requests USING btree (entity_code, status, created_at DESC) WHERE (entity_code IS NOT NULL);
-CREATE INDEX idx_sr_escalated_workflow ON public.service_requests USING btree (workflow_code, escalated_at DESC) WHERE (escalated = true);
-CREATE INDEX idx_sr_escalation_sla_pending ON public.service_requests USING btree (escalated_at) WHERE ((escalated = true) AND (escalation_sla_warning_sent = false));
-CREATE INDEX idx_sr_extracted_data_gin ON public.service_requests USING gin (extracted_data jsonb_path_ops);
-CREATE INDEX idx_sr_fiscal_service ON public.service_requests USING btree (fiscal_service_id) WHERE (fiscal_service_id IS NOT NULL);
-CREATE INDEX idx_sr_fiscal_year ON public.service_requests USING btree (fiscal_year) WHERE (fiscal_year IS NOT NULL);
-CREATE INDEX idx_sr_form_data_gin ON public.service_requests USING gin (form_data jsonb_path_ops);
-CREATE INDEX idx_sr_history_request_action ON public.service_request_history USING btree (service_request_id, action, performed_at DESC);
-CREATE INDEX idx_sr_source ON public.service_requests USING btree (source) WHERE ((source)::text <> 'citizen_wizard'::text);
-CREATE INDEX idx_sr_status ON public.service_requests USING btree (status);
-CREATE INDEX idx_sr_user_id ON public.service_requests USING btree (user_id);
-CREATE INDEX idx_sr_verification_status ON public.service_requests USING btree (verification_status) WHERE (verification_status = ANY (ARRAY['not_found'::verification_status_enum, 'partial_verification'::verification_status_enum, 'verification_failed'::verification_status_enum]));
-CREATE INDEX idx_sr_workflow_status_created ON public.service_requests USING btree (workflow_code, status, created_at DESC);
-CREATE INDEX idx_srd_document_code ON public.service_request_documents USING btree (document_code);
-CREATE INDEX idx_srd_extraction_data_gin ON public.service_request_documents USING gin (extraction_data jsonb_path_ops);
-CREATE INDEX idx_srd_file_hash ON public.service_request_documents USING btree (file_hash) WHERE (file_hash IS NOT NULL);
-CREATE INDEX idx_srd_request_id ON public.service_request_documents USING btree (service_request_id);
-CREATE INDEX idx_srd_uploaded_by ON public.service_request_documents USING btree (uploaded_by) WHERE (uploaded_by IS NOT NULL);
-CREATE INDEX idx_srh_performed_at ON public.service_request_history USING btree (performed_at DESC);
-CREATE INDEX idx_srh_request_id ON public.service_request_history USING btree (service_request_id);
-CREATE INDEX idx_srh_request_performed ON public.service_request_history USING btree (service_request_id, performed_at DESC);
-CREATE INDEX idx_support_attachments_message ON public.support_attachments USING btree (message_id);
-CREATE INDEX idx_support_messages_sender ON public.support_messages USING btree (sender_id);
-CREATE INDEX idx_support_messages_ticket ON public.support_messages USING btree (ticket_id);
-CREATE INDEX idx_support_tickets_assigned ON public.support_tickets USING btree (assigned_to);
-CREATE INDEX idx_support_tickets_category ON public.support_tickets USING btree (category_id);
-CREATE INDEX idx_support_tickets_created_at ON public.support_tickets USING btree (created_at DESC);
-CREATE INDEX idx_support_tickets_number ON public.support_tickets USING btree (ticket_number);
-CREATE INDEX idx_support_tickets_priority ON public.support_tickets USING btree (priority);
-CREATE INDEX idx_support_tickets_status ON public.support_tickets USING btree (status);
-CREATE INDEX idx_support_tickets_user ON public.support_tickets USING btree (created_by);
-CREATE INDEX idx_system_rules_category ON public.system_rules USING btree (rule_category);
-CREATE INDEX idx_system_rules_rule_code ON public.system_rules USING btree (rule_code) WHERE (is_active = true);
-CREATE INDEX idx_tax_declarations_type ON public.tax_declarations USING btree (declaration_type, fiscal_year, status);
-CREATE INDEX idx_tax_declarations_type_status ON public.tax_declarations USING btree (declaration_type, status);
-CREATE INDEX idx_tax_declarations_user ON public.tax_declarations USING btree (user_id, fiscal_year, status);
-CREATE INDEX idx_tax_declarations_user_status ON public.tax_declarations USING btree (user_id, status);
-CREATE UNIQUE INDEX idx_template_stats_code ON public.v_templates_usage_stats USING btree (template_code);
-CREATE INDEX idx_template_steps_template ON public.procedure_template_steps USING btree (template_id, step_number);
-CREATE UNIQUE INDEX idx_translation_coverage ON public.v_translations_coverage USING btree (entity_type, language_code);
-CREATE INDEX idx_translations_category ON public.translations USING btree (category);
-CREATE INDEX idx_translations_category_key ON public.translations USING btree (category, key_code);
-CREATE INDEX idx_translations_context ON public.translations USING btree (context) WHERE (context IS NOT NULL);
-CREATE INDEX idx_translations_en_gin ON public.translations USING gin (to_tsvector('english'::regconfig, en));
-CREATE INDEX idx_translations_es_gin ON public.translations USING gin (to_tsvector('spanish'::regconfig, es));
-CREATE UNIQUE INDEX idx_translations_export_key ON public.translations_export USING btree (category, key_code);
-CREATE INDEX idx_translations_fr_gin ON public.translations USING gin (to_tsvector('french'::regconfig, fr));
-CREATE INDEX idx_translations_key_code ON public.translations USING btree (key_code);
-CREATE INDEX idx_ts_active ON public.tariff_supplements USING btree (code, is_active) WHERE (is_active = true);
-CREATE INDEX idx_ts_code ON public.tariff_supplements USING btree (code);
-CREATE INDEX idx_uam_user_active ON public.user_agent_memory USING btree (user_id, is_active, confidence DESC) WHERE (is_active = true);
-CREATE UNIQUE INDEX idx_uam_user_key ON public.user_agent_memory USING btree (user_id, content_key) WHERE ((is_active = true) AND (content_key IS NOT NULL));
-CREATE UNIQUE INDEX idx_uap_unique ON public.user_agent_permissions USING btree (user_id, permission_type, COALESCE(scope, '__null__'::character varying)) WHERE (is_active = true);
-CREATE INDEX idx_uap_user ON public.user_agent_permissions USING btree (user_id, is_active) WHERE (is_active = true);
-CREATE INDEX idx_ud_expiry ON public.user_documents USING btree (expiry_date) WHERE ((expiry_date IS NOT NULL) AND ((status)::text = 'active'::text) AND (deleted_at IS NULL));
-CREATE INDEX idx_ud_hash ON public.user_documents USING btree (user_id, file_hash);
-CREATE INDEX idx_ud_search ON public.user_documents USING gin (to_tsvector('spanish'::regconfig, (((((((((COALESCE(display_name, ''::character varying))::text || ' '::text) || (COALESCE(file_name, ''::character varying))::text) || ' '::text) || COALESCE(notes, ''::text)) || ' '::text) || (COALESCE(holder_name, ''::character varying))::text) || ' '::text) || (COALESCE(document_number, ''::character varying))::text))) WHERE (deleted_at IS NULL);
-CREATE INDEX idx_ud_source_doc ON public.user_documents USING btree (source_document_id) WHERE (source_document_id IS NOT NULL);
-CREATE INDEX idx_ud_template ON public.user_documents USING btree (template_code) WHERE (template_code IS NOT NULL);
-CREATE INDEX idx_ud_user_active ON public.user_documents USING btree (user_id, created_at DESC) WHERE (((status)::text = 'active'::text) AND (deleted_at IS NULL));
-CREATE INDEX idx_ud_user_category ON public.user_documents USING btree (user_id, document_category) WHERE (((status)::text = 'active'::text) AND (deleted_at IS NULL));
-CREATE INDEX idx_ud_user_source ON public.user_documents USING btree (user_id, source) WHERE (deleted_at IS NULL);
-CREATE INDEX idx_uda_trigger ON public.user_document_alerts USING btree (trigger_date) WHERE ((is_actioned = false) AND (is_dismissed = false));
-CREATE INDEX idx_uda_user_active ON public.user_document_alerts USING btree (user_id, is_dismissed, is_read) WHERE (is_dismissed = false);
-CREATE INDEX idx_udal_doc ON public.user_document_access_log USING btree (user_document_id, created_at DESC);
-CREATE INDEX idx_udal_user ON public.user_document_access_log USING btree (accessed_by, created_at DESC);
-CREATE INDEX idx_udwt_doc ON public.user_document_workflow_tags USING btree (user_document_id);
-CREATE INDEX idx_udwt_workflow ON public.user_document_workflow_tags USING btree (workflow_code);
-CREATE INDEX idx_uploaded_files_document_subtype ON public.uploaded_files USING btree (document_subtype) WHERE (document_subtype IS NOT NULL);
-CREATE INDEX idx_uploaded_files_document_type ON public.uploaded_files USING btree (document_type) WHERE (document_type IS NOT NULL);
-CREATE INDEX idx_uploaded_files_extracted_data ON public.uploaded_files USING gin (extracted_data) WHERE (extracted_data IS NOT NULL);
-CREATE INDEX idx_uploaded_files_extraction_status ON public.uploaded_files USING btree (extraction_status);
-CREATE INDEX idx_uploaded_files_form_mapping ON public.uploaded_files USING gin (form_mapping) WHERE (form_mapping IS NOT NULL);
-CREATE INDEX idx_uploaded_files_ocr_status ON public.uploaded_files USING btree (ocr_status) WHERE (requires_ocr = true);
-CREATE INDEX idx_uploaded_files_processing_times ON public.uploaded_files USING btree (processing_started_at, processing_completed_at) WHERE (processing_completed_at IS NOT NULL);
-CREATE INDEX idx_uploaded_files_tax_declaration_id ON public.uploaded_files USING btree (tax_declaration_id) WHERE (tax_declaration_id IS NOT NULL);
-CREATE INDEX idx_uploaded_files_user_id ON public.uploaded_files USING btree (user_id);
-CREATE INDEX idx_uploaded_files_user_statuses ON public.uploaded_files USING btree (user_id, extraction_status, validation_status);
-CREATE INDEX idx_user_company_roles_company_role ON public.user_company_roles USING btree (company_id, role);
-CREATE INDEX idx_user_company_roles_role ON public.user_company_roles USING btree (role);
-CREATE UNIQUE INDEX idx_user_documents_dedup ON public.user_documents USING btree (user_id, file_hash) WHERE (((status)::text = 'active'::text) AND (deleted_at IS NULL));
-CREATE INDEX idx_user_permissions_expires ON public.user_permissions USING btree (expires_at) WHERE (expires_at IS NOT NULL);
-CREATE INDEX idx_user_permissions_permission ON public.user_permissions USING btree (permission_id);
-CREATE INDEX idx_user_permissions_scope ON public.user_permissions USING gin (scope) WHERE (scope IS NOT NULL);
-CREATE INDEX idx_user_permissions_user ON public.user_permissions USING btree (user_id);
-CREATE INDEX idx_users_city ON public.users USING btree (city) WHERE (city IS NOT NULL);
-CREATE INDEX idx_users_department_id ON public.users USING btree (department_id) WHERE (department_id IS NOT NULL);
-CREATE INDEX idx_users_device_push_token ON public.users USING btree (device_push_token) WHERE (device_push_token IS NOT NULL);
-CREATE UNIQUE INDEX idx_users_document_type_number ON public.users USING btree (document_type, document_number) WHERE ((document_number IS NOT NULL) AND (status <> 'deactivated'::user_status_enum));
-CREATE INDEX idx_users_email ON public.users USING btree (email) WHERE (status <> 'deactivated'::user_status_enum);
-CREATE INDEX idx_users_email_verification ON public.users USING btree (email_verification_code) WHERE (email_verification_code IS NOT NULL);
-CREATE INDEX idx_users_email_verification_code ON public.users USING btree (email_verification_code) WHERE (email_verification_code IS NOT NULL);
-CREATE INDEX idx_users_email_verified ON public.users USING btree (email_verified) WHERE (email_verified = true);
-CREATE INDEX idx_users_full_name_trgm ON public.users USING gin (full_name gin_trgm_ops);
-CREATE INDEX idx_users_locked_until ON public.users USING btree (locked_until) WHERE (locked_until IS NOT NULL);
-CREATE INDEX idx_users_matricule ON public.users USING btree (matricule) WHERE (matricule IS NOT NULL);
-CREATE INDEX idx_users_password_reset_token ON public.users USING btree (password_reset_token) WHERE (password_reset_token IS NOT NULL);
-CREATE INDEX idx_users_phone_number ON public.users USING btree (phone_number) WHERE (phone_number IS NOT NULL);
-CREATE INDEX idx_users_role ON public.users USING btree (role) WHERE (status = 'active'::user_status_enum);
-CREATE INDEX idx_users_role_id ON public.users USING btree (role_id) WHERE (role_id IS NOT NULL);
-CREATE INDEX idx_users_specializations ON public.users USING gin (specializations);
-CREATE INDEX idx_users_status ON public.users USING btree (status);
-CREATE INDEX idx_users_supervisor_id ON public.users USING btree (supervisor_id) WHERE (supervisor_id IS NOT NULL);
-CREATE INDEX idx_ussd_configs_active ON public.ussd_configurations USING btree (is_active);
-CREATE INDEX idx_ussd_configs_operator ON public.ussd_configurations USING btree (operator_code);
-CREATE INDEX idx_verificacion_data_gin ON public.verificacion_funcionario USING gin (verification_data);
-CREATE INDEX idx_verificacion_data_matricula ON public.verificacion_funcionario USING btree (((verification_data ->> 'matricula'::text)));
-CREATE INDEX idx_verificacion_func_created ON public.verificacion_funcionario USING btree (created_at DESC);
-CREATE INDEX idx_verificacion_func_matricula ON public.verificacion_funcionario USING btree (matricula);
-CREATE INDEX idx_verificacion_func_pending ON public.verificacion_funcionario USING btree (user_id) WHERE ((status)::text = 'pendiente'::text);
-CREATE INDEX idx_verificacion_func_status ON public.verificacion_funcionario USING btree (status);
-CREATE INDEX idx_verificacion_func_user ON public.verificacion_funcionario USING btree (user_id);
-CREATE INDEX idx_vi_blind_index ON public.verified_identifiers USING btree (blind_index);
-CREATE INDEX idx_vi_blind_type_active ON public.verified_identifiers USING btree (blind_index, identifier_type) WHERE (is_active = true);
-CREATE INDEX idx_vi_expires ON public.verified_identifiers USING btree (expires_at) WHERE ((expires_at IS NOT NULL) AND (is_active = true));
-CREATE INDEX idx_vi_request ON public.verified_identifiers USING btree (verification_request_id) WHERE (verification_request_id IS NOT NULL);
-CREATE INDEX idx_vi_source ON public.verified_identifiers USING btree (source);
-CREATE INDEX idx_vi_type ON public.verified_identifiers USING btree (identifier_type);
-CREATE INDEX idx_vi_user ON public.verified_identifiers USING btree (user_id) WHERE (user_id IS NOT NULL);
-CREATE INDEX idx_vi_verified_at ON public.verified_identifiers USING btree (verified_at DESC);
-CREATE INDEX idx_via_blind_index ON public.verified_identifiers_audit USING btree (blind_index);
-CREATE INDEX idx_via_created ON public.verified_identifiers_audit USING btree (created_at DESC);
-CREATE INDEX idx_via_identifier_id ON public.verified_identifiers_audit USING btree (identifier_id) WHERE (identifier_id IS NOT NULL);
-CREATE INDEX idx_via_operation ON public.verified_identifiers_audit USING btree (operation);
-CREATE INDEX idx_via_performed_by ON public.verified_identifiers_audit USING btree (performed_by) WHERE (performed_by IS NOT NULL);
-CREATE INDEX idx_vq_pending ON public.verification_queue USING btree (next_retry_at) WHERE (((status)::text = ANY ((ARRAY['pending'::character varying, 'failed'::character varying])::text[])) AND (retry_count < max_retries));
-CREATE INDEX idx_vq_request ON public.verification_queue USING btree (service_request_id);
-CREATE INDEX idx_wdr_active ON public.workflow_document_requirements USING btree (workflow_code, is_active) WHERE (is_active = true);
-CREATE INDEX idx_wdr_condition_type ON public.workflow_document_requirements USING btree (condition_type);
-CREATE INDEX idx_wdr_display_order ON public.workflow_document_requirements USING btree (workflow_code, display_order);
-CREATE INDEX idx_wdr_document_code ON public.workflow_document_requirements USING btree (document_code);
-CREATE INDEX idx_wdr_workflow_code ON public.workflow_document_requirements USING btree (workflow_code);
-CREATE INDEX idx_webhook_configs_active ON public.webhook_configurations USING btree (is_active);
-CREATE INDEX idx_webhook_configs_type ON public.webhook_configurations USING btree (webhook_type);
-CREATE INDEX idx_webhook_logs_created_at ON public.webhook_logs USING btree (created_at);
-CREATE INDEX idx_webhook_logs_webhook_id ON public.webhook_logs USING btree (webhook_id);
-CREATE INDEX idx_workflow_display_config_active ON public.workflow_display_config USING btree (is_active) WHERE (is_active = true);
-CREATE UNIQUE INDEX idx_workflow_display_config_code ON public.workflow_display_config USING btree (workflow_code) WHERE (is_active = true);
-CREATE INDEX idx_workflow_menu_mapping_active ON public.workflow_menu_mapping USING btree (is_active) WHERE (is_active = true);
-CREATE UNIQUE INDEX idx_workflow_menu_mapping_pattern ON public.workflow_menu_mapping USING btree (workflow_pattern);
-CREATE INDEX idx_workflows_active ON public.workflows USING btree (is_active) WHERE (is_active = true);
-CREATE INDEX idx_workflows_category ON public.workflows USING btree (category);
-CREATE INDEX idx_workflows_entity ON public.workflows USING btree (entity_code);
-CREATE INDEX idx_workflows_is_parent ON public.workflows USING btree (is_parent) WHERE (is_parent = true);
-CREATE INDEX idx_workflows_parent ON public.workflows USING btree (parent_workflow_code);
-CREATE INDEX idx_workflows_tags ON public.workflows USING gin (tags);
-CREATE INDEX idx_workflows_type ON public.workflows USING btree (workflow_type);
-CREATE INDEX idx_wsc_active ON public.workflow_supplement_config USING btree (workflow_code, is_active) WHERE (is_active = true);
-CREATE INDEX idx_wsc_workflow ON public.workflow_supplement_config USING btree (workflow_code);
-CREATE INDEX idx_wt_lookup ON public.workflow_tariffs USING btree (workflow_code, solicitud_type, is_active);
-CREATE INDEX idx_wt_tariff_type ON public.workflow_tariffs USING btree (tariff_type);
-CREATE UNIQUE INDEX idx_wt_unique_active ON public.workflow_tariffs USING btree (workflow_code, solicitud_type) WHERE ((is_active = true) AND (effective_to IS NULL));
-CREATE INDEX idx_wt_workflow_code ON public.workflow_tariffs USING btree (workflow_code);
-CREATE INDEX permission_audit_log_archive_changed_at_idx ON public.permission_audit_log_archive USING btree (changed_at);
-CREATE INDEX permission_audit_log_archive_permission_id_idx ON public.permission_audit_log_archive USING btree (permission_id);
-CREATE INDEX permission_audit_log_archive_table_name_idx ON public.permission_audit_log_archive USING btree (table_name);
-CREATE INDEX permission_audit_log_archive_user_id_idx ON public.permission_audit_log_archive USING btree (user_id);
-CREATE UNIQUE INDEX unique_slot_v2 ON public.appointment_slot_configs USING btree (entity_location_id, day_of_week, start_time);
-
--- ---------- 11. Functions ----------
+-- ---------- 5b. Functions ----------
 CREATE OR REPLACE FUNCTION public.apply_late_fees_to_overdue_installments()
  RETURNS void
  LANGUAGE plpgsql
@@ -9616,6 +8174,1389 @@ CREATE OR REPLACE FUNCTION public.word_similarity_op(text, text)
 AS '$libdir/pg_trgm', $function$word_similarity_op$function$
 ;
 
+-- ---------- 6. Primary keys ----------
+ALTER TABLE "public"."_backup_role_menu_config_phase1" ADD CONSTRAINT "_backup_role_menu_config_phase1_pkey" PRIMARY KEY (role_code);
+ALTER TABLE "public"."adjustment_reasons" ADD CONSTRAINT "adjustment_reasons_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."agent_executive_audit_log" ADD CONSTRAINT "agent_executive_audit_log_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."agent_performance_stats" ADD CONSTRAINT "agent_performance_stats_pkey" PRIMARY KEY (agent_profile_id);
+ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."agent_query_logs" ADD CONSTRAINT "agent_query_logs_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."agent_workflow_proficiency" ADD CONSTRAINT "agent_workflow_proficiency_pkey" PRIMARY KEY (agent_profile_id, workflow_code);
+ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "ai_call_metrics_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."ai_pricing_config" ADD CONSTRAINT "ai_pricing_config_pkey" PRIMARY KEY (model_name);
+ALTER TABLE "public"."anomaly_actions" ADD CONSTRAINT "anomaly_actions_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."app_migrations" ADD CONSTRAINT "app_migrations_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."appointment_blocked_dates" ADD CONSTRAINT "appointment_blocked_dates_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."appointment_delay_rules" ADD CONSTRAINT "appointment_delay_rules_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."appointment_holds" ADD CONSTRAINT "appointment_holds_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."appointment_reservations" ADD CONSTRAINT "appointment_reservations_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."appointment_slot_configs" ADD CONSTRAINT "appointment_slot_configs_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."assignment_outbox" ADD CONSTRAINT "assignment_outbox_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."assignment_rules" ADD CONSTRAINT "assignment_rules_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."assignments" ADD CONSTRAINT "assignments_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."audit_logs" ADD CONSTRAINT "audit_logs_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."bank_configurations" ADD CONSTRAINT "bank_configurations_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."bank_transactions" ADD CONSTRAINT "bank_transactions_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."batch_request_items" ADD CONSTRAINT "batch_request_items_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."batch_requests" ADD CONSTRAINT "batch_requests_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."calculation_history" ADD CONSTRAINT "calculation_history_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."categories" ADD CONSTRAINT "categories_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."chatbot_conversations" ADD CONSTRAINT "chatbot_conversations_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."chatbot_feedback" ADD CONSTRAINT "chatbot_feedback_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."chatbot_user_preferences" ADD CONSTRAINT "chatbot_user_preferences_pkey" PRIMARY KEY (user_id);
+ALTER TABLE "public"."cities" ADD CONSTRAINT "cities_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."commerce_zones" ADD CONSTRAINT "commerce_zones_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."communication_provider_settings" ADD CONSTRAINT "communication_provider_settings_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."companies" ADD CONSTRAINT "companies_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."company_classification_history" ADD CONSTRAINT "company_classification_history_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "dashboard_registrations_pkey" PRIMARY KEY (dashboard_id);
+ALTER TABLE "public"."declaration_amount_adjustments" ADD CONSTRAINT "declaration_amount_adjustments_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."declaration_corrections" ADD CONSTRAINT "declaration_corrections_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."declaration_irpf_data" ADD CONSTRAINT "declaration_irpf_data_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."declaration_iva_details" ADD CONSTRAINT "declaration_iva_details_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "declaration_other_details_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."declaration_petroliferos_details" ADD CONSTRAINT "declaration_petroliferos_details_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."declaration_retencion_details" ADD CONSTRAINT "declaration_retencion_details_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "document_processing_queue_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."document_templates" ADD CONSTRAINT "document_templates_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."document_verification_config" ADD CONSTRAINT "document_verification_config_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."email_templates" ADD CONSTRAINT "email_templates_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."enrichment_queue" ADD CONSTRAINT "enrichment_queue_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."entities" ADD CONSTRAINT "entities_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."entity_locations" ADD CONSTRAINT "entity_locations_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."entity_translations" ADD CONSTRAINT "entity_translations_pkey" PRIMARY KEY (entity_type, entity_code, language_code, field_name);
+ALTER TABLE "public"."export_templates" ADD CONSTRAINT "export_templates_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."extraction_schemas" ADD CONSTRAINT "extraction_schemas_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."field_missions" ADD CONSTRAINT "field_missions_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "fiscal_service_data_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."fiscal_service_pricing" ADD CONSTRAINT "fiscal_service_pricing_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "fiscal_services_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."form_templates" ADD CONSTRAINT "form_templates_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."gemini_processing_logs" ADD CONSTRAINT "gemini_processing_logs_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."import_batch_items" ADD CONSTRAINT "import_batch_items_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."legislacion_documents" ADD CONSTRAINT "legislacion_documents_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."license_compliance_events" ADD CONSTRAINT "license_compliance_events_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."ministries" ADD CONSTRAINT "ministries_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."ministry_validation_config" ADD CONSTRAINT "ministry_validation_config_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."notification_log" ADD CONSTRAINT "notification_log_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."notification_templates" ADD CONSTRAINT "notification_templates_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."ocr_extraction_results" ADD CONSTRAINT "ocr_extraction_results_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."payment_anomalies" ADD CONSTRAINT "payment_anomalies_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."payment_lock_history" ADD CONSTRAINT "payment_lock_history_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."payment_method_configurations" ADD CONSTRAINT "payment_method_configurations_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."payment_receipts" ADD CONSTRAINT "payment_receipts_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."payment_validation_audit" ADD CONSTRAINT "payment_validation_audit_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."pending_registrations" ADD CONSTRAINT "pending_registrations_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."permission_audit_log" ADD CONSTRAINT "permission_audit_log_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."permission_audit_log_archive" ADD CONSTRAINT "permission_audit_log_archive_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."permissions" ADD CONSTRAINT "permissions_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."procedure_template_steps" ADD CONSTRAINT "procedure_template_steps_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."procedure_templates" ADD CONSTRAINT "procedure_templates_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."push_templates" ADD CONSTRAINT "push_templates_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."refresh_tokens" ADD CONSTRAINT "refresh_tokens_id_key" PRIMARY KEY (id);
+ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "request_telemetry_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."role_permissions" ADD CONSTRAINT "role_permissions_pkey" PRIMARY KEY (role_id, permission_id);
+ALTER TABLE "public"."roles" ADD CONSTRAINT "roles_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."sectors" ADD CONSTRAINT "sectors_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."service_bundle_item_audit" ADD CONSTRAINT "service_bundle_item_audit_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."service_document_assignments" ADD CONSTRAINT "service_document_assignments_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."service_keywords" ADD CONSTRAINT "service_keywords_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."service_procedure_assignments" ADD CONSTRAINT "service_procedure_assignments_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."service_request_documents" ADD CONSTRAINT "service_request_documents_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."service_request_history" ADD CONSTRAINT "service_request_history_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."sessions" ADD CONSTRAINT "sessions_id_key" PRIMARY KEY (id);
+ALTER TABLE "public"."sms_templates" ADD CONSTRAINT "sms_templates_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."supervisor_filter_presets" ADD CONSTRAINT "supervisor_filter_presets_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."support_attachments" ADD CONSTRAINT "support_attachments_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."support_categories" ADD CONSTRAINT "support_categories_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."support_messages" ADD CONSTRAINT "support_messages_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."support_tickets" ADD CONSTRAINT "support_tickets_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."system_rules" ADD CONSTRAINT "system_rules_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."tariff_supplements" ADD CONSTRAINT "tariff_supplements_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."tax_declarations" ADD CONSTRAINT "tax_declarations_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."translations" ADD CONSTRAINT "translations_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."treasury_exports" ADD CONSTRAINT "treasury_exports_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "uploaded_files_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."user_agent_memory" ADD CONSTRAINT "user_agent_memory_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."user_agent_permissions" ADD CONSTRAINT "user_agent_permissions_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."user_company_roles" ADD CONSTRAINT "user_company_roles_pkey" PRIMARY KEY (user_id, company_id);
+ALTER TABLE "public"."user_document_access_log" ADD CONSTRAINT "user_document_access_log_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."user_document_alerts" ADD CONSTRAINT "user_document_alerts_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."user_document_workflow_tags" ADD CONSTRAINT "user_document_workflow_tags_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."user_favorites" ADD CONSTRAINT "user_favorites_pkey" PRIMARY KEY (user_id, fiscal_service_code);
+ALTER TABLE "public"."user_permissions" ADD CONSTRAINT "user_permissions_pkey" PRIMARY KEY (user_id, permission_id);
+ALTER TABLE "public"."users" ADD CONSTRAINT "users_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."ussd_configurations" ADD CONSTRAINT "ussd_configurations_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."valid_workflow_codes" ADD CONSTRAINT "valid_workflow_codes_pkey" PRIMARY KEY (code);
+ALTER TABLE "public"."verificacion_fraud_log" ADD CONSTRAINT "verificacion_fraud_log_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."verificacion_funcionario" ADD CONSTRAINT "verificacion_funcionario_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."verification_queue" ADD CONSTRAINT "verification_queue_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."verified_identifiers" ADD CONSTRAINT "verified_identifiers_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."verified_identifiers_audit" ADD CONSTRAINT "verified_identifiers_audit_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."webhook_configurations" ADD CONSTRAINT "webhook_configurations_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."webhook_logs" ADD CONSTRAINT "webhook_logs_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."workflow_display_config" ADD CONSTRAINT "workflow_display_config_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."workflow_document_requirements" ADD CONSTRAINT "workflow_document_requirements_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."workflow_menu_mapping" ADD CONSTRAINT "workflow_menu_mapping_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."workflow_supplement_config" ADD CONSTRAINT "workflow_supplement_config_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."workflow_tariffs" ADD CONSTRAINT "workflow_tariffs_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."workflow_transitions" ADD CONSTRAINT "workflow_transitions_pkey" PRIMARY KEY (id);
+ALTER TABLE "public"."workflows" ADD CONSTRAINT "workflows_pkey" PRIMARY KEY (code);
+
+-- ---------- 7. Unique constraints ----------
+ALTER TABLE "public"."adjustment_reasons" ADD CONSTRAINT "adjustment_reasons_reason_code_key" UNIQUE (reason_code);
+ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_user_id_key" UNIQUE (user_id);
+ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "unique_queue_item" UNIQUE (item_type, item_id);
+ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_agent_id_key" UNIQUE (agent_id);
+ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_agent_profile_id_key" UNIQUE (agent_profile_id);
+ALTER TABLE "public"."app_migrations" ADD CONSTRAINT "app_migrations_version_key" UNIQUE (version);
+ALTER TABLE "public"."appointment_blocked_dates" ADD CONSTRAINT "unique_blocked_date" UNIQUE (entity_code, blocked_date);
+ALTER TABLE "public"."appointment_delay_rules" ADD CONSTRAINT "unique_delay_rule" UNIQUE (entity_code, workflow_code, priority);
+ALTER TABLE "public"."appointment_holds" ADD CONSTRAINT "unique_active_hold_per_request" UNIQUE (service_request_id) DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE "public"."bank_configurations" ADD CONSTRAINT "bank_configurations_bank_code_key" UNIQUE (bank_code);
+ALTER TABLE "public"."bank_transactions" ADD CONSTRAINT "bank_transactions_bank_code_bank_reference_key" UNIQUE (bank_code, bank_reference);
+ALTER TABLE "public"."batch_requests" ADD CONSTRAINT "batch_requests_reference_key" UNIQUE (reference);
+ALTER TABLE "public"."categories" ADD CONSTRAINT "categories_category_code_key" UNIQUE (category_code);
+ALTER TABLE "public"."chatbot_conversations" ADD CONSTRAINT "chatbot_conversations_conversation_id_key" UNIQUE (conversation_id);
+ALTER TABLE "public"."cities" ADD CONSTRAINT "cities_name_key" UNIQUE (name);
+ALTER TABLE "public"."commerce_zones" ADD CONSTRAINT "commerce_zones_zone_code_key" UNIQUE (zone_code);
+ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_company_id_bundle_id_fiscal_year_key" UNIQUE (company_id, bundle_id, fiscal_year);
+ALTER TABLE "public"."communication_provider_settings" ADD CONSTRAINT "communication_provider_settings_provider_code_key" UNIQUE (provider_code);
+ALTER TABLE "public"."companies" ADD CONSTRAINT "companies_tax_id_key" UNIQUE (tax_id);
+ALTER TABLE "public"."declaration_irpf_data" ADD CONSTRAINT "declaration_irpf_data_tax_declaration_id_key" UNIQUE (tax_declaration_id);
+ALTER TABLE "public"."declaration_iva_details" ADD CONSTRAINT "declaration_iva_details_tax_declaration_id_key" UNIQUE (tax_declaration_id);
+ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "declaration_other_details_tax_declaration_id_key" UNIQUE (tax_declaration_id);
+ALTER TABLE "public"."declaration_petroliferos_details" ADD CONSTRAINT "declaration_petroliferos_details_tax_declaration_id_key" UNIQUE (tax_declaration_id);
+ALTER TABLE "public"."declaration_retencion_details" ADD CONSTRAINT "declaration_retencion_details_tax_declaration_id_key" UNIQUE (tax_declaration_id);
+ALTER TABLE "public"."document_templates" ADD CONSTRAINT "document_templates_template_code_key" UNIQUE (template_code);
+ALTER TABLE "public"."document_verification_config" ADD CONSTRAINT "document_verification_config_document_code_identifier_type_key" UNIQUE (document_code, identifier_type);
+ALTER TABLE "public"."email_templates" ADD CONSTRAINT "email_templates_template_code_key" UNIQUE (template_code);
+ALTER TABLE "public"."entities" ADD CONSTRAINT "entities_code_key" UNIQUE (code);
+ALTER TABLE "public"."entity_locations" ADD CONSTRAINT "unique_entity_location_name" UNIQUE (entity_code, location_name);
+ALTER TABLE "public"."export_templates" ADD CONSTRAINT "export_templates_code_key" UNIQUE (code);
+ALTER TABLE "public"."extraction_schemas" ADD CONSTRAINT "extraction_schemas_category_key" UNIQUE (category);
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "uq_inspection_agent_company_day" UNIQUE (agent_id, company_id, inspection_date);
+ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_mission_id_agent_id_key" UNIQUE (mission_id, agent_id);
+ALTER TABLE "public"."field_missions" ADD CONSTRAINT "field_missions_entity_id_entity_location_id_mission_date_key" UNIQUE (entity_id, entity_location_id, mission_date);
+ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "fiscal_services_service_code_key" UNIQUE (service_code);
+ALTER TABLE "public"."form_templates" ADD CONSTRAINT "form_templates_template_code_key" UNIQUE (template_code);
+ALTER TABLE "public"."form_templates" ADD CONSTRAINT "form_templates_template_code_version_key" UNIQUE (template_code, version);
+ALTER TABLE "public"."import_batch_items" ADD CONSTRAINT "import_batch_items_batch_id_row_number_key" UNIQUE (batch_id, row_number);
+ALTER TABLE "public"."legislacion_documents" ADD CONSTRAINT "legislacion_documents_document_name_chunk_id_key" UNIQUE (document_name, chunk_id);
+ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_license_id_bundle_item_id_key" UNIQUE (license_id, bundle_item_id);
+ALTER TABLE "public"."ministries" ADD CONSTRAINT "ministries_ministry_code_key" UNIQUE (ministry_code);
+ALTER TABLE "public"."ministry_validation_config" ADD CONSTRAINT "ministry_validation_config_ministry_id_service_type_key" UNIQUE (ministry_id, service_type);
+ALTER TABLE "public"."notification_templates" ADD CONSTRAINT "notification_templates_template_code_key" UNIQUE (template_code);
+ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_payment_plan_id_installment_number_key" UNIQUE (payment_plan_id, installment_number);
+ALTER TABLE "public"."payment_method_configurations" ADD CONSTRAINT "payment_method_configurations_code_key" UNIQUE (code);
+ALTER TABLE "public"."payment_receipts" ADD CONSTRAINT "payment_receipts_file_path_key" UNIQUE (file_path);
+ALTER TABLE "public"."payment_receipts" ADD CONSTRAINT "payment_receipts_receipt_number_key" UNIQUE (receipt_number);
+ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_bank_reference_key" UNIQUE (bank_reference);
+ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_idempotency_key_key" UNIQUE (idempotency_key);
+ALTER TABLE "public"."pending_registrations" ADD CONSTRAINT "pending_registrations_email_key" UNIQUE (email);
+ALTER TABLE "public"."permissions" ADD CONSTRAINT "permissions_name_key" UNIQUE (name);
+ALTER TABLE "public"."procedure_template_steps" ADD CONSTRAINT "procedure_template_steps_template_id_step_number_key" UNIQUE (template_id, step_number);
+ALTER TABLE "public"."procedure_templates" ADD CONSTRAINT "procedure_templates_template_code_key" UNIQUE (template_code);
+ALTER TABLE "public"."push_templates" ADD CONSTRAINT "push_templates_template_code_key" UNIQUE (template_code);
+ALTER TABLE "public"."refresh_tokens" ADD CONSTRAINT "refresh_tokens_token_key" UNIQUE (token);
+ALTER TABLE "public"."roles" ADD CONSTRAINT "roles_code_key" UNIQUE (code);
+ALTER TABLE "public"."roles" ADD CONSTRAINT "roles_name_key" UNIQUE (name);
+ALTER TABLE "public"."sectors" ADD CONSTRAINT "sectors_sector_code_key" UNIQUE (sector_code);
+ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_bundle_zone_service_feetype_key" UNIQUE (bundle_id, fiscal_service_id, zone_id, fee_type);
+ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_bundle_code_key" UNIQUE (bundle_code);
+ALTER TABLE "public"."service_document_assignments" ADD CONSTRAINT "service_document_assignments_fiscal_service_id_document_tem_key" UNIQUE (fiscal_service_id, document_template_id);
+ALTER TABLE "public"."service_keywords" ADD CONSTRAINT "service_keywords_fiscal_service_id_keyword_language_code_key" UNIQUE (fiscal_service_id, keyword, language_code);
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "idx_service_payments_gateway_txn_id" UNIQUE (gateway_transaction_id);
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_payment_reference_key" UNIQUE (payment_reference);
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_receipt_number_key" UNIQUE (receipt_number);
+ALTER TABLE "public"."service_procedure_assignments" ADD CONSTRAINT "service_procedure_assignments_fiscal_service_id_template_id_key" UNIQUE (fiscal_service_id, template_id);
+ALTER TABLE "public"."service_request_documents" ADD CONSTRAINT "unique_document_per_request" UNIQUE (service_request_id, document_code);
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_reference_key" UNIQUE (reference);
+ALTER TABLE "public"."sms_templates" ADD CONSTRAINT "sms_templates_template_code_key" UNIQUE (template_code);
+ALTER TABLE "public"."supervisor_filter_presets" ADD CONSTRAINT "supervisor_filter_presets_user_id_preset_name_table_key_key" UNIQUE (user_id, preset_name, table_key);
+ALTER TABLE "public"."support_categories" ADD CONSTRAINT "support_categories_code_key" UNIQUE (code);
+ALTER TABLE "public"."support_tickets" ADD CONSTRAINT "support_tickets_ticket_number_key" UNIQUE (ticket_number);
+ALTER TABLE "public"."system_rules" ADD CONSTRAINT "system_rules_rule_code_key" UNIQUE (rule_code);
+ALTER TABLE "public"."tariff_supplements" ADD CONSTRAINT "tariff_supplements_code_key" UNIQUE (code);
+ALTER TABLE "public"."tax_declarations" ADD CONSTRAINT "tax_declarations_declaration_number_key" UNIQUE (declaration_number);
+ALTER TABLE "public"."translations" ADD CONSTRAINT "unique_translation_key" UNIQUE (category, key_code, context);
+ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "uploaded_files_file_path_key" UNIQUE (file_path);
+ALTER TABLE "public"."user_document_workflow_tags" ADD CONSTRAINT "user_document_workflow_tags_user_document_id_workflow_code__key" UNIQUE (user_document_id, workflow_code, document_code);
+ALTER TABLE "public"."users" ADD CONSTRAINT "users_email_key" UNIQUE (email);
+ALTER TABLE "public"."users" ADD CONSTRAINT "users_matricula_funcionario_key" UNIQUE (matricula_funcionario);
+ALTER TABLE "public"."users" ADD CONSTRAINT "users_matricule_key" UNIQUE (matricule);
+ALTER TABLE "public"."ussd_configurations" ADD CONSTRAINT "ussd_configurations_operator_code_unique" UNIQUE (operator_code);
+ALTER TABLE "public"."verification_queue" ADD CONSTRAINT "uq_vq_request" UNIQUE (service_request_id);
+ALTER TABLE "public"."verified_identifiers" ADD CONSTRAINT "unique_identifier_per_type" UNIQUE (blind_index, identifier_type);
+ALTER TABLE "public"."workflow_display_config" ADD CONSTRAINT "workflow_display_config_workflow_pattern_key" UNIQUE (workflow_code);
+ALTER TABLE "public"."workflow_document_requirements" ADD CONSTRAINT "unique_workflow_document" UNIQUE (workflow_code, document_code);
+ALTER TABLE "public"."workflow_supplement_config" ADD CONSTRAINT "unique_workflow_supplement" UNIQUE (workflow_code, supplement_code);
+ALTER TABLE "public"."workflow_transitions" ADD CONSTRAINT "workflow_transitions_from_status_to_status_key" UNIQUE (from_status, to_status);
+
+-- ---------- 8. CHECK constraints ----------
+ALTER TABLE "public"."adjustment_reasons" ADD CONSTRAINT "adjustment_reasons_category_check" CHECK (((category)::text = ANY ((ARRAY['exoneration'::character varying, 'reduction'::character varying, 'error_correction'::character varying, 'special_regime'::character varying, 'administrative'::character varying, 'other'::character varying])::text[])));
+ALTER TABLE "public"."agent_executive_audit_log" ADD CONSTRAINT "agent_executive_audit_log_outcome_check" CHECK (((outcome)::text = ANY ((ARRAY['issued'::character varying, 'redeemed'::character varying, 'expired'::character varying, 'invalid_args'::character varying, 'rate_limited'::character varying, 'execution_failed'::character varying])::text[])));
+ALTER TABLE "public"."agent_executive_audit_log" ADD CONSTRAINT "agent_executive_audit_log_tool_name_check" CHECK (((tool_name)::text = ANY ((ARRAY['submit_prepared_request'::character varying, 'book_appointment'::character varying])::text[])));
+ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_agent_type_check" CHECK (((agent_type)::text = ANY ((ARRAY['ministry_agent'::character varying, 'entity_agent'::character varying])::text[])));
+ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "chk_agent_has_assignment" CHECK (((ministry_id IS NOT NULL) OR (entity_id IS NOT NULL)));
+ALTER TABLE "public"."agent_query_logs" ADD CONSTRAINT "agent_query_logs_agent_type_check" CHECK (((agent_type)::text = ANY ((ARRAY['treasury'::character varying, 'admin'::character varying])::text[])));
+ALTER TABLE "public"."agent_query_logs" ADD CONSTRAINT "agent_query_logs_intent_confidence_check" CHECK (((intent_confidence >= (0)::double precision) AND (intent_confidence <= (1)::double precision)));
+ALTER TABLE "public"."agent_query_logs" ADD CONSTRAINT "agent_query_logs_response_time_ms_check" CHECK ((response_time_ms >= 0));
+ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_item_type_check" CHECK (((item_type)::text = ANY ((ARRAY['payment'::character varying, 'declaration'::character varying, 'service_request'::character varying])::text[])));
+ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_sla_status_check" CHECK (((sla_status)::text = ANY ((ARRAY['on_time'::character varying, 'warning'::character varying, 'critical'::character varying, 'breached'::character varying])::text[])));
+ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'assigned'::character varying, 'in_progress'::character varying, 'completed'::character varying, 'cancelled'::character varying, 'waiting_documents'::character varying, 'escalated'::character varying])::text[])));
+ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_capacity_percentage_check" CHECK (((capacity_percentage >= (0)::numeric) AND (capacity_percentage <= (100)::numeric)));
+ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_current_assignments_check" CHECK ((current_assignments >= 0));
+ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_deadline_compliance_rate_check" CHECK (((deadline_compliance_rate >= (0)::numeric) AND (deadline_compliance_rate <= (1)::numeric)));
+ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_in_progress_declarations_check" CHECK ((in_progress_declarations >= 0));
+ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_max_concurrent_assignments_check" CHECK ((max_concurrent_assignments > 0));
+ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_pending_declarations_check" CHECK ((pending_declarations >= 0));
+ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_quality_score_avg_check" CHECK (((quality_score_avg >= (0)::numeric) AND (quality_score_avg <= (10)::numeric)));
+ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_success_rate_check" CHECK (((success_rate >= (0)::numeric) AND (success_rate <= (1)::numeric)));
+ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "valid_pending_sum" CHECK ((current_assignments >= (pending_declarations + in_progress_declarations)));
+ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_cost_nonneg" CHECK ((cost_xaf >= (0)::numeric));
+ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_injection_risk" CHECK (((injection_risk IS NULL) OR (injection_risk = ANY (ARRAY['none'::text, 'low'::text, 'medium'::text, 'high'::text]))));
+ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_injection_score_nonneg" CHECK (((injection_score IS NULL) OR (injection_score >= 0)));
+ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_latency_nonneg" CHECK ((latency_ms >= 0));
+ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_operation" CHECK ((operation = ANY (ARRAY['chat'::text, 'embeddings'::text, 'completion'::text])));
+ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_prompt_hash_format" CHECK (((prompt_hash IS NULL) OR (prompt_hash ~ '^[a-f0-9]{16}$'::text)));
+ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_provider" CHECK ((provider = ANY (ARRAY['gemini'::text, 'vertex_embedding'::text, 'vertex_ai'::text])));
+ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_span_id_format" CHECK (((span_id IS NULL) OR (span_id ~ '^[a-f0-9]{16}$'::text)));
+ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_status" CHECK ((status = ANY (ARRAY['success'::text, 'error'::text, 'rate_limited'::text, 'json_parse_error'::text, 'timeout'::text, 'content_blocked'::text])));
+ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_tokens_nonneg" CHECK (((input_tokens >= 0) AND (output_tokens >= 0)));
+ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "chk_aim_trace_id_format" CHECK (((trace_id IS NULL) OR (trace_id ~ '^[a-f0-9]{32}$'::text)));
+ALTER TABLE "public"."ai_pricing_config" ADD CONSTRAINT "chk_aipc_nonneg" CHECK (((input_xaf_per_1m_tokens >= (0)::numeric) AND (output_xaf_per_1m_tokens >= (0)::numeric)));
+ALTER TABLE "public"."ai_pricing_config" ADD CONSTRAINT "chk_aipc_provider" CHECK ((provider = ANY (ARRAY['gemini'::text, 'vertex_embedding'::text, 'vertex_ai'::text, 'openai'::text, 'anthropic'::text])));
+ALTER TABLE "public"."ai_pricing_config" ADD CONSTRAINT "chk_aipc_validity" CHECK (((effective_until IS NULL) OR (effective_until > effective_from)));
+ALTER TABLE "public"."anomaly_actions" ADD CONSTRAINT "valid_action" CHECK (((action)::text = ANY ((ARRAY['status_change'::character varying, 'comment'::character varying, 'escalate'::character varying, 'assign'::character varying, 'update_severity'::character varying])::text[])));
+ALTER TABLE "public"."appointment_reservations" ADD CONSTRAINT "valid_status" CHECK (((status)::text = ANY ((ARRAY['scheduled'::character varying, 'confirmed'::character varying, 'completed'::character varying, 'cancelled'::character varying, 'no_show'::character varying, 'rescheduled'::character varying])::text[])));
+ALTER TABLE "public"."appointment_slot_configs" ADD CONSTRAINT "appointment_slot_configs_day_of_week_check" CHECK (((day_of_week >= 0) AND (day_of_week <= 6)));
+ALTER TABLE "public"."appointment_slot_configs" ADD CONSTRAINT "chk_slot_duration_positive" CHECK ((slot_duration_minutes > 0));
+ALTER TABLE "public"."appointment_slot_configs" ADD CONSTRAINT "valid_time_range" CHECK ((end_time > start_time));
+ALTER TABLE "public"."assignment_outbox" ADD CONSTRAINT "assignment_outbox_status_check" CHECK ((status = ANY (ARRAY['pending'::text, 'processing'::text, 'completed'::text, 'failed'::text, 'dead_letter'::text])));
+ALTER TABLE "public"."assignment_rules" ADD CONSTRAINT "assignment_rules_priority_check" CHECK (((priority >= 1) AND (priority <= 100)));
+ALTER TABLE "public"."assignment_rules" ADD CONSTRAINT "assignment_rules_success_rate_check" CHECK (((success_rate >= (0)::numeric) AND (success_rate <= (1)::numeric)));
+ALTER TABLE "public"."assignment_rules" ADD CONSTRAINT "valid_actions" CHECK ((jsonb_array_length(actions) > 0));
+ALTER TABLE "public"."assignment_rules" ADD CONSTRAINT "valid_conditions" CHECK ((jsonb_array_length(conditions) > 0));
+ALTER TABLE "public"."assignments" ADD CONSTRAINT "assignments_auto_assignment_score_check" CHECK (((auto_assignment_score >= (0)::numeric) AND (auto_assignment_score <= (100)::numeric)));
+ALTER TABLE "public"."assignments" ADD CONSTRAINT "assignments_priority_level_check" CHECK (((priority_level >= 1) AND (priority_level <= 10)));
+ALTER TABLE "public"."assignments" ADD CONSTRAINT "assignments_quality_score_check" CHECK (((quality_score >= (0)::numeric) AND (quality_score <= (10)::numeric)));
+ALTER TABLE "public"."assignments" ADD CONSTRAINT "valid_processing_times" CHECK ((((started_at IS NULL) OR (started_at >= assigned_at)) AND ((completed_at IS NULL) OR (completed_at >= COALESCE(started_at, assigned_at)))));
+ALTER TABLE "public"."assignments" ADD CONSTRAINT "valid_score_breakdown" CHECK (((auto_assignment_score IS NULL) OR ((score_breakdown IS NOT NULL) AND (jsonb_typeof(score_breakdown) = 'object'::text))));
+ALTER TABLE "public"."bank_configurations" ADD CONSTRAINT "bank_configurations_bank_code_check" CHECK (((bank_code)::text = ANY ((ARRAY['BANGE'::character varying, 'BGFI'::character varying, 'CCEIBANK'::character varying, 'SGBGE'::character varying, 'ECOBANK'::character varying])::text[])));
+ALTER TABLE "public"."bank_transactions" ADD CONSTRAINT "bank_transactions_amount_check" CHECK ((amount > (0)::numeric));
+ALTER TABLE "public"."bank_transactions" ADD CONSTRAINT "bank_transactions_bank_code_check" CHECK (((bank_code)::text = ANY ((ARRAY['BANGE'::character varying, 'BGFI'::character varying, 'CCEIBANK'::character varying, 'SGBGE'::character varying, 'ECOBANK'::character varying])::text[])));
+ALTER TABLE "public"."bank_transactions" ADD CONSTRAINT "bank_transactions_status_check" CHECK (((status)::text = ANY ((ARRAY['unreconciled'::character varying, 'reconciled'::character varying, 'disputed'::character varying, 'reversed'::character varying])::text[])));
+ALTER TABLE "public"."calculation_history" ADD CONSTRAINT "calculation_history_calculation_type_check" CHECK (((calculation_type)::text = ANY ((ARRAY['expedition'::character varying, 'renewal'::character varying])::text[])));
+ALTER TABLE "public"."calculation_history" ADD CONSTRAINT "valid_service_code_calc" CHECK (((fiscal_service_code)::text ~ '^T-[0-9]{3}$'::text));
+ALTER TABLE "public"."categories" ADD CONSTRAINT "categories_hierarchy_check" CHECK ((((sector_id IS NOT NULL) AND (ministry_id IS NULL)) OR ((sector_id IS NULL) AND (ministry_id IS NOT NULL))));
+ALTER TABLE "public"."categories" ADD CONSTRAINT "valid_category_code" CHECK (((category_code)::text ~ '^C-[0-9]{3}$'::text));
+ALTER TABLE "public"."chatbot_feedback" ADD CONSTRAINT "chatbot_feedback_rating_check" CHECK (((rating >= 1) AND (rating <= 5)));
+ALTER TABLE "public"."cities" ADD CONSTRAINT "valid_region" CHECK (((region)::text = ANY ((ARRAY['Insular'::character varying, 'Continental'::character varying])::text[])));
+ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_amount_paid_check" CHECK ((amount_paid >= (0)::numeric));
+ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_penalty_amount_check" CHECK ((penalty_amount >= (0)::numeric));
+ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_processing_mode_check" CHECK (((processing_mode)::text = ANY ((ARRAY['per_line'::character varying, 'consolidated'::character varying])::text[])));
+ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_status_check" CHECK (((status)::text = ANY ((ARRAY['open'::character varying, 'partial'::character varying, 'complete'::character varying, 'overdue'::character varying, 'suspended'::character varying, 'closed'::character varying])::text[])));
+ALTER TABLE "public"."communication_provider_settings" ADD CONSTRAINT "check_timeout" CHECK (((timeout_seconds > 0) AND (timeout_seconds <= 300)));
+ALTER TABLE "public"."companies" ADD CONSTRAINT "chk_companies_nif_format" CHECK (((nif IS NULL) OR ((nif)::text ~ '^[A-Z0-9]{5,20}$'::text)));
+ALTER TABLE "public"."companies" ADD CONSTRAINT "chk_companies_reg_num_format" CHECK (((registration_number IS NULL) OR ((registration_number)::text ~ '^PE-[0-9]{3,10}$'::text) OR ((registration_number)::text ~ '^[A-Z0-9-]{3,30}$'::text)));
+ALTER TABLE "public"."companies" ADD CONSTRAINT "companies_regimen_fiscal_check" CHECK (((regimen_fiscal)::text = ANY ((ARRAY['bundle'::character varying, 'declarativo'::character varying, 'exento'::character varying, 'pendiente'::character varying])::text[])));
+ALTER TABLE "public"."company_classification_history" ADD CONSTRAINT "company_classification_history_triggered_by_check" CHECK (((triggered_by)::text = ANY ((ARRAY['initial'::character varying, 'manual'::character varying, 'annual_cron'::character varying, 'data_change'::character varying, 'csv_import'::character varying])::text[])));
+ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_regimen_fiscal_check" CHECK (((regimen_fiscal IS NULL) OR ((regimen_fiscal)::text = ANY ((ARRAY['bundle'::character varying, 'declarativo'::character varying, 'exento'::character varying, 'pendiente'::character varying])::text[]))));
+ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_source_type_check" CHECK (((source_type)::text = ANY ((ARRAY['upload'::character varying, 'csv'::character varying, 'manual'::character varying])::text[])));
+ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_status_check" CHECK (((status)::text = ANY ((ARRAY['pending_review'::character varying, 'approved'::character varying, 'rejected'::character varying, 'needs_info'::character varying, 'auto_approved'::character varying, 'error'::character varying])::text[])));
+ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_category_value" CHECK (((category IS NULL) OR (category = ANY (ARRAY['executive'::text, 'finance'::text, 'operations'::text, 'security'::text, 'business'::text, 'product'::text]))));
+ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_default_time_range_format" CHECK ((default_time_range ~ '^now(-[0-9]+[smhdwMy])?$'::text));
+ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_embed_mode_value" CHECK ((embed_mode = ANY (ARRAY['kiosk'::text, 'solo'::text, 'panel'::text])));
+ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_grafana_dashboard_uid_format" CHECK (((grafana_dashboard_uid IS NULL) OR (grafana_dashboard_uid ~ '^[a-zA-Z0-9_-]{4,40}$'::text)));
+ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_grafana_uid_required_when_grafana" CHECK (((provider <> 'grafana'::dashboard_provider_enum) OR ((grafana_dashboard_uid IS NOT NULL) AND (length(grafana_dashboard_uid) >= 4))));
+ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_looker_page_id_format" CHECK (((looker_page_id IS NULL) OR (looker_page_id ~ '^[a-zA-Z0-9_]{1,32}$'::text)));
+ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_looker_report_id_format" CHECK (((looker_report_id IS NULL) OR (looker_report_id ~ '^[a-zA-Z0-9_-]{8,64}$'::text)));
+ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_panel_id_for_solo" CHECK (((embed_mode = 'kiosk'::text) OR (panel_id IS NOT NULL)));
+ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "chk_rls_mode_value" CHECK ((rls_mode = ANY (ARRAY['public'::text, 'authenticated'::text, 'entity'::text, 'agent_via_join'::text, 'admin_only'::text])));
+ALTER TABLE "public"."declaration_amount_adjustments" ADD CONSTRAINT "declaration_amount_adjustments_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'approved'::character varying, 'rejected'::character varying, 'cancelled'::character varying])::text[])));
+ALTER TABLE "public"."declaration_corrections" ADD CONSTRAINT "chk_no_circular_correction" CHECK ((original_declaration_id <> rectificative_declaration_id));
+ALTER TABLE "public"."declaration_corrections" ADD CONSTRAINT "declaration_corrections_correction_type_check" CHECK (((correction_type)::text = ANY ((ARRAY['amount_adjustment'::character varying, 'data_error'::character varying, 'omission'::character varying, 'calculation_error'::character varying, 'tax_regime_change'::character varying, 'other'::character varying])::text[])));
+ALTER TABLE "public"."declaration_corrections" ADD CONSTRAINT "declaration_corrections_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'approved'::character varying, 'rejected'::character varying, 'cancelled'::character varying])::text[])));
+ALTER TABLE "public"."declaration_irpf_data" ADD CONSTRAINT "chk_irpf_adjustment_reason" CHECK (((adjusted_amount IS NULL) OR ((adjusted_amount IS NOT NULL) AND ((adjustment_reason_id IS NOT NULL) OR (adjustment_reason_custom IS NOT NULL)))));
+ALTER TABLE "public"."declaration_iva_details" ADD CONSTRAINT "chk_iva_adjustment_reason" CHECK (((adjusted_amount IS NULL) OR ((adjusted_amount IS NOT NULL) AND ((adjustment_reason_id IS NOT NULL) OR (adjustment_reason_custom IS NOT NULL)))));
+ALTER TABLE "public"."declaration_iva_details" ADD CONSTRAINT "valid_iva_subtype" CHECK (((iva_subtype)::text = ANY ((ARRAY['destajo'::character varying, 'real'::character varying])::text[])));
+ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "chk_generic_adjustment_reason" CHECK (((adjusted_amount IS NULL) OR ((adjusted_amount IS NOT NULL) AND ((adjustment_reason_id IS NOT NULL) OR (adjustment_reason_custom IS NOT NULL)))));
+ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "valid_form_code" CHECK (((form_code)::text = ANY ((ARRAY['ISSP'::character varying, 'ISSC'::character varying, 'CMFP'::character varying, 'CMFC'::character varying, 'IC'::character varying, 'IL'::character varying])::text[])));
+ALTER TABLE "public"."declaration_petroliferos_details" ADD CONSTRAINT "chk_petro_adjustment_reason" CHECK (((adjusted_amount IS NULL) OR ((adjusted_amount IS NOT NULL) AND ((adjustment_reason_id IS NOT NULL) OR (adjustment_reason_custom IS NOT NULL)))));
+ALTER TABLE "public"."declaration_petroliferos_details" ADD CONSTRAINT "declaration_petroliferos_dat_petroleum_declaration_subtyp_check" CHECK (((petroleum_declaration_subtype)::text = ANY ((ARRAY['imp_prod_fmi'::character varying, 'imp_prod_ivs'::character varying, 'residentes_3'::character varying, 'residentes_5'::character varying, 'no_residentes_10'::character varying, 'cuota_min_petrolera'::character varying])::text[])));
+ALTER TABLE "public"."declaration_retencion_details" ADD CONSTRAINT "coherent_subtype_tasa" CHECK (((((retencion_subtype)::text = '3pct_petrolero'::text) AND (tasa_retencion = (3)::numeric)) OR (((retencion_subtype)::text = '5pct_petrolero'::text) AND (tasa_retencion = (5)::numeric)) OR (((retencion_subtype)::text ~~ '10pct%'::text) AND (tasa_retencion = (10)::numeric))));
+ALTER TABLE "public"."declaration_retencion_details" ADD CONSTRAINT "positive_amounts" CHECK (((total_servicios_sujetos >= (0)::numeric) AND (total_gastos_reembolsados >= (0)::numeric) AND (sub_total >= (0)::numeric) AND (total_a_ingresar >= (0)::numeric)));
+ALTER TABLE "public"."declaration_retencion_details" ADD CONSTRAINT "valid_retencion_subtype" CHECK (((retencion_subtype)::text = ANY ((ARRAY['3pct_petrolero'::character varying, '5pct_petrolero'::character varying, '10pct_no_residentes_petrolero'::character varying, '10pct_no_residentes_comun'::character varying])::text[])));
+ALTER TABLE "public"."declaration_retencion_details" ADD CONSTRAINT "valid_tasa" CHECK ((tasa_retencion = ANY (ARRAY[(3)::numeric, (5)::numeric, (10)::numeric])));
+ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "document_processing_queue_ocr_engine_primary_check" CHECK (((ocr_engine_primary)::text = ANY ((ARRAY['cloud_vision'::character varying, 'tesseract'::character varying, 'manual'::character varying])::text[])));
+ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "document_processing_queue_priority_check" CHECK (((priority)::text = ANY ((ARRAY['low'::character varying, 'normal'::character varying, 'high'::character varying, 'critical'::character varying])::text[])));
+ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "document_processing_queue_processing_type_check" CHECK (((processing_type)::text = ANY ((ARRAY['ocr_extraction'::character varying, 'validation'::character varying, 'conversion'::character varying, 'compression'::character varying])::text[])));
+ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "document_processing_queue_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'completed'::character varying, 'failed'::character varying, 'dead_letter'::character varying])::text[])));
+ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "valid_retry_logic" CHECK ((retry_count <= max_retries));
+ALTER TABLE "public"."document_templates" ADD CONSTRAINT "doc_template_code_format" CHECK (((template_code)::text ~ '^[A-Z0-9_]+$'::text));
+ALTER TABLE "public"."document_templates" ADD CONSTRAINT "document_templates_usage_count_check" CHECK ((usage_count >= 0));
+ALTER TABLE "public"."document_templates" ADD CONSTRAINT "document_templates_validity_duration_months_check" CHECK ((validity_duration_months > 0));
+ALTER TABLE "public"."enrichment_queue" ADD CONSTRAINT "enrichment_queue_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'completed'::character varying, 'failed'::character varying, 'skipped'::character varying])::text[])));
+ALTER TABLE "public"."enrichment_queue" ADD CONSTRAINT "enrichment_queue_task_type_check" CHECK (((task_type)::text = ANY (ARRAY['generate_description'::text, 'generate_keywords'::text, 'translate_fr'::text, 'translate_en'::text, 'generate_ministry_description'::text])));
+ALTER TABLE "public"."entity_translations" ADD CONSTRAINT "entity_translations_field_name_check" CHECK (((field_name)::text = ANY ((ARRAY['name'::character varying, 'description'::character varying, 'instructions'::character varying])::text[])));
+ALTER TABLE "public"."entity_translations" ADD CONSTRAINT "entity_translations_language_code_check" CHECK (((language_code)::text = ANY ((ARRAY['fr'::character varying, 'en'::character varying])::text[])));
+ALTER TABLE "public"."entity_translations" ADD CONSTRAINT "entity_translations_translation_quality_check" CHECK (((translation_quality >= (0)::numeric) AND (translation_quality <= (1)::numeric)));
+ALTER TABLE "public"."entity_translations" ADD CONSTRAINT "entity_translations_translation_source_check" CHECK (((translation_source)::text = ANY ((ARRAY['manual'::character varying, 'import'::character varying, 'ai'::character varying, 'google_translate'::character varying])::text[])));
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_duration_minutes_check" CHECK (((duration_minutes IS NULL) OR ((duration_minutes > 0) AND (duration_minutes <= 480))));
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_result_check" CHECK (((result)::text = ANY ((ARRAY['conforme'::character varying, 'non_conforme'::character varying, 'pending'::character varying])::text[])));
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_seal_reason_check" CHECK (((seal_reason IS NULL) OR ((seal_reason)::text = ANY ((ARRAY['non_paiement_apres_med'::character varying, 'activite_non_autorisee'::character varying, 'fraude_fiscale'::character varying, 'faux_documents'::character varying, 'refus_controle'::character varying, 'non_conformite_grave'::character varying, 'decision_judiciaire'::character varying, 'ordre_ministeriel'::character varying])::text[]))));
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_status_check" CHECK (((status)::text = ANY ((ARRAY['in_progress'::character varying, 'completed'::character varying, 'mise_en_demeure'::character varying, 'seal_proposed'::character varying, 'seal_approved'::character varying, 'seal_rejected'::character varying, 'cancelled'::character varying])::text[])));
+ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_actual_inspections_check" CHECK ((actual_inspections >= 0));
+ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_status_check" CHECK (((status)::text = ANY ((ARRAY['assigned'::character varying, 'active'::character varying, 'completed'::character varying, 'absent'::character varying])::text[])));
+ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_target_inspections_check" CHECK (((target_inspections > 0) AND (target_inspections <= 100)));
+ALTER TABLE "public"."field_missions" ADD CONSTRAINT "field_missions_status_check" CHECK (((status)::text = ANY ((ARRAY['planned'::character varying, 'in_progress'::character varying, 'completed'::character varying, 'cancelled'::character varying])::text[])));
+ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_config_type_check" CHECK (((config_type)::text = ANY ((ARRAY['penalty'::character varying, 'deadline'::character varying, 'installment'::character varying, 'processing_mode'::character varying])::text[])));
+ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_fee_type_check" CHECK (((fee_type IS NULL) OR ((fee_type)::text = ANY ((ARRAY['tesoro'::character varying, 'municipal'::character varying, 'chamber'::character varying])::text[]))));
+ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "check_date_emission_before_expiration" CHECK (((date_emission IS NULL) OR (date_expiration IS NULL) OR (date_emission < date_expiration)));
+ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "chk_dias_validez_positive" CHECK (((dias_validez IS NULL) OR (dias_validez >= 1)));
+ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "fiscal_service_data_status_check" CHECK (((status)::text = ANY ((ARRAY['draft'::character varying, 'submitted'::character varying, 'under_review'::character varying, 'approved'::character varying, 'rejected'::character varying, 'completed'::character varying])::text[])));
+ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "fiscal_services_complexity_level_check" CHECK (((complexity_level >= 1) AND (complexity_level <= 5)));
+ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "has_expedition_or_renewal" CHECK (((tasa_expedicion > (0)::numeric) OR (tasa_renovacion > (0)::numeric) OR (calculation_method <> ALL (ARRAY['fixed_expedition'::calculation_method_enum, 'fixed_renewal'::calculation_method_enum, 'fixed_both'::calculation_method_enum]))));
+ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "valid_service_code" CHECK (((service_code)::text ~ '^T-[0-9]{3,6}$'::text));
+ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "valid_tariff_dates" CHECK (((tariff_effective_to IS NULL) OR (tariff_effective_to > tariff_effective_from)));
+ALTER TABLE "public"."form_templates" ADD CONSTRAINT "chk_form_template_link" CHECK ((((declaration_type IS NOT NULL) AND (fiscal_service_id IS NULL)) OR ((declaration_type IS NULL) AND (fiscal_service_id IS NOT NULL))));
+ALTER TABLE "public"."form_templates" ADD CONSTRAINT "form_templates_template_category_check" CHECK (((template_category)::text = ANY ((ARRAY['tax_declaration'::character varying, 'fiscal_service'::character varying])::text[])));
+ALTER TABLE "public"."gemini_processing_logs" ADD CONSTRAINT "valid_confidence" CHECK ((((classification_confidence IS NULL) OR ((classification_confidence >= (0)::numeric) AND (classification_confidence <= (1)::numeric))) AND ((extraction_confidence IS NULL) OR ((extraction_confidence >= (0)::numeric) AND (extraction_confidence <= (1)::numeric))) AND ((risk_score IS NULL) OR ((risk_score >= (0)::numeric) AND (risk_score <= (1)::numeric)))));
+ALTER TABLE "public"."import_batch_items" ADD CONSTRAINT "import_batch_items_row_number_check" CHECK ((row_number > 0));
+ALTER TABLE "public"."import_batch_items" ADD CONSTRAINT "import_batch_items_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'validating'::character varying, 'valid'::character varying, 'invalid'::character varying, 'processing'::character varying, 'success'::character varying, 'failed'::character varying])::text[])));
+ALTER TABLE "public"."import_batches" ADD CONSTRAINT "chk_import_stats" CHECK ((rows_processed <= total_rows));
+ALTER TABLE "public"."import_batches" ADD CONSTRAINT "chk_import_success_fail" CHECK (((rows_success + rows_failed) <= rows_processed));
+ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_import_type_check" CHECK (((import_type)::text = ANY ((ARRAY['declarations_iva'::character varying, 'declarations_irpf'::character varying, 'declarations_petroliferos'::character varying, 'declarations_generic'::character varying, 'payments'::character varying, 'companies'::character varying, 'users'::character varying])::text[])));
+ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_rows_failed_check" CHECK ((rows_failed >= 0));
+ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_rows_processed_check" CHECK ((rows_processed >= 0));
+ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_rows_success_check" CHECK ((rows_success >= 0));
+ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'validating'::character varying, 'processing'::character varying, 'completed'::character varying, 'partial'::character varying, 'failed'::character varying])::text[])));
+ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_total_rows_check" CHECK ((total_rows > 0));
+ALTER TABLE "public"."license_compliance_events" ADD CONSTRAINT "license_compliance_events_event_type_check" CHECK (((event_type)::text = ANY ((ARRAY['license_created'::character varying, 'obligation_created'::character varying, 'payment_initiated'::character varying, 'payment_validated'::character varying, 'obligation_routed'::character varying, 'agent_approved'::character varying, 'agent_rejected'::character varying, 'document_issued'::character varying, 'obligation_completed'::character varying, 'overdue_flagged'::character varying, 'penalty_applied'::character varying, 'reminder_sent'::character varying, 'license_completed'::character varying, 'license_renewed'::character varying, 'license_suspended'::character varying, 'config_changed'::character varying, 'waived'::character varying])::text[])));
+ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_amount_check" CHECK ((amount >= (0)::numeric));
+ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_fee_type_check" CHECK (((fee_type)::text = ANY ((ARRAY['tesoro'::character varying, 'municipal'::character varying, 'chamber'::character varying])::text[])));
+ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_penalty_amount_check" CHECK ((penalty_amount >= (0)::numeric));
+ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'selected'::character varying, 'payment_pending'::character varying, 'paid'::character varying, 'processing'::character varying, 'completed'::character varying, 'overdue'::character varying, 'waived'::character varying, 'cancelled'::character varying])::text[])));
+ALTER TABLE "public"."ministries" ADD CONSTRAINT "valid_ministry_code" CHECK (((ministry_code)::text ~ '^M-[0-9]{3}$'::text));
+ALTER TABLE "public"."ministry_validation_config" ADD CONSTRAINT "valid_auto_approval_amount" CHECK (((auto_approval_enabled = false) OR ((auto_approval_enabled = true) AND (auto_approval_max_amount >= (0)::numeric))));
+ALTER TABLE "public"."ministry_validation_config" ADD CONSTRAINT "valid_sla_hours" CHECK (((target_review_hours > 0) AND (warning_threshold_hours < target_review_hours) AND (escalation_hours > target_review_hours)));
+ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_day_of_month_check" CHECK (((day_of_month IS NULL) OR ((day_of_month >= 1) AND (day_of_month <= 28))));
+ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_day_of_week_check" CHECK (((day_of_week IS NULL) OR ((day_of_week >= 0) AND (day_of_week <= 6))));
+ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_recurrence_check" CHECK (((recurrence)::text = ANY ((ARRAY['daily'::character varying, 'weekly'::character varying, 'biweekly'::character varying, 'monthly'::character varying])::text[])));
+ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_target_inspections_per_agent_check" CHECK (((target_inspections_per_agent > 0) AND (target_inspections_per_agent <= 100)));
+ALTER TABLE "public"."notification_log" ADD CONSTRAINT "valid_channel" CHECK (((channel)::text = ANY ((ARRAY['email'::character varying, 'sms'::character varying, 'push'::character varying, 'in_app'::character varying, 'whatsapp'::character varying])::text[])));
+ALTER TABLE "public"."notification_log" ADD CONSTRAINT "valid_status" CHECK (((status)::text = ANY ((ARRAY['queued'::character varying, 'sending'::character varying, 'sent'::character varying, 'delivered'::character varying, 'failed'::character varying, 'bounced'::character varying, 'opened'::character varying, 'clicked'::character varying])::text[])));
+ALTER TABLE "public"."notification_templates" ADD CONSTRAINT "chk_notification_type" CHECK (((notification_type IS NULL) OR ((notification_type)::text = ANY ((ARRAY['info'::character varying, 'success'::character varying, 'warning'::character varying, 'error'::character varying])::text[]))));
+ALTER TABLE "public"."notification_templates" ADD CONSTRAINT "chk_priority" CHECK (((priority)::text = ANY ((ARRAY['low'::character varying, 'normal'::character varying, 'high'::character varying, 'urgent'::character varying])::text[])));
+ALTER TABLE "public"."ocr_extraction_results" ADD CONSTRAINT "ocr_extraction_results_confidence_score_check" CHECK (((confidence_score >= (0)::numeric) AND (confidence_score <= (1)::numeric)));
+ALTER TABLE "public"."ocr_extraction_results" ADD CONSTRAINT "ocr_extraction_results_status_check" CHECK (((status)::text = ANY ((ARRAY['pending_validation'::character varying, 'validated'::character varying, 'rejected'::character varying, 'corrected'::character varying])::text[])));
+ALTER TABLE "public"."payment_anomalies" ADD CONSTRAINT "valid_entity_type" CHECK (((entity_type)::text = ANY ((ARRAY['service_payment'::character varying, 'bank_transaction'::character varying, 'payment'::character varying, 'user'::character varying])::text[])));
+ALTER TABLE "public"."payment_anomalies" ADD CONSTRAINT "valid_resolution" CHECK (((status <> ALL (ARRAY['resolved'::anomaly_status_enum, 'false_positive'::anomaly_status_enum])) OR ((resolved_at IS NOT NULL) AND (resolution_notes IS NOT NULL))));
+ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "chk_installment_amounts" CHECK ((amount_paid <= (amount_due + late_fee)));
+ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_amount_due_check" CHECK ((amount_due > (0)::numeric));
+ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_amount_paid_check" CHECK ((amount_paid >= (0)::numeric));
+ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_installment_number_check" CHECK ((installment_number > 0));
+ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_late_fee_check" CHECK ((late_fee >= (0)::numeric));
+ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_status_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'paid'::character varying, 'overdue'::character varying, 'partially_paid'::character varying, 'cancelled'::character varying])::text[])));
+ALTER TABLE "public"."payment_lock_history" ADD CONSTRAINT "payment_lock_history_unlock_reason_check" CHECK (((unlock_reason)::text = ANY ((ARRAY['completed_work'::character varying, 'manual_unlock'::character varying, 'auto_expired'::character varying, 'escalated'::character varying, 'reassigned'::character varying])::text[])));
+ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "chk_payment_plan_amounts" CHECK ((total_paid <= total_amount));
+ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "chk_payment_plan_source" CHECK (((service_payment_id IS NOT NULL) OR (tax_declaration_id IS NOT NULL)));
+ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_installment_amount_check" CHECK ((installment_amount > (0)::numeric));
+ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_installment_frequency_check" CHECK (((installment_frequency)::text = ANY ((ARRAY['monthly'::character varying, 'quarterly'::character varying, 'custom'::character varying])::text[])));
+ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_number_of_installments_check" CHECK (((number_of_installments >= 1) AND (number_of_installments <= 12)));
+ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_status_check" CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'completed'::character varying, 'defaulted'::character varying, 'cancelled'::character varying])::text[])));
+ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_total_amount_check" CHECK ((total_amount > (0)::numeric));
+ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_total_paid_check" CHECK ((total_paid >= (0)::numeric));
+ALTER TABLE "public"."payments" ADD CONSTRAINT "chk_payment_installment" CHECK (((installment_id IS NULL) OR ((installment_id IS NOT NULL) AND (payment_plan_id IS NOT NULL))));
+ALTER TABLE "public"."payments" ADD CONSTRAINT "chk_payment_source" CHECK ((((fiscal_service_id IS NOT NULL) AND (tax_declaration_id IS NULL)) OR ((fiscal_service_id IS NULL) AND (tax_declaration_id IS NOT NULL))));
+ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_base_amount_check" CHECK ((base_amount > (0)::numeric));
+ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_currency_check" CHECK (((currency)::text = ANY ((ARRAY['XAF'::character varying, 'EUR'::character varying, 'USD'::character varying])::text[])));
+ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_interest_check" CHECK ((interest >= (0)::numeric));
+ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_payment_method_check" CHECK (((payment_method)::text = ANY ((ARRAY['bank_transfer'::character varying, 'mobile_money'::character varying, 'cash'::character varying, 'check'::character varying, 'card'::character varying])::text[])));
+ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_penalties_check" CHECK ((penalties >= (0)::numeric));
+ALTER TABLE "public"."procedure_template_steps" ADD CONSTRAINT "procedure_template_steps_estimated_duration_minutes_check" CHECK ((estimated_duration_minutes > 0));
+ALTER TABLE "public"."procedure_template_steps" ADD CONSTRAINT "procedure_template_steps_step_number_check" CHECK (((step_number > 0) AND (step_number <= 100)));
+ALTER TABLE "public"."procedure_templates" ADD CONSTRAINT "procedure_templates_usage_count_check" CHECK ((usage_count >= 0));
+ALTER TABLE "public"."procedure_templates" ADD CONSTRAINT "template_code_format" CHECK (((template_code)::text ~ '^[A-Z0-9_]+$'::text));
+ALTER TABLE "public"."push_templates" ADD CONSTRAINT "chk_platform" CHECK (((platform)::text = ANY ((ARRAY['all'::character varying, 'ios'::character varying, 'android'::character varying, 'web'::character varying])::text[])));
+ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "chk_rt_bytes" CHECK ((((request_bytes IS NULL) OR (request_bytes >= 0)) AND ((response_bytes IS NULL) OR (response_bytes >= 0))));
+ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "chk_rt_country" CHECK (((geo_country IS NULL) OR (length(geo_country) <= 5)));
+ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "chk_rt_device" CHECK (((device_type IS NULL) OR (device_type = ANY (ARRAY['mobile'::text, 'desktop'::text, 'tablet'::text, 'bot'::text, 'unknown'::text]))));
+ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "chk_rt_latency" CHECK (((latency_ms IS NULL) OR (latency_ms >= 0)));
+ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "chk_rt_method" CHECK ((method = ANY (ARRAY['GET'::text, 'POST'::text, 'PUT'::text, 'PATCH'::text, 'DELETE'::text, 'OPTIONS'::text, 'HEAD'::text])));
+ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "chk_rt_sampled_pct" CHECK (((sampled_pct > (0)::numeric) AND (sampled_pct <= (100)::numeric)));
+ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "chk_rt_status" CHECK (((status_code IS NULL) OR ((status_code >= 100) AND (status_code < 600))));
+ALTER TABLE "public"."roles" ADD CONSTRAINT "chk_roles_menu_config_valid" CHECK (validate_menu_config(menu_config));
+ALTER TABLE "public"."sectors" ADD CONSTRAINT "valid_sector_code" CHECK (((sector_code)::text ~ '^S-[0-9]{3}$'::text));
+ALTER TABLE "public"."service_bundle_item_audit" ADD CONSTRAINT "service_bundle_item_audit_action_check" CHECK (((action)::text = ANY ((ARRAY['INSERT'::character varying, 'UPDATE'::character varying, 'DELETE'::character varying])::text[])));
+ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "chk_fee_type" CHECK (((fee_type)::text = ANY ((ARRAY['tesoro'::character varying, 'municipal'::character varying, 'chamber'::character varying])::text[])));
+ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_amount_check" CHECK ((amount >= (0)::numeric));
+ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_deadline_day_check" CHECK (((deadline_day >= 1) AND (deadline_day <= 31)));
+ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_deadline_month_check" CHECK (((deadline_month >= 1) AND (deadline_month <= 12)));
+ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_installment_frequency_check" CHECK (((installment_frequency)::text = ANY ((ARRAY['monthly'::character varying, 'bi-monthly'::character varying, 'quarterly'::character varying])::text[])));
+ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_max_installments_check" CHECK (((max_installments >= 1) AND (max_installments <= 12)));
+ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_processing_mode_check" CHECK (((processing_mode)::text = ANY ((ARRAY['per_line'::character varying, 'consolidated'::character varying])::text[])));
+ALTER TABLE "public"."service_keywords" ADD CONSTRAINT "service_keywords_language_code_check" CHECK (((language_code)::text = ANY ((ARRAY['es'::character varying, 'fr'::character varying, 'en'::character varying])::text[])));
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "chk_service_request_required" CHECK (((service_request_id IS NOT NULL) OR (created_at < '2026-01-11'::date)));
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_collection_type_check" CHECK (((collection_type)::text = ANY ((ARRAY['office'::character varying, 'field'::character varying, 'online'::character varying])::text[])));
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_fee_type_check" CHECK (((fee_type)::text = ANY ((ARRAY['tesoro'::character varying, 'municipal'::character varying, 'chamber'::character varying])::text[])));
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_payment_type_check" CHECK (((payment_type)::text = ANY ((ARRAY['full'::character varying, 'partial'::character varying, 'installment'::character varying, 'complementary'::character varying, 'expedition'::character varying, 'renewal'::character varying])::text[])));
+ALTER TABLE "public"."service_procedure_assignments" ADD CONSTRAINT "service_procedure_assignments_applies_to_check" CHECK (((applies_to)::text = ANY ((ARRAY['expedition'::character varying, 'renewal'::character varying, 'both'::character varying])::text[])));
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "chk_escalation_fields_populated" CHECK (((escalated = false) OR ((escalated_at IS NOT NULL) AND (escalated_by IS NOT NULL) AND (escalation_reason IS NOT NULL))));
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "chk_sr_source" CHECK (((source)::text = ANY ((ARRAY['citizen_wizard'::character varying, 'field_inspection'::character varying, 'admin_import'::character varying, 'batch'::character varying])::text[])));
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "valid_amounts" CHECK ((((base_amount IS NULL) OR (base_amount >= (0)::numeric)) AND (supplements_amount >= (0)::numeric) AND (penalties_amount >= (0)::numeric) AND ((total_amount IS NULL) OR (total_amount >= (0)::numeric))));
+ALTER TABLE "public"."sessions" ADD CONSTRAINT "sessions_status_check" CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'expired'::character varying, 'revoked'::character varying])::text[])));
+ALTER TABLE "public"."system_rules" ADD CONSTRAINT "chk_rule_dates" CHECK (((effective_until IS NULL) OR (effective_until > effective_from)));
+ALTER TABLE "public"."system_rules" ADD CONSTRAINT "system_rules_rule_category_check" CHECK (((rule_category)::text = ANY ((ARRAY['validation'::character varying, 'penalty'::character varying, 'exemption'::character varying, 'calculation'::character varying, 'workflow'::character varying, 'compliance'::character varying, 'feature_flag'::character varying])::text[])));
+ALTER TABLE "public"."system_rules" ADD CONSTRAINT "system_rules_value_type_check" CHECK (((value_type)::text = ANY ((ARRAY['number'::character varying, 'percentage'::character varying, 'date'::character varying, 'boolean'::character varying, 'string'::character varying, 'json'::character varying])::text[])));
+ALTER TABLE "public"."tariff_supplements" ADD CONSTRAINT "valid_supplement_amount" CHECK ((amount >= (0)::numeric));
+ALTER TABLE "public"."tax_declarations" ADD CONSTRAINT "tax_declarations_declaration_nature_check" CHECK (((declaration_nature)::text = ANY ((ARRAY['original'::character varying, 'rectificative'::character varying, 'complementary'::character varying, 'annulation'::character varying])::text[])));
+ALTER TABLE "public"."treasury_exports" ADD CONSTRAINT "valid_format" CHECK (((export_format)::text = ANY ((ARRAY['csv'::character varying, 'xlsx'::character varying, 'pdf'::character varying, 'xml'::character varying, 'json'::character varying])::text[])));
+ALTER TABLE "public"."treasury_exports" ADD CONSTRAINT "valid_period" CHECK ((period_end >= period_start));
+ALTER TABLE "public"."treasury_exports" ADD CONSTRAINT "valid_progress" CHECK (((progress_percentage >= 0) AND (progress_percentage <= 100)));
+ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "chk_uploaded_file_link" CHECK (((tax_declaration_id IS NOT NULL) OR (service_payment_id IS NOT NULL)));
+ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "uploaded_files_file_size_bytes_check" CHECK ((file_size_bytes > 0));
+ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "uploaded_files_ocr_status_check" CHECK (((ocr_status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'completed'::character varying, 'failed'::character varying, 'skipped'::character varying])::text[])));
+ALTER TABLE "public"."user_agent_memory" ADD CONSTRAINT "user_agent_memory_confidence_check" CHECK (((confidence >= (0)::numeric) AND (confidence <= (1)::numeric)));
+ALTER TABLE "public"."user_agent_memory" ADD CONSTRAINT "user_agent_memory_learned_from_check" CHECK (((learned_from)::text = ANY ((ARRAY['explicit_feedback'::character varying, 'action_confirmed'::character varying, 'action_rejected'::character varying, 'preference_detected'::character varying, 'pattern_detected'::character varying, 'conversation_analysis'::character varying])::text[])));
+ALTER TABLE "public"."user_agent_memory" ADD CONSTRAINT "user_agent_memory_memory_type_check" CHECK (((memory_type)::text = ANY ((ARRAY['preference'::character varying, 'behavioral'::character varying, 'correction'::character varying, 'capability'::character varying, 'context'::character varying])::text[])));
+ALTER TABLE "public"."user_agent_permissions" ADD CONSTRAINT "user_agent_permissions_level_check" CHECK ((level = ANY (ARRAY[1, 2])));
+ALTER TABLE "public"."user_agent_permissions" ADD CONSTRAINT "user_agent_permissions_permission_type_check" CHECK (((permission_type)::text = ANY ((ARRAY['prepare_renewal'::character varying, 'prepare_request'::character varying, 'suggest_appointments'::character varying, 'proactive_alerts'::character varying, 'auto_classify'::character varying])::text[])));
+ALTER TABLE "public"."user_document_access_log" ADD CONSTRAINT "user_document_access_log_access_type_check" CHECK (((access_type)::text = ANY ((ARRAY['view'::character varying, 'download'::character varying, 'share'::character varying, 'attach'::character varying, 'print'::character varying, 'reclassify'::character varying, 'delete'::character varying, 'archive'::character varying, 'upload'::character varying, 'bulk_archive'::character varying, 'bulk_delete'::character varying, 'bulk_download'::character varying])::text[])));
+ALTER TABLE "public"."user_document_alerts" ADD CONSTRAINT "user_document_alerts_alert_type_check" CHECK (((alert_type)::text = ANY ((ARRAY['expiry_90d'::character varying, 'expiry_60d'::character varying, 'expiry_30d'::character varying, 'expiry_7d'::character varying, 'expired'::character varying, 'renewal_suggestion'::character varying, 'missing_for_workflow'::character varying, 'upload_suggestion'::character varying, 'quota_80'::character varying, 'quota_95'::character varying, 'new_generated'::character varying, 'request_needs_docs'::character varying, 'proactive_preparation'::character varying])::text[])));
+ALTER TABLE "public"."user_document_alerts" ADD CONSTRAINT "user_document_alerts_severity_check" CHECK (((severity)::text = ANY ((ARRAY['info'::character varying, 'warning'::character varying, 'critical'::character varying])::text[])));
+ALTER TABLE "public"."user_document_workflow_tags" ADD CONSTRAINT "user_document_workflow_tags_relevance_score_check" CHECK (((relevance_score >= (0)::numeric) AND (relevance_score <= (1)::numeric)));
+ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_classification_method_check" CHECK (((classification_method)::text = ANY ((ARRAY['manual'::character varying, 'gemini'::character varying, 'rules'::character varying])::text[])));
+ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_document_category_check" CHECK (((document_category)::text = ANY ((ARRAY['identity'::character varying, 'vehicle'::character varying, 'legal'::character varying, 'financial'::character varying, 'administrative'::character varying, 'medical'::character varying, 'education'::character varying, 'photo'::character varying, 'business'::character varying, 'employment'::character varying, 'other'::character varying])::text[])));
+ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_extraction_confidence_check" CHECK (((extraction_confidence IS NULL) OR ((extraction_confidence >= (0)::numeric) AND (extraction_confidence <= (1)::numeric))));
+ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_extraction_status_check" CHECK (((extraction_status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'completed'::character varying, 'failed'::character varying])::text[])));
+ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_file_size_bytes_check" CHECK ((file_size_bytes >= 0));
+ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_generation_type_check" CHECK (((generation_type IS NULL) OR ((generation_type)::text = ANY ((ARRAY['payment_receipt'::character varying, 'request_validation'::character varying, 'request_summary'::character varying, 'appointment_confirmation'::character varying, 'certificate'::character varying, 'notification_letter'::character varying, 'inspection_report'::character varying, 'license_dossier'::character varying])::text[]))));
+ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_source_check" CHECK (((source)::text = ANY ((ARRAY['personal'::character varying, 'wizard_import'::character varying, 'platform_generated'::character varying])::text[])));
+ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_status_check" CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'archived'::character varying, 'expired'::character varying, 'deleted'::character varying])::text[])));
+ALTER TABLE "public"."user_favorites" ADD CONSTRAINT "valid_service_code_fav" CHECK (((fiscal_service_code)::text ~ '^T-[0-9]{3}$'::text));
+ALTER TABLE "public"."users" ADD CONSTRAINT "users_max_concurrent_assignments_check" CHECK ((max_concurrent_assignments > 0));
+ALTER TABLE "public"."users" ADD CONSTRAINT "users_preferred_language_check" CHECK (((preferred_language)::text = ANY ((ARRAY['es'::character varying, 'fr'::character varying, 'en'::character varying])::text[])));
+ALTER TABLE "public"."verificacion_funcionario" ADD CONSTRAINT "chk_approval_requires_verification" CHECK ((((status)::text <> 'aprobado'::text) OR ((verificacion_matricula_existe = true) AND (verificacion_nombre_coincide = true))));
+ALTER TABLE "public"."verificacion_funcionario" ADD CONSTRAINT "chk_rejection_requires_reason" CHECK ((((status)::text <> 'rechazado'::text) OR (rejection_reason IS NOT NULL)));
+ALTER TABLE "public"."verificacion_funcionario" ADD CONSTRAINT "verificacion_funcionario_status_check" CHECK (((status)::text = ANY ((ARRAY['pendiente'::character varying, 'aprobado'::character varying, 'rechazado'::character varying])::text[])));
+ALTER TABLE "public"."verification_queue" ADD CONSTRAINT "vq_valid_status" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'completed'::character varying, 'failed'::character varying])::text[])));
+ALTER TABLE "public"."verified_identifiers_audit" ADD CONSTRAINT "verified_identifiers_audit_operation_check" CHECK (((operation)::text = ANY ((ARRAY['INSERT'::character varying, 'UPDATE'::character varying, 'DELETE'::character varying, 'SEARCH'::character varying, 'DEACTIVATE'::character varying])::text[])));
+ALTER TABLE "public"."webhook_configurations" ADD CONSTRAINT "chk_auth_type" CHECK (((auth_type IS NULL) OR ((auth_type)::text = ANY ((ARRAY['none'::character varying, 'api_key'::character varying, 'bearer'::character varying, 'basic'::character varying])::text[]))));
+ALTER TABLE "public"."webhook_configurations" ADD CONSTRAINT "chk_http_method" CHECK (((http_method)::text = ANY ((ARRAY['GET'::character varying, 'POST'::character varying, 'PUT'::character varying, 'PATCH'::character varying, 'DELETE'::character varying])::text[])));
+ALTER TABLE "public"."webhook_configurations" ADD CONSTRAINT "chk_webhook_type" CHECK (((webhook_type)::text = ANY ((ARRAY['whatsapp'::character varying, 'custom'::character varying])::text[])));
+ALTER TABLE "public"."workflow_supplement_config" ADD CONSTRAINT "valid_quantity" CHECK ((quantity_per_request > 0));
+ALTER TABLE "public"."workflow_tariffs" ADD CONSTRAINT "check_tariff_config" CHECK (((((tariff_type)::text = 'FIXED'::text) AND (amount >= (0)::numeric)) OR (((tariff_type)::text = 'PERCENTAGE'::text) AND (percentage_rate > (0)::numeric)) OR ((tariff_type)::text = 'NOTA_INGRESO'::text)));
+ALTER TABLE "public"."workflow_tariffs" ADD CONSTRAINT "valid_date_range" CHECK (((effective_to IS NULL) OR (effective_to > effective_from)));
+ALTER TABLE "public"."workflow_tariffs" ADD CONSTRAINT "valid_tariff_amount" CHECK ((amount >= (0)::numeric));
+
+-- ---------- 9. Foreign keys ----------
+ALTER TABLE "public"."agent_executive_audit_log" ADD CONSTRAINT "agent_executive_audit_log_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."agent_performance_stats" ADD CONSTRAINT "agent_performance_stats_agent_profile_id_fkey" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id) ON DELETE CASCADE;
+ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_assigned_by_fkey" FOREIGN KEY (assigned_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_backup_for_profile_id_fkey" FOREIGN KEY (backup_for_profile_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
+ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_deactivated_by_fkey" FOREIGN KEY (deactivated_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_entity_id_fkey" FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE SET NULL;
+ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_entity_location_id_fkey" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
+ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE SET NULL;
+ALTER TABLE "public"."agent_profiles" ADD CONSTRAINT "agent_profiles_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_assigned_to_fkey" FOREIGN KEY (assigned_to) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_completed_by_fkey" FOREIGN KEY (completed_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_escalated_by_fkey" FOREIGN KEY (escalated_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."agent_work_queue" ADD CONSTRAINT "agent_work_queue_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE CASCADE;
+ALTER TABLE "public"."agent_workflow_proficiency" ADD CONSTRAINT "agent_workflow_proficiency_agent_profile_id_fkey" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id) ON DELETE CASCADE;
+ALTER TABLE "public"."agent_workloads" ADD CONSTRAINT "agent_workloads_agent_profile_id_fkey" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id) ON DELETE CASCADE;
+ALTER TABLE "public"."ai_call_metrics" ADD CONSTRAINT "ai_call_metrics_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."ai_pricing_config" ADD CONSTRAINT "ai_pricing_config_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."anomaly_actions" ADD CONSTRAINT "anomaly_actions_anomaly_id_fkey" FOREIGN KEY (anomaly_id) REFERENCES payment_anomalies(id) ON DELETE CASCADE;
+ALTER TABLE "public"."anomaly_actions" ADD CONSTRAINT "anomaly_actions_performed_by_fkey" FOREIGN KEY (performed_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."appointment_blocked_dates" ADD CONSTRAINT "appointment_blocked_dates_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."appointment_delay_rules" ADD CONSTRAINT "appointment_delay_rules_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."appointment_delay_rules" ADD CONSTRAINT "appointment_delay_rules_workflow_code_fkey" FOREIGN KEY (workflow_code) REFERENCES workflows(code) ON DELETE CASCADE;
+ALTER TABLE "public"."appointment_holds" ADD CONSTRAINT "appointment_holds_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE CASCADE;
+ALTER TABLE "public"."appointment_holds" ADD CONSTRAINT "appointment_holds_slot_config_id_fkey" FOREIGN KEY (slot_config_id) REFERENCES appointment_slot_configs(id);
+ALTER TABLE "public"."appointment_holds" ADD CONSTRAINT "fk_hold_entity_location" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
+ALTER TABLE "public"."appointment_reservations" ADD CONSTRAINT "appointment_reservations_cancelled_by_fkey" FOREIGN KEY (cancelled_by) REFERENCES users(id);
+ALTER TABLE "public"."appointment_reservations" ADD CONSTRAINT "appointment_reservations_completed_by_fkey" FOREIGN KEY (completed_by) REFERENCES users(id);
+ALTER TABLE "public"."appointment_reservations" ADD CONSTRAINT "appointment_reservations_rescheduled_from_fkey" FOREIGN KEY (rescheduled_from) REFERENCES appointment_reservations(id);
+ALTER TABLE "public"."appointment_reservations" ADD CONSTRAINT "appointment_reservations_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE CASCADE;
+ALTER TABLE "public"."appointment_reservations" ADD CONSTRAINT "fk_reservation_entity_location" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
+ALTER TABLE "public"."appointment_slot_configs" ADD CONSTRAINT "appointment_slot_configs_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."appointment_slot_configs" ADD CONSTRAINT "fk_slot_entity_location" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
+ALTER TABLE "public"."assignment_outbox" ADD CONSTRAINT "assignment_outbox_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id);
+ALTER TABLE "public"."assignment_rules" ADD CONSTRAINT "assignment_rules_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."assignment_rules" ADD CONSTRAINT "assignment_rules_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."assignments" ADD CONSTRAINT "assignments_rule_applied_id_fkey" FOREIGN KEY (rule_applied_id) REFERENCES assignment_rules(id) ON DELETE SET NULL;
+ALTER TABLE "public"."assignments" ADD CONSTRAINT "fk_assignments_agent_profile" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."assignments" ADD CONSTRAINT "fk_assignments_assigned_by_profile" FOREIGN KEY (assigned_by_profile_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
+ALTER TABLE "public"."assignments" ADD CONSTRAINT "fk_assignments_reassigned_to_profile" FOREIGN KEY (reassigned_to_profile_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
+ALTER TABLE "public"."audit_logs" ADD CONSTRAINT "audit_logs_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id);
+ALTER TABLE "public"."bank_transactions" ADD CONSTRAINT "bank_transactions_reconciled_by_fkey" FOREIGN KEY (reconciled_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."bank_transactions" ADD CONSTRAINT "fk_bank_transactions_service_payment" FOREIGN KEY (service_payment_id) REFERENCES service_payments(id);
+ALTER TABLE "public"."batch_request_items" ADD CONSTRAINT "batch_request_items_batch_id_fkey" FOREIGN KEY (batch_id) REFERENCES batch_requests(id) ON DELETE CASCADE;
+ALTER TABLE "public"."batch_request_items" ADD CONSTRAINT "batch_request_items_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id);
+ALTER TABLE "public"."batch_requests" ADD CONSTRAINT "batch_requests_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id);
+ALTER TABLE "public"."batch_requests" ADD CONSTRAINT "batch_requests_submitted_by_fkey" FOREIGN KEY (submitted_by) REFERENCES users(id);
+ALTER TABLE "public"."calculation_history" ADD CONSTRAINT "calculation_history_fiscal_service_code_fkey" FOREIGN KEY (fiscal_service_code) REFERENCES fiscal_services(service_code) ON DELETE CASCADE;
+ALTER TABLE "public"."calculation_history" ADD CONSTRAINT "calculation_history_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."categories" ADD CONSTRAINT "categories_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE CASCADE;
+ALTER TABLE "public"."categories" ADD CONSTRAINT "categories_sector_id_fkey" FOREIGN KEY (sector_id) REFERENCES sectors(id) ON DELETE CASCADE;
+ALTER TABLE "public"."chatbot_conversations" ADD CONSTRAINT "chatbot_conversations_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."chatbot_feedback" ADD CONSTRAINT "chatbot_feedback_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."chatbot_user_preferences" ADD CONSTRAINT "chatbot_user_preferences_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."cities" ADD CONSTRAINT "cities_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."cities" ADD CONSTRAINT "cities_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
+ALTER TABLE "public"."cities" ADD CONSTRAINT "cities_zone_id_fkey" FOREIGN KEY (zone_id) REFERENCES commerce_zones(id);
+ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_bundle_id_fkey" FOREIGN KEY (bundle_id) REFERENCES service_bundles(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_city_id_fkey" FOREIGN KEY (city_id) REFERENCES cities(id) ON DELETE SET NULL;
+ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE SET NULL;
+ALTER TABLE "public"."commercial_licenses" ADD CONSTRAINT "commercial_licenses_zone_id_fkey" FOREIGN KEY (zone_id) REFERENCES commerce_zones(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."communication_provider_settings" ADD CONSTRAINT "communication_provider_settings_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."communication_provider_settings" ADD CONSTRAINT "communication_provider_settings_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
+ALTER TABLE "public"."companies" ADD CONSTRAINT "companies_archived_by_fkey" FOREIGN KEY (archived_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."companies" ADD CONSTRAINT "companies_city_id_fkey" FOREIGN KEY (city_id) REFERENCES cities(id);
+ALTER TABLE "public"."companies" ADD CONSTRAINT "companies_zone_id_fkey" FOREIGN KEY (zone_id) REFERENCES commerce_zones(id);
+ALTER TABLE "public"."company_classification_history" ADD CONSTRAINT "company_classification_history_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE;
+ALTER TABLE "public"."company_classification_history" ADD CONSTRAINT "company_classification_history_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_created_company_id_fkey" FOREIGN KEY (created_company_id) REFERENCES companies(id) ON DELETE SET NULL;
+ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_reviewer_id_fkey" FOREIGN KEY (reviewer_id) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "company_creation_drafts_source_file_id_fkey" FOREIGN KEY (source_file_id) REFERENCES uploaded_files(id) ON DELETE SET NULL;
+ALTER TABLE "public"."company_creation_drafts" ADD CONSTRAINT "fk_draft_created_license" FOREIGN KEY (created_license_id) REFERENCES commercial_licenses(id) ON DELETE SET NULL;
+ALTER TABLE "public"."dashboard_registrations" ADD CONSTRAINT "dashboard_registrations_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."declaration_amount_adjustments" ADD CONSTRAINT "declaration_amount_adjustments_adjusted_by_fkey" FOREIGN KEY (adjusted_by) REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."declaration_amount_adjustments" ADD CONSTRAINT "declaration_amount_adjustments_adjustment_reason_id_fkey" FOREIGN KEY (adjustment_reason_id) REFERENCES adjustment_reasons(id) ON DELETE SET NULL;
+ALTER TABLE "public"."declaration_amount_adjustments" ADD CONSTRAINT "declaration_amount_adjustments_approved_by_fkey" FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."declaration_amount_adjustments" ADD CONSTRAINT "declaration_amount_adjustments_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
+ALTER TABLE "public"."declaration_corrections" ADD CONSTRAINT "declaration_corrections_approved_by_fkey" FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."declaration_corrections" ADD CONSTRAINT "declaration_corrections_original_declaration_id_fkey" FOREIGN KEY (original_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
+ALTER TABLE "public"."declaration_corrections" ADD CONSTRAINT "declaration_corrections_rectificative_declaration_id_fkey" FOREIGN KEY (rectificative_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
+ALTER TABLE "public"."declaration_irpf_data" ADD CONSTRAINT "declaration_irpf_data_adjusted_by_fkey" FOREIGN KEY (adjusted_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."declaration_irpf_data" ADD CONSTRAINT "declaration_irpf_data_adjustment_reason_id_fkey" FOREIGN KEY (adjustment_reason_id) REFERENCES adjustment_reasons(id) ON DELETE SET NULL;
+ALTER TABLE "public"."declaration_irpf_data" ADD CONSTRAINT "declaration_irpf_data_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
+ALTER TABLE "public"."declaration_iva_details" ADD CONSTRAINT "declaration_iva_data_adjusted_by_fkey" FOREIGN KEY (adjusted_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."declaration_iva_details" ADD CONSTRAINT "declaration_iva_data_adjustment_reason_id_fkey" FOREIGN KEY (adjustment_reason_id) REFERENCES adjustment_reasons(id) ON DELETE SET NULL;
+ALTER TABLE "public"."declaration_iva_details" ADD CONSTRAINT "declaration_iva_details_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
+ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "declaration_data_generic_adjusted_by_fkey" FOREIGN KEY (adjusted_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "declaration_data_generic_adjustment_reason_id_fkey" FOREIGN KEY (adjustment_reason_id) REFERENCES adjustment_reasons(id) ON DELETE SET NULL;
+ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "declaration_data_generic_form_template_id_fkey" FOREIGN KEY (form_template_id) REFERENCES form_templates(id);
+ALTER TABLE "public"."declaration_other_details" ADD CONSTRAINT "declaration_other_details_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
+ALTER TABLE "public"."declaration_petroliferos_details" ADD CONSTRAINT "declaration_petroliferos_data_adjusted_by_fkey" FOREIGN KEY (adjusted_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."declaration_petroliferos_details" ADD CONSTRAINT "declaration_petroliferos_data_adjustment_reason_id_fkey" FOREIGN KEY (adjustment_reason_id) REFERENCES adjustment_reasons(id) ON DELETE SET NULL;
+ALTER TABLE "public"."declaration_petroliferos_details" ADD CONSTRAINT "declaration_petroliferos_details_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
+ALTER TABLE "public"."declaration_retencion_details" ADD CONSTRAINT "declaration_retencion_details_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
+ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "document_processing_queue_form_template_id_fkey" FOREIGN KEY (form_template_id) REFERENCES form_templates(id) ON DELETE SET NULL;
+ALTER TABLE "public"."document_processing_queue" ADD CONSTRAINT "document_processing_queue_uploaded_file_id_fkey" FOREIGN KEY (uploaded_file_id) REFERENCES uploaded_files(id) ON DELETE CASCADE;
+ALTER TABLE "public"."document_verification_config" ADD CONSTRAINT "document_verification_config_workflow_document_requirement_fkey" FOREIGN KEY (workflow_document_requirement_id) REFERENCES workflow_document_requirements(id);
+ALTER TABLE "public"."email_templates" ADD CONSTRAINT "email_templates_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."email_templates" ADD CONSTRAINT "email_templates_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
+ALTER TABLE "public"."entities" ADD CONSTRAINT "entities_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."entities" ADD CONSTRAINT "entities_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE SET NULL;
+ALTER TABLE "public"."entities" ADD CONSTRAINT "entities_parent_entity_id_fkey" FOREIGN KEY (parent_entity_id) REFERENCES entities(id) ON DELETE CASCADE;
+ALTER TABLE "public"."entities" ADD CONSTRAINT "entities_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
+ALTER TABLE "public"."entity_locations" ADD CONSTRAINT "entity_locations_city_id_fkey" FOREIGN KEY (city_id) REFERENCES cities(id);
+ALTER TABLE "public"."entity_locations" ADD CONSTRAINT "entity_locations_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."entity_locations" ADD CONSTRAINT "entity_locations_entity_id_fkey" FOREIGN KEY (entity_id) REFERENCES entities(id);
+ALTER TABLE "public"."entity_locations" ADD CONSTRAINT "entity_locations_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_agent_id_fkey" FOREIGN KEY (agent_id) REFERENCES users(id);
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_agent_profile_id_fkey" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id);
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id);
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_entity_id_fkey" FOREIGN KEY (entity_id) REFERENCES entities(id);
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_entity_location_id_fkey" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_license_id_fkey" FOREIGN KEY (license_id) REFERENCES commercial_licenses(id);
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_mission_id_fkey" FOREIGN KEY (mission_id) REFERENCES field_missions(id);
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_payment_id_fkey" FOREIGN KEY (payment_id) REFERENCES service_payments(id);
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_seal_approved_by_fkey" FOREIGN KEY (seal_approved_by) REFERENCES users(id);
+ALTER TABLE "public"."field_inspections" ADD CONSTRAINT "field_inspections_zone_id_fkey" FOREIGN KEY (zone_id) REFERENCES commerce_zones(id);
+ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_agent_id_fkey" FOREIGN KEY (agent_id) REFERENCES users(id);
+ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_agent_profile_id_fkey" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id);
+ALTER TABLE "public"."field_mission_agents" ADD CONSTRAINT "field_mission_agents_mission_id_fkey" FOREIGN KEY (mission_id) REFERENCES field_missions(id) ON DELETE CASCADE;
+ALTER TABLE "public"."field_missions" ADD CONSTRAINT "field_missions_entity_id_fkey" FOREIGN KEY (entity_id) REFERENCES entities(id);
+ALTER TABLE "public"."field_missions" ADD CONSTRAINT "field_missions_entity_location_id_fkey" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
+ALTER TABLE "public"."field_missions" ADD CONSTRAINT "field_missions_supervisor_id_fkey" FOREIGN KEY (supervisor_id) REFERENCES users(id);
+ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_bundle_id_fkey" FOREIGN KEY (bundle_id) REFERENCES service_bundles(id) ON DELETE CASCADE;
+ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_item_id_fkey" FOREIGN KEY (item_id) REFERENCES service_bundle_items(id) ON DELETE CASCADE;
+ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE CASCADE;
+ALTER TABLE "public"."fiscal_config_rules" ADD CONSTRAINT "fiscal_config_rules_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "fiscal_service_data_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id);
+ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "fiscal_service_data_ocr_extraction_id_fkey" FOREIGN KEY (ocr_extraction_id) REFERENCES ocr_extraction_results(id);
+ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "fiscal_service_data_reviewed_by_fkey" FOREIGN KEY (reviewed_by) REFERENCES users(id);
+ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "fiscal_service_data_uploaded_file_id_fkey" FOREIGN KEY (uploaded_file_id) REFERENCES uploaded_files(id);
+ALTER TABLE "public"."fiscal_service_data" ADD CONSTRAINT "fiscal_service_data_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id);
+ALTER TABLE "public"."fiscal_service_pricing" ADD CONSTRAINT "fiscal_service_pricing_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE CASCADE;
+ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "fiscal_services_category_id_fkey" FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE;
+ALTER TABLE "public"."fiscal_services" ADD CONSTRAINT "fiscal_services_parent_service_id_fkey" FOREIGN KEY (parent_service_id) REFERENCES fiscal_services(id);
+ALTER TABLE "public"."form_templates" ADD CONSTRAINT "form_templates_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id);
+ALTER TABLE "public"."gemini_processing_logs" ADD CONSTRAINT "gemini_processing_logs_document_id_fkey" FOREIGN KEY (document_id) REFERENCES service_request_documents(id) ON DELETE SET NULL;
+ALTER TABLE "public"."gemini_processing_logs" ADD CONSTRAINT "gemini_processing_logs_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE SET NULL;
+ALTER TABLE "public"."gemini_processing_logs" ADD CONSTRAINT "gemini_processing_logs_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."import_batch_items" ADD CONSTRAINT "import_batch_items_batch_id_fkey" FOREIGN KEY (batch_id) REFERENCES import_batches(id) ON DELETE CASCADE;
+ALTER TABLE "public"."import_batches" ADD CONSTRAINT "import_batches_uploaded_by_fkey" FOREIGN KEY (uploaded_by) REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."license_compliance_events" ADD CONSTRAINT "license_compliance_events_license_id_fkey" FOREIGN KEY (license_id) REFERENCES commercial_licenses(id) ON DELETE CASCADE;
+ALTER TABLE "public"."license_compliance_events" ADD CONSTRAINT "license_compliance_events_obligation_id_fkey" FOREIGN KEY (obligation_id) REFERENCES license_obligations(id) ON DELETE SET NULL;
+ALTER TABLE "public"."license_compliance_events" ADD CONSTRAINT "license_compliance_events_triggered_by_fkey" FOREIGN KEY (triggered_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_bundle_item_id_fkey" FOREIGN KEY (bundle_item_id) REFERENCES service_bundle_items(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_issued_document_id_fkey" FOREIGN KEY (issued_document_id) REFERENCES uploaded_files(id) ON DELETE SET NULL;
+ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_license_id_fkey" FOREIGN KEY (license_id) REFERENCES commercial_licenses(id) ON DELETE CASCADE;
+ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE SET NULL;
+ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_payment_id_fkey" FOREIGN KEY (payment_id) REFERENCES service_payments(id) ON DELETE SET NULL;
+ALTER TABLE "public"."license_obligations" ADD CONSTRAINT "license_obligations_user_document_id_fkey" FOREIGN KEY (user_document_id) REFERENCES uploaded_files(id) ON DELETE SET NULL;
+ALTER TABLE "public"."ministry_validation_config" ADD CONSTRAINT "ministry_validation_config_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."ministry_validation_config" ADD CONSTRAINT "ministry_validation_config_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE CASCADE;
+ALTER TABLE "public"."ministry_validation_config" ADD CONSTRAINT "ministry_validation_config_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
+ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_entity_id_fkey" FOREIGN KEY (entity_id) REFERENCES entities(id);
+ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_entity_location_id_fkey" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
+ALTER TABLE "public"."mission_templates" ADD CONSTRAINT "mission_templates_last_created_mission_id_fkey" FOREIGN KEY (last_created_mission_id) REFERENCES field_missions(id);
+ALTER TABLE "public"."notification_log" ADD CONSTRAINT "notification_log_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE SET NULL;
+ALTER TABLE "public"."notification_log" ADD CONSTRAINT "notification_log_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."notification_templates" ADD CONSTRAINT "notification_templates_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."ocr_extraction_results" ADD CONSTRAINT "ocr_extraction_results_uploaded_file_id_fkey" FOREIGN KEY (uploaded_file_id) REFERENCES uploaded_files(id) ON DELETE CASCADE;
+ALTER TABLE "public"."ocr_extraction_results" ADD CONSTRAINT "ocr_extraction_results_validated_by_fkey" FOREIGN KEY (validated_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."payment_anomalies" ADD CONSTRAINT "payment_anomalies_resolved_by_fkey" FOREIGN KEY (resolved_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."payment_anomalies" ADD CONSTRAINT "payment_anomalies_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE SET NULL;
+ALTER TABLE "public"."payment_installments" ADD CONSTRAINT "payment_installments_payment_plan_id_fkey" FOREIGN KEY (payment_plan_id) REFERENCES payment_plans(id) ON DELETE CASCADE;
+ALTER TABLE "public"."payment_lock_history" ADD CONSTRAINT "payment_lock_history_agent_profile_id_fkey" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
+ALTER TABLE "public"."payment_lock_history" ADD CONSTRAINT "payment_lock_history_payment_id_fkey" FOREIGN KEY (payment_id) REFERENCES service_payments(id) ON DELETE CASCADE;
+ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_approved_by_fkey" FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."payment_plans" ADD CONSTRAINT "payment_plans_service_payment_id_fkey" FOREIGN KEY (service_payment_id) REFERENCES service_payments(id) ON DELETE CASCADE;
+ALTER TABLE "public"."payment_receipts" ADD CONSTRAINT "payment_receipts_generated_by_fkey" FOREIGN KEY (generated_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."payment_receipts" ADD CONSTRAINT "payment_receipts_service_payment_id_fkey" FOREIGN KEY (service_payment_id) REFERENCES service_payments(id);
+ALTER TABLE "public"."payment_validation_audit" ADD CONSTRAINT "payment_validation_audit_agent_profile_id_fkey" FOREIGN KEY (agent_profile_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
+ALTER TABLE "public"."payment_validation_audit" ADD CONSTRAINT "payment_validation_audit_agent_user_id_fkey" FOREIGN KEY (agent_user_id) REFERENCES users(id);
+ALTER TABLE "public"."payment_validation_audit" ADD CONSTRAINT "payment_validation_audit_payment_id_fkey" FOREIGN KEY (payment_id) REFERENCES service_payments(id) ON DELETE CASCADE;
+ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_bank_transaction_id_fkey" FOREIGN KEY (bank_transaction_id) REFERENCES bank_transactions(id) ON DELETE SET NULL;
+ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_installment_id_fkey" FOREIGN KEY (installment_id) REFERENCES payment_installments(id) ON DELETE SET NULL;
+ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_payment_plan_id_fkey" FOREIGN KEY (payment_plan_id) REFERENCES payment_plans(id) ON DELETE SET NULL;
+ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."payments" ADD CONSTRAINT "payments_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."permission_audit_log" ADD CONSTRAINT "permission_audit_log_changed_by_fkey" FOREIGN KEY (changed_by) REFERENCES users(id);
+ALTER TABLE "public"."permission_audit_log" ADD CONSTRAINT "permission_audit_log_permission_id_fkey" FOREIGN KEY (permission_id) REFERENCES permissions(id);
+ALTER TABLE "public"."permission_audit_log" ADD CONSTRAINT "permission_audit_log_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id);
+ALTER TABLE "public"."procedure_template_steps" ADD CONSTRAINT "procedure_template_steps_template_id_fkey" FOREIGN KEY (template_id) REFERENCES procedure_templates(id) ON DELETE CASCADE;
+ALTER TABLE "public"."push_templates" ADD CONSTRAINT "push_templates_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."refresh_tokens" ADD CONSTRAINT "refresh_tokens_session_id_fkey" FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE;
+ALTER TABLE "public"."refresh_tokens" ADD CONSTRAINT "refresh_tokens_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."request_telemetry" ADD CONSTRAINT "request_telemetry_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."role_permissions" ADD CONSTRAINT "role_permissions_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."role_permissions" ADD CONSTRAINT "role_permissions_permission_id_fkey" FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE;
+ALTER TABLE "public"."role_permissions" ADD CONSTRAINT "role_permissions_role_id_fkey" FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE;
+ALTER TABLE "public"."roles" ADD CONSTRAINT "roles_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."roles" ADD CONSTRAINT "roles_parent_role_id_fkey" FOREIGN KEY (parent_role_id) REFERENCES roles(id);
+ALTER TABLE "public"."sectors" ADD CONSTRAINT "sectors_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE CASCADE;
+ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_bundle_id_fkey" FOREIGN KEY (bundle_id) REFERENCES service_bundles(id) ON DELETE CASCADE;
+ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_document_template_id_fkey" FOREIGN KEY (document_template_id) REFERENCES document_templates(id) ON DELETE SET NULL;
+ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_ministry_id_fkey" FOREIGN KEY (ministry_id) REFERENCES ministries(id) ON DELETE SET NULL;
+ALTER TABLE "public"."service_bundle_items" ADD CONSTRAINT "service_bundle_items_zone_id_fkey" FOREIGN KEY (zone_id) REFERENCES commerce_zones(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."service_bundles" ADD CONSTRAINT "service_bundles_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."service_document_assignments" ADD CONSTRAINT "service_document_assignments_document_template_id_fkey" FOREIGN KEY (document_template_id) REFERENCES document_templates(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."service_document_assignments" ADD CONSTRAINT "service_document_assignments_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE CASCADE;
+ALTER TABLE "public"."service_keywords" ADD CONSTRAINT "service_keywords_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE CASCADE;
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_assigned_agent_profile_id_fkey" FOREIGN KEY (assigned_agent_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_bank_transaction_id_fkey" FOREIGN KEY (bank_transaction_id) REFERENCES bank_transactions(id);
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_batch_id_fkey" FOREIGN KEY (batch_id) REFERENCES batch_requests(id);
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_collected_by_fkey" FOREIGN KEY (collected_by) REFERENCES users(id);
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id);
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_escalated_to_agent_profile_id_fkey" FOREIGN KEY (escalated_to_agent_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_field_inspection_id_fkey" FOREIGN KEY (field_inspection_id) REFERENCES field_inspections(id);
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE SET NULL;
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id);
+ALTER TABLE "public"."service_payments" ADD CONSTRAINT "service_payments_validated_by_agent_profile_id_fkey" FOREIGN KEY (validated_by_agent_id) REFERENCES agent_profiles(id) ON DELETE SET NULL;
+ALTER TABLE "public"."service_procedure_assignments" ADD CONSTRAINT "service_procedure_assignments_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE CASCADE;
+ALTER TABLE "public"."service_procedure_assignments" ADD CONSTRAINT "service_procedure_assignments_template_id_fkey" FOREIGN KEY (template_id) REFERENCES procedure_templates(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."service_request_documents" ADD CONSTRAINT "service_request_documents_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE CASCADE;
+ALTER TABLE "public"."service_request_documents" ADD CONSTRAINT "service_request_documents_uploaded_by_fkey" FOREIGN KEY (uploaded_by) REFERENCES users(id);
+ALTER TABLE "public"."service_request_documents" ADD CONSTRAINT "service_request_documents_validated_by_fkey" FOREIGN KEY (validated_by) REFERENCES users(id);
+ALTER TABLE "public"."service_request_history" ADD CONSTRAINT "service_request_history_performed_by_fkey" FOREIGN KEY (performed_by) REFERENCES users(id);
+ALTER TABLE "public"."service_request_history" ADD CONSTRAINT "service_request_history_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE CASCADE;
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "fk_request_entity_location" FOREIGN KEY (entity_location_id) REFERENCES entity_locations(id);
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "fk_sr_commercial_license" FOREIGN KEY (commercial_license_id) REFERENCES commercial_licenses(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "fk_sr_valid_workflow_code" FOREIGN KEY (workflow_code) REFERENCES valid_workflow_codes(code);
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_assigned_to_fkey" FOREIGN KEY (assigned_to) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_batch_id_fkey" FOREIGN KEY (batch_id) REFERENCES batch_requests(id);
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_bundle_id_fkey" FOREIGN KEY (bundle_id) REFERENCES service_bundles(id) ON DELETE SET NULL;
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id);
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_escalated_by_fkey" FOREIGN KEY (escalated_by) REFERENCES users(id);
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_fiscal_service_id_fkey" FOREIGN KEY (fiscal_service_id) REFERENCES fiscal_services(id) ON DELETE SET NULL;
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE "public"."service_requests" ADD CONSTRAINT "service_requests_zone_id_fkey" FOREIGN KEY (zone_id) REFERENCES commerce_zones(id) ON DELETE SET NULL;
+ALTER TABLE "public"."sessions" ADD CONSTRAINT "sessions_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."sms_templates" ADD CONSTRAINT "sms_templates_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."sms_templates" ADD CONSTRAINT "sms_templates_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
+ALTER TABLE "public"."supervisor_filter_presets" ADD CONSTRAINT "supervisor_filter_presets_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."support_attachments" ADD CONSTRAINT "support_attachments_message_id_fkey" FOREIGN KEY (message_id) REFERENCES support_messages(id) ON DELETE CASCADE;
+ALTER TABLE "public"."support_messages" ADD CONSTRAINT "support_messages_sender_id_fkey" FOREIGN KEY (sender_id) REFERENCES users(id);
+ALTER TABLE "public"."support_messages" ADD CONSTRAINT "support_messages_ticket_id_fkey" FOREIGN KEY (ticket_id) REFERENCES support_tickets(id) ON DELETE CASCADE;
+ALTER TABLE "public"."support_tickets" ADD CONSTRAINT "support_tickets_assigned_to_fkey" FOREIGN KEY (assigned_to) REFERENCES users(id);
+ALTER TABLE "public"."support_tickets" ADD CONSTRAINT "support_tickets_category_id_fkey" FOREIGN KEY (category_id) REFERENCES support_categories(id);
+ALTER TABLE "public"."support_tickets" ADD CONSTRAINT "support_tickets_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."system_rules" ADD CONSTRAINT "system_rules_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."tariff_supplements" ADD CONSTRAINT "tariff_supplements_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."tariff_supplements" ADD CONSTRAINT "tariff_supplements_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
+ALTER TABLE "public"."tax_declarations" ADD CONSTRAINT "tax_declarations_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id);
+ALTER TABLE "public"."tax_declarations" ADD CONSTRAINT "tax_declarations_original_declaration_id_fkey" FOREIGN KEY (original_declaration_id) REFERENCES tax_declarations(id) ON DELETE SET NULL;
+ALTER TABLE "public"."tax_declarations" ADD CONSTRAINT "tax_declarations_processed_by_fkey" FOREIGN KEY (processed_by) REFERENCES users(id);
+ALTER TABLE "public"."tax_declarations" ADD CONSTRAINT "tax_declarations_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id);
+ALTER TABLE "public"."translations" ADD CONSTRAINT "translations_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."translations" ADD CONSTRAINT "translations_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."treasury_exports" ADD CONSTRAINT "treasury_exports_downloaded_by_fkey" FOREIGN KEY (downloaded_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."treasury_exports" ADD CONSTRAINT "treasury_exports_requested_by_fkey" FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "uploaded_files_service_payment_id_fkey" FOREIGN KEY (service_payment_id) REFERENCES service_payments(id);
+ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "uploaded_files_tax_declaration_id_fkey" FOREIGN KEY (tax_declaration_id) REFERENCES tax_declarations(id) ON DELETE CASCADE;
+ALTER TABLE "public"."uploaded_files" ADD CONSTRAINT "uploaded_files_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."user_agent_memory" ADD CONSTRAINT "user_agent_memory_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."user_agent_permissions" ADD CONSTRAINT "user_agent_permissions_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."user_company_roles" ADD CONSTRAINT "user_company_roles_company_id_fkey" FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE;
+ALTER TABLE "public"."user_company_roles" ADD CONSTRAINT "user_company_roles_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."user_document_access_log" ADD CONSTRAINT "user_document_access_log_accessed_by_fkey" FOREIGN KEY (accessed_by) REFERENCES users(id);
+ALTER TABLE "public"."user_document_access_log" ADD CONSTRAINT "user_document_access_log_user_document_id_fkey" FOREIGN KEY (user_document_id) REFERENCES user_documents(id) ON DELETE CASCADE;
+ALTER TABLE "public"."user_document_alerts" ADD CONSTRAINT "user_document_alerts_user_document_id_fkey" FOREIGN KEY (user_document_id) REFERENCES user_documents(id) ON DELETE CASCADE;
+ALTER TABLE "public"."user_document_alerts" ADD CONSTRAINT "user_document_alerts_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."user_document_workflow_tags" ADD CONSTRAINT "user_document_workflow_tags_user_document_id_fkey" FOREIGN KEY (user_document_id) REFERENCES user_documents(id) ON DELETE CASCADE;
+ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_replaces_document_id_fkey" FOREIGN KEY (replaces_document_id) REFERENCES user_documents(id) ON DELETE SET NULL;
+ALTER TABLE "public"."user_documents" ADD CONSTRAINT "user_documents_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."user_favorites" ADD CONSTRAINT "user_favorites_fiscal_service_code_fkey" FOREIGN KEY (fiscal_service_code) REFERENCES fiscal_services(service_code) ON DELETE CASCADE;
+ALTER TABLE "public"."user_favorites" ADD CONSTRAINT "user_favorites_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."user_permissions" ADD CONSTRAINT "user_permissions_granted_by_fkey" FOREIGN KEY (granted_by) REFERENCES users(id);
+ALTER TABLE "public"."user_permissions" ADD CONSTRAINT "user_permissions_permission_id_fkey" FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE;
+ALTER TABLE "public"."user_permissions" ADD CONSTRAINT "user_permissions_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."users" ADD CONSTRAINT "users_funcionario_verified_by_fkey" FOREIGN KEY (funcionario_verified_by) REFERENCES users(id);
+ALTER TABLE "public"."users" ADD CONSTRAINT "users_role_id_fkey" FOREIGN KEY (role_id) REFERENCES roles(id);
+ALTER TABLE "public"."users" ADD CONSTRAINT "users_supervisor_id_fkey" FOREIGN KEY (supervisor_id) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."ussd_configurations" ADD CONSTRAINT "ussd_configurations_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."verificacion_fraud_log" ADD CONSTRAINT "verificacion_fraud_log_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id);
+ALTER TABLE "public"."verificacion_funcionario" ADD CONSTRAINT "verificacion_funcionario_processed_by_fkey" FOREIGN KEY (processed_by) REFERENCES users(id);
+ALTER TABLE "public"."verificacion_funcionario" ADD CONSTRAINT "verificacion_funcionario_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE "public"."verification_queue" ADD CONSTRAINT "verification_queue_service_request_id_fkey" FOREIGN KEY (service_request_id) REFERENCES service_requests(id) ON DELETE CASCADE;
+ALTER TABLE "public"."verified_identifiers" ADD CONSTRAINT "verified_identifiers_user_id_fkey" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."verified_identifiers" ADD CONSTRAINT "verified_identifiers_verified_by_fkey" FOREIGN KEY (verified_by) REFERENCES users(id);
+ALTER TABLE "public"."verified_identifiers_audit" ADD CONSTRAINT "verified_identifiers_audit_performed_by_fkey" FOREIGN KEY (performed_by) REFERENCES users(id);
+ALTER TABLE "public"."webhook_configurations" ADD CONSTRAINT "webhook_configurations_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."webhook_logs" ADD CONSTRAINT "webhook_logs_webhook_id_fkey" FOREIGN KEY (webhook_id) REFERENCES webhook_configurations(id) ON DELETE CASCADE;
+ALTER TABLE "public"."workflow_document_requirements" ADD CONSTRAINT "fk_wdr_workflow_code" FOREIGN KEY (workflow_code) REFERENCES workflows(code) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE "public"."workflow_document_requirements" ADD CONSTRAINT "workflow_document_requirements_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."workflow_document_requirements" ADD CONSTRAINT "workflow_document_requirements_document_template_id_fkey" FOREIGN KEY (document_template_id) REFERENCES document_templates(id) ON DELETE SET NULL;
+ALTER TABLE "public"."workflow_supplement_config" ADD CONSTRAINT "fk_wsc_workflow_code" FOREIGN KEY (workflow_code) REFERENCES workflows(code) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE "public"."workflow_supplement_config" ADD CONSTRAINT "workflow_supplement_config_supplement_code_fkey" FOREIGN KEY (supplement_code) REFERENCES tariff_supplements(code) ON DELETE CASCADE;
+ALTER TABLE "public"."workflow_tariffs" ADD CONSTRAINT "fk_wt_workflow_code" FOREIGN KEY (workflow_code) REFERENCES workflows(code) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE "public"."workflow_tariffs" ADD CONSTRAINT "workflow_tariffs_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE "public"."workflow_tariffs" ADD CONSTRAINT "workflow_tariffs_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id);
+ALTER TABLE "public"."workflows" ADD CONSTRAINT "workflows_created_by_fkey" FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE "public"."workflows" ADD CONSTRAINT "workflows_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL;
+
+-- ---------- 10. Indexes ----------
+CREATE INDEX idx_abd_date ON public.appointment_blocked_dates USING btree (blocked_date);
+CREATE INDEX idx_abd_entity ON public.appointment_blocked_dates USING btree (entity_code);
+CREATE INDEX idx_abd_lookup ON public.appointment_blocked_dates USING btree (entity_code, blocked_date);
+CREATE INDEX idx_adr_entity ON public.appointment_delay_rules USING btree (entity_code) WHERE (entity_code IS NOT NULL);
+CREATE INDEX idx_adr_lookup ON public.appointment_delay_rules USING btree (workflow_code, priority, is_active) WHERE (is_active = true);
+CREATE INDEX idx_adr_priority ON public.appointment_delay_rules USING btree (priority);
+CREATE INDEX idx_adr_workflow ON public.appointment_delay_rules USING btree (workflow_code);
+CREATE INDEX idx_aeal_outcome ON public.agent_executive_audit_log USING btree (outcome);
+CREATE INDEX idx_aeal_user_issued ON public.agent_executive_audit_log USING btree (user_id, issued_at DESC);
+CREATE INDEX idx_agent_perf_stats_profile ON public.agent_performance_stats USING btree (agent_profile_id);
+CREATE INDEX idx_agent_profiles_agent_type ON public.agent_profiles USING btree (agent_type);
+CREATE INDEX idx_agent_profiles_dashboard_overrides ON public.agent_profiles USING gin (dashboard_overrides);
+CREATE INDEX idx_agent_profiles_entity_id ON public.agent_profiles USING btree (entity_id);
+CREATE INDEX idx_agent_profiles_entity_location ON public.agent_profiles USING btree (entity_location_id) WHERE (entity_location_id IS NOT NULL);
+CREATE INDEX idx_agent_profiles_is_active ON public.agent_profiles USING btree (is_active) WHERE (is_active = true);
+CREATE INDEX idx_agent_profiles_is_supervisor ON public.agent_profiles USING btree (is_supervisor) WHERE (is_supervisor = true);
+CREATE INDEX idx_agent_profiles_menu_overrides ON public.agent_profiles USING gin (menu_overrides);
+CREATE INDEX idx_agent_profiles_ministry_id ON public.agent_profiles USING btree (ministry_id);
+CREATE INDEX idx_agent_profiles_user_id ON public.agent_profiles USING btree (user_id);
+CREATE INDEX idx_agent_query_logs_embedding ON public.agent_query_logs USING ivfflat (embedding vector_cosine_ops) WITH (lists='10') WHERE (embedding IS NOT NULL);
+CREATE INDEX idx_agent_query_logs_embedding_agent ON public.agent_query_logs USING btree (agent_type) WHERE ((embedding IS NOT NULL) AND (was_successful = true) AND (ground_truth_intent IS NOT NULL));
+CREATE INDEX idx_agent_work_queue_entity_pending ON public.agent_work_queue USING btree (entity_code) WHERE ((status)::text = 'pending'::text);
+CREATE INDEX idx_agent_workloads_availability ON public.agent_workloads USING btree (availability);
+CREATE INDEX idx_agent_workloads_capacity ON public.agent_workloads USING btree (capacity_percentage);
+CREATE INDEX idx_agent_workloads_last_assignment ON public.agent_workloads USING btree (last_assignment_at) WHERE (last_assignment_at IS NOT NULL);
+CREATE INDEX idx_agent_workloads_ministry_availability ON public.agent_workloads USING btree (agent_profile_id, workload_status, availability);
+CREATE INDEX idx_agent_workloads_profile_id ON public.agent_workloads USING btree (agent_profile_id);
+CREATE INDEX idx_agent_workloads_specializations ON public.agent_workloads USING gin (active_specializations);
+CREATE INDEX idx_agent_workloads_status ON public.agent_workloads USING btree (workload_status);
+CREATE INDEX idx_ah_slot_date_status ON public.appointment_holds USING btree (slot_config_id, appointment_date) WHERE (status = ANY (ARRAY['held'::appointment_hold_status, 'confirmed'::appointment_hold_status]));
+CREATE INDEX idx_aim_feature_time ON public.ai_call_metrics USING btree (feature, "timestamp" DESC);
+CREATE INDEX idx_aim_high_risk ON public.ai_call_metrics USING btree ("timestamp" DESC, feature) WHERE (injection_risk = ANY (ARRAY['medium'::text, 'high'::text]));
+CREATE INDEX idx_aim_model_time ON public.ai_call_metrics USING btree (model_name, "timestamp" DESC);
+CREATE INDEX idx_aim_prompt_hash ON public.ai_call_metrics USING btree (prompt_hash, "timestamp" DESC) WHERE (prompt_hash IS NOT NULL);
+CREATE INDEX idx_aim_status_errors ON public.ai_call_metrics USING btree (status, "timestamp" DESC) WHERE (status <> 'success'::text);
+CREATE INDEX idx_aim_timestamp ON public.ai_call_metrics USING btree ("timestamp" DESC);
+CREATE INDEX idx_aim_trace_id ON public.ai_call_metrics USING btree (trace_id) WHERE (trace_id IS NOT NULL);
+CREATE INDEX idx_aim_user_time ON public.ai_call_metrics USING btree (user_id, "timestamp" DESC) WHERE (user_id IS NOT NULL);
+CREATE INDEX idx_aipc_active ON public.ai_pricing_config USING btree (is_active, model_name) WHERE (is_active = true);
+CREATE INDEX idx_anomalies_detected_at ON public.payment_anomalies USING btree (detected_at DESC);
+CREATE INDEX idx_anomalies_entity ON public.payment_anomalies USING btree (entity_type, entity_id);
+CREATE INDEX idx_anomalies_metadata_user ON public.payment_anomalies USING gin (((metadata -> 'user_id'::text)));
+CREATE INDEX idx_anomalies_open ON public.payment_anomalies USING btree (status, severity DESC, detected_at DESC) WHERE (status = ANY (ARRAY['open'::anomaly_status_enum, 'investigating'::anomaly_status_enum]));
+CREATE INDEX idx_anomalies_payment_ref ON public.payment_anomalies USING btree (payment_reference) WHERE (payment_reference IS NOT NULL);
+CREATE INDEX idx_anomalies_service_request ON public.payment_anomalies USING btree (service_request_id) WHERE (service_request_id IS NOT NULL);
+CREATE INDEX idx_anomalies_severity_status ON public.payment_anomalies USING btree (severity, status);
+CREATE INDEX idx_anomalies_type ON public.payment_anomalies USING btree (anomaly_type);
+CREATE INDEX idx_anomaly_actions_anomaly ON public.anomaly_actions USING btree (anomaly_id, performed_at DESC);
+CREATE INDEX idx_ap_live_status ON public.agent_profiles USING btree (entity_id, last_activity_at DESC NULLS LAST) WHERE (is_active = true);
+CREATE INDEX idx_appointment_holds_expires ON public.appointment_holds USING btree (expires_at) WHERE (status = 'held'::appointment_hold_status);
+CREATE INDEX idx_appointment_holds_status ON public.appointment_holds USING btree (status) WHERE (status = 'held'::appointment_hold_status);
+CREATE INDEX idx_aql_agent_type_created ON public.agent_query_logs USING btree (agent_type, created_at DESC);
+CREATE INDEX idx_aql_ground_truth ON public.agent_query_logs USING btree (ground_truth_intent, created_at DESC) WHERE (ground_truth_intent IS NOT NULL);
+CREATE INDEX idx_aql_retrain_window ON public.agent_query_logs USING btree (created_at DESC) WHERE ((ground_truth_intent IS NOT NULL) AND (was_successful = true));
+CREATE INDEX idx_aql_session ON public.agent_query_logs USING btree (session_id, created_at DESC) WHERE (session_id IS NOT NULL);
+CREATE INDEX idx_ar_pending_reminders ON public.appointment_reservations USING btree (appointment_date) WHERE (((status)::text = 'scheduled'::text) AND (reminder_sent_at IS NULL));
+CREATE INDEX idx_ar_service_request ON public.appointment_reservations USING btree (service_request_id);
+CREATE INDEX idx_ar_status ON public.appointment_reservations USING btree (status);
+CREATE INDEX idx_asc_active ON public.appointment_slot_configs USING btree (entity_code, is_active) WHERE (is_active = true);
+CREATE INDEX idx_asc_day ON public.appointment_slot_configs USING btree (day_of_week);
+CREATE INDEX idx_assignment_outbox_dead_letter ON public.assignment_outbox USING btree (created_at DESC) WHERE (status = 'dead_letter'::text);
+CREATE INDEX idx_assignment_outbox_pending ON public.assignment_outbox USING btree (next_retry_at) WHERE (status = 'pending'::text);
+CREATE UNIQUE INDEX idx_assignment_outbox_sr_active ON public.assignment_outbox USING btree (service_request_id) WHERE (status = ANY (ARRAY['pending'::text, 'processing'::text, 'completed'::text]));
+CREATE INDEX idx_assignment_rules_conditions ON public.assignment_rules USING gin (conditions);
+CREATE INDEX idx_assignment_rules_created_by ON public.assignment_rules USING btree (created_by);
+CREATE INDEX idx_assignment_rules_entity ON public.assignment_rules USING btree (entity_type, entity_id);
+CREATE INDEX idx_assignment_rules_priority ON public.assignment_rules USING btree (priority) WHERE (status = 'active'::rule_status_enum);
+CREATE INDEX idx_assignment_rules_status ON public.assignment_rules USING btree (status);
+CREATE INDEX idx_assignments_agent_profile_id ON public.assignments USING btree (agent_profile_id);
+CREATE INDEX idx_assignments_agent_profile_status ON public.assignments USING btree (agent_profile_id, status);
+CREATE INDEX idx_assignments_assigned_by_profile_id ON public.assignments USING btree (assigned_by_profile_id);
+CREATE INDEX idx_assignments_assignment_method ON public.assignments USING btree (assignment_method);
+CREATE INDEX idx_assignments_created_at ON public.assignments USING btree (created_at DESC);
+CREATE INDEX idx_assignments_deadline ON public.assignments USING btree (deadline) WHERE (deadline IS NOT NULL);
+CREATE INDEX idx_assignments_item ON public.assignments USING btree (item_id, item_type);
+CREATE INDEX idx_assignments_priority ON public.assignments USING btree (priority_level DESC);
+CREATE INDEX idx_assignments_reassigned_to_profile_id ON public.assignments USING btree (reassigned_to_profile_id);
+CREATE INDEX idx_assignments_rule_applied ON public.assignments USING btree (rule_applied_id) WHERE (rule_applied_id IS NOT NULL);
+CREATE INDEX idx_assignments_status ON public.assignments USING btree (status);
+CREATE INDEX idx_audit_logs_created_at ON public.audit_logs USING btree (created_at);
+CREATE INDEX idx_audit_logs_entity ON public.audit_logs USING btree (entity_type, entity_id);
+CREATE INDEX idx_audit_logs_user_id ON public.audit_logs USING btree (user_id);
+CREATE INDEX idx_awp_updated ON public.agent_workflow_proficiency USING btree (updated_at);
+CREATE INDEX idx_awp_workflow ON public.agent_workflow_proficiency USING btree (workflow_code);
+CREATE INDEX idx_bank_config_gateway_type ON public.bank_configurations USING btree (gateway_type) WHERE ((gateway_type IS NOT NULL) AND (is_active = true));
+CREATE INDEX idx_bank_transactions_bank_code ON public.bank_transactions USING btree (bank_code);
+CREATE INDEX idx_bank_transactions_service_payment_id ON public.bank_transactions USING btree (service_payment_id) WHERE (service_payment_id IS NOT NULL);
+CREATE INDEX idx_bank_transactions_status ON public.bank_transactions USING btree (status);
+CREATE INDEX idx_bank_transactions_unreconciled ON public.bank_transactions USING btree (bank_transaction_date DESC) WHERE ((status)::text = 'unreconciled'::text);
+CREATE UNIQUE INDEX idx_batch_gateway_txn ON public.batch_requests USING btree (gateway_transaction_id) WHERE (gateway_transaction_id IS NOT NULL);
+CREATE INDEX idx_batch_items_batch ON public.batch_request_items USING btree (batch_id);
+CREATE INDEX idx_batch_items_identifier ON public.batch_request_items USING btree (beneficiary_identifier) WHERE (beneficiary_identifier IS NOT NULL);
+CREATE INDEX idx_batch_items_sr ON public.batch_request_items USING btree (service_request_id) WHERE (service_request_id IS NOT NULL);
+CREATE INDEX idx_batch_items_status ON public.batch_request_items USING btree (status);
+CREATE INDEX idx_batch_requests_company ON public.batch_requests USING btree (company_id) WHERE (company_id IS NOT NULL);
+CREATE UNIQUE INDEX idx_batch_requests_reference_unique ON public.batch_requests USING btree (reference);
+CREATE INDEX idx_batch_requests_status ON public.batch_requests USING btree (status);
+CREATE INDEX idx_batch_requests_submitted_by ON public.batch_requests USING btree (submitted_by);
+CREATE INDEX idx_batch_requests_workflow_code ON public.batch_requests USING btree (workflow_code);
+CREATE INDEX idx_bt_unreconciled ON public.bank_transactions USING btree (created_at) WHERE ((status)::text = 'unreconciled'::text);
+CREATE INDEX idx_bundle_items_active ON public.service_bundle_items USING btree (bundle_id) WHERE (is_active = true);
+CREATE INDEX idx_bundle_items_bundle_zone ON public.service_bundle_items USING btree (bundle_id, zone_id);
+CREATE INDEX idx_bundle_items_service ON public.service_bundle_items USING btree (fiscal_service_id);
+CREATE INDEX idx_categories_code ON public.categories USING btree (category_code);
+CREATE INDEX idx_categories_ministry_direct ON public.categories USING btree (ministry_id) WHERE (ministry_id IS NOT NULL);
+CREATE INDEX idx_categories_sector ON public.categories USING btree (sector_id) WHERE (sector_id IS NOT NULL);
+CREATE INDEX idx_chatbot_conv_last_msg ON public.chatbot_conversations USING btree (last_message_at);
+CREATE INDEX idx_chatbot_conv_user ON public.chatbot_conversations USING btree (user_id);
+CREATE INDEX idx_chatbot_feedback_conversation ON public.chatbot_feedback USING btree (conversation_id);
+CREATE INDEX idx_chatbot_feedback_created ON public.chatbot_feedback USING btree (created_at DESC);
+CREATE INDEX idx_chatbot_feedback_rating ON public.chatbot_feedback USING btree (rating);
+CREATE INDEX idx_chatbot_feedback_user ON public.chatbot_feedback USING btree (user_id) WHERE (user_id IS NOT NULL);
+CREATE INDEX idx_chatbot_user_prefs_updated ON public.chatbot_user_preferences USING btree (updated_at DESC);
+CREATE INDEX idx_cities_active ON public.cities USING btree (is_active) WHERE (is_active = true);
+CREATE INDEX idx_cities_name ON public.cities USING btree (name);
+CREATE INDEX idx_cities_provincia ON public.cities USING btree (provincia) WHERE (provincia IS NOT NULL);
+CREATE INDEX idx_cities_region ON public.cities USING btree (region);
+CREATE INDEX idx_cities_zone ON public.cities USING btree (zone_id) WHERE (zone_id IS NOT NULL);
+CREATE INDEX idx_cl_company ON public.commercial_licenses USING btree (company_id);
+CREATE INDEX idx_cl_deadline ON public.commercial_licenses USING btree (deadline) WHERE ((status)::text = ANY ((ARRAY['open'::character varying, 'partial'::character varying])::text[]));
+CREATE INDEX idx_cl_fiscal_year ON public.commercial_licenses USING btree (fiscal_year, status);
+CREATE INDEX idx_cl_service_request ON public.commercial_licenses USING btree (service_request_id) WHERE (service_request_id IS NOT NULL);
+CREATE INDEX idx_cl_status ON public.commercial_licenses USING btree (status) WHERE ((status)::text = ANY ((ARRAY['open'::character varying, 'partial'::character varying, 'overdue'::character varying])::text[]));
+CREATE INDEX idx_class_history_company ON public.company_classification_history USING btree (company_id, created_at DESC);
+CREATE INDEX idx_class_history_trigger ON public.company_classification_history USING btree (triggered_by, created_at DESC);
+CREATE INDEX idx_comm_provider_active ON public.communication_provider_settings USING btree (is_active);
+CREATE INDEX idx_comm_provider_default ON public.communication_provider_settings USING btree (is_default) WHERE (is_default = true);
+CREATE INDEX idx_comm_provider_type ON public.communication_provider_settings USING btree (provider_type);
+CREATE UNIQUE INDEX idx_comm_provider_unique_default_per_type ON public.communication_provider_settings USING btree (provider_type) WHERE (is_default = true);
+CREATE INDEX idx_commerce_zones_tier ON public.commerce_zones USING btree (zone_tier);
+CREATE INDEX idx_commercial_licenses_company_year ON public.commercial_licenses USING btree (company_id, fiscal_year);
+CREATE INDEX idx_companies_active_regimen_zone ON public.companies USING btree (is_active, regimen_fiscal, zone_id);
+CREATE INDEX idx_companies_archived_at ON public.companies USING btree (archived_at) WHERE (archived_at IS NOT NULL);
+CREATE INDEX idx_companies_city_id ON public.companies USING btree (city_id) WHERE (city_id IS NOT NULL);
+CREATE INDEX idx_companies_commerce_type ON public.companies USING btree (commerce_type) WHERE (commerce_type IS NOT NULL);
+CREATE INDEX idx_companies_cursor_pagination ON public.companies USING btree (created_at DESC, id DESC);
+CREATE INDEX idx_companies_forma_juridica ON public.companies USING btree (forma_juridica) WHERE (forma_juridica IS NOT NULL);
+CREATE INDEX idx_companies_legal_name_trgm ON public.companies USING gin (legal_name gin_trgm_ops);
+CREATE UNIQUE INDEX idx_companies_nif ON public.companies USING btree (nif) WHERE (nif IS NOT NULL);
+CREATE INDEX idx_companies_nif_trgm ON public.companies USING gin (nif gin_trgm_ops) WHERE (nif IS NOT NULL);
+CREATE INDEX idx_companies_public_directory ON public.companies USING btree (is_active, is_verified) WHERE ((is_active = true) AND (is_verified = true));
+CREATE UNIQUE INDEX idx_companies_reg_num ON public.companies USING btree (registration_number) WHERE (registration_number IS NOT NULL);
+CREATE INDEX idx_companies_regimen ON public.companies USING btree (regimen_fiscal) WHERE (regimen_fiscal IS NOT NULL);
+CREATE INDEX idx_companies_search_vector ON public.companies USING gin (search_vector);
+CREATE INDEX idx_companies_zone ON public.companies USING btree (zone_id) WHERE (zone_id IS NOT NULL);
+CREATE INDEX idx_dashboard_registrations_active ON public.dashboard_registrations USING btree (is_active) WHERE (is_active = true);
+CREATE INDEX idx_dashboard_registrations_order ON public.dashboard_registrations USING btree (display_order, dashboard_id) WHERE (is_active = true);
+CREATE INDEX idx_declaration_amount_adjustments_adjusted_by ON public.declaration_amount_adjustments USING btree (adjusted_by);
+CREATE INDEX idx_declaration_amount_adjustments_status ON public.declaration_amount_adjustments USING btree (status);
+CREATE INDEX idx_declaration_amount_adjustments_tax_declaration_id ON public.declaration_amount_adjustments USING btree (tax_declaration_id);
+CREATE INDEX idx_declaration_corrections_original_id ON public.declaration_corrections USING btree (original_declaration_id);
+CREATE INDEX idx_declaration_corrections_rectificative_id ON public.declaration_corrections USING btree (rectificative_declaration_id);
+CREATE INDEX idx_declaration_corrections_status ON public.declaration_corrections USING btree (status);
+CREATE INDEX idx_declaration_data_generic_subtype ON public.declaration_other_details USING btree (form_code);
+CREATE INDEX idx_declaration_data_generic_tax_declaration_id ON public.declaration_other_details USING btree (tax_declaration_id);
+CREATE INDEX idx_declaration_irpf_data_tax_declaration_id ON public.declaration_irpf_data USING btree (tax_declaration_id);
+CREATE INDEX idx_declaration_iva_details_tax_declaration_id ON public.declaration_iva_details USING btree (tax_declaration_id);
+CREATE INDEX idx_declaration_petroliferos_data_subtype ON public.declaration_petroliferos_details USING btree (petroleum_declaration_subtype);
+CREATE INDEX idx_declaration_petroliferos_data_tax_declaration_id ON public.declaration_petroliferos_details USING btree (tax_declaration_id);
+CREATE INDEX idx_doc_queue_dead_letter ON public.document_processing_queue USING btree (status, error_code) WHERE ((status)::text = 'dead_letter'::text);
+CREATE INDEX idx_doc_queue_retry ON public.document_processing_queue USING btree (next_retry_at) WHERE (((status)::text = 'failed'::text) AND (retry_count < max_retries));
+CREATE INDEX idx_doc_queue_status_priority ON public.document_processing_queue USING btree (status, priority DESC, next_retry_at) WHERE ((status)::text = ANY ((ARRAY['pending'::character varying, 'failed'::character varying])::text[]));
+CREATE INDEX idx_doc_queue_uploaded_file ON public.document_processing_queue USING btree (uploaded_file_id);
+CREATE INDEX idx_document_templates_category ON public.document_templates USING btree (category);
+CREATE INDEX idx_document_templates_code ON public.document_templates USING btree (template_code);
+CREATE INDEX idx_draft_batch ON public.company_creation_drafts USING btree (batch_id) WHERE (batch_id IS NOT NULL);
+CREATE INDEX idx_draft_confidence ON public.company_creation_drafts USING btree (classification_confidence) WHERE ((status)::text = 'pending_review'::text);
+CREATE INDEX idx_draft_created_at ON public.company_creation_drafts USING btree (created_at DESC);
+CREATE INDEX idx_draft_reviewer ON public.company_creation_drafts USING btree (reviewer_id) WHERE (reviewer_id IS NOT NULL);
+CREATE INDEX idx_draft_status ON public.company_creation_drafts USING btree (status);
+CREATE INDEX idx_dvc_active ON public.document_verification_config USING btree (document_code) WHERE (is_active = true);
+CREATE INDEX idx_email_templates_active ON public.email_templates USING btree (is_active);
+CREATE INDEX idx_email_templates_category ON public.email_templates USING btree (category);
+CREATE INDEX idx_email_templates_code ON public.email_templates USING btree (template_code);
+CREATE INDEX idx_enrichment_pending ON public.enrichment_queue USING btree (status, priority DESC, created_at) WHERE ((status)::text = 'pending'::text);
+CREATE INDEX idx_enrichment_service ON public.enrichment_queue USING btree (fiscal_service_id, task_type);
+CREATE INDEX idx_entities_active ON public.entities USING btree (is_active) WHERE (is_active = true);
+CREATE INDEX idx_entities_code ON public.entities USING btree (code);
+CREATE INDEX idx_entities_entity_type ON public.entities USING btree (entity_type);
+CREATE INDEX idx_entities_ministry_id ON public.entities USING btree (ministry_id);
+CREATE INDEX idx_entities_parent_entity_id ON public.entities USING btree (parent_entity_id);
+CREATE INDEX idx_entities_workflow_codes ON public.entities USING gin (workflow_codes jsonb_path_ops);
+CREATE INDEX idx_entities_workflow_codes_gin ON public.entities USING gin (workflow_codes);
+CREATE INDEX idx_entity_locations_active ON public.entity_locations USING btree (is_active) WHERE (is_active = true);
+CREATE INDEX idx_entity_locations_city ON public.entity_locations USING btree (city);
+CREATE INDEX idx_entity_locations_city_id ON public.entity_locations USING btree (city_id);
+CREATE INDEX idx_entity_locations_entity ON public.entity_locations USING btree (entity_code);
+CREATE INDEX idx_entity_locations_entity_active ON public.entity_locations USING btree (entity_code, is_active) WHERE (is_active = true);
+CREATE INDEX idx_entity_locations_entity_id ON public.entity_locations USING btree (entity_id);
+CREATE INDEX idx_entity_locations_region ON public.entity_locations USING btree (region);
+CREATE INDEX idx_et_type_lang_field_code ON public.entity_translations USING btree (entity_type, language_code, field_name, entity_code) INCLUDE (translation_text);
+CREATE INDEX idx_exports_period ON public.treasury_exports USING btree (period_start, period_end);
+CREATE INDEX idx_exports_requested_at ON public.treasury_exports USING btree (requested_at DESC);
+CREATE INDEX idx_exports_status ON public.treasury_exports USING btree (status) WHERE (status = ANY (ARRAY['pending'::export_status_enum, 'processing'::export_status_enum]));
+CREATE INDEX idx_exports_type ON public.treasury_exports USING btree (export_type);
+CREATE INDEX idx_exports_user ON public.treasury_exports USING btree (requested_by);
+CREATE INDEX idx_fcr_bundle ON public.fiscal_config_rules USING btree (bundle_id, config_type) WHERE (bundle_id IS NOT NULL);
+CREATE INDEX idx_fcr_resolution ON public.fiscal_config_rules USING btree (config_type, specificity DESC, effective_from, effective_to) WHERE (is_enabled = true);
+CREATE UNIQUE INDEX idx_fcr_unique_scope ON public.fiscal_config_rules USING btree (config_type, COALESCE((bundle_id)::text, '__ALL__'::text), COALESCE(fee_type, '__ALL__'::character varying), COALESCE((ministry_id)::text, '__ALL__'::text), COALESCE((item_id)::text, '__ALL__'::text));
+CREATE INDEX idx_fi_agent ON public.field_inspections USING btree (agent_id, inspection_date DESC);
+CREATE INDEX idx_fi_company ON public.field_inspections USING btree (company_id, inspection_date DESC);
+CREATE INDEX idx_fi_company_id ON public.field_inspections USING btree (company_id) WHERE (company_id IS NOT NULL);
+CREATE INDEX idx_fi_date ON public.field_inspections USING btree (inspection_date DESC);
+CREATE INDEX idx_fi_entity ON public.field_inspections USING btree (entity_id, inspection_date DESC);
+CREATE INDEX idx_fi_license ON public.field_inspections USING btree (license_id);
+CREATE INDEX idx_fi_med_deadline ON public.field_inspections USING btree (mise_en_demeure_deadline) WHERE ((mise_en_demeure_issued = true) AND ((status)::text = 'mise_en_demeure'::text));
+CREATE INDEX idx_fi_mission ON public.field_inspections USING btree (mission_id) WHERE (mission_id IS NOT NULL);
+CREATE INDEX idx_fi_pending_seals ON public.field_inspections USING btree (entity_id, seal_proposed_at) WHERE ((status)::text = 'seal_proposed'::text);
+CREATE INDEX idx_fi_status ON public.field_inspections USING btree (status) WHERE ((status)::text = ANY ((ARRAY['in_progress'::character varying, 'seal_proposed'::character varying])::text[]));
+CREATE INDEX idx_fi_zone ON public.field_inspections USING btree (zone_id, inspection_date DESC) WHERE (zone_id IS NOT NULL);
+CREATE INDEX idx_field_inspections_agent_id ON public.field_inspections USING btree (agent_id) WHERE (agent_id IS NOT NULL);
+CREATE INDEX idx_field_inspections_license_id ON public.field_inspections USING btree (license_id) WHERE (license_id IS NOT NULL);
+CREATE INDEX idx_fiscal_service_data_date_emission ON public.fiscal_service_data USING btree (date_emission) WHERE (date_emission IS NOT NULL);
+CREATE INDEX idx_fiscal_service_data_date_expiration ON public.fiscal_service_data USING btree (date_expiration) WHERE (date_expiration IS NOT NULL);
+CREATE INDEX idx_fiscal_service_data_fiscal_service_id ON public.fiscal_service_data USING btree (fiscal_service_id);
+CREATE INDEX idx_fiscal_service_data_organisme ON public.fiscal_service_data USING btree (organisme_emetteur) WHERE (organisme_emetteur IS NOT NULL);
+CREATE INDEX idx_fiscal_service_data_status ON public.fiscal_service_data USING btree (status);
+CREATE INDEX idx_fiscal_service_data_type_compte ON public.fiscal_service_data USING btree (type_compte) WHERE (type_compte IS NOT NULL);
+CREATE UNIQUE INDEX idx_fiscal_service_data_unique_numero_nota ON public.fiscal_service_data USING btree (user_id, numero_nota) WHERE (numero_nota IS NOT NULL);
+CREATE INDEX idx_fiscal_service_data_user_id ON public.fiscal_service_data USING btree (user_id);
+CREATE INDEX idx_fiscal_services_active ON public.fiscal_services USING btree (status, service_type) WHERE (status = 'active'::service_status_enum);
+CREATE INDEX idx_fiscal_services_category ON public.fiscal_services USING btree (category_id, status);
+CREATE INDEX idx_fiscal_services_embedding_hnsw ON public.fiscal_services USING hnsw (embedding vector_cosine_ops) WITH (m='16', ef_construction='64');
+CREATE INDEX idx_fiscal_services_search_vector ON public.fiscal_services USING gin (search_vector);
+CREATE INDEX idx_fm_entity_date ON public.field_missions USING btree (entity_id, mission_date DESC);
+CREATE INDEX idx_fm_location_date ON public.field_missions USING btree (entity_location_id, mission_date DESC);
+CREATE INDEX idx_fm_status ON public.field_missions USING btree (status) WHERE ((status)::text = ANY ((ARRAY['planned'::character varying, 'in_progress'::character varying])::text[]));
+CREATE INDEX idx_fm_supervisor ON public.field_missions USING btree (supervisor_id, mission_date DESC);
+CREATE INDEX idx_fma_active ON public.field_mission_agents USING btree (mission_id) WHERE ((status)::text = ANY ((ARRAY['assigned'::character varying, 'active'::character varying])::text[]));
+CREATE INDEX idx_fma_agent ON public.field_mission_agents USING btree (agent_id, created_at DESC);
+CREATE INDEX idx_fma_mission ON public.field_mission_agents USING btree (mission_id);
+CREATE INDEX idx_fma_profile ON public.field_mission_agents USING btree (agent_profile_id);
+CREATE INDEX idx_form_templates_category ON public.form_templates USING btree (template_category);
+CREATE INDEX idx_form_templates_template_code ON public.form_templates USING btree (template_code) WHERE (is_active = true);
+CREATE INDEX idx_fraud_log_created ON public.verificacion_fraud_log USING btree (created_at DESC);
+CREATE INDEX idx_fraud_log_reason ON public.verificacion_fraud_log USING btree (reason);
+CREATE INDEX idx_fraud_log_user ON public.verificacion_fraud_log USING btree (user_id);
+CREATE UNIQUE INDEX idx_fsp_service_id ON public.fiscal_service_pricing USING btree (fiscal_service_id);
+CREATE INDEX idx_gpl_analytics ON public.gemini_processing_logs USING btree (created_at DESC, document_category, recommendation);
+CREATE INDEX idx_gpl_category ON public.gemini_processing_logs USING btree (document_category);
+CREATE INDEX idx_gpl_created_at ON public.gemini_processing_logs USING btree (created_at DESC);
+CREATE INDEX idx_gpl_document_id ON public.gemini_processing_logs USING btree (document_id);
+CREATE INDEX idx_gpl_document_type ON public.gemini_processing_logs USING btree (document_type_detected);
+CREATE INDEX idx_gpl_errors ON public.gemini_processing_logs USING btree (has_error) WHERE (has_error = true);
+CREATE INDEX idx_gpl_processor ON public.gemini_processing_logs USING btree (processor);
+CREATE INDEX idx_gpl_recommendation ON public.gemini_processing_logs USING btree (recommendation);
+CREATE INDEX idx_gpl_service_request ON public.gemini_processing_logs USING btree (service_request_id);
+CREATE INDEX idx_gpl_user_id ON public.gemini_processing_logs USING btree (user_id);
+CREATE INDEX idx_gpl_workflow ON public.gemini_processing_logs USING btree (workflow_code);
+CREATE INDEX idx_import_batch_items_batch_id ON public.import_batch_items USING btree (batch_id);
+CREATE INDEX idx_import_batch_items_status ON public.import_batch_items USING btree (status);
+CREATE INDEX idx_import_batches_created_at ON public.import_batches USING btree (created_at DESC);
+CREATE INDEX idx_import_batches_status ON public.import_batches USING btree (status);
+CREATE INDEX idx_import_batches_uploaded_by ON public.import_batches USING btree (uploaded_by);
+CREATE INDEX idx_iva_details_subtype ON public.declaration_iva_details USING btree (iva_subtype);
+CREATE INDEX idx_lce_license ON public.license_compliance_events USING btree (license_id, created_at DESC);
+CREATE INDEX idx_lce_obligation ON public.license_compliance_events USING btree (obligation_id, created_at DESC) WHERE (obligation_id IS NOT NULL);
+CREATE INDEX idx_lce_type ON public.license_compliance_events USING btree (event_type, created_at DESC);
+CREATE INDEX idx_legislacion_documents_embedding_hnsw ON public.legislacion_documents USING hnsw (embedding vector_cosine_ops) WITH (m='16', ef_construction='64');
+CREATE INDEX idx_lo_fee_type ON public.license_obligations USING btree (license_id, fee_type);
+CREATE INDEX idx_lo_fee_type_status_active ON public.license_obligations USING btree (fee_type, status) WHERE ((status)::text = ANY ((ARRAY['paid'::character varying, 'processing'::character varying, 'pending'::character varying, 'overdue'::character varying])::text[]));
+CREATE INDEX idx_lo_license ON public.license_obligations USING btree (license_id);
+CREATE INDEX idx_lo_license_paid_status ON public.license_obligations USING btree (license_id) WHERE ((status)::text = ANY ((ARRAY['paid'::character varying, 'processing'::character varying, 'completed'::character varying])::text[]));
+CREATE INDEX idx_lo_overdue ON public.license_obligations USING btree (due_date, status) WHERE (((status)::text = 'pending'::text) AND (due_date IS NOT NULL));
+CREATE INDEX idx_lo_payment ON public.license_obligations USING btree (payment_id) WHERE (payment_id IS NOT NULL);
+CREATE INDEX idx_lo_processing ON public.license_obligations USING btree (fee_type, ministry_id, status) WHERE ((status)::text = ANY ((ARRAY['paid'::character varying, 'processing'::character varying])::text[]));
+CREATE INDEX idx_migration_map_ma_id ON public._migration_agent_map USING btree (ministry_agent_id);
+CREATE INDEX idx_ministries_active ON public.ministries USING btree (is_active) WHERE (is_active = true);
+CREATE INDEX idx_ministries_code ON public.ministries USING btree (ministry_code);
+CREATE INDEX idx_mt_entity ON public.mission_templates USING btree (entity_id, is_active);
+CREATE INDEX idx_mt_recurrence ON public.mission_templates USING btree (recurrence) WHERE (is_active = true);
+CREATE INDEX idx_nl_analytics ON public.notification_log USING btree (created_at DESC, channel, status);
+CREATE INDEX idx_nl_channel ON public.notification_log USING btree (channel);
+CREATE INDEX idx_nl_created_at ON public.notification_log USING btree (created_at DESC);
+CREATE INDEX idx_nl_external_id ON public.notification_log USING btree (external_id) WHERE (external_id IS NOT NULL);
+CREATE INDEX idx_nl_retry ON public.notification_log USING btree (next_retry_at) WHERE (((status)::text = 'failed'::text) AND (next_retry_at IS NOT NULL) AND (retry_count < 3));
+CREATE INDEX idx_nl_service_request ON public.notification_log USING btree (service_request_id) WHERE (service_request_id IS NOT NULL);
+CREATE INDEX idx_nl_status ON public.notification_log USING btree (status) WHERE ((status)::text = ANY ((ARRAY['queued'::character varying, 'failed'::character varying])::text[]));
+CREATE INDEX idx_nl_user_id ON public.notification_log USING btree (user_id);
+CREATE INDEX idx_notification_templates_active ON public.notification_templates USING btree (is_active);
+CREATE INDEX idx_notification_templates_code ON public.notification_templates USING btree (template_code);
+CREATE INDEX idx_notification_templates_type ON public.notification_templates USING btree (notification_type);
+CREATE INDEX idx_obligations_due_date ON public.license_obligations USING btree (due_date) WHERE ((status)::text <> ALL ((ARRAY['paid'::character varying, 'cancelled'::character varying])::text[]));
+CREATE INDEX idx_obligations_license_id ON public.license_obligations USING btree (license_id);
+CREATE INDEX idx_obligations_ministry_status ON public.license_obligations USING btree (ministry_id, status);
+CREATE INDEX idx_ocr_extraction_results_status ON public.ocr_extraction_results USING btree (status);
+CREATE INDEX idx_ocr_extraction_results_uploaded_file_id ON public.ocr_extraction_results USING btree (uploaded_file_id);
+CREATE INDEX idx_other_details_form_data_gin ON public.declaration_other_details USING gin (form_data);
+CREATE INDEX idx_payment_audit_agent_date ON public.payment_validation_audit USING btree (agent_id, created_at DESC);
+CREATE INDEX idx_payment_audit_payment_action ON public.payment_validation_audit USING btree (payment_id, action, created_at);
+CREATE INDEX idx_payment_installments_due_date ON public.payment_installments USING btree (due_date) WHERE ((status)::text = 'pending'::text);
+CREATE INDEX idx_payment_installments_payment_plan_id ON public.payment_installments USING btree (payment_plan_id);
+CREATE INDEX idx_payment_installments_status ON public.payment_installments USING btree (status);
+CREATE INDEX idx_payment_lock_history_profile ON public.payment_lock_history USING btree (agent_profile_id);
+CREATE INDEX idx_payment_plans_service_payment ON public.payment_plans USING btree (service_payment_id) WHERE (service_payment_id IS NOT NULL);
+CREATE INDEX idx_payment_plans_status ON public.payment_plans USING btree (status);
+CREATE INDEX idx_payment_plans_tax_declaration_id ON public.payment_plans USING btree (tax_declaration_id);
+CREATE INDEX idx_payment_validation_audit_profile ON public.payment_validation_audit USING btree (agent_profile_id);
+CREATE INDEX idx_payments_created_at ON public.payments USING btree (created_at DESC);
+CREATE INDEX idx_payments_declaration ON public.payments USING btree (tax_declaration_id);
+CREATE INDEX idx_payments_fiscal_service_id ON public.payments USING btree (fiscal_service_id) WHERE (fiscal_service_id IS NOT NULL);
+CREATE INDEX idx_payments_payment_plan_id ON public.payments USING btree (payment_plan_id) WHERE (payment_plan_id IS NOT NULL);
+CREATE INDEX idx_payments_status ON public.payments USING btree (status);
+CREATE INDEX idx_payments_tax_declaration_id ON public.payments USING btree (tax_declaration_id) WHERE (tax_declaration_id IS NOT NULL);
+CREATE INDEX idx_payments_user_id ON public.payments USING btree (user_id);
+CREATE INDEX idx_payments_user_status ON public.payments USING btree (user_id, status);
+CREATE INDEX idx_pending_registrations_email ON public.pending_registrations USING btree (email);
+CREATE INDEX idx_pending_registrations_expires_at ON public.pending_registrations USING btree (expires_at);
+CREATE INDEX idx_pending_registrations_type ON public.pending_registrations USING btree (((metadata ->> 'registration_type'::text)));
+CREATE INDEX idx_permission_audit_log_changed_at ON public.permission_audit_log USING btree (changed_at);
+CREATE INDEX idx_permission_audit_log_permission ON public.permission_audit_log USING btree (permission_id);
+CREATE INDEX idx_permission_audit_log_table ON public.permission_audit_log USING btree (table_name);
+CREATE INDEX idx_permission_audit_log_user ON public.permission_audit_log USING btree (user_id);
+CREATE INDEX idx_permissions_module ON public.permissions USING btree (module_name);
+CREATE INDEX idx_permissions_name ON public.permissions USING btree (name);
+CREATE INDEX idx_permissions_resource ON public.permissions USING btree (resource);
+CREATE INDEX idx_procedure_templates_category ON public.procedure_templates USING btree (category);
+CREATE INDEX idx_procedure_templates_code ON public.procedure_templates USING btree (template_code);
+CREATE INDEX idx_push_templates_active ON public.push_templates USING btree (is_active);
+CREATE INDEX idx_push_templates_code ON public.push_templates USING btree (template_code);
+CREATE INDEX idx_push_templates_platform ON public.push_templates USING btree (platform);
+CREATE INDEX idx_pva_agent_user_action ON public.payment_validation_audit USING btree (agent_user_id, created_at DESC) WHERE (agent_user_id IS NOT NULL);
+CREATE INDEX idx_pva_created_action ON public.payment_validation_audit USING btree (created_at, action) WHERE (action = ANY (ARRAY['approve'::agent_action_type, 'reject'::agent_action_type]));
+CREATE INDEX idx_pva_profile_action_created ON public.payment_validation_audit USING btree (agent_profile_id, created_at DESC) WHERE (action = ANY (ARRAY['approve'::agent_action_type, 'reject'::agent_action_type]));
+CREATE INDEX idx_queue_assigned_agent ON public.agent_work_queue USING btree (assigned_to, status) WHERE ((assigned_to IS NOT NULL) AND ((status)::text = ANY ((ARRAY['assigned'::character varying, 'in_progress'::character varying])::text[])));
+CREATE INDEX idx_queue_escalated ON public.agent_work_queue USING btree (escalated, escalated_at DESC) WHERE (escalated = true);
+CREATE INDEX idx_queue_ministry_pending ON public.agent_work_queue USING btree (ministry_id, status, priority_score DESC) WHERE ((status)::text = 'pending'::text);
+CREATE INDEX idx_queue_sla_critical ON public.agent_work_queue USING btree (sla_status, sla_deadline) WHERE (((sla_status)::text = ANY ((ARRAY['warning'::character varying, 'critical'::character varying, 'breached'::character varying])::text[])) AND ((status)::text <> 'completed'::text));
+CREATE INDEX idx_queue_status_priority ON public.agent_work_queue USING btree (status, priority_score DESC, sla_deadline) WHERE ((status)::text = ANY ((ARRAY['pending'::character varying, 'assigned'::character varying])::text[]));
+CREATE INDEX idx_refresh_tokens_expired_valid ON public.refresh_tokens USING btree (expires_at) WHERE (is_revoked = false);
+CREATE INDEX idx_refresh_tokens_expires_at ON public.refresh_tokens USING btree (expires_at);
+CREATE INDEX idx_refresh_tokens_is_revoked ON public.refresh_tokens USING btree (is_revoked);
+CREATE INDEX idx_refresh_tokens_session_id ON public.refresh_tokens USING btree (session_id);
+CREATE INDEX idx_refresh_tokens_token ON public.refresh_tokens USING btree (token);
+CREATE INDEX idx_refresh_tokens_token_active ON public.refresh_tokens USING btree (token) WHERE (is_revoked = false);
+CREATE INDEX idx_refresh_tokens_token_valid ON public.refresh_tokens USING btree (token) WHERE (is_revoked = false);
+CREATE INDEX idx_refresh_tokens_user_id ON public.refresh_tokens USING btree (user_id);
+CREATE INDEX idx_retencion_details_subtype ON public.declaration_retencion_details USING btree (retencion_subtype);
+CREATE INDEX idx_retencion_details_tasa ON public.declaration_retencion_details USING btree (tasa_retencion);
+CREATE INDEX idx_retencion_details_tax_declaration ON public.declaration_retencion_details USING btree (tax_declaration_id);
+CREATE INDEX idx_retencion_details_total ON public.declaration_retencion_details USING btree (total_a_ingresar);
+CREATE INDEX idx_retencion_proveedores_gin ON public.declaration_retencion_details USING gin (proveedores);
+CREATE INDEX idx_role_permissions_permission ON public.role_permissions USING btree (permission_id);
+CREATE INDEX idx_role_permissions_role ON public.role_permissions USING btree (role_id);
+CREATE INDEX idx_role_permissions_scope ON public.role_permissions USING gin (scope) WHERE (scope IS NOT NULL);
+CREATE INDEX idx_roles_code ON public.roles USING btree (code);
+CREATE INDEX idx_roles_dashboard_config ON public.roles USING gin (dashboard_config);
+CREATE INDEX idx_roles_entity_type ON public.roles USING btree (entity_type);
+CREATE INDEX idx_roles_menu_config ON public.roles USING gin (menu_config);
+CREATE INDEX idx_roles_parent_role_id ON public.roles USING btree (parent_role_id) WHERE (parent_role_id IS NOT NULL);
+CREATE INDEX idx_rt_device_time ON public.request_telemetry USING btree (device_type, "timestamp" DESC);
+CREATE INDEX idx_rt_geo_time ON public.request_telemetry USING btree (geo_country, "timestamp" DESC) WHERE (geo_country IS NOT NULL);
+CREATE INDEX idx_rt_ip_time ON public.request_telemetry USING btree (ip_address, "timestamp" DESC);
+CREATE INDEX idx_rt_status_errors ON public.request_telemetry USING btree (status_code, "timestamp" DESC) WHERE (status_code >= 400);
+CREATE INDEX idx_rt_suspicious ON public.request_telemetry USING btree ("timestamp" DESC) WHERE (is_suspicious = true);
+CREATE INDEX idx_rt_timestamp ON public.request_telemetry USING btree ("timestamp" DESC);
+CREATE INDEX idx_rt_trace ON public.request_telemetry USING btree (trace_id) WHERE (trace_id IS NOT NULL);
+CREATE INDEX idx_rt_user_time ON public.request_telemetry USING btree (user_id, "timestamp" DESC) WHERE (user_id IS NOT NULL);
+CREATE INDEX idx_sbi_audit_batch_id ON public.service_bundle_item_audit USING btree (batch_id) WHERE (batch_id IS NOT NULL);
+CREATE INDEX idx_sbi_audit_bundle_id ON public.service_bundle_item_audit USING btree (bundle_id);
+CREATE INDEX idx_sbi_audit_changed_at ON public.service_bundle_item_audit USING btree (changed_at);
+CREATE INDEX idx_sbi_audit_item_id ON public.service_bundle_item_audit USING btree (item_id);
+CREATE INDEX idx_sbi_fee_type ON public.service_bundle_items USING btree (fee_type) WHERE ((fee_type)::text <> 'tesoro'::text);
+CREATE INDEX idx_sectors_code ON public.sectors USING btree (sector_code);
+CREATE INDEX idx_sectors_ministry ON public.sectors USING btree (ministry_id, is_active);
+CREATE INDEX idx_service_bundles_active ON public.service_bundles USING btree (is_active) WHERE (is_active = true);
+CREATE INDEX idx_service_bundles_commerce ON public.service_bundles USING btree (commerce_type);
+CREATE INDEX idx_service_doc_assignments_service ON public.service_document_assignments USING btree (fiscal_service_id);
+CREATE INDEX idx_service_doc_assignments_template ON public.service_document_assignments USING btree (document_template_id);
+CREATE INDEX idx_service_keywords_language ON public.service_keywords USING btree (language_code);
+CREATE INDEX idx_service_keywords_search ON public.service_keywords USING gin (keyword gin_trgm_ops);
+CREATE INDEX idx_service_keywords_service ON public.service_keywords USING btree (fiscal_service_id);
+CREATE INDEX idx_service_payments_assigned_profile ON public.service_payments USING btree (assigned_agent_id);
+CREATE UNIQUE INDEX idx_service_payments_bank_transaction_id ON public.service_payments USING btree (bank_transaction_id) WHERE (bank_transaction_id IS NOT NULL);
+CREATE INDEX idx_service_payments_cash_pending_sla ON public.service_payments USING btree (created_at) WHERE ((payment_method = ANY (ARRAY['cash'::payment_method_enum, 'check'::payment_method_enum])) AND (status = 'pending'::payment_status_enum) AND (validated_at IS NULL));
+CREATE INDEX idx_service_payments_escalated_profile ON public.service_payments USING btree (escalated_to_agent_id);
+CREATE INDEX idx_service_payments_pending_validation ON public.service_payments USING btree (workflow_status, payment_method, created_at) WHERE (workflow_status = 'pending_agent_review'::payment_workflow_status);
+CREATE INDEX idx_service_payments_reconciliation ON public.service_payments USING btree (currency, workflow_status, validated_at DESC) WHERE (workflow_status = 'completed'::payment_workflow_status);
+CREATE INDEX idx_service_payments_request_status ON public.service_payments USING btree (service_request_id, status, workflow_status) WHERE (service_request_id IS NOT NULL);
+CREATE INDEX idx_service_payments_stale_locks ON public.service_payments USING btree (assigned_at) WHERE ((assigned_agent_id IS NOT NULL) AND (workflow_status = 'agent_reviewing'::payment_workflow_status));
+CREATE INDEX idx_service_payments_user ON public.service_payments USING btree (user_id, status, created_at);
+CREATE INDEX idx_service_payments_user_id ON public.service_payments USING btree (user_id);
+CREATE INDEX idx_service_proc_assignments_service ON public.service_procedure_assignments USING btree (fiscal_service_id);
+CREATE INDEX idx_service_proc_assignments_template ON public.service_procedure_assignments USING btree (template_id);
+CREATE INDEX idx_service_requests_active_pipeline ON public.service_requests USING btree (status) WHERE (status <> 'DRAFT'::service_request_status_enum);
+CREATE INDEX idx_service_requests_bundle ON public.service_requests USING btree (bundle_id) WHERE (bundle_id IS NOT NULL);
+CREATE INDEX idx_service_requests_entity_location ON public.service_requests USING btree (entity_location_id) WHERE (entity_location_id IS NOT NULL);
+CREATE INDEX idx_service_requests_escalated ON public.service_requests USING btree (entity_code, escalated_at DESC) WHERE (escalated = true);
+CREATE INDEX idx_sessions_access_token ON public.sessions USING btree (access_token);
+CREATE INDEX idx_sessions_access_token_active ON public.sessions USING btree (access_token) WHERE ((status)::text = 'active'::text);
+CREATE INDEX idx_sessions_active_user ON public.sessions USING btree (user_id, status) WHERE ((status)::text = 'active'::text);
+CREATE INDEX idx_sessions_context_data ON public.sessions USING gin (context_data);
+CREATE INDEX idx_sessions_expired_active ON public.sessions USING btree (expires_at) WHERE ((status)::text = 'active'::text);
+CREATE INDEX idx_sessions_expires_at ON public.sessions USING btree (expires_at);
+CREATE INDEX idx_sessions_refresh_token_active ON public.sessions USING btree (refresh_token) WHERE ((status)::text = 'active'::text);
+CREATE INDEX idx_sessions_status ON public.sessions USING btree (status);
+CREATE INDEX idx_sessions_termination ON public.sessions USING btree (termination_reason, revoked_at) WHERE (termination_reason IS NOT NULL);
+CREATE INDEX idx_sessions_user_active_recent ON public.sessions USING btree (user_id, created_at DESC) WHERE ((status)::text = 'active'::text);
+CREATE INDEX idx_sessions_user_id ON public.sessions USING btree (user_id);
+CREATE UNIQUE INDEX idx_sfp_single_default ON public.supervisor_filter_presets USING btree (user_id, table_key) WHERE (is_default = true);
+CREATE INDEX idx_sfp_user_table ON public.supervisor_filter_presets USING btree (user_id, table_key);
+CREATE INDEX idx_slot_entity_location ON public.appointment_slot_configs USING btree (entity_location_id);
+CREATE INDEX idx_sms_templates_active ON public.sms_templates USING btree (is_active);
+CREATE INDEX idx_sms_templates_category ON public.sms_templates USING btree (category);
+CREATE INDEX idx_sms_templates_code ON public.sms_templates USING btree (template_code);
+CREATE INDEX idx_sms_templates_is_active ON public.sms_templates USING btree (is_active);
+CREATE INDEX idx_sp_batch ON public.service_payments USING btree (batch_id) WHERE (batch_id IS NOT NULL);
+CREATE INDEX idx_sp_collection_type ON public.service_payments USING btree (collection_type, created_at DESC) WHERE ((collection_type)::text = 'field'::text);
+CREATE INDEX idx_sp_company_id ON public.service_payments USING btree (company_id) WHERE (company_id IS NOT NULL);
+CREATE INDEX idx_sp_completed_validated_at ON public.service_payments USING btree (validated_at) WHERE (workflow_status = 'completed'::payment_workflow_status);
+CREATE INDEX idx_sp_created_at ON public.service_payments USING btree (created_at);
+CREATE INDEX idx_sp_entity_completed ON public.service_payments USING btree (entity_code, validated_at, total_amount) WHERE (workflow_status = 'completed'::payment_workflow_status);
+CREATE INDEX idx_sp_entity_pending ON public.service_payments USING btree (entity_code, assigned_agent_id, created_at) WHERE (workflow_status = ANY (ARRAY['pending_agent_review'::payment_workflow_status, 'agent_reviewing'::payment_workflow_status]));
+CREATE INDEX idx_sp_fee_type ON public.service_payments USING btree (fee_type) WHERE (fee_type IS NOT NULL);
+CREATE INDEX idx_sp_field_reconciliation ON public.service_payments USING btree (entity_code, collected_by, created_at DESC) WHERE (((collection_type)::text = 'field'::text) AND (workflow_status = 'field_collected'::payment_workflow_status));
+CREATE INDEX idx_sp_field_sla_pending ON public.service_payments USING btree (created_at) WHERE (((collection_type)::text = 'field'::text) AND (workflow_status = 'field_collected'::payment_workflow_status) AND (field_sla_warning_sent = false));
+CREATE INDEX idx_sp_gateway_pending ON public.service_payments USING btree (created_at) WHERE ((status = ANY (ARRAY['pending'::payment_status_enum, 'processing'::payment_status_enum])) AND (gateway_transaction_id IS NOT NULL));
+CREATE INDEX idx_sp_pending_created ON public.service_payments USING btree (created_at, sla_target_date) WHERE ((workflow_status = ANY (ARRAY['pending_agent_review'::payment_workflow_status, 'agent_reviewing'::payment_workflow_status])) AND (requires_agent_validation = true));
+CREATE INDEX idx_sp_pending_validation ON public.service_payments USING btree (created_at DESC) WHERE (workflow_status = 'pending_agent_review'::payment_workflow_status);
+CREATE INDEX idx_sp_queue_pending_status ON public.service_payments USING btree (workflow_status, created_at) WHERE (workflow_status = ANY (ARRAY['pending_agent_review'::payment_workflow_status, 'submitted'::payment_workflow_status, 'auto_processing'::payment_workflow_status]));
+CREATE INDEX idx_sp_sla_target ON public.service_payments USING btree (sla_target_date) WHERE ((workflow_status = ANY (ARRAY['pending_agent_review'::payment_workflow_status, 'agent_reviewing'::payment_workflow_status])) AND (requires_agent_validation = true) AND (sla_target_date IS NOT NULL));
+CREATE INDEX idx_sp_validated_agent_date ON public.service_payments USING btree (validated_by_agent_id, validated_at DESC) WHERE (validated_by_agent_id IS NOT NULL);
+CREATE INDEX idx_sr_active_status ON public.service_requests USING btree (status, created_at DESC) WHERE (status <> ALL (ARRAY['COMPLETED'::service_request_status_enum, 'CANCELLED'::service_request_status_enum, 'EXPIRED'::service_request_status_enum]));
+CREATE INDEX idx_sr_assigned_to ON public.service_requests USING btree (assigned_to) WHERE (assigned_to IS NOT NULL);
+CREATE INDEX idx_sr_batch ON public.service_requests USING btree (batch_id) WHERE (batch_id IS NOT NULL);
+CREATE UNIQUE INDEX idx_sr_commercial_license_unique ON public.service_requests USING btree (commercial_license_id) WHERE ((commercial_license_id IS NOT NULL) AND (status <> ALL (ARRAY['PAID'::service_request_status_enum, 'EXPIRED'::service_request_status_enum])));
+CREATE INDEX idx_sr_company ON public.service_requests USING btree (company_id) WHERE (company_id IS NOT NULL);
+CREATE INDEX idx_sr_created_at ON public.service_requests USING btree (created_at DESC);
+CREATE INDEX idx_sr_entity_code ON public.service_requests USING btree (entity_code) WHERE (entity_code IS NOT NULL);
+CREATE INDEX idx_sr_entity_status_created ON public.service_requests USING btree (entity_code, status, created_at DESC) WHERE (entity_code IS NOT NULL);
+CREATE INDEX idx_sr_escalated_workflow ON public.service_requests USING btree (workflow_code, escalated_at DESC) WHERE (escalated = true);
+CREATE INDEX idx_sr_escalation_sla_pending ON public.service_requests USING btree (escalated_at) WHERE ((escalated = true) AND (escalation_sla_warning_sent = false));
+CREATE INDEX idx_sr_extracted_data_gin ON public.service_requests USING gin (extracted_data jsonb_path_ops);
+CREATE INDEX idx_sr_fiscal_service ON public.service_requests USING btree (fiscal_service_id) WHERE (fiscal_service_id IS NOT NULL);
+CREATE INDEX idx_sr_fiscal_year ON public.service_requests USING btree (fiscal_year) WHERE (fiscal_year IS NOT NULL);
+CREATE INDEX idx_sr_form_data_gin ON public.service_requests USING gin (form_data jsonb_path_ops);
+CREATE INDEX idx_sr_history_request_action ON public.service_request_history USING btree (service_request_id, action, performed_at DESC);
+CREATE INDEX idx_sr_source ON public.service_requests USING btree (source) WHERE ((source)::text <> 'citizen_wizard'::text);
+CREATE INDEX idx_sr_status ON public.service_requests USING btree (status);
+CREATE INDEX idx_sr_user_id ON public.service_requests USING btree (user_id);
+CREATE INDEX idx_sr_verification_status ON public.service_requests USING btree (verification_status) WHERE (verification_status = ANY (ARRAY['not_found'::verification_status_enum, 'partial_verification'::verification_status_enum, 'verification_failed'::verification_status_enum]));
+CREATE INDEX idx_sr_workflow_status_created ON public.service_requests USING btree (workflow_code, status, created_at DESC);
+CREATE INDEX idx_srd_document_code ON public.service_request_documents USING btree (document_code);
+CREATE INDEX idx_srd_extraction_data_gin ON public.service_request_documents USING gin (extraction_data jsonb_path_ops);
+CREATE INDEX idx_srd_file_hash ON public.service_request_documents USING btree (file_hash) WHERE (file_hash IS NOT NULL);
+CREATE INDEX idx_srd_request_id ON public.service_request_documents USING btree (service_request_id);
+CREATE INDEX idx_srd_uploaded_by ON public.service_request_documents USING btree (uploaded_by) WHERE (uploaded_by IS NOT NULL);
+CREATE INDEX idx_srh_performed_at ON public.service_request_history USING btree (performed_at DESC);
+CREATE INDEX idx_srh_request_id ON public.service_request_history USING btree (service_request_id);
+CREATE INDEX idx_srh_request_performed ON public.service_request_history USING btree (service_request_id, performed_at DESC);
+CREATE INDEX idx_support_attachments_message ON public.support_attachments USING btree (message_id);
+CREATE INDEX idx_support_messages_sender ON public.support_messages USING btree (sender_id);
+CREATE INDEX idx_support_messages_ticket ON public.support_messages USING btree (ticket_id);
+CREATE INDEX idx_support_tickets_assigned ON public.support_tickets USING btree (assigned_to);
+CREATE INDEX idx_support_tickets_category ON public.support_tickets USING btree (category_id);
+CREATE INDEX idx_support_tickets_created_at ON public.support_tickets USING btree (created_at DESC);
+CREATE INDEX idx_support_tickets_number ON public.support_tickets USING btree (ticket_number);
+CREATE INDEX idx_support_tickets_priority ON public.support_tickets USING btree (priority);
+CREATE INDEX idx_support_tickets_status ON public.support_tickets USING btree (status);
+CREATE INDEX idx_support_tickets_user ON public.support_tickets USING btree (created_by);
+CREATE INDEX idx_system_rules_category ON public.system_rules USING btree (rule_category);
+CREATE INDEX idx_system_rules_rule_code ON public.system_rules USING btree (rule_code) WHERE (is_active = true);
+CREATE INDEX idx_tax_declarations_type ON public.tax_declarations USING btree (declaration_type, fiscal_year, status);
+CREATE INDEX idx_tax_declarations_type_status ON public.tax_declarations USING btree (declaration_type, status);
+CREATE INDEX idx_tax_declarations_user ON public.tax_declarations USING btree (user_id, fiscal_year, status);
+CREATE INDEX idx_tax_declarations_user_status ON public.tax_declarations USING btree (user_id, status);
+CREATE INDEX idx_template_steps_template ON public.procedure_template_steps USING btree (template_id, step_number);
+CREATE INDEX idx_translations_category ON public.translations USING btree (category);
+CREATE INDEX idx_translations_category_key ON public.translations USING btree (category, key_code);
+CREATE INDEX idx_translations_context ON public.translations USING btree (context) WHERE (context IS NOT NULL);
+CREATE INDEX idx_translations_en_gin ON public.translations USING gin (to_tsvector('english'::regconfig, en));
+CREATE INDEX idx_translations_es_gin ON public.translations USING gin (to_tsvector('spanish'::regconfig, es));
+CREATE INDEX idx_translations_fr_gin ON public.translations USING gin (to_tsvector('french'::regconfig, fr));
+CREATE INDEX idx_translations_key_code ON public.translations USING btree (key_code);
+CREATE INDEX idx_ts_active ON public.tariff_supplements USING btree (code, is_active) WHERE (is_active = true);
+CREATE INDEX idx_ts_code ON public.tariff_supplements USING btree (code);
+CREATE INDEX idx_uam_user_active ON public.user_agent_memory USING btree (user_id, is_active, confidence DESC) WHERE (is_active = true);
+CREATE UNIQUE INDEX idx_uam_user_key ON public.user_agent_memory USING btree (user_id, content_key) WHERE ((is_active = true) AND (content_key IS NOT NULL));
+CREATE UNIQUE INDEX idx_uap_unique ON public.user_agent_permissions USING btree (user_id, permission_type, COALESCE(scope, '__null__'::character varying)) WHERE (is_active = true);
+CREATE INDEX idx_uap_user ON public.user_agent_permissions USING btree (user_id, is_active) WHERE (is_active = true);
+CREATE INDEX idx_ud_expiry ON public.user_documents USING btree (expiry_date) WHERE ((expiry_date IS NOT NULL) AND ((status)::text = 'active'::text) AND (deleted_at IS NULL));
+CREATE INDEX idx_ud_hash ON public.user_documents USING btree (user_id, file_hash);
+CREATE INDEX idx_ud_search ON public.user_documents USING gin (to_tsvector('spanish'::regconfig, (((((((((COALESCE(display_name, ''::character varying))::text || ' '::text) || (COALESCE(file_name, ''::character varying))::text) || ' '::text) || COALESCE(notes, ''::text)) || ' '::text) || (COALESCE(holder_name, ''::character varying))::text) || ' '::text) || (COALESCE(document_number, ''::character varying))::text))) WHERE (deleted_at IS NULL);
+CREATE INDEX idx_ud_source_doc ON public.user_documents USING btree (source_document_id) WHERE (source_document_id IS NOT NULL);
+CREATE INDEX idx_ud_template ON public.user_documents USING btree (template_code) WHERE (template_code IS NOT NULL);
+CREATE INDEX idx_ud_user_active ON public.user_documents USING btree (user_id, created_at DESC) WHERE (((status)::text = 'active'::text) AND (deleted_at IS NULL));
+CREATE INDEX idx_ud_user_category ON public.user_documents USING btree (user_id, document_category) WHERE (((status)::text = 'active'::text) AND (deleted_at IS NULL));
+CREATE INDEX idx_ud_user_source ON public.user_documents USING btree (user_id, source) WHERE (deleted_at IS NULL);
+CREATE INDEX idx_uda_trigger ON public.user_document_alerts USING btree (trigger_date) WHERE ((is_actioned = false) AND (is_dismissed = false));
+CREATE INDEX idx_uda_user_active ON public.user_document_alerts USING btree (user_id, is_dismissed, is_read) WHERE (is_dismissed = false);
+CREATE INDEX idx_udal_doc ON public.user_document_access_log USING btree (user_document_id, created_at DESC);
+CREATE INDEX idx_udal_user ON public.user_document_access_log USING btree (accessed_by, created_at DESC);
+CREATE INDEX idx_udwt_doc ON public.user_document_workflow_tags USING btree (user_document_id);
+CREATE INDEX idx_udwt_workflow ON public.user_document_workflow_tags USING btree (workflow_code);
+CREATE INDEX idx_uploaded_files_document_subtype ON public.uploaded_files USING btree (document_subtype) WHERE (document_subtype IS NOT NULL);
+CREATE INDEX idx_uploaded_files_document_type ON public.uploaded_files USING btree (document_type) WHERE (document_type IS NOT NULL);
+CREATE INDEX idx_uploaded_files_extracted_data ON public.uploaded_files USING gin (extracted_data) WHERE (extracted_data IS NOT NULL);
+CREATE INDEX idx_uploaded_files_extraction_status ON public.uploaded_files USING btree (extraction_status);
+CREATE INDEX idx_uploaded_files_form_mapping ON public.uploaded_files USING gin (form_mapping) WHERE (form_mapping IS NOT NULL);
+CREATE INDEX idx_uploaded_files_ocr_status ON public.uploaded_files USING btree (ocr_status) WHERE (requires_ocr = true);
+CREATE INDEX idx_uploaded_files_processing_times ON public.uploaded_files USING btree (processing_started_at, processing_completed_at) WHERE (processing_completed_at IS NOT NULL);
+CREATE INDEX idx_uploaded_files_tax_declaration_id ON public.uploaded_files USING btree (tax_declaration_id) WHERE (tax_declaration_id IS NOT NULL);
+CREATE INDEX idx_uploaded_files_user_id ON public.uploaded_files USING btree (user_id);
+CREATE INDEX idx_uploaded_files_user_statuses ON public.uploaded_files USING btree (user_id, extraction_status, validation_status);
+CREATE INDEX idx_user_company_roles_company_role ON public.user_company_roles USING btree (company_id, role);
+CREATE INDEX idx_user_company_roles_role ON public.user_company_roles USING btree (role);
+CREATE UNIQUE INDEX idx_user_documents_dedup ON public.user_documents USING btree (user_id, file_hash) WHERE (((status)::text = 'active'::text) AND (deleted_at IS NULL));
+CREATE INDEX idx_user_permissions_expires ON public.user_permissions USING btree (expires_at) WHERE (expires_at IS NOT NULL);
+CREATE INDEX idx_user_permissions_permission ON public.user_permissions USING btree (permission_id);
+CREATE INDEX idx_user_permissions_scope ON public.user_permissions USING gin (scope) WHERE (scope IS NOT NULL);
+CREATE INDEX idx_user_permissions_user ON public.user_permissions USING btree (user_id);
+CREATE INDEX idx_users_city ON public.users USING btree (city) WHERE (city IS NOT NULL);
+CREATE INDEX idx_users_department_id ON public.users USING btree (department_id) WHERE (department_id IS NOT NULL);
+CREATE INDEX idx_users_device_push_token ON public.users USING btree (device_push_token) WHERE (device_push_token IS NOT NULL);
+CREATE UNIQUE INDEX idx_users_document_type_number ON public.users USING btree (document_type, document_number) WHERE ((document_number IS NOT NULL) AND (status <> 'deactivated'::user_status_enum));
+CREATE INDEX idx_users_email ON public.users USING btree (email) WHERE (status <> 'deactivated'::user_status_enum);
+CREATE INDEX idx_users_email_verification ON public.users USING btree (email_verification_code) WHERE (email_verification_code IS NOT NULL);
+CREATE INDEX idx_users_email_verification_code ON public.users USING btree (email_verification_code) WHERE (email_verification_code IS NOT NULL);
+CREATE INDEX idx_users_email_verified ON public.users USING btree (email_verified) WHERE (email_verified = true);
+CREATE INDEX idx_users_full_name_trgm ON public.users USING gin (full_name gin_trgm_ops);
+CREATE INDEX idx_users_locked_until ON public.users USING btree (locked_until) WHERE (locked_until IS NOT NULL);
+CREATE INDEX idx_users_matricule ON public.users USING btree (matricule) WHERE (matricule IS NOT NULL);
+CREATE INDEX idx_users_password_reset_token ON public.users USING btree (password_reset_token) WHERE (password_reset_token IS NOT NULL);
+CREATE INDEX idx_users_phone_number ON public.users USING btree (phone_number) WHERE (phone_number IS NOT NULL);
+CREATE INDEX idx_users_role ON public.users USING btree (role) WHERE (status = 'active'::user_status_enum);
+CREATE INDEX idx_users_role_id ON public.users USING btree (role_id) WHERE (role_id IS NOT NULL);
+CREATE INDEX idx_users_specializations ON public.users USING gin (specializations);
+CREATE INDEX idx_users_status ON public.users USING btree (status);
+CREATE INDEX idx_users_supervisor_id ON public.users USING btree (supervisor_id) WHERE (supervisor_id IS NOT NULL);
+CREATE INDEX idx_ussd_configs_active ON public.ussd_configurations USING btree (is_active);
+CREATE INDEX idx_ussd_configs_operator ON public.ussd_configurations USING btree (operator_code);
+CREATE INDEX idx_verificacion_data_gin ON public.verificacion_funcionario USING gin (verification_data);
+CREATE INDEX idx_verificacion_data_matricula ON public.verificacion_funcionario USING btree (((verification_data ->> 'matricula'::text)));
+CREATE INDEX idx_verificacion_func_created ON public.verificacion_funcionario USING btree (created_at DESC);
+CREATE INDEX idx_verificacion_func_matricula ON public.verificacion_funcionario USING btree (matricula);
+CREATE INDEX idx_verificacion_func_pending ON public.verificacion_funcionario USING btree (user_id) WHERE ((status)::text = 'pendiente'::text);
+CREATE INDEX idx_verificacion_func_status ON public.verificacion_funcionario USING btree (status);
+CREATE INDEX idx_verificacion_func_user ON public.verificacion_funcionario USING btree (user_id);
+CREATE INDEX idx_vi_blind_index ON public.verified_identifiers USING btree (blind_index);
+CREATE INDEX idx_vi_blind_type_active ON public.verified_identifiers USING btree (blind_index, identifier_type) WHERE (is_active = true);
+CREATE INDEX idx_vi_expires ON public.verified_identifiers USING btree (expires_at) WHERE ((expires_at IS NOT NULL) AND (is_active = true));
+CREATE INDEX idx_vi_request ON public.verified_identifiers USING btree (verification_request_id) WHERE (verification_request_id IS NOT NULL);
+CREATE INDEX idx_vi_source ON public.verified_identifiers USING btree (source);
+CREATE INDEX idx_vi_type ON public.verified_identifiers USING btree (identifier_type);
+CREATE INDEX idx_vi_user ON public.verified_identifiers USING btree (user_id) WHERE (user_id IS NOT NULL);
+CREATE INDEX idx_vi_verified_at ON public.verified_identifiers USING btree (verified_at DESC);
+CREATE INDEX idx_via_blind_index ON public.verified_identifiers_audit USING btree (blind_index);
+CREATE INDEX idx_via_created ON public.verified_identifiers_audit USING btree (created_at DESC);
+CREATE INDEX idx_via_identifier_id ON public.verified_identifiers_audit USING btree (identifier_id) WHERE (identifier_id IS NOT NULL);
+CREATE INDEX idx_via_operation ON public.verified_identifiers_audit USING btree (operation);
+CREATE INDEX idx_via_performed_by ON public.verified_identifiers_audit USING btree (performed_by) WHERE (performed_by IS NOT NULL);
+CREATE INDEX idx_vq_pending ON public.verification_queue USING btree (next_retry_at) WHERE (((status)::text = ANY ((ARRAY['pending'::character varying, 'failed'::character varying])::text[])) AND (retry_count < max_retries));
+CREATE INDEX idx_vq_request ON public.verification_queue USING btree (service_request_id);
+CREATE INDEX idx_wdr_active ON public.workflow_document_requirements USING btree (workflow_code, is_active) WHERE (is_active = true);
+CREATE INDEX idx_wdr_condition_type ON public.workflow_document_requirements USING btree (condition_type);
+CREATE INDEX idx_wdr_display_order ON public.workflow_document_requirements USING btree (workflow_code, display_order);
+CREATE INDEX idx_wdr_document_code ON public.workflow_document_requirements USING btree (document_code);
+CREATE INDEX idx_wdr_workflow_code ON public.workflow_document_requirements USING btree (workflow_code);
+CREATE INDEX idx_webhook_configs_active ON public.webhook_configurations USING btree (is_active);
+CREATE INDEX idx_webhook_configs_type ON public.webhook_configurations USING btree (webhook_type);
+CREATE INDEX idx_webhook_logs_created_at ON public.webhook_logs USING btree (created_at);
+CREATE INDEX idx_webhook_logs_webhook_id ON public.webhook_logs USING btree (webhook_id);
+CREATE INDEX idx_workflow_display_config_active ON public.workflow_display_config USING btree (is_active) WHERE (is_active = true);
+CREATE UNIQUE INDEX idx_workflow_display_config_code ON public.workflow_display_config USING btree (workflow_code) WHERE (is_active = true);
+CREATE INDEX idx_workflow_menu_mapping_active ON public.workflow_menu_mapping USING btree (is_active) WHERE (is_active = true);
+CREATE UNIQUE INDEX idx_workflow_menu_mapping_pattern ON public.workflow_menu_mapping USING btree (workflow_pattern);
+CREATE INDEX idx_workflows_active ON public.workflows USING btree (is_active) WHERE (is_active = true);
+CREATE INDEX idx_workflows_category ON public.workflows USING btree (category);
+CREATE INDEX idx_workflows_entity ON public.workflows USING btree (entity_code);
+CREATE INDEX idx_workflows_is_parent ON public.workflows USING btree (is_parent) WHERE (is_parent = true);
+CREATE INDEX idx_workflows_parent ON public.workflows USING btree (parent_workflow_code);
+CREATE INDEX idx_workflows_tags ON public.workflows USING gin (tags);
+CREATE INDEX idx_workflows_type ON public.workflows USING btree (workflow_type);
+CREATE INDEX idx_wsc_active ON public.workflow_supplement_config USING btree (workflow_code, is_active) WHERE (is_active = true);
+CREATE INDEX idx_wsc_workflow ON public.workflow_supplement_config USING btree (workflow_code);
+CREATE INDEX idx_wt_lookup ON public.workflow_tariffs USING btree (workflow_code, solicitud_type, is_active);
+CREATE INDEX idx_wt_tariff_type ON public.workflow_tariffs USING btree (tariff_type);
+CREATE UNIQUE INDEX idx_wt_unique_active ON public.workflow_tariffs USING btree (workflow_code, solicitud_type) WHERE ((is_active = true) AND (effective_to IS NULL));
+CREATE INDEX idx_wt_workflow_code ON public.workflow_tariffs USING btree (workflow_code);
+CREATE INDEX permission_audit_log_archive_changed_at_idx ON public.permission_audit_log_archive USING btree (changed_at);
+CREATE INDEX permission_audit_log_archive_permission_id_idx ON public.permission_audit_log_archive USING btree (permission_id);
+CREATE INDEX permission_audit_log_archive_table_name_idx ON public.permission_audit_log_archive USING btree (table_name);
+CREATE INDEX permission_audit_log_archive_user_id_idx ON public.permission_audit_log_archive USING btree (user_id);
+CREATE UNIQUE INDEX unique_slot_v2 ON public.appointment_slot_configs USING btree (entity_location_id, day_of_week, start_time);
+
 -- ---------- 12. Triggers ----------
 CREATE TRIGGER fiscal_services_search_vector_trigger BEFORE INSERT OR UPDATE OF name_es, description_es ON public.fiscal_services FOR EACH ROW EXECUTE FUNCTION fiscal_services_search_vector_update();
 CREATE TRIGGER on_declaration_generic_amount_adjusted AFTER UPDATE ON public.declaration_other_details FOR EACH ROW WHEN ((new.adjusted_amount IS NOT NULL)) EXECUTE FUNCTION trigger_log_amount_adjustment_generic();
@@ -9714,7 +9655,521 @@ CREATE TRIGGER trigger_update_users BEFORE UPDATE ON public.users FOR EACH ROW E
 CREATE TRIGGER trigger_validate_montants BEFORE INSERT OR UPDATE ON public.fiscal_service_data FOR EACH ROW EXECUTE FUNCTION validate_fiscal_service_montants();
 CREATE TRIGGER update_retencion_details_updated_at BEFORE UPDATE ON public.declaration_retencion_details FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
--- ---------- 13. Views ----------
+-- ---------- 13. Views and materialized views (dependency order) ----------
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."categories_with_services" AS
+ SELECT c.id,
+    c.category_code,
+    c.name_es,
+    c.description_es,
+    c.icon,
+    c.color,
+    c.ministry_id,
+    c.sector_id,
+    m.name_es AS ministry_name,
+    s.name_es AS sector_name,
+    count(fs.id)::integer AS service_count,
+    now() AS last_updated
+   FROM categories c
+     LEFT JOIN ministries m ON c.ministry_id = m.id
+     LEFT JOIN sectors s ON c.sector_id = s.id
+     LEFT JOIN fiscal_services fs ON fs.category_id = c.id AND fs.status = 'active'::service_status_enum
+  WHERE c.is_active = true
+  GROUP BY c.id, c.category_code, c.name_es, c.description_es, c.icon, c.color, c.ministry_id, c.sector_id, m.name_es, s.name_es
+  ORDER BY (count(fs.id)::integer) DESC, c.name_es
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."effective_permissions_mv" AS
+ WITH RECURSIVE role_chain AS (
+         SELECT u.id AS user_id,
+            r.id AS role_id,
+            r.parent_role_id
+           FROM users u
+             JOIN roles r ON r.id = u.role_id
+          WHERE u.status <> 'deactivated'::user_status_enum
+        UNION ALL
+         SELECT rc.user_id,
+            parent.id AS role_id,
+            parent.parent_role_id
+           FROM roles parent
+             JOIN role_chain rc ON rc.parent_role_id = parent.id
+        ), role_perms AS (
+         SELECT DISTINCT rc.user_id,
+            p.name AS permission_name
+           FROM role_chain rc
+             JOIN role_permissions rp ON rp.role_id = rc.role_id AND rp.granted = true
+             JOIN permissions p ON p.id = rp.permission_id
+        ), user_denies AS (
+         SELECT up.user_id,
+            p.name AS permission_name
+           FROM user_permissions up
+             JOIN permissions p ON p.id = up.permission_id
+          WHERE up.granted = false AND (up.expires_at IS NULL OR up.expires_at >= now())
+        ), user_grants AS (
+         SELECT up.user_id,
+            p.name AS permission_name
+           FROM user_permissions up
+             JOIN permissions p ON p.id = up.permission_id
+          WHERE up.granted = true AND (up.expires_at IS NULL OR up.expires_at >= now())
+        )
+ SELECT role_perms.user_id,
+    role_perms.permission_name
+   FROM role_perms
+  WHERE NOT ((role_perms.user_id, role_perms.permission_name::text) IN ( SELECT user_denies.user_id,
+            user_denies.permission_name
+           FROM user_denies))
+UNION
+ SELECT user_grants.user_id,
+    user_grants.permission_name
+   FROM user_grants
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."homepage_stats" AS
+ SELECT ( SELECT count(*)::integer AS count
+           FROM fiscal_services
+          WHERE fiscal_services.status = 'active'::service_status_enum) AS total_services,
+    ( SELECT count(*)::integer AS count
+           FROM ministries
+          WHERE ministries.is_active = true) AS total_ministries,
+    ( SELECT count(*)::integer AS count
+           FROM categories
+          WHERE categories.is_active = true) AS total_categories,
+    ( SELECT count(*)::integer AS count
+           FROM sectors
+          WHERE sectors.is_active = true) AS total_sectors,
+    now() AS last_updated
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."ministries_with_stats" AS
+ SELECT m.id,
+    m.ministry_code,
+    m.name_es,
+    m.description_es,
+    m.website_url,
+    m.is_active,
+    count(DISTINCT c.id)::integer AS categories_count,
+    count(DISTINCT fs.id)::integer AS services_count,
+    now() AS last_updated
+   FROM ministries m
+     LEFT JOIN categories c ON c.ministry_id = m.id AND c.is_active = true
+     LEFT JOIN fiscal_services fs ON fs.category_id = c.id AND fs.status = 'active'::service_status_enum
+  WHERE m.is_active = true
+  GROUP BY m.id, m.ministry_code, m.name_es, m.description_es, m.website_url, m.is_active
+  ORDER BY (count(DISTINCT fs.id)::integer) DESC, m.name_es
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_agent_daily_workload" AS
+ SELECT pva.created_at::date AS report_date,
+    pva.agent_profile_id,
+    u.full_name AS agent_name,
+    count(*) FILTER (WHERE pva.action = 'approve'::agent_action_type) AS approved,
+    count(*) FILTER (WHERE pva.action = 'reject'::agent_action_type) AS rejected,
+    count(*) AS total_actions,
+    avg(pva.action_duration_seconds) FILTER (WHERE pva.action_duration_seconds IS NOT NULL) AS avg_duration_seconds,
+    min(pva.action_duration_seconds) FILTER (WHERE pva.action_duration_seconds IS NOT NULL) AS min_duration_seconds,
+    max(pva.action_duration_seconds) FILTER (WHERE pva.action_duration_seconds IS NOT NULL) AS max_duration_seconds,
+    percentile_cont(0.5::double precision) WITHIN GROUP (ORDER BY (pva.action_duration_seconds::double precision)) FILTER (WHERE pva.action_duration_seconds IS NOT NULL) AS p50_duration_seconds
+   FROM payment_validation_audit pva
+     JOIN agent_profiles ap ON ap.id = pva.agent_profile_id
+     JOIN users u ON u.id = ap.user_id
+  WHERE pva.action = ANY (ARRAY['approve'::agent_action_type, 'reject'::agent_action_type])
+  GROUP BY (pva.created_at::date), pva.agent_profile_id, u.full_name
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_company_analytics" AS
+ SELECT 1 AS id,
+    ( SELECT COALESCE(jsonb_agg(row_to_json(sub.*)::jsonb ORDER BY sub.zone_code, sub.regime), '[]'::jsonb) AS "coalesce"
+           FROM ( SELECT cz.zone_code,
+                    cz.name_es AS zone_name,
+                    c.regimen_fiscal AS regime,
+                    count(*) AS count,
+                    COALESCE(sum(cl.total_amount), 0::numeric) AS total_amount,
+                    COALESCE(sum(cl.amount_paid), 0::numeric) AS paid_amount,
+                    COALESCE(sum(cl.total_amount - cl.amount_paid), 0::numeric) AS debt
+                   FROM companies c
+                     LEFT JOIN commerce_zones cz ON c.zone_id = cz.id
+                     LEFT JOIN commercial_licenses cl ON cl.company_id = c.id AND cl.fiscal_year = EXTRACT(year FROM now())::integer
+                  WHERE c.is_active = true
+                  GROUP BY cz.zone_code, cz.name_es, c.regimen_fiscal) sub) AS by_zone_regime,
+    ( SELECT COALESCE(jsonb_agg(row_to_json(sub.*)::jsonb ORDER BY sub.count DESC), '[]'::jsonb) AS "coalesce"
+           FROM ( SELECT c.forma_juridica,
+                    count(*) AS count,
+                    count(cl.id) AS with_license,
+                    COALESCE(sum(cl.total_amount), 0::numeric) AS total_amount
+                   FROM companies c
+                     LEFT JOIN commercial_licenses cl ON cl.company_id = c.id AND cl.fiscal_year = EXTRACT(year FROM now())::integer
+                  WHERE c.is_active = true AND c.forma_juridica IS NOT NULL
+                  GROUP BY c.forma_juridica) sub) AS by_forma_juridica,
+    ( SELECT COALESCE(jsonb_agg(row_to_json(sub.*)::jsonb ORDER BY sub.companies DESC), '[]'::jsonb) AS "coalesce"
+           FROM ( SELECT ct.name AS city_name,
+                    ct.provincia,
+                    cz.zone_code,
+                    count(c.id) AS companies,
+                    count(cl.id) AS licenses,
+                    COALESCE(sum(cl.total_amount - cl.amount_paid), 0::numeric) AS debt,
+                        CASE
+                            WHEN COALESCE(sum(cl.total_amount), 0::numeric) > 0::numeric THEN round(sum(cl.amount_paid) * 100.0 / sum(cl.total_amount), 1)
+                            ELSE 0::numeric
+                        END AS recovery_pct
+                   FROM companies c
+                     JOIN cities ct ON c.city_id = ct.id
+                     LEFT JOIN commerce_zones cz ON c.zone_id = cz.id
+                     LEFT JOIN commercial_licenses cl ON cl.company_id = c.id AND cl.fiscal_year = EXTRACT(year FROM now())::integer
+                  WHERE c.is_active = true
+                  GROUP BY ct.name, ct.provincia, cz.zone_code) sub) AS by_city,
+    ( SELECT COALESCE(jsonb_agg(row_to_json(sub.*)::jsonb ORDER BY sub.total_amount DESC), '[]'::jsonb) AS "coalesce"
+           FROM ( SELECT lo.fee_type,
+                    count(DISTINCT cl.company_id) AS companies,
+                    count(lo.id) AS obligations,
+                    COALESCE(sum(lo.amount), 0::numeric) AS total_amount,
+                    COALESCE(sum(lo.amount) FILTER (WHERE lo.status::text = 'paid'::text), 0::numeric) AS paid,
+                    COALESCE(sum(lo.amount) FILTER (WHERE lo.status::text = 'overdue'::text), 0::numeric) AS overdue,
+                    COALESCE(sum(lo.penalty_amount), 0::numeric) AS penalties
+                   FROM license_obligations lo
+                     JOIN commercial_licenses cl ON lo.license_id = cl.id
+                  WHERE cl.fiscal_year = EXTRACT(year FROM now())::integer
+                  GROUP BY lo.fee_type) sub) AS debt_by_fee_type,
+    ( SELECT COALESCE(jsonb_agg(row_to_json(sub.*)::jsonb ORDER BY sub.debt DESC), '[]'::jsonb) AS "coalesce"
+           FROM ( SELECT c.id,
+                    c.legal_name,
+                    c.nif,
+                    c.registration_number,
+                    c.regimen_fiscal,
+                    cz.zone_code,
+                    sum(cl.total_amount - cl.amount_paid) AS debt,
+                    sum(cl.total_amount) AS total_amount,
+                        CASE
+                            WHEN sum(cl.total_amount) > 0::numeric THEN round(sum(cl.amount_paid) * 100.0 / sum(cl.total_amount), 1)
+                            ELSE 0::numeric
+                        END AS recovery_pct
+                   FROM companies c
+                     JOIN commercial_licenses cl ON cl.company_id = c.id
+                     LEFT JOIN commerce_zones cz ON c.zone_id = cz.id
+                  WHERE cl.fiscal_year = EXTRACT(year FROM now())::integer AND (cl.total_amount - cl.amount_paid) > 0::numeric
+                  GROUP BY c.id, c.legal_name, c.nif, c.registration_number, c.regimen_fiscal, cz.zone_code
+                  ORDER BY (sum(cl.total_amount - cl.amount_paid)) DESC
+                 LIMIT 10) sub) AS top_debtors,
+    ( SELECT COALESCE(jsonb_agg(row_to_json(sub.*)::jsonb ORDER BY sub.month), '[]'::jsonb) AS "coalesce"
+           FROM ( SELECT to_char(companies.created_at, 'YYYY-MM'::text) AS month,
+                    count(*) AS created,
+                    count(*) FILTER (WHERE companies.regimen_fiscal::text = 'bundle'::text) AS bundle,
+                    count(*) FILTER (WHERE companies.regimen_fiscal::text = 'declarativo'::text) AS declarativo,
+                    count(*) FILTER (WHERE companies.is_verified) AS verified
+                   FROM companies
+                  WHERE companies.created_at >= (now() - '1 year'::interval)
+                  GROUP BY (to_char(companies.created_at, 'YYYY-MM'::text))) sub) AS monthly_trend,
+    now() AS refreshed_at
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_company_global_stats" AS
+ SELECT count(*) AS total_companies,
+    count(*) FILTER (WHERE is_active) AS active_companies,
+    count(*) FILTER (WHERE is_verified) AS verified_companies,
+    count(*) FILTER (WHERE NOT is_active) AS inactive_companies,
+    count(*) FILTER (WHERE regimen_fiscal::text = 'bundle'::text) AS bundle_count,
+    count(*) FILTER (WHERE regimen_fiscal::text = 'declarativo'::text) AS declarativo_count,
+    count(*) FILTER (WHERE regimen_fiscal::text = 'exento'::text) AS exento_count,
+    count(*) FILTER (WHERE regimen_fiscal::text = 'pendiente'::text) AS pendiente_count,
+    count(*) FILTER (WHERE nif IS NOT NULL) AS with_nif,
+    count(*) FILTER (WHERE registration_number IS NOT NULL) AS with_reg_number,
+    count(*) FILTER (WHERE zone_id IS NOT NULL) AS with_zone,
+    count(*) FILTER (WHERE nif IS NULL AND registration_number IS NULL) AS missing_identifier,
+    ( SELECT count(*) AS count
+           FROM commercial_licenses
+          WHERE commercial_licenses.status::text = ANY (ARRAY['open'::character varying, 'partial'::character varying]::text[])) AS active_licenses,
+    COALESCE(( SELECT sum(commercial_licenses.total_amount) AS sum
+           FROM commercial_licenses), 0::numeric) AS total_obligations_amount,
+    COALESCE(( SELECT sum(commercial_licenses.amount_paid) AS sum
+           FROM commercial_licenses), 0::numeric) AS total_paid_amount,
+    COALESCE(( SELECT sum(commercial_licenses.total_amount - commercial_licenses.amount_paid) AS sum
+           FROM commercial_licenses
+          WHERE commercial_licenses.total_amount > commercial_licenses.amount_paid), 0::numeric) AS total_debt,
+        CASE
+            WHEN COALESCE(( SELECT sum(commercial_licenses.total_amount) AS sum
+               FROM commercial_licenses), 0::numeric) > 0::numeric THEN round(COALESCE(( SELECT sum(commercial_licenses.amount_paid) AS sum
+               FROM commercial_licenses), 0::numeric) * 100.0 / COALESCE(( SELECT sum(commercial_licenses.total_amount) AS sum
+               FROM commercial_licenses), 1::numeric), 1)
+            ELSE 0::numeric
+        END AS recovery_rate_pct,
+    now() AS refreshed_at
+   FROM companies
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_company_stats_by_zone" AS
+ SELECT cz.id AS zone_id,
+    cz.zone_code,
+    cz.zone_tier,
+    cz.name_es AS zone_name,
+    count(c.id) AS total_companies,
+    count(c.id) FILTER (WHERE c.is_active) AS active_companies,
+    count(c.id) FILTER (WHERE c.is_verified) AS verified_companies,
+    count(c.id) FILTER (WHERE NOT c.is_active) AS inactive_companies,
+    count(c.id) FILTER (WHERE c.is_active AND NOT c.is_verified) AS pending_verification,
+    count(c.id) FILTER (WHERE c.regimen_fiscal::text = 'bundle'::text) AS bundle_count,
+    count(c.id) FILTER (WHERE c.regimen_fiscal::text = 'declarativo'::text) AS declarativo_count,
+    count(c.id) FILTER (WHERE c.regimen_fiscal::text = 'exento'::text) AS exento_count,
+    count(c.id) FILTER (WHERE c.regimen_fiscal::text = 'pendiente'::text) AS pendiente_count,
+    count(c.id) FILTER (WHERE c.nif IS NOT NULL) AS with_nif,
+    count(c.id) FILTER (WHERE c.registration_number IS NOT NULL) AS with_reg_number,
+    count(c.id) FILTER (WHERE c.zone_id IS NOT NULL) AS with_zone,
+    count(c.id) FILTER (WHERE c.nif IS NULL AND c.registration_number IS NULL) AS missing_identifier,
+    count(DISTINCT cl.id) AS active_licenses,
+    COALESCE(sum(cl.total_amount), 0::numeric) AS total_obligations_amount,
+    COALESCE(sum(cl.amount_paid), 0::numeric) AS total_paid_amount,
+    COALESCE(sum(cl.total_amount) - sum(cl.amount_paid), 0::numeric) AS total_debt,
+        CASE
+            WHEN COALESCE(sum(cl.total_amount), 0::numeric) > 0::numeric THEN round(COALESCE(sum(cl.amount_paid), 0::numeric) * 100.0 / sum(cl.total_amount), 1)
+            ELSE 0::numeric
+        END AS recovery_rate_pct,
+    now() AS refreshed_at
+   FROM commerce_zones cz
+     LEFT JOIN companies c ON c.zone_id = cz.id
+     LEFT JOIN commercial_licenses cl ON cl.company_id = c.id
+  GROUP BY cz.id, cz.zone_code, cz.zone_tier, cz.name_es
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_fiscal_services_catalog" AS
+ SELECT fs.id,
+    fs.service_code,
+    fs.name_es,
+    fs.description_es,
+    fs.service_type,
+    fs.calculation_method,
+    fs.status,
+    fs.tasa_expedicion,
+    fs.tasa_renovacion,
+    fs.processing_time_days,
+    fs.priority,
+    fs.complexity_level,
+    fs.validity_period_months,
+    fs.parent_service_id,
+    fs.view_count,
+    fs.calculation_count,
+    fs.payment_count,
+    fs.favorite_count,
+    fs.created_at,
+    fs.updated_at,
+    c.id AS category_id,
+    c.category_code,
+    c.name_es AS category_name,
+    s.id AS sector_id,
+    s.sector_code,
+    s.name_es AS sector_name,
+    m.id AS ministry_id,
+    m.ministry_code,
+    m.name_es AS ministry_name
+   FROM fiscal_services fs
+     JOIN categories c ON fs.category_id = c.id
+     LEFT JOIN sectors s ON c.sector_id = s.id
+     LEFT JOIN ministries m ON s.ministry_id = m.id
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_inspection_zone_analytics" AS
+ SELECT fi.entity_id,
+    fi.zone_id,
+    cz.zone_code,
+    cz.name_es AS zone_name,
+    cz.zone_tier,
+    date_trunc('week'::text, fi.inspection_date::timestamp with time zone)::date AS week_start,
+    count(*)::integer AS inspections,
+    count(*) FILTER (WHERE fi.result::text = 'conforme'::text)::integer AS conforme,
+    count(*) FILTER (WHERE fi.result::text = 'non_conforme'::text)::integer AS non_conforme,
+    count(*) FILTER (WHERE fi.payment_collected = true)::integer AS collections,
+    COALESCE(sum(fi.payment_amount) FILTER (WHERE fi.payment_collected = true), 0::numeric)::numeric(15,2) AS collected_amount,
+    count(*) FILTER (WHERE fi.mise_en_demeure_issued = true)::integer AS med_count,
+    count(*) FILTER (WHERE fi.seal_applied = true)::integer AS seal_count,
+    count(DISTINCT fi.agent_id)::integer AS agents_active,
+    round(avg(fi.duration_minutes) FILTER (WHERE fi.duration_minutes IS NOT NULL), 1) AS avg_duration_minutes,
+        CASE
+            WHEN count(*) > 0 THEN round(100.0 * count(*) FILTER (WHERE fi.result::text = 'conforme'::text)::numeric / count(*)::numeric, 1)
+            ELSE 0::numeric
+        END AS conformity_rate,
+        CASE
+            WHEN count(*) > 0 THEN round(100.0 * count(*) FILTER (WHERE fi.payment_collected = true)::numeric / count(*)::numeric, 1)
+            ELSE 0::numeric
+        END AS collection_rate
+   FROM field_inspections fi
+     LEFT JOIN commerce_zones cz ON cz.id = fi.zone_id
+  WHERE fi.status::text <> 'cancelled'::text
+  GROUP BY fi.entity_id, fi.zone_id, cz.zone_code, cz.name_es, cz.zone_tier, (date_trunc('week'::text, fi.inspection_date::timestamp with time zone)::date)
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_obligation_stats_by_ministry" AS
+ SELECT lo.ministry_id,
+    lo.fee_type,
+    cz.id AS zone_id,
+    cz.zone_code,
+    count(DISTINCT cl.company_id) AS companies_count,
+    count(lo.id) AS obligations_count,
+    count(lo.id) FILTER (WHERE lo.status::text = 'paid'::text) AS paid_count,
+    count(lo.id) FILTER (WHERE lo.status::text = 'pending'::text) AS pending_count,
+    count(lo.id) FILTER (WHERE lo.status::text = 'overdue'::text) AS overdue_count,
+    COALESCE(sum(lo.amount), 0::numeric) AS total_amount,
+    COALESCE(sum(lo.amount) FILTER (WHERE lo.status::text = 'paid'::text), 0::numeric) AS paid_amount,
+    COALESCE(sum(lo.amount) FILTER (WHERE lo.status::text = 'overdue'::text), 0::numeric) AS overdue_amount,
+    COALESCE(sum(lo.penalty_amount), 0::numeric) AS total_penalties,
+        CASE
+            WHEN COALESCE(sum(lo.amount), 0::numeric) > 0::numeric THEN round(COALESCE(sum(lo.amount) FILTER (WHERE lo.status::text = 'paid'::text), 0::numeric) * 100.0 / sum(lo.amount), 1)
+            ELSE 0::numeric
+        END AS recovery_rate_pct,
+    now() AS refreshed_at
+   FROM license_obligations lo
+     JOIN commercial_licenses cl ON lo.license_id = cl.id
+     JOIN companies c ON cl.company_id = c.id
+     LEFT JOIN commerce_zones cz ON c.zone_id = cz.id
+  WHERE cl.fiscal_year = EXTRACT(year FROM now())::integer
+  GROUP BY lo.ministry_id, lo.fee_type, cz.id, cz.zone_code
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_reconciliation_stats" AS
+ SELECT date(created_at) AS report_date,
+    bank_code,
+    count(*) AS total_transactions,
+    count(*) FILTER (WHERE status::text = 'reconciled'::text) AS reconciled_count,
+    count(*) FILTER (WHERE status::text = 'unreconciled'::text) AS unreconciled_count,
+    count(*) FILTER (WHERE status::text = 'failed'::text) AS failed_count,
+    sum(amount) AS total_amount,
+    sum(amount) FILTER (WHERE status::text = 'reconciled'::text) AS reconciled_amount,
+    sum(amount) FILTER (WHERE status::text = 'unreconciled'::text) AS unreconciled_amount,
+        CASE
+            WHEN count(*) > 0 THEN round(count(*) FILTER (WHERE status::text = 'reconciled'::text)::numeric / count(*)::numeric * 100::numeric, 2)
+            ELSE 0::numeric
+        END AS reconciliation_rate,
+    avg(EXTRACT(epoch FROM reconciled_at - created_at) / 3600::numeric) FILTER (WHERE reconciled_at IS NOT NULL) AS avg_reconciliation_hours
+   FROM bank_transactions bt
+  WHERE created_at >= (CURRENT_DATE - '90 days'::interval)
+  GROUP BY (date(created_at)), bank_code
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_request_telemetry_hourly" AS
+ SELECT date_trunc('hour'::text, "timestamp") AS hour,
+    geo_country,
+    device_type,
+    user_role,
+    method,
+    sum(100.0 / sampled_pct)::bigint AS request_count_est,
+    count(*) AS request_count_raw,
+    count(DISTINCT ip_address) AS unique_ips,
+    count(DISTINCT user_id) FILTER (WHERE user_id IS NOT NULL) AS unique_users,
+    sum((status_code >= 400)::integer) AS error_count,
+    sum((status_code >= 500)::integer) AS server_error_count,
+    sum(is_bot::integer) AS bot_count,
+    sum(is_suspicious::integer) AS suspicious_count,
+    percentile_cont(0.50::double precision) WITHIN GROUP (ORDER BY (latency_ms::double precision)) AS p50_latency_ms,
+    percentile_cont(0.95::double precision) WITHIN GROUP (ORDER BY (latency_ms::double precision)) AS p95_latency_ms,
+    percentile_cont(0.99::double precision) WITHIN GROUP (ORDER BY (latency_ms::double precision)) AS p99_latency_ms,
+    sum(response_bytes) AS total_response_bytes
+   FROM request_telemetry
+  WHERE "timestamp" > (now() - '90 days'::interval)
+  GROUP BY (date_trunc('hour'::text, "timestamp")), geo_country, device_type, user_role, method
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_services_translated" AS
+ SELECT fs.id,
+    fs.service_code,
+    fs.name_es,
+    fs.description_es,
+    fs.service_type,
+    fs.status,
+    fs.category_id,
+    fs.tasa_expedicion,
+    fs.tasa_renovacion,
+    fs.processing_time_days,
+    fs.calculation_method,
+    fs.view_count,
+    fs.calculation_count,
+    c.category_code,
+    c.name_es AS category_name_es,
+    s.sector_code,
+    s.name_es AS sector_name_es,
+    m.id AS ministry_id,
+    m.ministry_code,
+    m.name_es AS ministry_name_es,
+    et_name_fr.translation_text AS name_fr,
+    et_desc_fr.translation_text AS description_fr,
+    et_cat_fr.translation_text AS category_name_fr,
+    et_sec_fr.translation_text AS sector_name_fr,
+    et_min_fr.translation_text AS ministry_name_fr,
+    et_name_en.translation_text AS name_en,
+    et_desc_en.translation_text AS description_en,
+    et_cat_en.translation_text AS category_name_en,
+    et_sec_en.translation_text AS sector_name_en,
+    et_min_en.translation_text AS ministry_name_en
+   FROM fiscal_services fs
+     LEFT JOIN categories c ON fs.category_id = c.id
+     LEFT JOIN sectors s ON c.sector_id = s.id
+     LEFT JOIN ministries m ON s.ministry_id = m.id
+     LEFT JOIN entity_translations et_name_fr ON et_name_fr.entity_type = 'service'::translatable_entity_type AND et_name_fr.entity_code::text = fs.service_code::text AND et_name_fr.field_name::text = 'name'::text AND et_name_fr.language_code::text = 'fr'::text
+     LEFT JOIN entity_translations et_desc_fr ON et_desc_fr.entity_type = 'service'::translatable_entity_type AND et_desc_fr.entity_code::text = fs.service_code::text AND et_desc_fr.field_name::text = 'description'::text AND et_desc_fr.language_code::text = 'fr'::text
+     LEFT JOIN entity_translations et_cat_fr ON et_cat_fr.entity_type = 'category'::translatable_entity_type AND et_cat_fr.entity_code::text = c.category_code::text AND et_cat_fr.field_name::text = 'name'::text AND et_cat_fr.language_code::text = 'fr'::text
+     LEFT JOIN entity_translations et_sec_fr ON et_sec_fr.entity_type = 'sector'::translatable_entity_type AND et_sec_fr.entity_code::text = s.sector_code::text AND et_sec_fr.field_name::text = 'name'::text AND et_sec_fr.language_code::text = 'fr'::text
+     LEFT JOIN entity_translations et_min_fr ON et_min_fr.entity_type = 'ministry'::translatable_entity_type AND et_min_fr.entity_code::text = m.ministry_code::text AND et_min_fr.field_name::text = 'name'::text AND et_min_fr.language_code::text = 'fr'::text
+     LEFT JOIN entity_translations et_name_en ON et_name_en.entity_type = 'service'::translatable_entity_type AND et_name_en.entity_code::text = fs.service_code::text AND et_name_en.field_name::text = 'name'::text AND et_name_en.language_code::text = 'en'::text
+     LEFT JOIN entity_translations et_desc_en ON et_desc_en.entity_type = 'service'::translatable_entity_type AND et_desc_en.entity_code::text = fs.service_code::text AND et_desc_en.field_name::text = 'description'::text AND et_desc_en.language_code::text = 'en'::text
+     LEFT JOIN entity_translations et_cat_en ON et_cat_en.entity_type = 'category'::translatable_entity_type AND et_cat_en.entity_code::text = c.category_code::text AND et_cat_en.field_name::text = 'name'::text AND et_cat_en.language_code::text = 'en'::text
+     LEFT JOIN entity_translations et_sec_en ON et_sec_en.entity_type = 'sector'::translatable_entity_type AND et_sec_en.entity_code::text = s.sector_code::text AND et_sec_en.field_name::text = 'name'::text AND et_sec_en.language_code::text = 'en'::text
+     LEFT JOIN entity_translations et_min_en ON et_min_en.entity_type = 'ministry'::translatable_entity_type AND et_min_en.entity_code::text = m.ministry_code::text AND et_min_en.field_name::text = 'name'::text AND et_min_en.language_code::text = 'en'::text
+  WHERE fs.status = 'active'::service_status_enum
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_treasury_daily_kpis" AS
+ SELECT date(sp.created_at) AS report_date,
+    sp.payment_method::text AS payment_method,
+    sp.entity_code,
+    e.name AS entity_name,
+    e.ministry_id,
+    m.name_es AS ministry_name,
+    sr.workflow_code AS service_code,
+    COALESCE(fs.name_es, sr.workflow_code) AS service_name,
+    sr.workflow_code,
+    sr.solicitud_type,
+    count(*) AS payment_count,
+    count(*) FILTER (WHERE sp.workflow_status = 'completed'::payment_workflow_status) AS completed_count,
+    count(*) FILTER (WHERE sp.workflow_status = ANY (ARRAY['rejected_by_agent'::payment_workflow_status, 'cancelled_by_agent'::payment_workflow_status])) AS rejected_count,
+    count(*) FILTER (WHERE sp.workflow_status = 'cancelled_by_user'::payment_workflow_status) AS cancelled_by_user_count,
+    sum(sp.total_amount) FILTER (WHERE sp.workflow_status = 'completed'::payment_workflow_status) AS total_amount,
+    avg(sp.total_amount) FILTER (WHERE sp.workflow_status = 'completed'::payment_workflow_status) AS avg_amount,
+    min(sp.total_amount) FILTER (WHERE sp.workflow_status = 'completed'::payment_workflow_status) AS min_amount,
+    max(sp.total_amount) FILTER (WHERE sp.workflow_status = 'completed'::payment_workflow_status) AS max_amount,
+    avg(EXTRACT(epoch FROM COALESCE(sp.validated_at, sp.paid_at, now()) - sp.created_at) / 60::numeric) FILTER (WHERE (sp.workflow_status = ANY (ARRAY['completed'::payment_workflow_status, 'approved_by_agent'::payment_workflow_status])) AND sp.validated_at IS NOT NULL) AS avg_processing_minutes,
+    count(*) FILTER (WHERE sp.sla_escalated = true) AS sla_breached_count,
+    count(*) FILTER (WHERE sp.sla_warning_sent = true) AS sla_warning_count
+   FROM service_payments sp
+     LEFT JOIN entities e ON e.code::text = sp.entity_code::text
+     LEFT JOIN ministries m ON m.id = e.ministry_id
+     LEFT JOIN service_requests sr ON sr.id = sp.service_request_id
+     LEFT JOIN fiscal_services fs ON fs.id = sr.fiscal_service_id
+  WHERE sp.created_at >= (CURRENT_DATE - '365 days'::interval)
+  GROUP BY (date(sp.created_at)), sp.payment_method, sp.entity_code, e.name, e.ministry_id, m.name_es, sr.workflow_code, sr.solicitud_type, fs.name_es
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."sectors_with_stats" AS
+ SELECT s.id,
+    s.sector_code,
+    s.ministry_id,
+    s.name_es,
+    s.description_es,
+    s.is_active,
+    count(DISTINCT c.id)::integer AS categories_count,
+    count(DISTINCT fs.id)::integer AS services_count,
+    now() AS last_updated
+   FROM sectors s
+     LEFT JOIN categories c ON c.sector_id = s.id AND c.is_active = true
+     LEFT JOIN fiscal_services fs ON fs.category_id = c.id AND fs.status = 'active'::service_status_enum
+  WHERE s.is_active = true
+  GROUP BY s.id, s.sector_code, s.ministry_id, s.name_es, s.description_es, s.is_active
+  ORDER BY (count(DISTINCT fs.id)::integer) DESC, s.name_es
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."translations_export" AS
+ SELECT category,
+    key_code,
+    context,
+    jsonb_build_object('es', es, 'fr', fr, 'en', en) AS translations,
+    updated_at
+   FROM translations
+  ORDER BY category, key_code
+WITH NO DATA;
+
 CREATE OR REPLACE VIEW "public"."v_active_assignments" AS
  SELECT a.id AS assignment_id,
     a.item_id,
@@ -9745,7 +10200,7 @@ CREATE OR REPLACE VIEW "public"."v_active_assignments" AS
      JOIN users u ON ap.user_id = u.id
      LEFT JOIN ministries m ON ap.ministry_id = m.id
      LEFT JOIN entities e ON ap.entity_id = e.id
-  WHERE a.status = ANY (ARRAY['assigned'::assignment_status_enum, 'in_progress'::assignment_status_enum, 'pending_review'::assignment_status_enum]);;
+  WHERE a.status = ANY (ARRAY['assigned'::assignment_status_enum, 'in_progress'::assignment_status_enum, 'pending_review'::assignment_status_enum]);
 
 CREATE OR REPLACE VIEW "public"."v_active_declaration_assignments" AS
  SELECT a.id AS assignment_id,
@@ -9784,7 +10239,7 @@ CREATE OR REPLACE VIEW "public"."v_active_declaration_assignments" AS
      JOIN users taxpayer ON td.user_id = taxpayer.id
      LEFT JOIN ministries m ON ap.ministry_id = m.id
      LEFT JOIN entities e ON ap.entity_id = e.id
-  WHERE a.status = ANY (ARRAY['assigned'::assignment_status_enum, 'in_progress'::assignment_status_enum, 'pending_review'::assignment_status_enum]);;
+  WHERE a.status = ANY (ARRAY['assigned'::assignment_status_enum, 'in_progress'::assignment_status_enum, 'pending_review'::assignment_status_enum]);
 
 CREATE OR REPLACE VIEW "public"."v_active_service_request_assignments" AS
  SELECT a.id AS assignment_id,
@@ -9827,7 +10282,7 @@ CREATE OR REPLACE VIEW "public"."v_active_service_request_assignments" AS
      JOIN users req_user ON sr.user_id = req_user.id
      LEFT JOIN ministries m ON ap.ministry_id = m.id
      LEFT JOIN entities e ON ap.entity_id = e.id
-  WHERE a.status = ANY (ARRAY['assigned'::assignment_status_enum, 'in_progress'::assignment_status_enum, 'pending_review'::assignment_status_enum]);;
+  WHERE a.status = ANY (ARRAY['assigned'::assignment_status_enum, 'in_progress'::assignment_status_enum, 'pending_review'::assignment_status_enum]);
 
 CREATE OR REPLACE VIEW "public"."v_active_service_requests_enriched" AS
  SELECT sr.assignment_id,
@@ -9877,7 +10332,7 @@ CREATE OR REPLACE VIEW "public"."v_active_service_requests_enriched" AS
    FROM v_active_service_request_assignments sr
      LEFT JOIN agent_profiles ap ON ap.id = sr.agent_profile_id
      LEFT JOIN entities e ON e.id = sr.entity_id
-     LEFT JOIN entity_locations el ON el.id = ap.entity_location_id;;
+     LEFT JOIN entity_locations el ON el.id = ap.entity_location_id;
 
 CREATE OR REPLACE VIEW "public"."v_agent_assignment_history" AS
  SELECT a.id AS assignment_id,
@@ -9905,7 +10360,7 @@ CREATE OR REPLACE VIEW "public"."v_agent_assignment_history" AS
      JOIN agent_profiles ap ON a.agent_profile_id = ap.id
      JOIN users u ON ap.user_id = u.id
      LEFT JOIN ministries m ON ap.ministry_id = m.id
-     LEFT JOIN entities e ON ap.entity_id = e.id;;
+     LEFT JOIN entities e ON ap.entity_id = e.id;
 
 CREATE OR REPLACE VIEW "public"."v_agent_entity_summary" AS
  SELECT e.id AS entity_id,
@@ -9925,7 +10380,7 @@ CREATE OR REPLACE VIEW "public"."v_agent_entity_summary" AS
      LEFT JOIN ministries m ON e.ministry_id = m.id
      LEFT JOIN agent_profiles ap ON e.id = ap.entity_id
      LEFT JOIN agent_workloads aw ON ap.id = aw.agent_profile_id
-  GROUP BY e.id, e.code, e.name, e.entity_type, m.id, m.ministry_code, m.name_es;;
+  GROUP BY e.id, e.code, e.name, e.entity_type, m.id, m.ministry_code, m.name_es;
 
 CREATE OR REPLACE VIEW "public"."v_agent_performance_rankings" AS
  SELECT ap.id AS agent_profile_id,
@@ -9963,7 +10418,7 @@ CREATE OR REPLACE VIEW "public"."v_agent_performance_rankings" AS
      LEFT JOIN entities e ON ap.entity_id = e.id
      LEFT JOIN agent_performance_stats aps ON ap.id = aps.agent_profile_id
      LEFT JOIN agent_workloads aw ON ap.id = aw.agent_profile_id
-  WHERE ap.is_active = true;;
+  WHERE ap.is_active = true;
 
 CREATE OR REPLACE VIEW "public"."v_agent_performance_summary" AS
  SELECT aps.agent_profile_id,
@@ -10005,7 +10460,7 @@ CREATE OR REPLACE VIEW "public"."v_agent_performance_summary" AS
      JOIN users u ON ap.user_id = u.id
      LEFT JOIN entities e ON ap.entity_id = e.id
      LEFT JOIN ministries m ON ap.ministry_id = m.id
-  WHERE ap.is_active = true;;
+  WHERE ap.is_active = true;
 
 CREATE OR REPLACE VIEW "public"."v_agent_work_queue_priority" AS
  SELECT awq.id AS queue_id,
@@ -10042,7 +10497,7 @@ CREATE OR REPLACE VIEW "public"."v_agent_work_queue_priority" AS
      LEFT JOIN users u ON awq.assigned_to = u.id
      LEFT JOIN agent_profiles ap ON ap.user_id = u.id AND ap.is_active = true
   WHERE awq.status::text = ANY (ARRAY['pending'::character varying, 'in_progress'::character varying, 'assigned'::character varying]::text[])
-  ORDER BY awq.priority_score DESC, awq.created_at;;
+  ORDER BY awq.priority_score DESC, awq.created_at;
 
 CREATE OR REPLACE VIEW "public"."v_agent_workload_enriched" AS
  SELECT w.report_date,
@@ -10072,7 +10527,7 @@ CREATE OR REPLACE VIEW "public"."v_agent_workload_enriched" AS
    FROM mv_agent_daily_workload w
      LEFT JOIN agent_profiles ap ON ap.id = w.agent_profile_id
      LEFT JOIN entities e ON e.id = ap.entity_id
-     LEFT JOIN entity_locations el ON el.id = ap.entity_location_id;;
+     LEFT JOIN entity_locations el ON el.id = ap.entity_location_id;
 
 CREATE OR REPLACE VIEW "public"."v_agent_workload_summary" AS
  SELECT aw.id AS workload_id,
@@ -10118,7 +10573,7 @@ CREATE OR REPLACE VIEW "public"."v_agent_workload_summary" AS
      JOIN users u ON ap.user_id = u.id
      LEFT JOIN entities e ON ap.entity_id = e.id
      LEFT JOIN ministries m ON ap.ministry_id = m.id
-  WHERE ap.is_active = true;;
+  WHERE ap.is_active = true;
 
 CREATE OR REPLACE VIEW "public"."v_agents_workload_dashboard" AS
  SELECT ap.id AS agent_profile_id,
@@ -10168,7 +10623,7 @@ CREATE OR REPLACE VIEW "public"."v_agents_workload_dashboard" AS
      LEFT JOIN ministries m ON ap.ministry_id = m.id
      LEFT JOIN entities e ON ap.entity_id = e.id
      LEFT JOIN agent_workloads aw ON ap.id = aw.agent_profile_id
-     LEFT JOIN agent_performance_stats aps ON ap.id = aps.agent_profile_id;;
+     LEFT JOIN agent_performance_stats aps ON ap.id = aps.agent_profile_id;
 
 CREATE OR REPLACE VIEW "public"."v_ai_cost_daily" AS
  SELECT date_trunc('day'::text, "timestamp")::date AS day,
@@ -10190,7 +10645,7 @@ CREATE OR REPLACE VIEW "public"."v_ai_cost_daily" AS
    FROM ai_call_metrics
   WHERE "timestamp" > (now() - '90 days'::interval)
   GROUP BY (date_trunc('day'::text, "timestamp")::date), feature, model_name
-  ORDER BY (date_trunc('day'::text, "timestamp")::date) DESC, (sum(cost_xaf)) DESC;;
+  ORDER BY (date_trunc('day'::text, "timestamp")::date) DESC, (sum(cost_xaf)) DESC;
 
 CREATE OR REPLACE VIEW "public"."v_ai_cost_hourly" AS
  SELECT date_trunc('hour'::text, "timestamp") AS hour,
@@ -10202,7 +10657,40 @@ CREATE OR REPLACE VIEW "public"."v_ai_cost_hourly" AS
    FROM ai_call_metrics
   WHERE "timestamp" > (now() - '7 days'::interval)
   GROUP BY (date_trunc('hour'::text, "timestamp")), feature
-  ORDER BY (date_trunc('hour'::text, "timestamp")) DESC;;
+  ORDER BY (date_trunc('hour'::text, "timestamp")) DESC;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_amount_adjustments_audit" AS
+ SELECT daa.id AS adjustment_id,
+    daa.original_amount,
+    daa.adjusted_amount,
+    daa.difference,
+    daa.percentage_change,
+    daa.requires_supervisor_approval,
+    daa.status AS adjustment_status,
+    td.declaration_number,
+    td.declaration_type::text AS declaration_type,
+    td.fiscal_year,
+    td.fiscal_period,
+    ar.reason_code,
+    ar.name_es AS reason_name,
+    ar.category AS reason_category,
+    daa.adjustment_reason_custom,
+    u_adjusted.full_name AS adjusted_by_name,
+    u_adjusted.email AS adjusted_by_email,
+    u_adjusted.matricule AS adjusted_by_matricule,
+    u_approved.full_name AS approved_by_name,
+    u_approved.email AS approved_by_email,
+    u_approved.matricule AS approved_by_matricule,
+    daa.approval_notes,
+    daa.created_at AS adjustment_created_at,
+    daa.approved_at
+   FROM declaration_amount_adjustments daa
+     JOIN tax_declarations td ON daa.tax_declaration_id = td.id
+     LEFT JOIN adjustment_reasons ar ON daa.adjustment_reason_id = ar.id
+     JOIN users u_adjusted ON daa.adjusted_by = u_adjusted.id
+     LEFT JOIN users u_approved ON daa.approved_by = u_approved.id
+  ORDER BY daa.created_at DESC
+WITH NO DATA;
 
 CREATE OR REPLACE VIEW "public"."v_anomaly_summary" AS
  SELECT anomaly_type,
@@ -10213,7 +10701,7 @@ CREATE OR REPLACE VIEW "public"."v_anomaly_summary" AS
     min(detected_at) AS oldest_detected,
     max(detected_at) AS newest_detected
    FROM payment_anomalies
-  GROUP BY anomaly_type, severity, status;;
+  GROUP BY anomaly_type, severity, status;
 
 CREATE OR REPLACE VIEW "public"."v_appointments_by_city" AS
  SELECT COALESCE(el.city, 'Non specifie'::character varying) AS city,
@@ -10225,7 +10713,7 @@ CREATE OR REPLACE VIEW "public"."v_appointments_by_city" AS
     count(*) FILTER (WHERE ah.status = 'fallback'::appointment_hold_status) AS without_appointment
    FROM appointment_holds ah
      LEFT JOIN entity_locations el ON ah.entity_location_id = el.id
-  GROUP BY el.city, el.region;;
+  GROUP BY el.city, el.region;
 
 CREATE OR REPLACE VIEW "public"."v_assignments_with_profiles" AS
  SELECT a.id,
@@ -10280,7 +10768,7 @@ CREATE OR REPLACE VIEW "public"."v_assignments_with_profiles" AS
      LEFT JOIN agent_profiles rtp ON a.reassigned_to_profile_id = rtp.id
      LEFT JOIN users rtu ON rtp.user_id = rtu.id
      LEFT JOIN ministries m ON ap.ministry_id = m.id
-     LEFT JOIN entities e ON ap.entity_id = e.id;;
+     LEFT JOIN entities e ON ap.entity_id = e.id;
 
 CREATE OR REPLACE VIEW "public"."v_available_agents" AS
  SELECT ap.id AS agent_profile_id,
@@ -10323,7 +10811,7 @@ CREATE OR REPLACE VIEW "public"."v_available_agents" AS
      LEFT JOIN entities e ON ap.entity_id = e.id
      LEFT JOIN ministries m ON ap.ministry_id = m.id
      LEFT JOIN agent_workloads aw ON ap.id = aw.agent_profile_id
-  WHERE ap.is_active = true AND (aw.availability = 'available'::agent_availability_enum OR aw.availability IS NULL) AND (aw.workload_status <> 'overloaded'::workload_status_enum OR aw.workload_status IS NULL);;
+  WHERE ap.is_active = true AND (aw.availability = 'available'::agent_availability_enum OR aw.availability IS NULL) AND (aw.workload_status <> 'overloaded'::workload_status_enum OR aw.workload_status IS NULL);
 
 CREATE OR REPLACE VIEW "public"."v_available_agents_by_ministry" AS
  SELECT m.id AS ministry_id,
@@ -10338,7 +10826,7 @@ CREATE OR REPLACE VIEW "public"."v_available_agents_by_ministry" AS
    FROM ministries m
      LEFT JOIN agent_profiles ap ON m.id = ap.ministry_id
      LEFT JOIN agent_workloads aw ON ap.id = aw.agent_profile_id
-  GROUP BY m.id, m.ministry_code, m.name_es;;
+  GROUP BY m.id, m.ministry_code, m.name_es;
 
 CREATE OR REPLACE VIEW "public"."v_available_workflow_codes" AS
  SELECT code,
@@ -10354,7 +10842,7 @@ CREATE OR REPLACE VIEW "public"."v_available_workflow_codes" AS
     is_active
    FROM workflows w
   WHERE is_active = true
-  ORDER BY entity_code, display_order;;
+  ORDER BY entity_code, display_order;
 
 CREATE OR REPLACE VIEW "public"."v_chatbot_feedback_stats" AS
  SELECT count(*) AS total_feedback,
@@ -10364,7 +10852,7 @@ CREATE OR REPLACE VIEW "public"."v_chatbot_feedback_stats" AS
     count(DISTINCT conversation_id) AS unique_conversations,
     count(*) FILTER (WHERE created_at >= (now() - '24:00:00'::interval)) AS feedback_last_24h,
     count(*) FILTER (WHERE created_at >= (now() - '7 days'::interval)) AS feedback_last_7d
-   FROM chatbot_feedback;;
+   FROM chatbot_feedback;
 
 CREATE OR REPLACE VIEW "public"."v_declaration_assignments" AS
  SELECT a.id AS assignment_id,
@@ -10411,7 +10899,7 @@ CREATE OR REPLACE VIEW "public"."v_declaration_assignments" AS
      JOIN tax_declarations td ON a.item_id = td.id
      JOIN users taxpayer ON td.user_id = taxpayer.id
      LEFT JOIN ministries m ON ap.ministry_id = m.id
-     LEFT JOIN entities e ON ap.entity_id = e.id;;
+     LEFT JOIN entities e ON ap.entity_id = e.id;
 
 CREATE OR REPLACE VIEW "public"."v_declaration_statistics_by_type" AS
  WITH declaration_payments AS (
@@ -10473,7 +10961,59 @@ CREATE OR REPLACE VIEW "public"."v_declaration_statistics_by_type" AS
         END) AS revenue_current_month
    FROM declaration_payments
   GROUP BY declaration_type
-  ORDER BY (count(*)) DESC;;
+  ORDER BY (count(*)) DESC;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_declarations_dashboard" AS
+ SELECT td.id AS declaration_id,
+    td.declaration_number,
+    td.fiscal_year,
+    td.fiscal_period,
+    td.status AS declaration_status,
+    td.declaration_nature,
+    td.declaration_type::text AS declaration_type_code,
+    COALESCE(iva.total_a_ingresar, irpf.total_a_ingresar, petro.total_a_ingresar, gen.final_amount, 0::numeric) AS total_amount,
+    u.id AS user_id,
+    u.full_name AS user_full_name,
+    u.email AS user_email,
+    c.id AS company_id,
+    c.legal_name AS company_name,
+    c.tax_id AS company_tax_id,
+    td.submitted_at,
+    td.processed_by,
+    td.processed_at,
+        CASE
+            WHEN td.status = 'submitted'::declaration_status_enum AND td.submitted_at < (now() - '48:00:00'::interval) THEN 'critical'::text
+            WHEN td.status = 'submitted'::declaration_status_enum AND td.submitted_at < (now() - '24:00:00'::interval) THEN 'urgent'::text
+            WHEN td.status = 'rejected'::declaration_status_enum THEN 'warning'::text
+            ELSE 'normal'::text
+        END AS priority_status,
+    EXTRACT(epoch FROM now() - td.submitted_at) / 3600::numeric AS age_hours,
+        CASE
+            WHEN iva.id IS NOT NULL THEN 'iva'::text
+            WHEN irpf.id IS NOT NULL THEN 'irpf'::text
+            WHEN petro.id IS NOT NULL THEN 'petroliferos'::text
+            WHEN gen.id IS NOT NULL THEN 'generic'::text
+            ELSE 'unknown'::text
+        END AS data_type,
+    td.created_at,
+    td.updated_at
+   FROM tax_declarations td
+     JOIN users u ON td.user_id = u.id
+     LEFT JOIN companies c ON td.company_id = c.id
+     LEFT JOIN declaration_iva_details iva ON td.id = iva.tax_declaration_id
+     LEFT JOIN declaration_irpf_data irpf ON td.id = irpf.tax_declaration_id
+     LEFT JOIN declaration_petroliferos_details petro ON td.id = petro.tax_declaration_id
+     LEFT JOIN declaration_other_details gen ON td.id = gen.tax_declaration_id
+  WHERE td.status = ANY (ARRAY['draft'::declaration_status_enum, 'submitted'::declaration_status_enum, 'processing'::declaration_status_enum, 'rejected'::declaration_status_enum, 'accepted'::declaration_status_enum])
+  ORDER BY (
+        CASE td.status
+            WHEN 'rejected'::declaration_status_enum THEN 1
+            WHEN 'submitted'::declaration_status_enum THEN 2
+            WHEN 'processing'::declaration_status_enum THEN 3
+            WHEN 'accepted'::declaration_status_enum THEN 4
+            ELSE 5
+        END), td.submitted_at DESC
+WITH NO DATA;
 
 CREATE OR REPLACE VIEW "public"."v_declarations_pending_review" AS
  SELECT d.id,
@@ -10510,7 +11050,45 @@ CREATE OR REPLACE VIEW "public"."v_declarations_pending_review" AS
             WHEN d.calculated_tax >= 10000000::numeric THEN 1
             WHEN d.calculated_tax >= 1000000::numeric THEN 2
             ELSE 3
-        END), d.submitted_at;;
+        END), d.submitted_at;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_declarations_stats" AS
+ SELECT td.declaration_type,
+    count(DISTINCT td.id) AS declarations_count,
+    count(DISTINCT p.id) AS payments_count,
+    sum(p.amount) AS total_amount,
+    avg(p.amount) AS avg_amount,
+    min(td.created_at) AS first_declaration,
+    max(td.created_at) AS last_declaration,
+    count(DISTINCT td.user_id) AS unique_users,
+    count(DISTINCT td.company_id) AS unique_companies
+   FROM tax_declarations td
+     LEFT JOIN payments p ON p.tax_declaration_id = td.id
+  GROUP BY td.declaration_type
+WITH NO DATA;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_declarations_stats_by_type" AS
+ SELECT td.declaration_type::text AS declaration_type_code,
+    count(td.id) AS total_declarations,
+    count(td.id) FILTER (WHERE td.status = 'draft'::declaration_status_enum) AS count_draft,
+    count(td.id) FILTER (WHERE td.status = 'submitted'::declaration_status_enum) AS count_submitted,
+    count(td.id) FILTER (WHERE td.status = 'processing'::declaration_status_enum) AS count_processing,
+    count(td.id) FILTER (WHERE td.status = 'accepted'::declaration_status_enum) AS count_accepted,
+    count(td.id) FILTER (WHERE td.status = 'rejected'::declaration_status_enum) AS count_rejected,
+    sum(COALESCE(iva.total_a_ingresar, irpf.total_a_ingresar, petro.total_a_ingresar, gen.final_amount, 0::numeric)) AS total_amount_sum,
+    avg(COALESCE(iva.total_a_ingresar, irpf.total_a_ingresar, petro.total_a_ingresar, gen.final_amount, 0::numeric)) AS average_amount,
+    max(COALESCE(iva.total_a_ingresar, irpf.total_a_ingresar, petro.total_a_ingresar, gen.final_amount, 0::numeric)) AS max_amount,
+    avg(EXTRACT(epoch FROM td.processed_at - td.submitted_at) / 3600::numeric) FILTER (WHERE td.processed_at IS NOT NULL) AS avg_processing_hours,
+    round(100.0 * count(td.id) FILTER (WHERE td.status = 'accepted'::declaration_status_enum)::numeric / NULLIF(count(td.id) FILTER (WHERE td.status = ANY (ARRAY['accepted'::declaration_status_enum, 'rejected'::declaration_status_enum])), 0)::numeric, 2) AS approval_rate_percentage,
+    max(td.updated_at) AS last_updated
+   FROM tax_declarations td
+     LEFT JOIN declaration_iva_details iva ON td.id = iva.tax_declaration_id
+     LEFT JOIN declaration_irpf_data irpf ON td.id = irpf.tax_declaration_id
+     LEFT JOIN declaration_petroliferos_details petro ON td.id = petro.tax_declaration_id
+     LEFT JOIN declaration_other_details gen ON td.id = gen.tax_declaration_id
+  GROUP BY td.declaration_type
+  ORDER BY (sum(COALESCE(iva.total_a_ingresar, irpf.total_a_ingresar, petro.total_a_ingresar, gen.final_amount, 0::numeric))) DESC NULLS LAST
+WITH NO DATA;
 
 CREATE OR REPLACE VIEW "public"."v_declarations_with_payments" AS
  SELECT d.id AS declaration_id,
@@ -10563,7 +11141,30 @@ CREATE OR REPLACE VIEW "public"."v_declarations_with_payments" AS
      LEFT JOIN bank_transactions bt ON p.bank_transaction_id = bt.id
      LEFT JOIN payment_plans pp ON d.id = pp.tax_declaration_id
   WHERE d.calculated_tax > 0::numeric
-  ORDER BY d.created_at DESC;;
+  ORDER BY d.created_at DESC;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_document_templates_stats" AS
+ SELECT dt.template_code,
+    dt.document_name_es,
+    dt.category,
+    dt.validity_duration_months,
+    count(DISTINCT sda.fiscal_service_id) AS services_count,
+    count(DISTINCT
+        CASE
+            WHEN sda.is_required_expedition THEN sda.id
+            ELSE NULL::integer
+        END) AS required_expedition_count,
+    count(DISTINCT
+        CASE
+            WHEN sda.is_required_renewal THEN sda.id
+            ELSE NULL::integer
+        END) AS required_renewal_count,
+    jsonb_agg(DISTINCT fs.service_code ORDER BY fs.service_code) AS service_codes
+   FROM document_templates dt
+     LEFT JOIN service_document_assignments sda ON sda.document_template_id = dt.id
+     LEFT JOIN fiscal_services fs ON fs.id = sda.fiscal_service_id
+  GROUP BY dt.template_code, dt.document_name_es, dt.category, dt.validity_duration_months
+WITH NO DATA;
 
 CREATE OR REPLACE VIEW "public"."v_embedding_status" AS
  SELECT count(*) FILTER (WHERE embedding IS NOT NULL) AS total_with_embeddings,
@@ -10574,7 +11175,7 @@ CREATE OR REPLACE VIEW "public"."v_embedding_status" AS
     max(embedding_generated_at) AS last_embedding_generated,
     min(embedding_generated_at) FILTER (WHERE embedding IS NOT NULL) AS first_embedding_generated
    FROM fiscal_services
-  WHERE status = 'active'::service_status_enum;;
+  WHERE status = 'active'::service_status_enum;
 
 CREATE OR REPLACE VIEW "public"."v_entities_browse" AS
  SELECT id AS entity_id,
@@ -10587,7 +11188,7 @@ CREATE OR REPLACE VIEW "public"."v_entities_browse" AS
     workflow_codes,
     is_active AS entity_is_active
    FROM entities e
-  WHERE is_active = true;;
+  WHERE is_active = true;
 
 CREATE OR REPLACE VIEW "public"."v_entities_with_workflows" AS
  SELECT e.id,
@@ -10609,7 +11210,7 @@ CREATE OR REPLACE VIEW "public"."v_entities_with_workflows" AS
    FROM entities e
      LEFT JOIN entities pe ON pe.id = e.parent_entity_id
      LEFT JOIN ministries m ON m.id = e.ministry_id
-  WHERE e.is_active = true;;
+  WHERE e.is_active = true;
 
 CREATE OR REPLACE VIEW "public"."v_entity_default_roles" AS
  SELECT e.id AS entity_id,
@@ -10642,7 +11243,7 @@ CREATE OR REPLACE VIEW "public"."v_entity_default_roles" AS
             ELSE NULL::text
         END
   WHERE e.is_active = true
-  ORDER BY e.entity_type, e.code;;
+  ORDER BY e.entity_type, e.code;
 
 CREATE OR REPLACE VIEW "public"."v_entity_locations" AS
  SELECT id,
@@ -10658,7 +11259,7 @@ CREATE OR REPLACE VIEW "public"."v_entity_locations" AS
     operating_hours
    FROM entity_locations
   WHERE is_active = true
-  ORDER BY entity_code, is_main_office DESC, city;;
+  ORDER BY entity_code, is_main_office DESC, city;
 
 CREATE OR REPLACE VIEW "public"."v_entity_locations_browse" AS
  SELECT el.id AS entity_location_id,
@@ -10671,7 +11272,7 @@ CREATE OR REPLACE VIEW "public"."v_entity_locations_browse" AS
     el.is_active AS location_is_active
    FROM entity_locations el
      LEFT JOIN entities e ON e.id = el.entity_id
-  WHERE el.is_active = true;;
+  WHERE el.is_active = true;
 
 CREATE OR REPLACE VIEW "public"."v_field_inspections_enriched" AS
  SELECT fi.id,
@@ -10721,7 +11322,7 @@ CREATE OR REPLACE VIEW "public"."v_field_inspections_enriched" AS
      LEFT JOIN users u ON u.id = fi.agent_id
      LEFT JOIN agent_profiles ap ON ap.id = fi.agent_profile_id
      LEFT JOIN entities e ON e.id = fi.entity_id
-     LEFT JOIN entity_locations el ON el.id = fi.entity_location_id;;
+     LEFT JOIN entity_locations el ON el.id = fi.entity_location_id;
 
 CREATE OR REPLACE VIEW "public"."v_gemini_errors" AS
  SELECT id,
@@ -10738,7 +11339,7 @@ CREATE OR REPLACE VIEW "public"."v_gemini_errors" AS
     fallback_reason
    FROM gemini_processing_logs
   WHERE has_error = true
-  ORDER BY created_at DESC;;
+  ORDER BY created_at DESC;
 
 CREATE OR REPLACE VIEW "public"."v_gemini_processing_stats" AS
  SELECT date(created_at) AS date,
@@ -10760,7 +11361,36 @@ CREATE OR REPLACE VIEW "public"."v_gemini_processing_stats" AS
    FROM gemini_processing_logs
   WHERE created_at >= (CURRENT_DATE - '30 days'::interval)
   GROUP BY (date(created_at)), document_category, processor
-  ORDER BY (date(created_at)) DESC, document_category;;
+  ORDER BY (date(created_at)) DESC, document_category;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_import_batches_summary" AS
+ SELECT ib.id AS batch_id,
+    ib.file_name,
+    ib.import_type,
+    ib.status AS batch_status,
+    ib.total_rows,
+    ib.rows_processed,
+    ib.rows_success,
+    ib.rows_failed,
+    round(100.0 * ib.rows_success::numeric / NULLIF(ib.total_rows, 0)::numeric, 2) AS success_rate_percentage,
+    u.full_name AS uploaded_by_name,
+    u.email AS uploaded_by_email,
+    EXTRACT(epoch FROM ib.completed_at - ib.started_at) AS processing_duration_seconds,
+    ( SELECT jsonb_agg(jsonb_build_object('error', errors.validation_errors, 'count', errors.error_count)) AS jsonb_agg
+           FROM ( SELECT ibi.validation_errors,
+                    count(*) AS error_count
+                   FROM import_batch_items ibi
+                  WHERE ibi.batch_id = ib.id AND (ibi.status::text = ANY (ARRAY['invalid'::character varying, 'failed'::character varying]::text[])) AND ibi.validation_errors IS NOT NULL
+                  GROUP BY ibi.validation_errors
+                  ORDER BY (count(*)) DESC
+                 LIMIT 3) errors) AS top_errors,
+    ib.created_at,
+    ib.started_at,
+    ib.completed_at
+   FROM import_batches ib
+     JOIN users u ON ib.uploaded_by = u.id
+  ORDER BY ib.created_at DESC
+WITH NO DATA;
 
 CREATE OR REPLACE VIEW "public"."v_kpi_summary" AS
  SELECT 'today'::text AS period,
@@ -10793,7 +11423,7 @@ UNION ALL
     avg(mv_treasury_daily_kpis.avg_amount) AS avg_transaction,
     sum(mv_treasury_daily_kpis.sla_breached_count) AS sla_breaches
    FROM mv_treasury_daily_kpis
-  WHERE mv_treasury_daily_kpis.report_date >= date_trunc('year'::text, CURRENT_DATE::timestamp with time zone);;
+  WHERE mv_treasury_daily_kpis.report_date >= date_trunc('year'::text, CURRENT_DATE::timestamp with time zone);
 
 CREATE OR REPLACE VIEW "public"."v_legislacion_embedding_status" AS
  SELECT document_name,
@@ -10817,7 +11447,7 @@ CREATE OR REPLACE VIEW "public"."v_legislacion_embedding_status" AS
         END)::numeric * 100.0 / count(*)::numeric AS embedding_coverage_percent
    FROM legislacion_documents
   GROUP BY document_name
-  ORDER BY document_name;;
+  ORDER BY document_name;
 
 CREATE OR REPLACE VIEW "public"."v_notification_statistics" AS
  SELECT date(created_at) AS date,
@@ -10832,7 +11462,7 @@ CREATE OR REPLACE VIEW "public"."v_notification_statistics" AS
    FROM notification_log
   WHERE created_at >= (CURRENT_DATE - '30 days'::interval)
   GROUP BY (date(created_at)), channel
-  ORDER BY (date(created_at)) DESC, channel;;
+  ORDER BY (date(created_at)) DESC, channel;
 
 CREATE OR REPLACE VIEW "public"."v_obligation_routing" AS
  SELECT e.id AS entity_id,
@@ -10854,7 +11484,32 @@ CREATE OR REPLACE VIEW "public"."v_obligation_routing" AS
         END AS validates_fee_type
    FROM entities e
      JOIN entity_locations el ON el.entity_id = e.id AND el.is_active = true
-  WHERE e.code::text = ANY (ARRAY['TESORO'::character varying, 'AYUNTAMIENTO'::character varying, 'CAMARA_COMERCIO'::character varying, 'MIN_HACIENDA'::character varying, 'MIN_COMERCIO'::character varying, 'MIN_INFORMACION'::character varying, 'MIN_TURISMO'::character varying, 'MIN_AGRICULTURA'::character varying, 'MIN_ELECTRICIDAD'::character varying]::text[]);;
+  WHERE e.code::text = ANY (ARRAY['TESORO'::character varying, 'AYUNTAMIENTO'::character varying, 'CAMARA_COMERCIO'::character varying, 'MIN_HACIENDA'::character varying, 'MIN_COMERCIO'::character varying, 'MIN_INFORMACION'::character varying, 'MIN_TURISMO'::character varying, 'MIN_AGRICULTURA'::character varying, 'MIN_ELECTRICIDAD'::character varying]::text[]);
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_ocr_extraction_stats" AS
+ SELECT date_trunc('day'::text, oer.created_at) AS extraction_date,
+    ft.template_code,
+    ft.name_es AS template_name,
+    ft.template_category,
+    count(oer.id) AS total_extractions,
+    count(oer.id) FILTER (WHERE oer.status::text = 'validated'::text) AS count_validated,
+    count(oer.id) FILTER (WHERE oer.status::text = 'rejected'::text) AS count_rejected,
+    count(oer.id) FILTER (WHERE oer.status::text = 'corrected'::text) AS count_corrected,
+    round(100.0 * count(oer.id) FILTER (WHERE oer.status::text = 'validated'::text)::numeric / NULLIF(count(oer.id), 0)::numeric, 2) AS success_rate_percentage,
+    avg(oer.confidence_score) AS avg_confidence_score,
+    min(oer.confidence_score) AS min_confidence_score,
+    max(oer.confidence_score) AS max_confidence_score,
+    avg(oer.processing_time_ms) AS avg_processing_time_ms,
+    max(oer.processing_time_ms) AS max_processing_time_ms,
+    mode() WITHIN GROUP (ORDER BY oer.language_used) AS most_used_language
+   FROM ocr_extraction_results oer
+     LEFT JOIN uploaded_files uf ON oer.uploaded_file_id = uf.id
+     LEFT JOIN tax_declarations td ON uf.tax_declaration_id = td.id
+     LEFT JOIN form_templates ft ON ft.declaration_type = td.declaration_type
+  WHERE oer.ocr_engine = 'tesseract'::ocr_engine_enum
+  GROUP BY (date_trunc('day'::text, oer.created_at)), ft.template_code, ft.name_es, ft.template_category
+  ORDER BY (date_trunc('day'::text, oer.created_at)) DESC, (count(oer.id)) DESC
+WITH NO DATA;
 
 CREATE OR REPLACE VIEW "public"."v_overprivileged_users_detection" AS
  WITH role_averages AS (
@@ -10954,1989 +11609,7 @@ CREATE OR REPLACE VIEW "public"."v_overprivileged_users_detection" AS
             ELSE 'Within acceptable range'::text
         END AS recommendation
    FROM user_totals ut
-     LEFT JOIN role_averages ra ON ra.role_code::text = ut.role_code::text;;
-
-CREATE OR REPLACE VIEW "public"."v_pending_escalations" AS
- SELECT sp.id AS payment_id,
-    sp.payment_reference,
-    sp.service_request_id,
-    sr.reference AS service_request_reference,
-    sp.total_amount,
-    sp.workflow_status,
-    sp.escalation_level,
-    sp.escalation_reason,
-    sp.escalated_at,
-    sp.escalated_to_agent_id AS escalated_to_agent_profile_id,
-    supervisor.full_name AS escalated_to_name,
-    supervisor.email AS escalated_to_email,
-    sp.assigned_agent_id AS original_agent_profile_id,
-    original_agent.full_name AS original_agent_name,
-    ap_escalated.ministry_id,
-    m.ministry_code,
-    m.name_es AS ministry_name,
-    round(EXTRACT(epoch FROM now() - sp.escalated_at) / 3600::numeric, 2) AS hours_since_escalation,
-        CASE
-            WHEN sp.escalation_level::text = 'critical'::text THEN 1
-            WHEN sp.escalation_level::text = 'high'::text THEN 2
-            WHEN sp.escalation_level::text = 'medium'::text THEN 3
-            ELSE 4
-        END AS priority_order
-   FROM service_payments sp
-     LEFT JOIN service_requests sr ON sp.service_request_id = sr.id
-     LEFT JOIN agent_profiles ap_escalated ON ap_escalated.id = sp.escalated_to_agent_id
-     LEFT JOIN users supervisor ON ap_escalated.user_id = supervisor.id
-     LEFT JOIN agent_profiles ap_original ON ap_original.id = sp.assigned_agent_id
-     LEFT JOIN users original_agent ON ap_original.user_id = original_agent.id
-     LEFT JOIN ministries m ON ap_escalated.ministry_id = m.id
-  WHERE (sp.workflow_status = ANY (ARRAY['escalated_supervisor'::payment_workflow_status, 'supervisor_reviewing'::payment_workflow_status])) AND sp.escalated_at IS NOT NULL
-  ORDER BY (
-        CASE
-            WHEN sp.escalation_level::text = 'critical'::text THEN 1
-            WHEN sp.escalation_level::text = 'high'::text THEN 2
-            WHEN sp.escalation_level::text = 'medium'::text THEN 3
-            ELSE 4
-        END), sp.escalated_at;;
-
-CREATE OR REPLACE VIEW "public"."v_pending_payment_validations" AS
- SELECT sp.id AS payment_id,
-    sp.payment_reference,
-    sp.service_request_id,
-    sr.reference AS request_reference,
-    sr.workflow_code,
-    sp.user_id,
-    u.full_name AS user_name,
-    u.email AS user_email,
-    sp.payment_method,
-    sp.total_amount,
-    sp.currency,
-    sp.workflow_status,
-    sp.assigned_agent_id AS assigned_agent_profile_id,
-    assigned_ap.user_id AS assigned_to_user_id,
-    assigned_user.full_name AS assigned_to_name,
-    sp.batch_id,
-    br.reference AS batch_reference,
-    br.total_items AS batch_total_items,
-    sp.escalated_to_agent_id,
-    sp.escalation_level,
-    sp.escalation_reason,
-    sp.escalated_at,
-    sp.sla_escalated,
-    sp.created_at,
-    EXTRACT(epoch FROM now() - sp.created_at) / 3600::numeric AS hours_waiting
-   FROM service_payments sp
-     LEFT JOIN service_requests sr ON sp.service_request_id = sr.id
-     LEFT JOIN users u ON sp.user_id = u.id
-     LEFT JOIN agent_profiles assigned_ap ON sp.assigned_agent_id = assigned_ap.id
-     LEFT JOIN users assigned_user ON assigned_ap.user_id = assigned_user.id
-     LEFT JOIN batch_requests br ON sp.batch_id = br.id
-  WHERE sp.requires_agent_validation = true
-  ORDER BY sp.created_at;;
-
-CREATE OR REPLACE VIEW "public"."v_permission_grants_audit" AS
- SELECT pal.id,
-    pal.user_id AS target_user_id,
-    u.email AS target_email,
-    u.role AS target_role,
-    pal.permission_id,
-    p.name AS permission_name,
-    p.resource AS permission_resource,
-    p.action AS permission_action,
-    p.module_name,
-    pal.action AS audit_action,
-    pal.table_name,
-    pal.changed_by,
-    admin.email AS changed_by_email,
-    admin.full_name AS changed_by_name,
-    pal.old_value,
-    pal.new_value,
-    pal.changed_at
-   FROM permission_audit_log pal
-     LEFT JOIN users u ON pal.user_id = u.id
-     LEFT JOIN permissions p ON pal.permission_id = p.id
-     LEFT JOIN users admin ON pal.changed_by = admin.id
-  ORDER BY pal.changed_at DESC;;
-
-CREATE OR REPLACE VIEW "public"."v_permission_usage_analytics" AS
- WITH perm_stats AS (
-         SELECT p.id AS permission_id,
-            p.name AS permission_name,
-            p.resource,
-            p.action,
-            p.module_name,
-            p.module_name AS module,
-            p.is_critical,
-            p.created_at AS permission_created_at,
-            count(DISTINCT up.user_id) FILTER (WHERE up.granted = true AND (up.expires_at IS NULL OR up.expires_at >= now())) AS direct_grant_count,
-            count(DISTINCT rp.role_id) AS role_grant_count,
-            count(DISTINCT u.id) AS users_with_permission
-           FROM permissions p
-             LEFT JOIN user_permissions up ON up.permission_id = p.id
-             LEFT JOIN role_permissions rp ON rp.permission_id = p.id
-             LEFT JOIN users u ON u.role_id = rp.role_id AND u.status::text = 'active'::text
-          GROUP BY p.id, p.name, p.resource, p.action, p.module_name, p.is_critical, p.created_at
-        )
- SELECT permission_id,
-    permission_name,
-    resource,
-    action,
-    module_name,
-    module,
-    is_critical,
-    permission_created_at,
-    direct_grant_count,
-    role_grant_count,
-    users_with_permission,
-        CASE
-            WHEN (users_with_permission + direct_grant_count) = 0 THEN 'UNUSED'::text
-            WHEN (users_with_permission + direct_grant_count) <= 2 THEN 'RARELY_USED'::text
-            WHEN (users_with_permission + direct_grant_count) <= 10 THEN 'MODERATELY_USED'::text
-            ELSE 'WIDELY_USED'::text
-        END AS usage_category
-   FROM perm_stats;;
-
-CREATE OR REPLACE VIEW "public"."v_recent_exports" AS
- SELECT te.id,
-    te.export_type,
-    te.export_format,
-    te.period_start,
-    te.period_end,
-    te.status,
-    te.total_records,
-    te.total_amount,
-    te.file_name,
-    te.file_size_bytes,
-    te.requested_at,
-    te.completed_at,
-    te.download_count,
-    u.full_name AS requested_by_name,
-    EXTRACT(epoch FROM te.completed_at - te.started_at) AS processing_seconds
-   FROM treasury_exports te
-     LEFT JOIN users u ON u.id = te.requested_by
-  WHERE te.requested_at >= (CURRENT_DATE - '30 days'::interval)
-  ORDER BY te.requested_at DESC;;
-
-CREATE OR REPLACE VIEW "public"."v_recent_verification_audit" AS
- SELECT a.id,
-    a.identifier_type,
-    a.operation,
-    a.performed_by,
-    u.email AS performed_by_email,
-    a.search_found,
-    a.ip_address,
-    a.created_at
-   FROM verified_identifiers_audit a
-     LEFT JOIN users u ON a.performed_by = u.id
-  WHERE a.created_at > (now() - '30 days'::interval)
-  ORDER BY a.created_at DESC;;
-
-CREATE OR REPLACE VIEW "public"."v_reconciliation_health_metrics" AS
- SELECT now() AS snapshot_time,
-    ( SELECT count(*) AS count
-           FROM bank_transactions
-          WHERE bank_transactions.service_payment_id IS NULL AND bank_transactions.status::text = 'unreconciled'::text) AS unreconciled_transactions,
-    ( SELECT count(*) AS count
-           FROM bank_transactions
-          WHERE bank_transactions.service_payment_id IS NOT NULL AND bank_transactions.status::text = 'reconciled'::text) AS reconciled_transactions,
-    ( SELECT COALESCE(sum(bank_transactions.amount), 0::numeric) AS "coalesce"
-           FROM bank_transactions
-          WHERE bank_transactions.service_payment_id IS NULL AND bank_transactions.status::text = 'unreconciled'::text) AS unreconciled_amount,
-    ( SELECT COALESCE(sum(bank_transactions.amount), 0::numeric) AS "coalesce"
-           FROM bank_transactions
-          WHERE bank_transactions.service_payment_id IS NOT NULL AND bank_transactions.status::text = 'reconciled'::text) AS reconciled_amount,
-    ( SELECT count(*) AS count
-           FROM service_payments
-          WHERE service_payments.workflow_status = 'completed'::payment_workflow_status AND service_payments.bank_transaction_id IS NULL) AS unmatched_payments,
-    ( SELECT count(*) AS count
-           FROM service_payments
-          WHERE service_payments.workflow_status = 'completed'::payment_workflow_status AND service_payments.bank_transaction_id IS NOT NULL) AS matched_payments,
-    ( SELECT count(*) AS count
-           FROM bank_transactions
-          WHERE bank_transactions.service_payment_id IS NULL AND bank_transactions.status::text = 'unreconciled'::text AND EXTRACT(day FROM now() - bank_transactions.created_at) > 7::numeric) AS unreconciled_over_7_days,
-    ( SELECT round(count(
-                CASE
-                    WHEN bank_transactions.status::text = 'reconciled'::text THEN 1
-                    ELSE NULL::integer
-                END)::numeric / NULLIF(count(*), 0)::numeric * 100::numeric, 2) AS round
-           FROM bank_transactions
-          WHERE bank_transactions.created_at >= (now() - '30 days'::interval)) AS reconciliation_rate_30d,
-    ( SELECT count(*) AS count
-           FROM bank_transactions
-          WHERE date(bank_transactions.created_at) = CURRENT_DATE) AS transactions_today,
-    ( SELECT count(*) AS count
-           FROM bank_transactions
-          WHERE date(bank_transactions.reconciled_at) = CURRENT_DATE) AS reconciled_today;;
-
-CREATE OR REPLACE VIEW "public"."v_risk_analysis_trends" AS
- SELECT date(gemini_processing_logs.created_at) AS date,
-    gemini_processing_logs.workflow_code,
-    count(*) AS total_analyses,
-    avg(gemini_processing_logs.risk_score) AS avg_risk_score,
-    count(*) FILTER (WHERE gemini_processing_logs.risk_level::text = 'low'::text) AS low_risk,
-    count(*) FILTER (WHERE gemini_processing_logs.risk_level::text = 'medium'::text) AS medium_risk,
-    count(*) FILTER (WHERE gemini_processing_logs.risk_level::text = 'high'::text) AS high_risk,
-    count(*) FILTER (WHERE gemini_processing_logs.risk_level::text = 'critical'::text) AS critical_risk,
-    count(*) FILTER (WHERE gemini_processing_logs.coherence_valid = true) AS coherent_documents,
-    count(*) FILTER (WHERE gemini_processing_logs.coherence_valid = false) AS incoherent_documents,
-    array_agg(DISTINCT rf.factor) FILTER (WHERE rf.factor IS NOT NULL) AS common_risk_factors
-   FROM gemini_processing_logs
-     LEFT JOIN LATERAL ( SELECT jsonb_array_elements_text(gemini_processing_logs.risk_factors) AS factor
-          WHERE gemini_processing_logs.risk_factors IS NOT NULL AND gemini_processing_logs.risk_factors <> '[]'::jsonb) rf ON true
-  WHERE gemini_processing_logs.created_at >= (CURRENT_DATE - '30 days'::interval) AND gemini_processing_logs.risk_score IS NOT NULL
-  GROUP BY (date(gemini_processing_logs.created_at)), gemini_processing_logs.workflow_code
-  ORDER BY (date(gemini_processing_logs.created_at)) DESC;;
-
-CREATE OR REPLACE VIEW "public"."v_role_capabilities_summary" AS
- SELECT r.id AS role_id,
-    r.name AS role_name,
-    r.code AS role_code,
-    r.description AS role_description,
-    r.entity_type,
-    r.is_system,
-    count(DISTINCT rp.permission_id) FILTER (WHERE rp.granted = true) AS permission_count,
-    count(DISTINCT u.id) AS user_count,
-    array_agg(DISTINCT p.module_name ORDER BY p.module_name) FILTER (WHERE p.module_name IS NOT NULL AND rp.granted = true) AS modules_accessed,
-    r.created_at
-   FROM roles r
-     LEFT JOIN role_permissions rp ON r.id = rp.role_id
-     LEFT JOIN permissions p ON rp.permission_id = p.id
-     LEFT JOIN users u ON u.role_id = r.id AND u.status = 'active'::user_status_enum
-  GROUP BY r.id, r.name, r.code, r.description, r.entity_type, r.is_system, r.created_at
-  ORDER BY (count(DISTINCT rp.permission_id) FILTER (WHERE rp.granted = true)) DESC;;
-
-CREATE OR REPLACE VIEW "public"."v_service_payments_enriched" AS
- SELECT sp.id,
-    sp.service_request_id,
-    sp.payment_reference,
-    sp.payment_type,
-    sp.payment_method::text AS payment_method,
-    sp.status::text AS payment_status,
-    sp.workflow_status::text AS workflow_status,
-    sp.base_amount,
-    sp.penalties,
-    sp.discounts,
-    sp.total_amount,
-    sp.currency,
-    sp.entity_code AS sp_entity_code,
-    sp.fee_type,
-    sp.collection_type,
-    sp.field_inspection_id,
-    sp.receipt_number,
-    sp.created_at,
-    sp.updated_at,
-    sp.paid_at,
-    sp.validated_at,
-    sr.workflow_code,
-    sr.reference AS sr_reference,
-    sr.entity_code,
-    e.name AS entity_name,
-    e.workflow_codes ? 'BUNDLE_PAYMENT'::text AS is_oms,
-    sr.source AS sr_source,
-        CASE
-            WHEN sr.source::text = ANY (ARRAY['mobile_app'::character varying, 'mobile'::character varying, 'expo'::character varying]::text[]) THEN 'mobile'::text
-            WHEN sr.source::text = ANY (ARRAY['inspector_app'::character varying, 'inspector'::character varying]::text[]) THEN 'inspector'::text
-            WHEN sr.source::text = ANY (ARRAY['citizen_wizard'::character varying, 'web'::character varying, 'agent_dashboard'::character varying, 'admin_dashboard'::character varying]::text[]) THEN 'web'::text
-            WHEN sr.source IS NULL OR sr.source::text = ''::text THEN 'unknown'::text
-            ELSE sr.source::text
-        END AS channel
-   FROM service_payments sp
-     LEFT JOIN service_requests sr ON sr.id = sp.service_request_id
-     LEFT JOIN entities e ON e.code::text = sr.entity_code::text;;
-
-CREATE OR REPLACE VIEW "public"."v_service_request_assignments" AS
- SELECT a.id AS assignment_id,
-    a.item_id AS service_request_id,
-    a.item_type AS workflow_code,
-    a.agent_profile_id,
-    a.assigned_by_profile_id,
-    a.assignment_method,
-    a.status AS assignment_status,
-    a.notes AS assignment_notes,
-    a.priority_level AS assignment_priority,
-    a.assigned_at,
-    a.started_at,
-    a.completed_at AS assignment_completed_at,
-    a.deadline AS assignment_deadline,
-    a.deadline_met,
-    a.reassigned_to_profile_id,
-    a.reassigned_at,
-    a.reassignment_reason,
-    a.quality_score,
-    ap.agent_type,
-    ap.is_supervisor AS agent_is_supervisor,
-    ap.ministry_id AS agent_ministry_id,
-    ap.entity_id AS agent_entity_id,
-    ap.user_id AS agent_user_id,
-    u.full_name AS agent_full_name,
-    u.email AS agent_email,
-    sr.reference AS service_request_reference,
-    sr.user_id AS requester_user_id,
-    req_user.full_name AS requester_name,
-    req_user.email AS requester_email,
-    sr.solicitud_type,
-    sr.status AS service_request_status,
-    sr.priority AS service_request_priority,
-    sr.total_amount,
-    sr.currency,
-    sr.payment_status,
-    sr.entity_code AS service_entity_code,
-    sr.entity_location_id,
-    sr.cita_date,
-    sr.cita_time,
-    sr.cita_location,
-    sr.submitted_at,
-    sr.validated_at,
-    sr.completed_at AS service_completed_at,
-    sr.notes AS service_request_notes,
-    sr.rejection_reason,
-    m.name_es AS agent_ministry_name,
-    e.name AS agent_entity_name
-   FROM assignments a
-     JOIN agent_profiles ap ON a.agent_profile_id = ap.id
-     JOIN users u ON ap.user_id = u.id
-     JOIN service_requests sr ON a.item_id = sr.id
-     JOIN users req_user ON sr.user_id = req_user.id
-     LEFT JOIN ministries m ON ap.ministry_id = m.id
-     LEFT JOIN entities e ON ap.entity_id = e.id;;
-
-CREATE OR REPLACE VIEW "public"."v_service_request_notifications" AS
- SELECT nl.id,
-    nl.service_request_id,
-    sr.reference AS request_reference,
-    nl.user_id,
-    u.full_name AS user_name,
-    nl.channel,
-    nl.template_code,
-    nl.subject,
-    nl.content_preview,
-    nl.status,
-    nl.external_provider,
-    nl.queued_at,
-    nl.sent_at,
-    nl.delivered_at,
-    nl.opened_at,
-    nl.error_message,
-    nl.retry_count,
-    nl.trigger_event
-   FROM notification_log nl
-     LEFT JOIN service_requests sr ON sr.id = nl.service_request_id
-     LEFT JOIN users u ON u.id = nl.user_id
-  ORDER BY nl.created_at DESC;;
-
-CREATE OR REPLACE VIEW "public"."v_service_request_payments" AS
- SELECT sp.id,
-    sp.payment_reference,
-    sp.service_request_id,
-    sr.reference AS request_reference,
-    sr.workflow_code,
-    sr.solicitud_type,
-    sp.user_id,
-    u.email AS user_email,
-    u.full_name AS user_name,
-    sp.payment_method,
-    sp.base_amount,
-    sp.total_amount,
-    sp.currency,
-    sp.status,
-    sp.workflow_status,
-    sp.requires_agent_validation,
-    sp.assigned_agent_id AS assigned_agent_profile_id,
-    sp.validated_by_agent_id AS validated_by_agent_profile_id,
-    sp.validated_at,
-    sp.validation_comment,
-    sp.receipt_number,
-    sp.receipt_url,
-    sp.paid_at,
-    sp.created_at,
-    sp.updated_at
-   FROM service_payments sp
-     LEFT JOIN service_requests sr ON sp.service_request_id = sr.id
-     LEFT JOIN users u ON sp.user_id = u.id
-  WHERE sp.service_request_id IS NOT NULL;;
-
-CREATE OR REPLACE VIEW "public"."v_service_requests_by_city" AS
- SELECT COALESCE(el.city, 'Non specifie'::character varying) AS city,
-    COALESCE(el.region, 'Non specifie'::character varying) AS region,
-    count(*) AS total_requests,
-    count(*) FILTER (WHERE sr.status = 'DRAFT'::service_request_status_enum) AS draft,
-    count(*) FILTER (WHERE sr.status = 'SUBMITTED'::service_request_status_enum) AS submitted,
-    count(*) FILTER (WHERE sr.status = 'UNDER_REVIEW'::service_request_status_enum) AS under_review,
-    count(*) FILTER (WHERE sr.status = 'DOSSIER_VALIDE'::service_request_status_enum) AS approved,
-    count(*) FILTER (WHERE sr.status = 'COMPLETED'::service_request_status_enum) AS completed
-   FROM service_requests sr
-     LEFT JOIN entity_locations el ON sr.entity_location_id = el.id
-  GROUP BY el.city, el.region;;
-
-CREATE OR REPLACE VIEW "public"."v_service_requests_channel" AS
- SELECT sr.id,
-    sr.reference,
-    sr.workflow_code,
-    sr.solicitud_type,
-    sr.status::text AS status,
-    sr.priority::text AS priority,
-    sr.entity_code,
-    e.id AS entity_id,
-    e.name AS entity_name,
-    e.workflow_codes ? 'BUNDLE_PAYMENT'::text AS is_oms,
-    sr.entity_location_id,
-    el.city AS location_city,
-    el.region AS location_region,
-    sr.user_id,
-    u.email AS requester_email,
-    u.full_name AS requester_name,
-    sr.source,
-        CASE
-            WHEN sr.source::text = ANY (ARRAY['mobile_app'::character varying, 'mobile'::character varying, 'expo'::character varying]::text[]) THEN 'mobile'::text
-            WHEN sr.source::text = ANY (ARRAY['inspector_app'::character varying, 'inspector'::character varying]::text[]) THEN 'inspector'::text
-            WHEN sr.source::text = ANY (ARRAY['citizen_wizard'::character varying, 'web'::character varying, 'agent_dashboard'::character varying, 'admin_dashboard'::character varying]::text[]) THEN 'web'::text
-            WHEN sr.source IS NULL OR sr.source::text = ''::text THEN 'unknown'::text
-            ELSE sr.source::text
-        END AS channel,
-    sr.total_amount,
-    sr.payment_status,
-    sr.created_at,
-    sr.updated_at,
-    sr.submitted_at,
-    sr.completed_at,
-    sr.escalated,
-    sr.bundle_id,
-    sr.commercial_license_id
-   FROM service_requests sr
-     LEFT JOIN entities e ON e.code::text = sr.entity_code::text
-     LEFT JOIN entity_locations el ON el.id = sr.entity_location_id
-     LEFT JOIN users u ON u.id = sr.user_id;;
-
-CREATE OR REPLACE VIEW "public"."v_slot_availability_by_location" AS
- SELECT el.id AS location_id,
-    el.entity_code,
-    el.city,
-    el.region,
-    el.location_name,
-    count(DISTINCT sc.id) AS slot_configs,
-    COALESCE(sum(sc.max_appointments_per_slot), 0::bigint) AS daily_capacity,
-    count(ah.id) FILTER (WHERE ah.status = 'confirmed'::appointment_hold_status AND ah.appointment_date >= CURRENT_DATE) AS upcoming_confirmed
-   FROM entity_locations el
-     LEFT JOIN appointment_slot_configs sc ON el.id = sc.entity_location_id AND sc.is_active = true
-     LEFT JOIN appointment_holds ah ON sc.id = ah.slot_config_id
-  WHERE el.is_active = true
-  GROUP BY el.id, el.entity_code, el.city, el.region, el.location_name
-  ORDER BY el.entity_code, el.is_main_office DESC, el.city;;
-
-CREATE OR REPLACE VIEW "public"."v_top_entities" AS
- SELECT entity_code,
-    entity_name,
-    sum(completed_count) AS transaction_count,
-    sum(total_amount) AS total_amount
-   FROM mv_treasury_daily_kpis
-  WHERE report_date >= date_trunc('month'::text, CURRENT_DATE::timestamp with time zone) AND entity_code IS NOT NULL
-  GROUP BY entity_code, entity_name
-  ORDER BY (sum(total_amount)) DESC
- LIMIT 10;;
-
-CREATE OR REPLACE VIEW "public"."v_top_payment_methods" AS
- SELECT payment_method,
-    sum(completed_count) AS transaction_count,
-    sum(total_amount) AS total_amount,
-    round(sum(total_amount) / NULLIF(sum(sum(total_amount)) OVER (), 0::numeric) * 100::numeric, 2) AS percentage
-   FROM mv_treasury_daily_kpis
-  WHERE report_date >= date_trunc('month'::text, CURRENT_DATE::timestamp with time zone)
-  GROUP BY payment_method
-  ORDER BY (sum(total_amount)) DESC;;
-
-CREATE OR REPLACE VIEW "public"."v_top_workflows" AS
- SELECT workflow_code,
-    solicitud_type,
-    sum(completed_count) AS transaction_count,
-    sum(total_amount) AS total_amount,
-    round(sum(total_amount) / NULLIF(sum(sum(total_amount)) OVER (), 0::numeric) * 100::numeric, 2) AS percentage
-   FROM mv_treasury_daily_kpis
-  WHERE report_date >= date_trunc('month'::text, CURRENT_DATE::timestamp with time zone) AND workflow_code IS NOT NULL
-  GROUP BY workflow_code, solicitud_type
-  ORDER BY (sum(total_amount)) DESC
- LIMIT 10;;
-
-CREATE OR REPLACE VIEW "public"."v_treasury_payments_by_site" AS
- SELECT sp.id AS payment_id,
-    sp.payment_reference,
-    sp.created_at,
-    sp.paid_at,
-    sp.payment_type,
-    sp.payment_method::text AS payment_method,
-    sp.status::text AS payment_status,
-    sp.total_amount,
-    sp.base_amount,
-    sp.penalties,
-    sp.discounts,
-    sp.currency,
-    sp.fee_type,
-    sp.collection_type,
-    sp.service_request_id,
-    sr.workflow_code,
-    sr.solicitud_type,
-    sr.reference AS sr_reference,
-    COALESCE(sr.entity_code, sp.entity_code) AS entity_code,
-    e.name AS entity_name,
-    e.entity_type::text AS entity_type,
-    e.workflow_codes ? 'BUNDLE_PAYMENT'::text AS is_oms,
-    e.ministry_id,
-    COALESCE(fi.entity_location_id, sr.entity_location_id, ap_collected.entity_location_id, ap_validated.entity_location_id) AS effective_location_id,
-    el.city AS effective_city,
-    el.region AS effective_region,
-    el.location_name AS effective_location_name,
-    el.is_main_office AS effective_is_main,
-        CASE
-            WHEN fi.entity_location_id IS NOT NULL THEN 'field_inspection'::text
-            WHEN sr.entity_location_id IS NOT NULL THEN 'service_request'::text
-            WHEN ap_collected.entity_location_id IS NOT NULL THEN 'agent_collected'::text
-            WHEN ap_validated.entity_location_id IS NOT NULL THEN 'agent_validated'::text
-            ELSE 'unassigned'::text
-        END AS location_source,
-        CASE
-            WHEN sr.source::text = ANY (ARRAY['mobile_app'::character varying, 'mobile'::character varying, 'expo'::character varying]::text[]) THEN 'mobile'::text
-            WHEN sr.source::text = ANY (ARRAY['inspector_app'::character varying, 'inspector'::character varying]::text[]) THEN 'inspector'::text
-            WHEN sr.source::text = ANY (ARRAY['citizen_wizard'::character varying, 'web'::character varying, 'agent_dashboard'::character varying, 'admin_dashboard'::character varying]::text[]) THEN 'web'::text
-            WHEN sr.source IS NULL OR sr.source::text = ''::text THEN 'unknown'::text
-            ELSE sr.source::text
-        END AS channel
-   FROM service_payments sp
-     LEFT JOIN service_requests sr ON sr.id = sp.service_request_id
-     LEFT JOIN entities e ON e.code::text = COALESCE(sr.entity_code, sp.entity_code)::text
-     LEFT JOIN field_inspections fi ON fi.id = sp.field_inspection_id
-     LEFT JOIN agent_profiles ap_collected ON ap_collected.user_id = sp.collected_by
-     LEFT JOIN agent_profiles ap_validated ON ap_validated.id = sp.validated_by_agent_id
-     LEFT JOIN entity_locations el ON el.id = COALESCE(fi.entity_location_id, sr.entity_location_id, ap_collected.entity_location_id, ap_validated.entity_location_id);;
-
-CREATE OR REPLACE VIEW "public"."v_user_activity_audit" AS
- SELECT al.id,
-    al.user_id,
-    u.email AS user_email,
-    u.full_name AS user_name,
-    u.role::text AS user_role,
-    al.entity_type,
-    al.entity_id,
-    al.action,
-    al.ip_address::text AS ip_address,
-    al.created_at,
-        CASE
-            WHEN al.user_agent ~~* '%expo%'::text OR al.user_agent ~~* '%react-native%'::text OR al.user_agent ~~* '%android%'::text OR al.user_agent ~~* '%iphone%'::text OR al.user_agent ~~* '%ipad%'::text OR al.user_agent ~~* '%mobile%'::text THEN 'mobile'::text
-            WHEN al.user_agent ~~* '%inspector%'::text THEN 'inspector'::text
-            WHEN al.user_agent ~~* '%mozilla%'::text OR al.user_agent ~~* '%chrome%'::text OR al.user_agent ~~* '%safari%'::text OR al.user_agent ~~* '%edge%'::text THEN 'web'::text
-            WHEN al.user_agent IS NULL OR al.user_agent = ''::text THEN 'unknown'::text
-            ELSE 'other'::text
-        END AS channel,
-    al.user_agent,
-        CASE
-            WHEN al.action::text ~~ 'LOGIN%'::text OR al.action::text = 'LOGOUT'::text THEN 'auth'::text
-            WHEN al.action::text ~~* '%PERMISSION%'::text OR al.action::text ~~* 'ROLE%'::text THEN 'rbac'::text
-            WHEN al.action::text ~~ 'view_%'::text OR al.action::text ~~ 'list_%'::text THEN 'read'::text
-            WHEN al.action::text ~~ 'update_%'::text OR al.action::text ~~ 'edit_%'::text THEN 'write'::text
-            WHEN al.action::text ~~ 'delete_%'::text OR al.action::text ~~ 'remove_%'::text THEN 'delete'::text
-            WHEN al.action::text ~~ 'dashboard.%'::text THEN 'dashboard'::text
-            WHEN al.action::text ~~ 'mission.%'::text THEN 'mission'::text
-            WHEN al.action::text ~~ 'service_request.%'::text THEN 'service_request'::text
-            WHEN al.action::text ~~ 'payment.%'::text THEN 'payment'::text
-            ELSE 'other'::text
-        END AS action_category
-   FROM audit_logs al
-     LEFT JOIN users u ON u.id = al.user_id;;
-
-CREATE OR REPLACE VIEW "public"."v_user_effective_permissions" AS
- WITH role_perm_counts AS (
-         SELECT r.id AS role_id,
-            r.code AS role_code,
-            r.name AS role_name,
-            count(rp.permission_id) AS role_perm_count,
-            array_agg(DISTINCT p.module_name ORDER BY p.module_name) AS accessible_modules,
-            count(
-                CASE
-                    WHEN p.is_critical THEN 1
-                    ELSE NULL::integer
-                END) AS critical_perm_count
-           FROM roles r
-             LEFT JOIN role_permissions rp ON rp.role_id = r.id
-             LEFT JOIN permissions p ON p.id = rp.permission_id
-          GROUP BY r.id, r.code, r.name
-        ), user_override_counts AS (
-         SELECT up.user_id,
-            count(*) FILTER (WHERE up.granted = true AND (up.expires_at IS NULL OR up.expires_at >= now())) AS explicit_grants,
-            count(*) FILTER (WHERE up.granted = false AND (up.expires_at IS NULL OR up.expires_at >= now())) AS explicit_denies,
-            count(*) FILTER (WHERE up.expires_at IS NOT NULL AND up.expires_at < now()) AS expired_count
-           FROM user_permissions up
-          GROUP BY up.user_id
-        )
- SELECT u.id AS user_id,
-    u.email,
-    COALESCE((u.first_name::text || ' '::text) || u.last_name::text, u.email::text) AS full_name,
-    u.role::text AS role,
-    u.status::text AS status,
-    rpc.role_code,
-    rpc.role_name,
-    COALESCE(rpc.role_perm_count, 0::bigint) AS role_permissions_count,
-    COALESCE(rpc.accessible_modules, ARRAY[]::character varying[]) AS accessible_modules,
-    COALESCE(rpc.critical_perm_count, 0::bigint) AS critical_permissions_count,
-    COALESCE(uoc.explicit_grants, 0::bigint) AS explicit_grants,
-    COALESCE(uoc.explicit_denies, 0::bigint) AS explicit_denies,
-    COALESCE(uoc.expired_count, 0::bigint) AS expired_overrides,
-    COALESCE(rpc.role_perm_count, 0::bigint) + COALESCE(uoc.explicit_grants, 0::bigint) - COALESCE(uoc.explicit_denies, 0::bigint) AS total_effective_permissions,
-        CASE
-            WHEN (COALESCE(rpc.role_perm_count, 0::bigint) + COALESCE(uoc.explicit_grants, 0::bigint)) > 100 THEN 'FULL_ACCESS'::text
-            WHEN (COALESCE(rpc.role_perm_count, 0::bigint) + COALESCE(uoc.explicit_grants, 0::bigint)) > 50 THEN 'ELEVATED'::text
-            WHEN (COALESCE(rpc.role_perm_count, 0::bigint) + COALESCE(uoc.explicit_grants, 0::bigint)) > 20 THEN 'STANDARD'::text
-            WHEN (COALESCE(rpc.role_perm_count, 0::bigint) + COALESCE(uoc.explicit_grants, 0::bigint)) > 0 THEN 'LIMITED'::text
-            ELSE 'NONE'::text
-        END AS capability_level,
-    u.role::text = 'admin'::text AS is_admin
-   FROM users u
-     LEFT JOIN roles r_link ON r_link.id = u.role_id
-     LEFT JOIN role_perm_counts rpc ON rpc.role_id = u.role_id
-     LEFT JOIN user_override_counts uoc ON uoc.user_id = u.id
-  WHERE u.status::text <> 'deactivated'::text;;
-
-CREATE OR REPLACE VIEW "public"."v_verificacion_stats" AS
- SELECT count(*) FILTER (WHERE status::text = 'pendiente'::text) AS pendientes,
-    count(*) FILTER (WHERE status::text = 'pendiente'::text AND (((verification_data -> 'validacion_cruzada'::text) ->> 'validacion_automatica_posible'::text)::boolean) = true) AS pendientes_auto_validables,
-    count(*) FILTER (WHERE status::text = 'aprobado'::text) AS aprobadas,
-    count(*) FILTER (WHERE status::text = 'rechazado'::text) AS rechazadas,
-    count(*) AS total,
-    avg(EXTRACT(epoch FROM processed_at - created_at) / 3600::numeric) FILTER (WHERE processed_at IS NOT NULL) AS avg_processing_hours,
-    count(*) FILTER (WHERE verification_data ? 'nombramiento'::text) AS con_nombramiento,
-    count(*) FILTER (WHERE verification_data ? 'carnet_funcionario'::text) AS con_carnet,
-    count(*) FILTER (WHERE verification_data ? 'contrato_funcionario'::text) AS con_contrato
-   FROM verificacion_funcionario;;
-
-CREATE OR REPLACE VIEW "public"."v_verificaciones_pendientes" AS
- SELECT vf.id,
-    vf.matricula,
-    vf.created_at,
-    COALESCE((((vf.verification_data -> 'dip'::text) -> 'extraction'::text) -> 'titular'::text) ->> 'apellidos'::text, ((vf.verification_data -> 'dip'::text) -> 'extraction'::text) ->> 'nombre'::text) AS nombre_dip,
-    COALESCE((((vf.verification_data -> 'dip'::text) -> 'extraction'::text) -> 'documento'::text) ->> 'numero_dip'::text, ((vf.verification_data -> 'dip'::text) -> 'extraction'::text) ->> 'numero_dip'::text) AS numero_dip,
-        CASE
-            WHEN vf.verification_data ? 'nombramiento'::text THEN 'nombramiento'::text
-            WHEN vf.verification_data ? 'carnet_funcionario'::text THEN 'carnet_funcionario'::text
-            WHEN vf.verification_data ? 'contrato_funcionario'::text THEN 'contrato_funcionario'::text
-            ELSE 'desconocido'::text
-        END AS tipo_documento_prueba,
-    COALESCE((((vf.verification_data -> 'nombramiento'::text) -> 'extraction'::text) -> 'funcionario'::text) ->> 'matricula'::text, (((vf.verification_data -> 'carnet_funcionario'::text) -> 'extraction'::text) -> 'titular'::text) ->> 'matricula'::text, (((vf.verification_data -> 'contrato_funcionario'::text) -> 'extraction'::text) -> 'empleado'::text) ->> 'matricula'::text) AS matricula_extraida,
-    ((vf.verification_data -> 'validacion_cruzada'::text) ->> 'nombres_coinciden'::text)::boolean AS nombres_coinciden,
-    ((vf.verification_data -> 'validacion_cruzada'::text) ->> 'matriculas_coinciden'::text)::boolean AS matriculas_coinciden,
-    ((vf.verification_data -> 'validacion_cruzada'::text) ->> 'validacion_automatica_posible'::text)::boolean AS auto_validable,
-    u.id AS user_id,
-    u.email AS user_email,
-    u.full_name AS user_full_name,
-    u.phone_number AS user_phone
-   FROM verificacion_funcionario vf
-     JOIN users u ON vf.user_id = u.id
-  WHERE vf.status::text = 'pendiente'::text
-  ORDER BY (((vf.verification_data -> 'validacion_cruzada'::text) ->> 'validacion_automatica_posible'::text)::boolean) DESC NULLS LAST, vf.created_at;;
-
-CREATE OR REPLACE VIEW "public"."v_verification_config_fields" AS
- SELECT dvc.id AS config_id,
-    dvc.document_code,
-    dvc.identifier_type,
-    dvc.source,
-    dvc.extraction_paths,
-    dvc.expiration_path,
-    wdr.extraction_schema_key,
-    wdr.document_name_es,
-        CASE
-            WHEN dvc.document_code::text = 'dip'::text THEN ARRAY['numero_dip'::text, 'id_lateral'::text, 'numero_registro'::text, 'fecha_expiracion'::text, 'fecha_emision'::text]::character varying[]
-            WHEN dvc.document_code::text = 'pasaporte_antiguo'::text THEN ARRAY['numero_pasaporte'::text, 'numero_dip'::text, 'fecha_expiracion'::text, 'fecha_expedicion'::text]::character varying[]
-            WHEN dvc.document_code::text = 'permiso_residencia'::text THEN ARRAY['numero_nie'::text, 'numero_residencia'::text, 'fecha_expiracion'::text]::character varying[]
-            ELSE ARRAY[]::character varying[]
-        END AS available_fields
-   FROM document_verification_config dvc
-     LEFT JOIN workflow_document_requirements wdr ON wdr.document_code::text = dvc.document_code::text
-  WHERE dvc.is_active = true;;
-
-CREATE OR REPLACE VIEW "public"."v_verification_dashboard" AS
- SELECT sr.id AS request_id,
-    sr.reference AS request_reference,
-    sr.workflow_code,
-    sr.verification_status,
-    sr.verification_details,
-    sr.created_at AS request_created_at,
-    vq.id AS queue_id,
-    vq.status AS queue_status,
-    vq.retry_count,
-    vq.error_message,
-    vq.next_retry_at,
-    u.full_name AS user_name,
-    u.email AS user_email
-   FROM service_requests sr
-     LEFT JOIN verification_queue vq ON sr.id = vq.service_request_id
-     LEFT JOIN users u ON sr.user_id = u.id
-  WHERE sr.verification_status <> 'pending'::verification_status_enum OR vq.id IS NOT NULL
-  ORDER BY sr.created_at DESC;;
-
-CREATE OR REPLACE VIEW "public"."v_verification_stats" AS
- SELECT verification_status,
-    count(*) AS count,
-    count(*) FILTER (WHERE created_at >= (now() - '24:00:00'::interval)) AS last_24h,
-    count(*) FILTER (WHERE created_at >= (now() - '7 days'::interval)) AS last_7d
-   FROM service_requests
-  WHERE status <> 'DRAFT'::service_request_status_enum
-  GROUP BY verification_status;;
-
-CREATE OR REPLACE VIEW "public"."v_verified_identifiers_admin" AS
- SELECT id,
-    identifier_type,
-    source,
-    user_id,
-    verified_at,
-    expires_at,
-    is_active,
-    verified_by,
-    verification_request_id,
-    created_at,
-    updated_at,
-    length(encrypted_value) AS encrypted_value_size,
-        CASE
-            WHEN encrypted_metadata IS NOT NULL THEN true
-            ELSE false
-        END AS has_metadata
-   FROM verified_identifiers;;
-
-CREATE OR REPLACE VIEW "public"."v_verified_identifiers_stats" AS
- SELECT identifier_type,
-    source,
-    count(*) AS total,
-    count(*) FILTER (WHERE is_active) AS active,
-    count(*) FILTER (WHERE NOT is_active) AS inactive,
-    count(*) FILTER (WHERE expires_at < now() AND is_active) AS expired,
-    min(verified_at) AS oldest_verification,
-    max(verified_at) AS newest_verification,
-    count(DISTINCT user_id) AS unique_users
-   FROM verified_identifiers
-  GROUP BY identifier_type, source;;
-
-CREATE OR REPLACE VIEW "public"."v_workflow_supplements" AS
- SELECT wsc.workflow_code,
-    ts.code AS supplement_code,
-    ts.name_es AS supplement_name,
-    ts.amount AS unit_price,
-    wsc.quantity_per_request,
-    ts.amount * wsc.quantity_per_request::numeric AS subtotal,
-    wsc.is_required,
-    wsc.is_active
-   FROM workflow_supplement_config wsc
-     JOIN tariff_supplements ts ON ts.code::text = wsc.supplement_code::text
-  WHERE wsc.is_active = true AND ts.is_active = true
-  ORDER BY wsc.workflow_code, ts.name_es;;
-
-CREATE OR REPLACE VIEW "public"."v_workflow_tariffs_summary" AS
- SELECT wt.workflow_code,
-    wt.solicitud_type,
-    wt.tariff_type,
-    wt.amount AS base_amount,
-    wt.percentage_rate,
-    COALESCE(supp.supplements_total, 0::numeric) AS supplements_total,
-        CASE
-            WHEN wt.tariff_type::text = 'FIXED'::text THEN wt.amount + COALESCE(supp.supplements_total, 0::numeric)
-            WHEN wt.tariff_type::text = 'PERCENTAGE'::text THEN COALESCE(supp.supplements_total, 0::numeric)
-            ELSE COALESCE(supp.supplements_total, 0::numeric)
-        END AS total_amount,
-    wt.currency,
-    wt.legal_reference,
-    wt.effective_from,
-    wt.is_active
-   FROM workflow_tariffs wt
-     LEFT JOIN LATERAL ( SELECT sum(ts.amount * wsc.quantity_per_request::numeric) AS supplements_total
-           FROM workflow_supplement_config wsc
-             JOIN tariff_supplements ts ON ts.code::text = wsc.supplement_code::text
-          WHERE wsc.workflow_code::text = wt.workflow_code::text AND wsc.is_active = true AND ts.is_active = true) supp ON true
-  WHERE wt.is_active = true AND (wt.effective_to IS NULL OR wt.effective_to > CURRENT_DATE)
-  ORDER BY wt.workflow_code, wt.solicitud_type;;
-
-CREATE OR REPLACE VIEW "public"."v_workflows_hierarchy" AS
- SELECT w.code,
-    w.name_es,
-    w.description_es,
-    w.category,
-    w.entity_code,
-    w.workflow_type,
-    w.requires_agent_validation,
-    w.requires_appointment,
-    w.is_generic,
-    COALESCE(w.is_parent, false) AS is_parent,
-    w.parent_workflow_code,
-    COALESCE(w.tags, '[]'::jsonb) AS tags,
-    w.sla_hours,
-    w.display_order,
-    w.is_active,
-    pw.name_es AS parent_name_es,
-    ( SELECT count(*) AS count
-           FROM workflow_document_requirements
-          WHERE workflow_document_requirements.workflow_code::text = w.code::text) AS documents_count,
-    ( SELECT count(*) AS count
-           FROM workflow_tariffs
-          WHERE workflow_tariffs.workflow_code::text = w.code::text AND workflow_tariffs.is_active = true) AS tariffs_count,
-    ( SELECT jsonb_agg(jsonb_build_object('solicitud_type', wt.solicitud_type, 'amount', wt.amount, 'tariff_type', wt.tariff_type, 'percentage_rate', wt.percentage_rate)) AS jsonb_agg
-           FROM workflow_tariffs wt
-          WHERE wt.workflow_code::text = w.code::text AND wt.is_active = true) AS tariffs
-   FROM workflows w
-     LEFT JOIN workflows pw ON w.parent_workflow_code::text = pw.code::text
-  ORDER BY w.display_order, w.code;;
-
-CREATE OR REPLACE VIEW "public"."vw_agent_daily_workload" AS
- SELECT report_date,
-    agent_profile_id,
-    agent_name,
-    approved,
-    rejected,
-    total_actions,
-    avg_duration_seconds,
-    min_duration_seconds,
-    max_duration_seconds,
-    p50_duration_seconds
-   FROM mv_agent_daily_workload;;
-
-CREATE OR REPLACE VIEW "public"."vw_agent_rbac_roles" AS
- SELECT r.id,
-    r.code,
-    r.name,
-    r.description,
-    r.entity_type,
-    count(rp.permission_id) AS permission_count,
-    array_agg(p.name ORDER BY p.name) FILTER (WHERE p.name IS NOT NULL) AS permissions
-   FROM roles r
-     LEFT JOIN role_permissions rp ON r.id = rp.role_id
-     LEFT JOIN permissions p ON rp.permission_id = p.id
-  WHERE r.entity_type::text = 'agent'::text AND r.is_system = true
-  GROUP BY r.id, r.code, r.name, r.description, r.entity_type
-  ORDER BY r.name;;
-
-CREATE OR REPLACE VIEW "public"."vw_agents" AS
- SELECT u.id AS user_id,
-    u.email,
-    u.full_name,
-    u.first_name,
-    u.last_name,
-    u.phone_number,
-    u.role AS user_role,
-    ap.id AS agent_profile_id,
-    ap.agent_type,
-    ap.is_supervisor,
-    ap.entity_id,
-    e.code AS entity_code,
-    e.name AS entity_name,
-    e.ministry_id AS entity_ministry_id,
-    ap.entity_location_id,
-    el.location_name,
-    el.city AS location_city,
-    el.region AS location_region,
-    ap.ministry_id,
-    m.ministry_code,
-    m.name_es AS ministry_name,
-        CASE
-            WHEN m.ministry_code::text = 'DGI'::text THEN 'dgi'::text
-            WHEN m.ministry_code::text = 'TESORO'::text THEN 'treasury'::text
-            WHEN ap.agent_type::text = 'entity_agent'::text THEN 'entity'::text
-            ELSE 'ministry'::text
-        END AS agent_category,
-    ap.can_approve_unlimited,
-    ap.max_approval_amount,
-    ap.can_escalate,
-    ap.can_assign_tasks,
-    ap.can_reassign,
-    ap.specializations,
-    ap.working_hours_start,
-    ap.working_hours_end,
-    ap.working_days,
-    ap.is_active AS agent_is_active,
-    ap.is_backup_agent,
-    aw.id AS workload_id,
-    aw.current_assignments,
-    aw.max_concurrent_assignments,
-    aw.capacity_percentage,
-    aw.workload_status,
-    aw.availability,
-    aw.last_assignment_at,
-    aw.last_completion_at
-   FROM users u
-     JOIN agent_profiles ap ON u.id = ap.user_id
-     LEFT JOIN entities e ON ap.entity_id = e.id
-     LEFT JOIN entity_locations el ON ap.entity_location_id = el.id
-     LEFT JOIN ministries m ON ap.ministry_id = m.id
-     LEFT JOIN agent_workloads aw ON ap.id = aw.agent_profile_id;;
-
-CREATE OR REPLACE VIEW "public"."vw_categories_with_services" AS
- SELECT id,
-    category_code,
-    name_es,
-    description_es,
-    icon,
-    color,
-    ministry_id,
-    sector_id,
-    ministry_name,
-    sector_name,
-    service_count,
-    last_updated
-   FROM categories_with_services;;
-
-CREATE OR REPLACE VIEW "public"."vw_company_analytics" AS
- SELECT id,
-    by_zone_regime,
-    by_forma_juridica,
-    by_city,
-    debt_by_fee_type,
-    top_debtors,
-    monthly_trend,
-    refreshed_at
-   FROM mv_company_analytics;;
-
-CREATE OR REPLACE VIEW "public"."vw_company_global_stats" AS
- SELECT total_companies,
-    active_companies,
-    verified_companies,
-    inactive_companies,
-    bundle_count,
-    declarativo_count,
-    exento_count,
-    pendiente_count,
-    with_nif,
-    with_reg_number,
-    with_zone,
-    missing_identifier,
-    active_licenses,
-    total_obligations_amount,
-    total_paid_amount,
-    total_debt,
-    recovery_rate_pct,
-    refreshed_at
-   FROM mv_company_global_stats;;
-
-CREATE OR REPLACE VIEW "public"."vw_company_stats_by_zone" AS
- SELECT zone_id,
-    zone_code,
-    zone_tier,
-    zone_name,
-    total_companies,
-    active_companies,
-    verified_companies,
-    inactive_companies,
-    pending_verification,
-    bundle_count,
-    declarativo_count,
-    exento_count,
-    pendiente_count,
-    with_nif,
-    with_reg_number,
-    with_zone,
-    missing_identifier,
-    active_licenses,
-    total_obligations_amount,
-    total_paid_amount,
-    total_debt,
-    recovery_rate_pct,
-    refreshed_at
-   FROM mv_company_stats_by_zone;;
-
-CREATE OR REPLACE VIEW "public"."vw_declarations_dashboard" AS
- SELECT declaration_id,
-    declaration_number,
-    fiscal_year,
-    fiscal_period,
-    declaration_status,
-    declaration_nature,
-    declaration_type_code,
-    total_amount,
-    user_id,
-    user_full_name,
-    user_email,
-    company_id,
-    company_name,
-    company_tax_id,
-    submitted_at,
-    processed_by,
-    processed_at,
-    priority_status,
-    age_hours,
-    data_type,
-    created_at,
-    updated_at
-   FROM v_declarations_dashboard;;
-
-CREATE OR REPLACE VIEW "public"."vw_declarations_stats" AS
- SELECT declaration_type,
-    declarations_count,
-    payments_count,
-    total_amount,
-    avg_amount,
-    first_declaration,
-    last_declaration,
-    unique_users,
-    unique_companies
-   FROM v_declarations_stats;;
-
-CREATE OR REPLACE VIEW "public"."vw_declarations_stats_by_type" AS
- SELECT declaration_type_code,
-    total_declarations,
-    count_draft,
-    count_submitted,
-    count_processing,
-    count_accepted,
-    count_rejected,
-    total_amount_sum,
-    average_amount,
-    max_amount,
-    avg_processing_hours,
-    approval_rate_percentage,
-    last_updated
-   FROM v_declarations_stats_by_type;;
-
-CREATE OR REPLACE VIEW "public"."vw_fiscal_services_catalog" AS
- SELECT id,
-    service_code,
-    name_es,
-    description_es,
-    service_type,
-    calculation_method,
-    status,
-    tasa_expedicion,
-    tasa_renovacion,
-    processing_time_days,
-    priority,
-    complexity_level,
-    validity_period_months,
-    parent_service_id,
-    view_count,
-    calculation_count,
-    payment_count,
-    favorite_count,
-    created_at,
-    updated_at,
-    category_id,
-    category_code,
-    category_name,
-    sector_id,
-    sector_code,
-    sector_name,
-    ministry_id,
-    ministry_code,
-    ministry_name
-   FROM mv_fiscal_services_catalog;;
-
-CREATE OR REPLACE VIEW "public"."vw_homepage_stats" AS
- SELECT total_services,
-    total_ministries,
-    total_categories,
-    total_sectors,
-    last_updated
-   FROM homepage_stats;;
-
-CREATE OR REPLACE VIEW "public"."vw_inspection_zone_analytics" AS
- SELECT entity_id,
-    zone_id,
-    zone_code,
-    zone_name,
-    zone_tier,
-    week_start,
-    inspections,
-    conforme,
-    non_conforme,
-    collections,
-    collected_amount,
-    med_count,
-    seal_count,
-    agents_active,
-    avg_duration_minutes,
-    conformity_rate,
-    collection_rate
-   FROM mv_inspection_zone_analytics;;
-
-CREATE OR REPLACE VIEW "public"."vw_ministries_with_stats" AS
- SELECT id,
-    ministry_code,
-    name_es,
-    description_es,
-    website_url,
-    is_active,
-    categories_count,
-    services_count,
-    last_updated
-   FROM ministries_with_stats;;
-
-CREATE OR REPLACE VIEW "public"."vw_obligation_stats_by_ministry" AS
- SELECT ministry_id,
-    fee_type,
-    zone_id,
-    zone_code,
-    companies_count,
-    obligations_count,
-    paid_count,
-    pending_count,
-    overdue_count,
-    total_amount,
-    paid_amount,
-    overdue_amount,
-    total_penalties,
-    recovery_rate_pct,
-    refreshed_at
-   FROM mv_obligation_stats_by_ministry;;
-
-CREATE OR REPLACE VIEW "public"."vw_payment_plans_monitoring" AS
- SELECT payment_plan_id,
-    total_amount,
-    total_paid,
-    remaining_balance,
-    number_of_installments,
-    plan_status,
-    declaration_number,
-    declaration_type,
-    user_id,
-    user_full_name,
-    user_email,
-    total_installments,
-    installments_paid,
-    installments_overdue,
-    installments_pending,
-    total_due,
-    total_paid_installments,
-    total_late_fees,
-    next_due_date,
-    next_amount_due,
-    alert_status,
-    created_at,
-    updated_at
-   FROM v_payment_plans_monitoring;;
-
-CREATE OR REPLACE VIEW "public"."vw_payments_dashboard" AS
- SELECT payment_id,
-    amount,
-    currency,
-    payment_type,
-    payment_status,
-    payment_method,
-    bank_reference,
-    payment_source_type,
-    fiscal_service_id,
-    tax_declaration_id,
-    service_code,
-    service_name,
-    declaration_number,
-    declaration_type,
-    user_id,
-    user_full_name,
-    user_email,
-    payment_plan_id,
-    plan_total_amount,
-    plan_remaining_balance,
-    installment_number,
-    installment_due_date,
-    bank_code,
-    bank_transaction_date,
-    bank_transaction_status,
-    priority_status,
-    created_at,
-    updated_at,
-    paid_at
-   FROM v_payments_dashboard;;
-
-CREATE OR REPLACE VIEW "public"."vw_reconciliation_stats" AS
- SELECT report_date,
-    bank_code,
-    total_transactions,
-    reconciled_count,
-    unreconciled_count,
-    failed_count,
-    total_amount,
-    reconciled_amount,
-    unreconciled_amount,
-    reconciliation_rate,
-    avg_reconciliation_hours
-   FROM mv_reconciliation_stats;;
-
-CREATE OR REPLACE VIEW "public"."vw_request_telemetry_hourly" AS
- SELECT hour,
-    geo_country,
-    device_type,
-    user_role,
-    method,
-    request_count_est,
-    request_count_raw,
-    unique_ips,
-    unique_users,
-    error_count,
-    server_error_count,
-    bot_count,
-    suspicious_count,
-    p50_latency_ms,
-    p95_latency_ms,
-    p99_latency_ms,
-    total_response_bytes
-   FROM mv_request_telemetry_hourly;;
-
-CREATE OR REPLACE VIEW "public"."vw_services_translated" AS
- SELECT id,
-    service_code,
-    name_es,
-    description_es,
-    service_type,
-    status,
-    category_id,
-    tasa_expedicion,
-    tasa_renovacion,
-    processing_time_days,
-    calculation_method,
-    view_count,
-    calculation_count,
-    category_code,
-    category_name_es,
-    sector_code,
-    sector_name_es,
-    ministry_id,
-    ministry_code,
-    ministry_name_es,
-    name_fr,
-    description_fr,
-    category_name_fr,
-    sector_name_fr,
-    ministry_name_fr,
-    name_en,
-    description_en,
-    category_name_en,
-    sector_name_en,
-    ministry_name_en
-   FROM mv_services_translated;;
-
-CREATE OR REPLACE VIEW "public"."vw_treasury_daily_kpis" AS
- SELECT report_date,
-    payment_method,
-    entity_code,
-    entity_name,
-    ministry_id,
-    ministry_name,
-    service_code,
-    service_name,
-    workflow_code,
-    solicitud_type,
-    payment_count,
-    completed_count,
-    rejected_count,
-    cancelled_by_user_count,
-    total_amount,
-    avg_amount,
-    min_amount,
-    max_amount,
-    avg_processing_minutes,
-    sla_breached_count,
-    sla_warning_count
-   FROM mv_treasury_daily_kpis;;
-
--- ---------- 14. Materialized views ----------
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."categories_with_services" AS
- SELECT c.id,
-    c.category_code,
-    c.name_es,
-    c.description_es,
-    c.icon,
-    c.color,
-    c.ministry_id,
-    c.sector_id,
-    m.name_es AS ministry_name,
-    s.name_es AS sector_name,
-    count(fs.id)::integer AS service_count,
-    now() AS last_updated
-   FROM categories c
-     LEFT JOIN ministries m ON c.ministry_id = m.id
-     LEFT JOIN sectors s ON c.sector_id = s.id
-     LEFT JOIN fiscal_services fs ON fs.category_id = c.id AND fs.status = 'active'::service_status_enum
-  WHERE c.is_active = true
-  GROUP BY c.id, c.category_code, c.name_es, c.description_es, c.icon, c.color, c.ministry_id, c.sector_id, m.name_es, s.name_es
-  ORDER BY (count(fs.id)::integer) DESC, c.name_es;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."effective_permissions_mv" AS
- WITH RECURSIVE role_chain AS (
-         SELECT u.id AS user_id,
-            r.id AS role_id,
-            r.parent_role_id
-           FROM users u
-             JOIN roles r ON r.id = u.role_id
-          WHERE u.status <> 'deactivated'::user_status_enum
-        UNION ALL
-         SELECT rc.user_id,
-            parent.id AS role_id,
-            parent.parent_role_id
-           FROM roles parent
-             JOIN role_chain rc ON rc.parent_role_id = parent.id
-        ), role_perms AS (
-         SELECT DISTINCT rc.user_id,
-            p.name AS permission_name
-           FROM role_chain rc
-             JOIN role_permissions rp ON rp.role_id = rc.role_id AND rp.granted = true
-             JOIN permissions p ON p.id = rp.permission_id
-        ), user_denies AS (
-         SELECT up.user_id,
-            p.name AS permission_name
-           FROM user_permissions up
-             JOIN permissions p ON p.id = up.permission_id
-          WHERE up.granted = false AND (up.expires_at IS NULL OR up.expires_at >= now())
-        ), user_grants AS (
-         SELECT up.user_id,
-            p.name AS permission_name
-           FROM user_permissions up
-             JOIN permissions p ON p.id = up.permission_id
-          WHERE up.granted = true AND (up.expires_at IS NULL OR up.expires_at >= now())
-        )
- SELECT role_perms.user_id,
-    role_perms.permission_name
-   FROM role_perms
-  WHERE NOT ((role_perms.user_id, role_perms.permission_name::text) IN ( SELECT user_denies.user_id,
-            user_denies.permission_name
-           FROM user_denies))
-UNION
- SELECT user_grants.user_id,
-    user_grants.permission_name
-   FROM user_grants;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."homepage_stats" AS
- SELECT ( SELECT count(*)::integer AS count
-           FROM fiscal_services
-          WHERE fiscal_services.status = 'active'::service_status_enum) AS total_services,
-    ( SELECT count(*)::integer AS count
-           FROM ministries
-          WHERE ministries.is_active = true) AS total_ministries,
-    ( SELECT count(*)::integer AS count
-           FROM categories
-          WHERE categories.is_active = true) AS total_categories,
-    ( SELECT count(*)::integer AS count
-           FROM sectors
-          WHERE sectors.is_active = true) AS total_sectors,
-    now() AS last_updated;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."ministries_with_stats" AS
- SELECT m.id,
-    m.ministry_code,
-    m.name_es,
-    m.description_es,
-    m.website_url,
-    m.is_active,
-    count(DISTINCT c.id)::integer AS categories_count,
-    count(DISTINCT fs.id)::integer AS services_count,
-    now() AS last_updated
-   FROM ministries m
-     LEFT JOIN categories c ON c.ministry_id = m.id AND c.is_active = true
-     LEFT JOIN fiscal_services fs ON fs.category_id = c.id AND fs.status = 'active'::service_status_enum
-  WHERE m.is_active = true
-  GROUP BY m.id, m.ministry_code, m.name_es, m.description_es, m.website_url, m.is_active
-  ORDER BY (count(DISTINCT fs.id)::integer) DESC, m.name_es;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_agent_daily_workload" AS
- SELECT pva.created_at::date AS report_date,
-    pva.agent_profile_id,
-    u.full_name AS agent_name,
-    count(*) FILTER (WHERE pva.action = 'approve'::agent_action_type) AS approved,
-    count(*) FILTER (WHERE pva.action = 'reject'::agent_action_type) AS rejected,
-    count(*) AS total_actions,
-    avg(pva.action_duration_seconds) FILTER (WHERE pva.action_duration_seconds IS NOT NULL) AS avg_duration_seconds,
-    min(pva.action_duration_seconds) FILTER (WHERE pva.action_duration_seconds IS NOT NULL) AS min_duration_seconds,
-    max(pva.action_duration_seconds) FILTER (WHERE pva.action_duration_seconds IS NOT NULL) AS max_duration_seconds,
-    percentile_cont(0.5::double precision) WITHIN GROUP (ORDER BY (pva.action_duration_seconds::double precision)) FILTER (WHERE pva.action_duration_seconds IS NOT NULL) AS p50_duration_seconds
-   FROM payment_validation_audit pva
-     JOIN agent_profiles ap ON ap.id = pva.agent_profile_id
-     JOIN users u ON u.id = ap.user_id
-  WHERE pva.action = ANY (ARRAY['approve'::agent_action_type, 'reject'::agent_action_type])
-  GROUP BY (pva.created_at::date), pva.agent_profile_id, u.full_name;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_company_analytics" AS
- SELECT 1 AS id,
-    ( SELECT COALESCE(jsonb_agg(row_to_json(sub.*)::jsonb ORDER BY sub.zone_code, sub.regime), '[]'::jsonb) AS "coalesce"
-           FROM ( SELECT cz.zone_code,
-                    cz.name_es AS zone_name,
-                    c.regimen_fiscal AS regime,
-                    count(*) AS count,
-                    COALESCE(sum(cl.total_amount), 0::numeric) AS total_amount,
-                    COALESCE(sum(cl.amount_paid), 0::numeric) AS paid_amount,
-                    COALESCE(sum(cl.total_amount - cl.amount_paid), 0::numeric) AS debt
-                   FROM companies c
-                     LEFT JOIN commerce_zones cz ON c.zone_id = cz.id
-                     LEFT JOIN commercial_licenses cl ON cl.company_id = c.id AND cl.fiscal_year = EXTRACT(year FROM now())::integer
-                  WHERE c.is_active = true
-                  GROUP BY cz.zone_code, cz.name_es, c.regimen_fiscal) sub) AS by_zone_regime,
-    ( SELECT COALESCE(jsonb_agg(row_to_json(sub.*)::jsonb ORDER BY sub.count DESC), '[]'::jsonb) AS "coalesce"
-           FROM ( SELECT c.forma_juridica,
-                    count(*) AS count,
-                    count(cl.id) AS with_license,
-                    COALESCE(sum(cl.total_amount), 0::numeric) AS total_amount
-                   FROM companies c
-                     LEFT JOIN commercial_licenses cl ON cl.company_id = c.id AND cl.fiscal_year = EXTRACT(year FROM now())::integer
-                  WHERE c.is_active = true AND c.forma_juridica IS NOT NULL
-                  GROUP BY c.forma_juridica) sub) AS by_forma_juridica,
-    ( SELECT COALESCE(jsonb_agg(row_to_json(sub.*)::jsonb ORDER BY sub.companies DESC), '[]'::jsonb) AS "coalesce"
-           FROM ( SELECT ct.name AS city_name,
-                    ct.provincia,
-                    cz.zone_code,
-                    count(c.id) AS companies,
-                    count(cl.id) AS licenses,
-                    COALESCE(sum(cl.total_amount - cl.amount_paid), 0::numeric) AS debt,
-                        CASE
-                            WHEN COALESCE(sum(cl.total_amount), 0::numeric) > 0::numeric THEN round(sum(cl.amount_paid) * 100.0 / sum(cl.total_amount), 1)
-                            ELSE 0::numeric
-                        END AS recovery_pct
-                   FROM companies c
-                     JOIN cities ct ON c.city_id = ct.id
-                     LEFT JOIN commerce_zones cz ON c.zone_id = cz.id
-                     LEFT JOIN commercial_licenses cl ON cl.company_id = c.id AND cl.fiscal_year = EXTRACT(year FROM now())::integer
-                  WHERE c.is_active = true
-                  GROUP BY ct.name, ct.provincia, cz.zone_code) sub) AS by_city,
-    ( SELECT COALESCE(jsonb_agg(row_to_json(sub.*)::jsonb ORDER BY sub.total_amount DESC), '[]'::jsonb) AS "coalesce"
-           FROM ( SELECT lo.fee_type,
-                    count(DISTINCT cl.company_id) AS companies,
-                    count(lo.id) AS obligations,
-                    COALESCE(sum(lo.amount), 0::numeric) AS total_amount,
-                    COALESCE(sum(lo.amount) FILTER (WHERE lo.status::text = 'paid'::text), 0::numeric) AS paid,
-                    COALESCE(sum(lo.amount) FILTER (WHERE lo.status::text = 'overdue'::text), 0::numeric) AS overdue,
-                    COALESCE(sum(lo.penalty_amount), 0::numeric) AS penalties
-                   FROM license_obligations lo
-                     JOIN commercial_licenses cl ON lo.license_id = cl.id
-                  WHERE cl.fiscal_year = EXTRACT(year FROM now())::integer
-                  GROUP BY lo.fee_type) sub) AS debt_by_fee_type,
-    ( SELECT COALESCE(jsonb_agg(row_to_json(sub.*)::jsonb ORDER BY sub.debt DESC), '[]'::jsonb) AS "coalesce"
-           FROM ( SELECT c.id,
-                    c.legal_name,
-                    c.nif,
-                    c.registration_number,
-                    c.regimen_fiscal,
-                    cz.zone_code,
-                    sum(cl.total_amount - cl.amount_paid) AS debt,
-                    sum(cl.total_amount) AS total_amount,
-                        CASE
-                            WHEN sum(cl.total_amount) > 0::numeric THEN round(sum(cl.amount_paid) * 100.0 / sum(cl.total_amount), 1)
-                            ELSE 0::numeric
-                        END AS recovery_pct
-                   FROM companies c
-                     JOIN commercial_licenses cl ON cl.company_id = c.id
-                     LEFT JOIN commerce_zones cz ON c.zone_id = cz.id
-                  WHERE cl.fiscal_year = EXTRACT(year FROM now())::integer AND (cl.total_amount - cl.amount_paid) > 0::numeric
-                  GROUP BY c.id, c.legal_name, c.nif, c.registration_number, c.regimen_fiscal, cz.zone_code
-                  ORDER BY (sum(cl.total_amount - cl.amount_paid)) DESC
-                 LIMIT 10) sub) AS top_debtors,
-    ( SELECT COALESCE(jsonb_agg(row_to_json(sub.*)::jsonb ORDER BY sub.month), '[]'::jsonb) AS "coalesce"
-           FROM ( SELECT to_char(companies.created_at, 'YYYY-MM'::text) AS month,
-                    count(*) AS created,
-                    count(*) FILTER (WHERE companies.regimen_fiscal::text = 'bundle'::text) AS bundle,
-                    count(*) FILTER (WHERE companies.regimen_fiscal::text = 'declarativo'::text) AS declarativo,
-                    count(*) FILTER (WHERE companies.is_verified) AS verified
-                   FROM companies
-                  WHERE companies.created_at >= (now() - '1 year'::interval)
-                  GROUP BY (to_char(companies.created_at, 'YYYY-MM'::text))) sub) AS monthly_trend,
-    now() AS refreshed_at;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_company_global_stats" AS
- SELECT count(*) AS total_companies,
-    count(*) FILTER (WHERE is_active) AS active_companies,
-    count(*) FILTER (WHERE is_verified) AS verified_companies,
-    count(*) FILTER (WHERE NOT is_active) AS inactive_companies,
-    count(*) FILTER (WHERE regimen_fiscal::text = 'bundle'::text) AS bundle_count,
-    count(*) FILTER (WHERE regimen_fiscal::text = 'declarativo'::text) AS declarativo_count,
-    count(*) FILTER (WHERE regimen_fiscal::text = 'exento'::text) AS exento_count,
-    count(*) FILTER (WHERE regimen_fiscal::text = 'pendiente'::text) AS pendiente_count,
-    count(*) FILTER (WHERE nif IS NOT NULL) AS with_nif,
-    count(*) FILTER (WHERE registration_number IS NOT NULL) AS with_reg_number,
-    count(*) FILTER (WHERE zone_id IS NOT NULL) AS with_zone,
-    count(*) FILTER (WHERE nif IS NULL AND registration_number IS NULL) AS missing_identifier,
-    ( SELECT count(*) AS count
-           FROM commercial_licenses
-          WHERE commercial_licenses.status::text = ANY (ARRAY['open'::character varying, 'partial'::character varying]::text[])) AS active_licenses,
-    COALESCE(( SELECT sum(commercial_licenses.total_amount) AS sum
-           FROM commercial_licenses), 0::numeric) AS total_obligations_amount,
-    COALESCE(( SELECT sum(commercial_licenses.amount_paid) AS sum
-           FROM commercial_licenses), 0::numeric) AS total_paid_amount,
-    COALESCE(( SELECT sum(commercial_licenses.total_amount - commercial_licenses.amount_paid) AS sum
-           FROM commercial_licenses
-          WHERE commercial_licenses.total_amount > commercial_licenses.amount_paid), 0::numeric) AS total_debt,
-        CASE
-            WHEN COALESCE(( SELECT sum(commercial_licenses.total_amount) AS sum
-               FROM commercial_licenses), 0::numeric) > 0::numeric THEN round(COALESCE(( SELECT sum(commercial_licenses.amount_paid) AS sum
-               FROM commercial_licenses), 0::numeric) * 100.0 / COALESCE(( SELECT sum(commercial_licenses.total_amount) AS sum
-               FROM commercial_licenses), 1::numeric), 1)
-            ELSE 0::numeric
-        END AS recovery_rate_pct,
-    now() AS refreshed_at
-   FROM companies;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_company_stats_by_zone" AS
- SELECT cz.id AS zone_id,
-    cz.zone_code,
-    cz.zone_tier,
-    cz.name_es AS zone_name,
-    count(c.id) AS total_companies,
-    count(c.id) FILTER (WHERE c.is_active) AS active_companies,
-    count(c.id) FILTER (WHERE c.is_verified) AS verified_companies,
-    count(c.id) FILTER (WHERE NOT c.is_active) AS inactive_companies,
-    count(c.id) FILTER (WHERE c.is_active AND NOT c.is_verified) AS pending_verification,
-    count(c.id) FILTER (WHERE c.regimen_fiscal::text = 'bundle'::text) AS bundle_count,
-    count(c.id) FILTER (WHERE c.regimen_fiscal::text = 'declarativo'::text) AS declarativo_count,
-    count(c.id) FILTER (WHERE c.regimen_fiscal::text = 'exento'::text) AS exento_count,
-    count(c.id) FILTER (WHERE c.regimen_fiscal::text = 'pendiente'::text) AS pendiente_count,
-    count(c.id) FILTER (WHERE c.nif IS NOT NULL) AS with_nif,
-    count(c.id) FILTER (WHERE c.registration_number IS NOT NULL) AS with_reg_number,
-    count(c.id) FILTER (WHERE c.zone_id IS NOT NULL) AS with_zone,
-    count(c.id) FILTER (WHERE c.nif IS NULL AND c.registration_number IS NULL) AS missing_identifier,
-    count(DISTINCT cl.id) AS active_licenses,
-    COALESCE(sum(cl.total_amount), 0::numeric) AS total_obligations_amount,
-    COALESCE(sum(cl.amount_paid), 0::numeric) AS total_paid_amount,
-    COALESCE(sum(cl.total_amount) - sum(cl.amount_paid), 0::numeric) AS total_debt,
-        CASE
-            WHEN COALESCE(sum(cl.total_amount), 0::numeric) > 0::numeric THEN round(COALESCE(sum(cl.amount_paid), 0::numeric) * 100.0 / sum(cl.total_amount), 1)
-            ELSE 0::numeric
-        END AS recovery_rate_pct,
-    now() AS refreshed_at
-   FROM commerce_zones cz
-     LEFT JOIN companies c ON c.zone_id = cz.id
-     LEFT JOIN commercial_licenses cl ON cl.company_id = c.id
-  GROUP BY cz.id, cz.zone_code, cz.zone_tier, cz.name_es;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_fiscal_services_catalog" AS
- SELECT fs.id,
-    fs.service_code,
-    fs.name_es,
-    fs.description_es,
-    fs.service_type,
-    fs.calculation_method,
-    fs.status,
-    fs.tasa_expedicion,
-    fs.tasa_renovacion,
-    fs.processing_time_days,
-    fs.priority,
-    fs.complexity_level,
-    fs.validity_period_months,
-    fs.parent_service_id,
-    fs.view_count,
-    fs.calculation_count,
-    fs.payment_count,
-    fs.favorite_count,
-    fs.created_at,
-    fs.updated_at,
-    c.id AS category_id,
-    c.category_code,
-    c.name_es AS category_name,
-    s.id AS sector_id,
-    s.sector_code,
-    s.name_es AS sector_name,
-    m.id AS ministry_id,
-    m.ministry_code,
-    m.name_es AS ministry_name
-   FROM fiscal_services fs
-     JOIN categories c ON fs.category_id = c.id
-     LEFT JOIN sectors s ON c.sector_id = s.id
-     LEFT JOIN ministries m ON s.ministry_id = m.id;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_inspection_zone_analytics" AS
- SELECT fi.entity_id,
-    fi.zone_id,
-    cz.zone_code,
-    cz.name_es AS zone_name,
-    cz.zone_tier,
-    date_trunc('week'::text, fi.inspection_date::timestamp with time zone)::date AS week_start,
-    count(*)::integer AS inspections,
-    count(*) FILTER (WHERE fi.result::text = 'conforme'::text)::integer AS conforme,
-    count(*) FILTER (WHERE fi.result::text = 'non_conforme'::text)::integer AS non_conforme,
-    count(*) FILTER (WHERE fi.payment_collected = true)::integer AS collections,
-    COALESCE(sum(fi.payment_amount) FILTER (WHERE fi.payment_collected = true), 0::numeric)::numeric(15,2) AS collected_amount,
-    count(*) FILTER (WHERE fi.mise_en_demeure_issued = true)::integer AS med_count,
-    count(*) FILTER (WHERE fi.seal_applied = true)::integer AS seal_count,
-    count(DISTINCT fi.agent_id)::integer AS agents_active,
-    round(avg(fi.duration_minutes) FILTER (WHERE fi.duration_minutes IS NOT NULL), 1) AS avg_duration_minutes,
-        CASE
-            WHEN count(*) > 0 THEN round(100.0 * count(*) FILTER (WHERE fi.result::text = 'conforme'::text)::numeric / count(*)::numeric, 1)
-            ELSE 0::numeric
-        END AS conformity_rate,
-        CASE
-            WHEN count(*) > 0 THEN round(100.0 * count(*) FILTER (WHERE fi.payment_collected = true)::numeric / count(*)::numeric, 1)
-            ELSE 0::numeric
-        END AS collection_rate
-   FROM field_inspections fi
-     LEFT JOIN commerce_zones cz ON cz.id = fi.zone_id
-  WHERE fi.status::text <> 'cancelled'::text
-  GROUP BY fi.entity_id, fi.zone_id, cz.zone_code, cz.name_es, cz.zone_tier, (date_trunc('week'::text, fi.inspection_date::timestamp with time zone)::date);
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_obligation_stats_by_ministry" AS
- SELECT lo.ministry_id,
-    lo.fee_type,
-    cz.id AS zone_id,
-    cz.zone_code,
-    count(DISTINCT cl.company_id) AS companies_count,
-    count(lo.id) AS obligations_count,
-    count(lo.id) FILTER (WHERE lo.status::text = 'paid'::text) AS paid_count,
-    count(lo.id) FILTER (WHERE lo.status::text = 'pending'::text) AS pending_count,
-    count(lo.id) FILTER (WHERE lo.status::text = 'overdue'::text) AS overdue_count,
-    COALESCE(sum(lo.amount), 0::numeric) AS total_amount,
-    COALESCE(sum(lo.amount) FILTER (WHERE lo.status::text = 'paid'::text), 0::numeric) AS paid_amount,
-    COALESCE(sum(lo.amount) FILTER (WHERE lo.status::text = 'overdue'::text), 0::numeric) AS overdue_amount,
-    COALESCE(sum(lo.penalty_amount), 0::numeric) AS total_penalties,
-        CASE
-            WHEN COALESCE(sum(lo.amount), 0::numeric) > 0::numeric THEN round(COALESCE(sum(lo.amount) FILTER (WHERE lo.status::text = 'paid'::text), 0::numeric) * 100.0 / sum(lo.amount), 1)
-            ELSE 0::numeric
-        END AS recovery_rate_pct,
-    now() AS refreshed_at
-   FROM license_obligations lo
-     JOIN commercial_licenses cl ON lo.license_id = cl.id
-     JOIN companies c ON cl.company_id = c.id
-     LEFT JOIN commerce_zones cz ON c.zone_id = cz.id
-  WHERE cl.fiscal_year = EXTRACT(year FROM now())::integer
-  GROUP BY lo.ministry_id, lo.fee_type, cz.id, cz.zone_code;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_reconciliation_stats" AS
- SELECT date(created_at) AS report_date,
-    bank_code,
-    count(*) AS total_transactions,
-    count(*) FILTER (WHERE status::text = 'reconciled'::text) AS reconciled_count,
-    count(*) FILTER (WHERE status::text = 'unreconciled'::text) AS unreconciled_count,
-    count(*) FILTER (WHERE status::text = 'failed'::text) AS failed_count,
-    sum(amount) AS total_amount,
-    sum(amount) FILTER (WHERE status::text = 'reconciled'::text) AS reconciled_amount,
-    sum(amount) FILTER (WHERE status::text = 'unreconciled'::text) AS unreconciled_amount,
-        CASE
-            WHEN count(*) > 0 THEN round(count(*) FILTER (WHERE status::text = 'reconciled'::text)::numeric / count(*)::numeric * 100::numeric, 2)
-            ELSE 0::numeric
-        END AS reconciliation_rate,
-    avg(EXTRACT(epoch FROM reconciled_at - created_at) / 3600::numeric) FILTER (WHERE reconciled_at IS NOT NULL) AS avg_reconciliation_hours
-   FROM bank_transactions bt
-  WHERE created_at >= (CURRENT_DATE - '90 days'::interval)
-  GROUP BY (date(created_at)), bank_code;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_request_telemetry_hourly" AS
- SELECT date_trunc('hour'::text, "timestamp") AS hour,
-    geo_country,
-    device_type,
-    user_role,
-    method,
-    sum(100.0 / sampled_pct)::bigint AS request_count_est,
-    count(*) AS request_count_raw,
-    count(DISTINCT ip_address) AS unique_ips,
-    count(DISTINCT user_id) FILTER (WHERE user_id IS NOT NULL) AS unique_users,
-    sum((status_code >= 400)::integer) AS error_count,
-    sum((status_code >= 500)::integer) AS server_error_count,
-    sum(is_bot::integer) AS bot_count,
-    sum(is_suspicious::integer) AS suspicious_count,
-    percentile_cont(0.50::double precision) WITHIN GROUP (ORDER BY (latency_ms::double precision)) AS p50_latency_ms,
-    percentile_cont(0.95::double precision) WITHIN GROUP (ORDER BY (latency_ms::double precision)) AS p95_latency_ms,
-    percentile_cont(0.99::double precision) WITHIN GROUP (ORDER BY (latency_ms::double precision)) AS p99_latency_ms,
-    sum(response_bytes) AS total_response_bytes
-   FROM request_telemetry
-  WHERE "timestamp" > (now() - '90 days'::interval)
-  GROUP BY (date_trunc('hour'::text, "timestamp")), geo_country, device_type, user_role, method;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_services_translated" AS
- SELECT fs.id,
-    fs.service_code,
-    fs.name_es,
-    fs.description_es,
-    fs.service_type,
-    fs.status,
-    fs.category_id,
-    fs.tasa_expedicion,
-    fs.tasa_renovacion,
-    fs.processing_time_days,
-    fs.calculation_method,
-    fs.view_count,
-    fs.calculation_count,
-    c.category_code,
-    c.name_es AS category_name_es,
-    s.sector_code,
-    s.name_es AS sector_name_es,
-    m.id AS ministry_id,
-    m.ministry_code,
-    m.name_es AS ministry_name_es,
-    et_name_fr.translation_text AS name_fr,
-    et_desc_fr.translation_text AS description_fr,
-    et_cat_fr.translation_text AS category_name_fr,
-    et_sec_fr.translation_text AS sector_name_fr,
-    et_min_fr.translation_text AS ministry_name_fr,
-    et_name_en.translation_text AS name_en,
-    et_desc_en.translation_text AS description_en,
-    et_cat_en.translation_text AS category_name_en,
-    et_sec_en.translation_text AS sector_name_en,
-    et_min_en.translation_text AS ministry_name_en
-   FROM fiscal_services fs
-     LEFT JOIN categories c ON fs.category_id = c.id
-     LEFT JOIN sectors s ON c.sector_id = s.id
-     LEFT JOIN ministries m ON s.ministry_id = m.id
-     LEFT JOIN entity_translations et_name_fr ON et_name_fr.entity_type = 'service'::translatable_entity_type AND et_name_fr.entity_code::text = fs.service_code::text AND et_name_fr.field_name::text = 'name'::text AND et_name_fr.language_code::text = 'fr'::text
-     LEFT JOIN entity_translations et_desc_fr ON et_desc_fr.entity_type = 'service'::translatable_entity_type AND et_desc_fr.entity_code::text = fs.service_code::text AND et_desc_fr.field_name::text = 'description'::text AND et_desc_fr.language_code::text = 'fr'::text
-     LEFT JOIN entity_translations et_cat_fr ON et_cat_fr.entity_type = 'category'::translatable_entity_type AND et_cat_fr.entity_code::text = c.category_code::text AND et_cat_fr.field_name::text = 'name'::text AND et_cat_fr.language_code::text = 'fr'::text
-     LEFT JOIN entity_translations et_sec_fr ON et_sec_fr.entity_type = 'sector'::translatable_entity_type AND et_sec_fr.entity_code::text = s.sector_code::text AND et_sec_fr.field_name::text = 'name'::text AND et_sec_fr.language_code::text = 'fr'::text
-     LEFT JOIN entity_translations et_min_fr ON et_min_fr.entity_type = 'ministry'::translatable_entity_type AND et_min_fr.entity_code::text = m.ministry_code::text AND et_min_fr.field_name::text = 'name'::text AND et_min_fr.language_code::text = 'fr'::text
-     LEFT JOIN entity_translations et_name_en ON et_name_en.entity_type = 'service'::translatable_entity_type AND et_name_en.entity_code::text = fs.service_code::text AND et_name_en.field_name::text = 'name'::text AND et_name_en.language_code::text = 'en'::text
-     LEFT JOIN entity_translations et_desc_en ON et_desc_en.entity_type = 'service'::translatable_entity_type AND et_desc_en.entity_code::text = fs.service_code::text AND et_desc_en.field_name::text = 'description'::text AND et_desc_en.language_code::text = 'en'::text
-     LEFT JOIN entity_translations et_cat_en ON et_cat_en.entity_type = 'category'::translatable_entity_type AND et_cat_en.entity_code::text = c.category_code::text AND et_cat_en.field_name::text = 'name'::text AND et_cat_en.language_code::text = 'en'::text
-     LEFT JOIN entity_translations et_sec_en ON et_sec_en.entity_type = 'sector'::translatable_entity_type AND et_sec_en.entity_code::text = s.sector_code::text AND et_sec_en.field_name::text = 'name'::text AND et_sec_en.language_code::text = 'en'::text
-     LEFT JOIN entity_translations et_min_en ON et_min_en.entity_type = 'ministry'::translatable_entity_type AND et_min_en.entity_code::text = m.ministry_code::text AND et_min_en.field_name::text = 'name'::text AND et_min_en.language_code::text = 'en'::text
-  WHERE fs.status = 'active'::service_status_enum;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_treasury_daily_kpis" AS
- SELECT date(sp.created_at) AS report_date,
-    sp.payment_method::text AS payment_method,
-    sp.entity_code,
-    e.name AS entity_name,
-    e.ministry_id,
-    m.name_es AS ministry_name,
-    sr.workflow_code AS service_code,
-    COALESCE(fs.name_es, sr.workflow_code) AS service_name,
-    sr.workflow_code,
-    sr.solicitud_type,
-    count(*) AS payment_count,
-    count(*) FILTER (WHERE sp.workflow_status = 'completed'::payment_workflow_status) AS completed_count,
-    count(*) FILTER (WHERE sp.workflow_status = ANY (ARRAY['rejected_by_agent'::payment_workflow_status, 'cancelled_by_agent'::payment_workflow_status])) AS rejected_count,
-    count(*) FILTER (WHERE sp.workflow_status = 'cancelled_by_user'::payment_workflow_status) AS cancelled_by_user_count,
-    sum(sp.total_amount) FILTER (WHERE sp.workflow_status = 'completed'::payment_workflow_status) AS total_amount,
-    avg(sp.total_amount) FILTER (WHERE sp.workflow_status = 'completed'::payment_workflow_status) AS avg_amount,
-    min(sp.total_amount) FILTER (WHERE sp.workflow_status = 'completed'::payment_workflow_status) AS min_amount,
-    max(sp.total_amount) FILTER (WHERE sp.workflow_status = 'completed'::payment_workflow_status) AS max_amount,
-    avg(EXTRACT(epoch FROM COALESCE(sp.validated_at, sp.paid_at, now()) - sp.created_at) / 60::numeric) FILTER (WHERE (sp.workflow_status = ANY (ARRAY['completed'::payment_workflow_status, 'approved_by_agent'::payment_workflow_status])) AND sp.validated_at IS NOT NULL) AS avg_processing_minutes,
-    count(*) FILTER (WHERE sp.sla_escalated = true) AS sla_breached_count,
-    count(*) FILTER (WHERE sp.sla_warning_sent = true) AS sla_warning_count
-   FROM service_payments sp
-     LEFT JOIN entities e ON e.code::text = sp.entity_code::text
-     LEFT JOIN ministries m ON m.id = e.ministry_id
-     LEFT JOIN service_requests sr ON sr.id = sp.service_request_id
-     LEFT JOIN fiscal_services fs ON fs.id = sr.fiscal_service_id
-  WHERE sp.created_at >= (CURRENT_DATE - '365 days'::interval)
-  GROUP BY (date(sp.created_at)), sp.payment_method, sp.entity_code, e.name, e.ministry_id, m.name_es, sr.workflow_code, sr.solicitud_type, fs.name_es;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."sectors_with_stats" AS
- SELECT s.id,
-    s.sector_code,
-    s.ministry_id,
-    s.name_es,
-    s.description_es,
-    s.is_active,
-    count(DISTINCT c.id)::integer AS categories_count,
-    count(DISTINCT fs.id)::integer AS services_count,
-    now() AS last_updated
-   FROM sectors s
-     LEFT JOIN categories c ON c.sector_id = s.id AND c.is_active = true
-     LEFT JOIN fiscal_services fs ON fs.category_id = c.id AND fs.status = 'active'::service_status_enum
-  WHERE s.is_active = true
-  GROUP BY s.id, s.sector_code, s.ministry_id, s.name_es, s.description_es, s.is_active
-  ORDER BY (count(DISTINCT fs.id)::integer) DESC, s.name_es;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."translations_export" AS
- SELECT category,
-    key_code,
-    context,
-    jsonb_build_object('es', es, 'fr', fr, 'en', en) AS translations,
-    updated_at
-   FROM translations
-  ORDER BY category, key_code;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_amount_adjustments_audit" AS
- SELECT daa.id AS adjustment_id,
-    daa.original_amount,
-    daa.adjusted_amount,
-    daa.difference,
-    daa.percentage_change,
-    daa.requires_supervisor_approval,
-    daa.status AS adjustment_status,
-    td.declaration_number,
-    td.declaration_type::text AS declaration_type,
-    td.fiscal_year,
-    td.fiscal_period,
-    ar.reason_code,
-    ar.name_es AS reason_name,
-    ar.category AS reason_category,
-    daa.adjustment_reason_custom,
-    u_adjusted.full_name AS adjusted_by_name,
-    u_adjusted.email AS adjusted_by_email,
-    u_adjusted.matricule AS adjusted_by_matricule,
-    u_approved.full_name AS approved_by_name,
-    u_approved.email AS approved_by_email,
-    u_approved.matricule AS approved_by_matricule,
-    daa.approval_notes,
-    daa.created_at AS adjustment_created_at,
-    daa.approved_at
-   FROM declaration_amount_adjustments daa
-     JOIN tax_declarations td ON daa.tax_declaration_id = td.id
-     LEFT JOIN adjustment_reasons ar ON daa.adjustment_reason_id = ar.id
-     JOIN users u_adjusted ON daa.adjusted_by = u_adjusted.id
-     LEFT JOIN users u_approved ON daa.approved_by = u_approved.id
-  ORDER BY daa.created_at DESC;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_declarations_dashboard" AS
- SELECT td.id AS declaration_id,
-    td.declaration_number,
-    td.fiscal_year,
-    td.fiscal_period,
-    td.status AS declaration_status,
-    td.declaration_nature,
-    td.declaration_type::text AS declaration_type_code,
-    COALESCE(iva.total_a_ingresar, irpf.total_a_ingresar, petro.total_a_ingresar, gen.final_amount, 0::numeric) AS total_amount,
-    u.id AS user_id,
-    u.full_name AS user_full_name,
-    u.email AS user_email,
-    c.id AS company_id,
-    c.legal_name AS company_name,
-    c.tax_id AS company_tax_id,
-    td.submitted_at,
-    td.processed_by,
-    td.processed_at,
-        CASE
-            WHEN td.status = 'submitted'::declaration_status_enum AND td.submitted_at < (now() - '48:00:00'::interval) THEN 'critical'::text
-            WHEN td.status = 'submitted'::declaration_status_enum AND td.submitted_at < (now() - '24:00:00'::interval) THEN 'urgent'::text
-            WHEN td.status = 'rejected'::declaration_status_enum THEN 'warning'::text
-            ELSE 'normal'::text
-        END AS priority_status,
-    EXTRACT(epoch FROM now() - td.submitted_at) / 3600::numeric AS age_hours,
-        CASE
-            WHEN iva.id IS NOT NULL THEN 'iva'::text
-            WHEN irpf.id IS NOT NULL THEN 'irpf'::text
-            WHEN petro.id IS NOT NULL THEN 'petroliferos'::text
-            WHEN gen.id IS NOT NULL THEN 'generic'::text
-            ELSE 'unknown'::text
-        END AS data_type,
-    td.created_at,
-    td.updated_at
-   FROM tax_declarations td
-     JOIN users u ON td.user_id = u.id
-     LEFT JOIN companies c ON td.company_id = c.id
-     LEFT JOIN declaration_iva_details iva ON td.id = iva.tax_declaration_id
-     LEFT JOIN declaration_irpf_data irpf ON td.id = irpf.tax_declaration_id
-     LEFT JOIN declaration_petroliferos_details petro ON td.id = petro.tax_declaration_id
-     LEFT JOIN declaration_other_details gen ON td.id = gen.tax_declaration_id
-  WHERE td.status = ANY (ARRAY['draft'::declaration_status_enum, 'submitted'::declaration_status_enum, 'processing'::declaration_status_enum, 'rejected'::declaration_status_enum, 'accepted'::declaration_status_enum])
-  ORDER BY (
-        CASE td.status
-            WHEN 'rejected'::declaration_status_enum THEN 1
-            WHEN 'submitted'::declaration_status_enum THEN 2
-            WHEN 'processing'::declaration_status_enum THEN 3
-            WHEN 'accepted'::declaration_status_enum THEN 4
-            ELSE 5
-        END), td.submitted_at DESC;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_declarations_stats" AS
- SELECT td.declaration_type,
-    count(DISTINCT td.id) AS declarations_count,
-    count(DISTINCT p.id) AS payments_count,
-    sum(p.amount) AS total_amount,
-    avg(p.amount) AS avg_amount,
-    min(td.created_at) AS first_declaration,
-    max(td.created_at) AS last_declaration,
-    count(DISTINCT td.user_id) AS unique_users,
-    count(DISTINCT td.company_id) AS unique_companies
-   FROM tax_declarations td
-     LEFT JOIN payments p ON p.tax_declaration_id = td.id
-  GROUP BY td.declaration_type;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_declarations_stats_by_type" AS
- SELECT td.declaration_type::text AS declaration_type_code,
-    count(td.id) AS total_declarations,
-    count(td.id) FILTER (WHERE td.status = 'draft'::declaration_status_enum) AS count_draft,
-    count(td.id) FILTER (WHERE td.status = 'submitted'::declaration_status_enum) AS count_submitted,
-    count(td.id) FILTER (WHERE td.status = 'processing'::declaration_status_enum) AS count_processing,
-    count(td.id) FILTER (WHERE td.status = 'accepted'::declaration_status_enum) AS count_accepted,
-    count(td.id) FILTER (WHERE td.status = 'rejected'::declaration_status_enum) AS count_rejected,
-    sum(COALESCE(iva.total_a_ingresar, irpf.total_a_ingresar, petro.total_a_ingresar, gen.final_amount, 0::numeric)) AS total_amount_sum,
-    avg(COALESCE(iva.total_a_ingresar, irpf.total_a_ingresar, petro.total_a_ingresar, gen.final_amount, 0::numeric)) AS average_amount,
-    max(COALESCE(iva.total_a_ingresar, irpf.total_a_ingresar, petro.total_a_ingresar, gen.final_amount, 0::numeric)) AS max_amount,
-    avg(EXTRACT(epoch FROM td.processed_at - td.submitted_at) / 3600::numeric) FILTER (WHERE td.processed_at IS NOT NULL) AS avg_processing_hours,
-    round(100.0 * count(td.id) FILTER (WHERE td.status = 'accepted'::declaration_status_enum)::numeric / NULLIF(count(td.id) FILTER (WHERE td.status = ANY (ARRAY['accepted'::declaration_status_enum, 'rejected'::declaration_status_enum])), 0)::numeric, 2) AS approval_rate_percentage,
-    max(td.updated_at) AS last_updated
-   FROM tax_declarations td
-     LEFT JOIN declaration_iva_details iva ON td.id = iva.tax_declaration_id
-     LEFT JOIN declaration_irpf_data irpf ON td.id = irpf.tax_declaration_id
-     LEFT JOIN declaration_petroliferos_details petro ON td.id = petro.tax_declaration_id
-     LEFT JOIN declaration_other_details gen ON td.id = gen.tax_declaration_id
-  GROUP BY td.declaration_type
-  ORDER BY (sum(COALESCE(iva.total_a_ingresar, irpf.total_a_ingresar, petro.total_a_ingresar, gen.final_amount, 0::numeric))) DESC NULLS LAST;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_document_templates_stats" AS
- SELECT dt.template_code,
-    dt.document_name_es,
-    dt.category,
-    dt.validity_duration_months,
-    count(DISTINCT sda.fiscal_service_id) AS services_count,
-    count(DISTINCT
-        CASE
-            WHEN sda.is_required_expedition THEN sda.id
-            ELSE NULL::integer
-        END) AS required_expedition_count,
-    count(DISTINCT
-        CASE
-            WHEN sda.is_required_renewal THEN sda.id
-            ELSE NULL::integer
-        END) AS required_renewal_count,
-    jsonb_agg(DISTINCT fs.service_code ORDER BY fs.service_code) AS service_codes
-   FROM document_templates dt
-     LEFT JOIN service_document_assignments sda ON sda.document_template_id = dt.id
-     LEFT JOIN fiscal_services fs ON fs.id = sda.fiscal_service_id
-  GROUP BY dt.template_code, dt.document_name_es, dt.category, dt.validity_duration_months;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_import_batches_summary" AS
- SELECT ib.id AS batch_id,
-    ib.file_name,
-    ib.import_type,
-    ib.status AS batch_status,
-    ib.total_rows,
-    ib.rows_processed,
-    ib.rows_success,
-    ib.rows_failed,
-    round(100.0 * ib.rows_success::numeric / NULLIF(ib.total_rows, 0)::numeric, 2) AS success_rate_percentage,
-    u.full_name AS uploaded_by_name,
-    u.email AS uploaded_by_email,
-    EXTRACT(epoch FROM ib.completed_at - ib.started_at) AS processing_duration_seconds,
-    ( SELECT jsonb_agg(jsonb_build_object('error', errors.validation_errors, 'count', errors.error_count)) AS jsonb_agg
-           FROM ( SELECT ibi.validation_errors,
-                    count(*) AS error_count
-                   FROM import_batch_items ibi
-                  WHERE ibi.batch_id = ib.id AND (ibi.status::text = ANY (ARRAY['invalid'::character varying, 'failed'::character varying]::text[])) AND ibi.validation_errors IS NOT NULL
-                  GROUP BY ibi.validation_errors
-                  ORDER BY (count(*)) DESC
-                 LIMIT 3) errors) AS top_errors,
-    ib.created_at,
-    ib.started_at,
-    ib.completed_at
-   FROM import_batches ib
-     JOIN users u ON ib.uploaded_by = u.id
-  ORDER BY ib.created_at DESC;
-WITH NO DATA;
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_ocr_extraction_stats" AS
- SELECT date_trunc('day'::text, oer.created_at) AS extraction_date,
-    ft.template_code,
-    ft.name_es AS template_name,
-    ft.template_category,
-    count(oer.id) AS total_extractions,
-    count(oer.id) FILTER (WHERE oer.status::text = 'validated'::text) AS count_validated,
-    count(oer.id) FILTER (WHERE oer.status::text = 'rejected'::text) AS count_rejected,
-    count(oer.id) FILTER (WHERE oer.status::text = 'corrected'::text) AS count_corrected,
-    round(100.0 * count(oer.id) FILTER (WHERE oer.status::text = 'validated'::text)::numeric / NULLIF(count(oer.id), 0)::numeric, 2) AS success_rate_percentage,
-    avg(oer.confidence_score) AS avg_confidence_score,
-    min(oer.confidence_score) AS min_confidence_score,
-    max(oer.confidence_score) AS max_confidence_score,
-    avg(oer.processing_time_ms) AS avg_processing_time_ms,
-    max(oer.processing_time_ms) AS max_processing_time_ms,
-    mode() WITHIN GROUP (ORDER BY oer.language_used) AS most_used_language
-   FROM ocr_extraction_results oer
-     LEFT JOIN uploaded_files uf ON oer.uploaded_file_id = uf.id
-     LEFT JOIN tax_declarations td ON uf.tax_declaration_id = td.id
-     LEFT JOIN form_templates ft ON ft.declaration_type = td.declaration_type
-  WHERE oer.ocr_engine = 'tesseract'::ocr_engine_enum
-  GROUP BY (date_trunc('day'::text, oer.created_at)), ft.template_code, ft.name_es, ft.template_category
-  ORDER BY (date_trunc('day'::text, oer.created_at)) DESC, (count(oer.id)) DESC;
-WITH NO DATA;
+     LEFT JOIN role_averages ra ON ra.role_code::text = ut.role_code::text;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_payment_plans_monitoring" AS
  SELECT pp.id AS payment_plan_id,
@@ -12977,7 +11650,7 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_payment_plans_monitoring" AS
             WHEN count(pi.id) FILTER (WHERE pi.status::text = 'overdue'::text) > 0 THEN 1
             WHEN min(pi.due_date) FILTER (WHERE pi.status::text = 'pending'::text) < (CURRENT_DATE + '7 days'::interval) THEN 2
             ELSE 3
-        END), pp.created_at DESC;
+        END), pp.created_at DESC
 WITH NO DATA;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_payments_dashboard" AS
@@ -13034,8 +11707,294 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_payments_dashboard" AS
             WHEN 'pending'::payment_status_enum THEN 3
             WHEN 'completed'::payment_status_enum THEN 4
             ELSE 5
-        END), p.created_at DESC;
+        END), p.created_at DESC
 WITH NO DATA;
+
+CREATE OR REPLACE VIEW "public"."v_pending_escalations" AS
+ SELECT sp.id AS payment_id,
+    sp.payment_reference,
+    sp.service_request_id,
+    sr.reference AS service_request_reference,
+    sp.total_amount,
+    sp.workflow_status,
+    sp.escalation_level,
+    sp.escalation_reason,
+    sp.escalated_at,
+    sp.escalated_to_agent_id AS escalated_to_agent_profile_id,
+    supervisor.full_name AS escalated_to_name,
+    supervisor.email AS escalated_to_email,
+    sp.assigned_agent_id AS original_agent_profile_id,
+    original_agent.full_name AS original_agent_name,
+    ap_escalated.ministry_id,
+    m.ministry_code,
+    m.name_es AS ministry_name,
+    round(EXTRACT(epoch FROM now() - sp.escalated_at) / 3600::numeric, 2) AS hours_since_escalation,
+        CASE
+            WHEN sp.escalation_level::text = 'critical'::text THEN 1
+            WHEN sp.escalation_level::text = 'high'::text THEN 2
+            WHEN sp.escalation_level::text = 'medium'::text THEN 3
+            ELSE 4
+        END AS priority_order
+   FROM service_payments sp
+     LEFT JOIN service_requests sr ON sp.service_request_id = sr.id
+     LEFT JOIN agent_profiles ap_escalated ON ap_escalated.id = sp.escalated_to_agent_id
+     LEFT JOIN users supervisor ON ap_escalated.user_id = supervisor.id
+     LEFT JOIN agent_profiles ap_original ON ap_original.id = sp.assigned_agent_id
+     LEFT JOIN users original_agent ON ap_original.user_id = original_agent.id
+     LEFT JOIN ministries m ON ap_escalated.ministry_id = m.id
+  WHERE (sp.workflow_status = ANY (ARRAY['escalated_supervisor'::payment_workflow_status, 'supervisor_reviewing'::payment_workflow_status])) AND sp.escalated_at IS NOT NULL
+  ORDER BY (
+        CASE
+            WHEN sp.escalation_level::text = 'critical'::text THEN 1
+            WHEN sp.escalation_level::text = 'high'::text THEN 2
+            WHEN sp.escalation_level::text = 'medium'::text THEN 3
+            ELSE 4
+        END), sp.escalated_at;
+
+CREATE OR REPLACE VIEW "public"."v_pending_payment_validations" AS
+ SELECT sp.id AS payment_id,
+    sp.payment_reference,
+    sp.service_request_id,
+    sr.reference AS request_reference,
+    sr.workflow_code,
+    sp.user_id,
+    u.full_name AS user_name,
+    u.email AS user_email,
+    sp.payment_method,
+    sp.total_amount,
+    sp.currency,
+    sp.workflow_status,
+    sp.assigned_agent_id AS assigned_agent_profile_id,
+    assigned_ap.user_id AS assigned_to_user_id,
+    assigned_user.full_name AS assigned_to_name,
+    sp.batch_id,
+    br.reference AS batch_reference,
+    br.total_items AS batch_total_items,
+    sp.escalated_to_agent_id,
+    sp.escalation_level,
+    sp.escalation_reason,
+    sp.escalated_at,
+    sp.sla_escalated,
+    sp.created_at,
+    EXTRACT(epoch FROM now() - sp.created_at) / 3600::numeric AS hours_waiting
+   FROM service_payments sp
+     LEFT JOIN service_requests sr ON sp.service_request_id = sr.id
+     LEFT JOIN users u ON sp.user_id = u.id
+     LEFT JOIN agent_profiles assigned_ap ON sp.assigned_agent_id = assigned_ap.id
+     LEFT JOIN users assigned_user ON assigned_ap.user_id = assigned_user.id
+     LEFT JOIN batch_requests br ON sp.batch_id = br.id
+  WHERE sp.requires_agent_validation = true
+  ORDER BY sp.created_at;
+
+CREATE OR REPLACE VIEW "public"."v_permission_grants_audit" AS
+ SELECT pal.id,
+    pal.user_id AS target_user_id,
+    u.email AS target_email,
+    u.role AS target_role,
+    pal.permission_id,
+    p.name AS permission_name,
+    p.resource AS permission_resource,
+    p.action AS permission_action,
+    p.module_name,
+    pal.action AS audit_action,
+    pal.table_name,
+    pal.changed_by,
+    admin.email AS changed_by_email,
+    admin.full_name AS changed_by_name,
+    pal.old_value,
+    pal.new_value,
+    pal.changed_at
+   FROM permission_audit_log pal
+     LEFT JOIN users u ON pal.user_id = u.id
+     LEFT JOIN permissions p ON pal.permission_id = p.id
+     LEFT JOIN users admin ON pal.changed_by = admin.id
+  ORDER BY pal.changed_at DESC;
+
+CREATE OR REPLACE VIEW "public"."v_permission_usage_analytics" AS
+ WITH perm_stats AS (
+         SELECT p.id AS permission_id,
+            p.name AS permission_name,
+            p.resource,
+            p.action,
+            p.module_name,
+            p.module_name AS module,
+            p.is_critical,
+            p.created_at AS permission_created_at,
+            count(DISTINCT up.user_id) FILTER (WHERE up.granted = true AND (up.expires_at IS NULL OR up.expires_at >= now())) AS direct_grant_count,
+            count(DISTINCT rp.role_id) AS role_grant_count,
+            count(DISTINCT u.id) AS users_with_permission
+           FROM permissions p
+             LEFT JOIN user_permissions up ON up.permission_id = p.id
+             LEFT JOIN role_permissions rp ON rp.permission_id = p.id
+             LEFT JOIN users u ON u.role_id = rp.role_id AND u.status::text = 'active'::text
+          GROUP BY p.id, p.name, p.resource, p.action, p.module_name, p.is_critical, p.created_at
+        )
+ SELECT permission_id,
+    permission_name,
+    resource,
+    action,
+    module_name,
+    module,
+    is_critical,
+    permission_created_at,
+    direct_grant_count,
+    role_grant_count,
+    users_with_permission,
+        CASE
+            WHEN (users_with_permission + direct_grant_count) = 0 THEN 'UNUSED'::text
+            WHEN (users_with_permission + direct_grant_count) <= 2 THEN 'RARELY_USED'::text
+            WHEN (users_with_permission + direct_grant_count) <= 10 THEN 'MODERATELY_USED'::text
+            ELSE 'WIDELY_USED'::text
+        END AS usage_category
+   FROM perm_stats;
+
+CREATE OR REPLACE VIEW "public"."v_recent_exports" AS
+ SELECT te.id,
+    te.export_type,
+    te.export_format,
+    te.period_start,
+    te.period_end,
+    te.status,
+    te.total_records,
+    te.total_amount,
+    te.file_name,
+    te.file_size_bytes,
+    te.requested_at,
+    te.completed_at,
+    te.download_count,
+    u.full_name AS requested_by_name,
+    EXTRACT(epoch FROM te.completed_at - te.started_at) AS processing_seconds
+   FROM treasury_exports te
+     LEFT JOIN users u ON u.id = te.requested_by
+  WHERE te.requested_at >= (CURRENT_DATE - '30 days'::interval)
+  ORDER BY te.requested_at DESC;
+
+CREATE OR REPLACE VIEW "public"."v_recent_verification_audit" AS
+ SELECT a.id,
+    a.identifier_type,
+    a.operation,
+    a.performed_by,
+    u.email AS performed_by_email,
+    a.search_found,
+    a.ip_address,
+    a.created_at
+   FROM verified_identifiers_audit a
+     LEFT JOIN users u ON a.performed_by = u.id
+  WHERE a.created_at > (now() - '30 days'::interval)
+  ORDER BY a.created_at DESC;
+
+CREATE OR REPLACE VIEW "public"."v_reconciliation_health_metrics" AS
+ SELECT now() AS snapshot_time,
+    ( SELECT count(*) AS count
+           FROM bank_transactions
+          WHERE bank_transactions.service_payment_id IS NULL AND bank_transactions.status::text = 'unreconciled'::text) AS unreconciled_transactions,
+    ( SELECT count(*) AS count
+           FROM bank_transactions
+          WHERE bank_transactions.service_payment_id IS NOT NULL AND bank_transactions.status::text = 'reconciled'::text) AS reconciled_transactions,
+    ( SELECT COALESCE(sum(bank_transactions.amount), 0::numeric) AS "coalesce"
+           FROM bank_transactions
+          WHERE bank_transactions.service_payment_id IS NULL AND bank_transactions.status::text = 'unreconciled'::text) AS unreconciled_amount,
+    ( SELECT COALESCE(sum(bank_transactions.amount), 0::numeric) AS "coalesce"
+           FROM bank_transactions
+          WHERE bank_transactions.service_payment_id IS NOT NULL AND bank_transactions.status::text = 'reconciled'::text) AS reconciled_amount,
+    ( SELECT count(*) AS count
+           FROM service_payments
+          WHERE service_payments.workflow_status = 'completed'::payment_workflow_status AND service_payments.bank_transaction_id IS NULL) AS unmatched_payments,
+    ( SELECT count(*) AS count
+           FROM service_payments
+          WHERE service_payments.workflow_status = 'completed'::payment_workflow_status AND service_payments.bank_transaction_id IS NOT NULL) AS matched_payments,
+    ( SELECT count(*) AS count
+           FROM bank_transactions
+          WHERE bank_transactions.service_payment_id IS NULL AND bank_transactions.status::text = 'unreconciled'::text AND EXTRACT(day FROM now() - bank_transactions.created_at) > 7::numeric) AS unreconciled_over_7_days,
+    ( SELECT round(count(
+                CASE
+                    WHEN bank_transactions.status::text = 'reconciled'::text THEN 1
+                    ELSE NULL::integer
+                END)::numeric / NULLIF(count(*), 0)::numeric * 100::numeric, 2) AS round
+           FROM bank_transactions
+          WHERE bank_transactions.created_at >= (now() - '30 days'::interval)) AS reconciliation_rate_30d,
+    ( SELECT count(*) AS count
+           FROM bank_transactions
+          WHERE date(bank_transactions.created_at) = CURRENT_DATE) AS transactions_today,
+    ( SELECT count(*) AS count
+           FROM bank_transactions
+          WHERE date(bank_transactions.reconciled_at) = CURRENT_DATE) AS reconciled_today;
+
+CREATE OR REPLACE VIEW "public"."v_risk_analysis_trends" AS
+ SELECT date(gemini_processing_logs.created_at) AS date,
+    gemini_processing_logs.workflow_code,
+    count(*) AS total_analyses,
+    avg(gemini_processing_logs.risk_score) AS avg_risk_score,
+    count(*) FILTER (WHERE gemini_processing_logs.risk_level::text = 'low'::text) AS low_risk,
+    count(*) FILTER (WHERE gemini_processing_logs.risk_level::text = 'medium'::text) AS medium_risk,
+    count(*) FILTER (WHERE gemini_processing_logs.risk_level::text = 'high'::text) AS high_risk,
+    count(*) FILTER (WHERE gemini_processing_logs.risk_level::text = 'critical'::text) AS critical_risk,
+    count(*) FILTER (WHERE gemini_processing_logs.coherence_valid = true) AS coherent_documents,
+    count(*) FILTER (WHERE gemini_processing_logs.coherence_valid = false) AS incoherent_documents,
+    array_agg(DISTINCT rf.factor) FILTER (WHERE rf.factor IS NOT NULL) AS common_risk_factors
+   FROM gemini_processing_logs
+     LEFT JOIN LATERAL ( SELECT jsonb_array_elements_text(gemini_processing_logs.risk_factors) AS factor
+          WHERE gemini_processing_logs.risk_factors IS NOT NULL AND gemini_processing_logs.risk_factors <> '[]'::jsonb) rf ON true
+  WHERE gemini_processing_logs.created_at >= (CURRENT_DATE - '30 days'::interval) AND gemini_processing_logs.risk_score IS NOT NULL
+  GROUP BY (date(gemini_processing_logs.created_at)), gemini_processing_logs.workflow_code
+  ORDER BY (date(gemini_processing_logs.created_at)) DESC;
+
+CREATE OR REPLACE VIEW "public"."v_role_capabilities_summary" AS
+ SELECT r.id AS role_id,
+    r.name AS role_name,
+    r.code AS role_code,
+    r.description AS role_description,
+    r.entity_type,
+    r.is_system,
+    count(DISTINCT rp.permission_id) FILTER (WHERE rp.granted = true) AS permission_count,
+    count(DISTINCT u.id) AS user_count,
+    array_agg(DISTINCT p.module_name ORDER BY p.module_name) FILTER (WHERE p.module_name IS NOT NULL AND rp.granted = true) AS modules_accessed,
+    r.created_at
+   FROM roles r
+     LEFT JOIN role_permissions rp ON r.id = rp.role_id
+     LEFT JOIN permissions p ON rp.permission_id = p.id
+     LEFT JOIN users u ON u.role_id = r.id AND u.status = 'active'::user_status_enum
+  GROUP BY r.id, r.name, r.code, r.description, r.entity_type, r.is_system, r.created_at
+  ORDER BY (count(DISTINCT rp.permission_id) FILTER (WHERE rp.granted = true)) DESC;
+
+CREATE OR REPLACE VIEW "public"."v_service_payments_enriched" AS
+ SELECT sp.id,
+    sp.service_request_id,
+    sp.payment_reference,
+    sp.payment_type,
+    sp.payment_method::text AS payment_method,
+    sp.status::text AS payment_status,
+    sp.workflow_status::text AS workflow_status,
+    sp.base_amount,
+    sp.penalties,
+    sp.discounts,
+    sp.total_amount,
+    sp.currency,
+    sp.entity_code AS sp_entity_code,
+    sp.fee_type,
+    sp.collection_type,
+    sp.field_inspection_id,
+    sp.receipt_number,
+    sp.created_at,
+    sp.updated_at,
+    sp.paid_at,
+    sp.validated_at,
+    sr.workflow_code,
+    sr.reference AS sr_reference,
+    sr.entity_code,
+    e.name AS entity_name,
+    e.workflow_codes ? 'BUNDLE_PAYMENT'::text AS is_oms,
+    sr.source AS sr_source,
+        CASE
+            WHEN sr.source::text = ANY (ARRAY['mobile_app'::character varying, 'mobile'::character varying, 'expo'::character varying]::text[]) THEN 'mobile'::text
+            WHEN sr.source::text = ANY (ARRAY['inspector_app'::character varying, 'inspector'::character varying]::text[]) THEN 'inspector'::text
+            WHEN sr.source::text = ANY (ARRAY['citizen_wizard'::character varying, 'web'::character varying, 'agent_dashboard'::character varying, 'admin_dashboard'::character varying]::text[]) THEN 'web'::text
+            WHEN sr.source IS NULL OR sr.source::text = ''::text THEN 'unknown'::text
+            ELSE sr.source::text
+        END AS channel
+   FROM service_payments sp
+     LEFT JOIN service_requests sr ON sr.id = sp.service_request_id
+     LEFT JOIN entities e ON e.code::text = sr.entity_code::text;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_service_procedures_denormalized" AS
  SELECT fs.service_code,
@@ -13047,8 +12006,171 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_service_procedures_denormaliz
      JOIN procedure_templates pt ON pt.id = spa.template_id
      JOIN procedure_template_steps pts ON pts.template_id = pt.id
   WHERE fs.status = 'active'::service_status_enum
-  GROUP BY fs.service_code, fs.name_es, pt.template_code;
+  GROUP BY fs.service_code, fs.name_es, pt.template_code
 WITH NO DATA;
+
+CREATE OR REPLACE VIEW "public"."v_service_request_assignments" AS
+ SELECT a.id AS assignment_id,
+    a.item_id AS service_request_id,
+    a.item_type AS workflow_code,
+    a.agent_profile_id,
+    a.assigned_by_profile_id,
+    a.assignment_method,
+    a.status AS assignment_status,
+    a.notes AS assignment_notes,
+    a.priority_level AS assignment_priority,
+    a.assigned_at,
+    a.started_at,
+    a.completed_at AS assignment_completed_at,
+    a.deadline AS assignment_deadline,
+    a.deadline_met,
+    a.reassigned_to_profile_id,
+    a.reassigned_at,
+    a.reassignment_reason,
+    a.quality_score,
+    ap.agent_type,
+    ap.is_supervisor AS agent_is_supervisor,
+    ap.ministry_id AS agent_ministry_id,
+    ap.entity_id AS agent_entity_id,
+    ap.user_id AS agent_user_id,
+    u.full_name AS agent_full_name,
+    u.email AS agent_email,
+    sr.reference AS service_request_reference,
+    sr.user_id AS requester_user_id,
+    req_user.full_name AS requester_name,
+    req_user.email AS requester_email,
+    sr.solicitud_type,
+    sr.status AS service_request_status,
+    sr.priority AS service_request_priority,
+    sr.total_amount,
+    sr.currency,
+    sr.payment_status,
+    sr.entity_code AS service_entity_code,
+    sr.entity_location_id,
+    sr.cita_date,
+    sr.cita_time,
+    sr.cita_location,
+    sr.submitted_at,
+    sr.validated_at,
+    sr.completed_at AS service_completed_at,
+    sr.notes AS service_request_notes,
+    sr.rejection_reason,
+    m.name_es AS agent_ministry_name,
+    e.name AS agent_entity_name
+   FROM assignments a
+     JOIN agent_profiles ap ON a.agent_profile_id = ap.id
+     JOIN users u ON ap.user_id = u.id
+     JOIN service_requests sr ON a.item_id = sr.id
+     JOIN users req_user ON sr.user_id = req_user.id
+     LEFT JOIN ministries m ON ap.ministry_id = m.id
+     LEFT JOIN entities e ON ap.entity_id = e.id;
+
+CREATE OR REPLACE VIEW "public"."v_service_request_notifications" AS
+ SELECT nl.id,
+    nl.service_request_id,
+    sr.reference AS request_reference,
+    nl.user_id,
+    u.full_name AS user_name,
+    nl.channel,
+    nl.template_code,
+    nl.subject,
+    nl.content_preview,
+    nl.status,
+    nl.external_provider,
+    nl.queued_at,
+    nl.sent_at,
+    nl.delivered_at,
+    nl.opened_at,
+    nl.error_message,
+    nl.retry_count,
+    nl.trigger_event
+   FROM notification_log nl
+     LEFT JOIN service_requests sr ON sr.id = nl.service_request_id
+     LEFT JOIN users u ON u.id = nl.user_id
+  ORDER BY nl.created_at DESC;
+
+CREATE OR REPLACE VIEW "public"."v_service_request_payments" AS
+ SELECT sp.id,
+    sp.payment_reference,
+    sp.service_request_id,
+    sr.reference AS request_reference,
+    sr.workflow_code,
+    sr.solicitud_type,
+    sp.user_id,
+    u.email AS user_email,
+    u.full_name AS user_name,
+    sp.payment_method,
+    sp.base_amount,
+    sp.total_amount,
+    sp.currency,
+    sp.status,
+    sp.workflow_status,
+    sp.requires_agent_validation,
+    sp.assigned_agent_id AS assigned_agent_profile_id,
+    sp.validated_by_agent_id AS validated_by_agent_profile_id,
+    sp.validated_at,
+    sp.validation_comment,
+    sp.receipt_number,
+    sp.receipt_url,
+    sp.paid_at,
+    sp.created_at,
+    sp.updated_at
+   FROM service_payments sp
+     LEFT JOIN service_requests sr ON sp.service_request_id = sr.id
+     LEFT JOIN users u ON sp.user_id = u.id
+  WHERE sp.service_request_id IS NOT NULL;
+
+CREATE OR REPLACE VIEW "public"."v_service_requests_by_city" AS
+ SELECT COALESCE(el.city, 'Non specifie'::character varying) AS city,
+    COALESCE(el.region, 'Non specifie'::character varying) AS region,
+    count(*) AS total_requests,
+    count(*) FILTER (WHERE sr.status = 'DRAFT'::service_request_status_enum) AS draft,
+    count(*) FILTER (WHERE sr.status = 'SUBMITTED'::service_request_status_enum) AS submitted,
+    count(*) FILTER (WHERE sr.status = 'UNDER_REVIEW'::service_request_status_enum) AS under_review,
+    count(*) FILTER (WHERE sr.status = 'DOSSIER_VALIDE'::service_request_status_enum) AS approved,
+    count(*) FILTER (WHERE sr.status = 'COMPLETED'::service_request_status_enum) AS completed
+   FROM service_requests sr
+     LEFT JOIN entity_locations el ON sr.entity_location_id = el.id
+  GROUP BY el.city, el.region;
+
+CREATE OR REPLACE VIEW "public"."v_service_requests_channel" AS
+ SELECT sr.id,
+    sr.reference,
+    sr.workflow_code,
+    sr.solicitud_type,
+    sr.status::text AS status,
+    sr.priority::text AS priority,
+    sr.entity_code,
+    e.id AS entity_id,
+    e.name AS entity_name,
+    e.workflow_codes ? 'BUNDLE_PAYMENT'::text AS is_oms,
+    sr.entity_location_id,
+    el.city AS location_city,
+    el.region AS location_region,
+    sr.user_id,
+    u.email AS requester_email,
+    u.full_name AS requester_name,
+    sr.source,
+        CASE
+            WHEN sr.source::text = ANY (ARRAY['mobile_app'::character varying, 'mobile'::character varying, 'expo'::character varying]::text[]) THEN 'mobile'::text
+            WHEN sr.source::text = ANY (ARRAY['inspector_app'::character varying, 'inspector'::character varying]::text[]) THEN 'inspector'::text
+            WHEN sr.source::text = ANY (ARRAY['citizen_wizard'::character varying, 'web'::character varying, 'agent_dashboard'::character varying, 'admin_dashboard'::character varying]::text[]) THEN 'web'::text
+            WHEN sr.source IS NULL OR sr.source::text = ''::text THEN 'unknown'::text
+            ELSE sr.source::text
+        END AS channel,
+    sr.total_amount,
+    sr.payment_status,
+    sr.created_at,
+    sr.updated_at,
+    sr.submitted_at,
+    sr.completed_at,
+    sr.escalated,
+    sr.bundle_id,
+    sr.commercial_license_id
+   FROM service_requests sr
+     LEFT JOIN entities e ON e.code::text = sr.entity_code::text
+     LEFT JOIN entity_locations el ON el.id = sr.entity_location_id
+     LEFT JOIN users u ON u.id = sr.user_id;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_services_by_ministry" AS
  SELECT m.ministry_code,
@@ -13068,7 +12190,7 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_services_by_ministry" AS
      LEFT JOIN fiscal_services fs ON fs.category_id = c.id
      LEFT JOIN service_procedure_assignments spa ON spa.fiscal_service_id = fs.id
      LEFT JOIN service_document_assignments sda ON sda.fiscal_service_id = fs.id
-  GROUP BY m.ministry_code, m.name_es;
+  GROUP BY m.ministry_code, m.name_es
 WITH NO DATA;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_services_with_preview" AS
@@ -13082,8 +12204,24 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_services_with_preview" AS
           ORDER BY spa.display_order
          LIMIT 1) AS instructions_preview
    FROM fiscal_services fs
-  WHERE status = 'active'::service_status_enum;
+  WHERE status = 'active'::service_status_enum
 WITH NO DATA;
+
+CREATE OR REPLACE VIEW "public"."v_slot_availability_by_location" AS
+ SELECT el.id AS location_id,
+    el.entity_code,
+    el.city,
+    el.region,
+    el.location_name,
+    count(DISTINCT sc.id) AS slot_configs,
+    COALESCE(sum(sc.max_appointments_per_slot), 0::bigint) AS daily_capacity,
+    count(ah.id) FILTER (WHERE ah.status = 'confirmed'::appointment_hold_status AND ah.appointment_date >= CURRENT_DATE) AS upcoming_confirmed
+   FROM entity_locations el
+     LEFT JOIN appointment_slot_configs sc ON el.id = sc.entity_location_id AND sc.is_active = true
+     LEFT JOIN appointment_holds ah ON sc.id = ah.slot_config_id
+  WHERE el.is_active = true
+  GROUP BY el.id, el.entity_code, el.city, el.region, el.location_name
+  ORDER BY el.entity_code, el.is_main_office DESC, el.city;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_templates_usage_stats" AS
  SELECT pt.template_code,
@@ -13096,8 +12234,41 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_templates_usage_stats" AS
      LEFT JOIN procedure_template_steps pts ON pts.template_id = pt.id
      LEFT JOIN service_procedure_assignments spa ON spa.template_id = pt.id
      LEFT JOIN fiscal_services fs ON fs.id = spa.fiscal_service_id
-  GROUP BY pt.template_code, pt.name_es, pt.category;
+  GROUP BY pt.template_code, pt.name_es, pt.category
 WITH NO DATA;
+
+CREATE OR REPLACE VIEW "public"."v_top_entities" AS
+ SELECT entity_code,
+    entity_name,
+    sum(completed_count) AS transaction_count,
+    sum(total_amount) AS total_amount
+   FROM mv_treasury_daily_kpis
+  WHERE report_date >= date_trunc('month'::text, CURRENT_DATE::timestamp with time zone) AND entity_code IS NOT NULL
+  GROUP BY entity_code, entity_name
+  ORDER BY (sum(total_amount)) DESC
+ LIMIT 10;
+
+CREATE OR REPLACE VIEW "public"."v_top_payment_methods" AS
+ SELECT payment_method,
+    sum(completed_count) AS transaction_count,
+    sum(total_amount) AS total_amount,
+    round(sum(total_amount) / NULLIF(sum(sum(total_amount)) OVER (), 0::numeric) * 100::numeric, 2) AS percentage
+   FROM mv_treasury_daily_kpis
+  WHERE report_date >= date_trunc('month'::text, CURRENT_DATE::timestamp with time zone)
+  GROUP BY payment_method
+  ORDER BY (sum(total_amount)) DESC;
+
+CREATE OR REPLACE VIEW "public"."v_top_workflows" AS
+ SELECT workflow_code,
+    solicitud_type,
+    sum(completed_count) AS transaction_count,
+    sum(total_amount) AS total_amount,
+    round(sum(total_amount) / NULLIF(sum(sum(total_amount)) OVER (), 0::numeric) * 100::numeric, 2) AS percentage
+   FROM mv_treasury_daily_kpis
+  WHERE report_date >= date_trunc('month'::text, CURRENT_DATE::timestamp with time zone) AND workflow_code IS NOT NULL
+  GROUP BY workflow_code, solicitud_type
+  ORDER BY (sum(total_amount)) DESC
+ LIMIT 10;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_translations_coverage" AS
  SELECT entity_type,
@@ -13109,6 +12280,842 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."v_translations_coverage" AS
     min(created_at) AS first_translation,
     max(created_at) AS last_translation
    FROM entity_translations
-  GROUP BY entity_type, language_code;
+  GROUP BY entity_type, language_code
 WITH NO DATA;
 
+CREATE OR REPLACE VIEW "public"."v_treasury_payments_by_site" AS
+ SELECT sp.id AS payment_id,
+    sp.payment_reference,
+    sp.created_at,
+    sp.paid_at,
+    sp.payment_type,
+    sp.payment_method::text AS payment_method,
+    sp.status::text AS payment_status,
+    sp.total_amount,
+    sp.base_amount,
+    sp.penalties,
+    sp.discounts,
+    sp.currency,
+    sp.fee_type,
+    sp.collection_type,
+    sp.service_request_id,
+    sr.workflow_code,
+    sr.solicitud_type,
+    sr.reference AS sr_reference,
+    COALESCE(sr.entity_code, sp.entity_code) AS entity_code,
+    e.name AS entity_name,
+    e.entity_type::text AS entity_type,
+    e.workflow_codes ? 'BUNDLE_PAYMENT'::text AS is_oms,
+    e.ministry_id,
+    COALESCE(fi.entity_location_id, sr.entity_location_id, ap_collected.entity_location_id, ap_validated.entity_location_id) AS effective_location_id,
+    el.city AS effective_city,
+    el.region AS effective_region,
+    el.location_name AS effective_location_name,
+    el.is_main_office AS effective_is_main,
+        CASE
+            WHEN fi.entity_location_id IS NOT NULL THEN 'field_inspection'::text
+            WHEN sr.entity_location_id IS NOT NULL THEN 'service_request'::text
+            WHEN ap_collected.entity_location_id IS NOT NULL THEN 'agent_collected'::text
+            WHEN ap_validated.entity_location_id IS NOT NULL THEN 'agent_validated'::text
+            ELSE 'unassigned'::text
+        END AS location_source,
+        CASE
+            WHEN sr.source::text = ANY (ARRAY['mobile_app'::character varying, 'mobile'::character varying, 'expo'::character varying]::text[]) THEN 'mobile'::text
+            WHEN sr.source::text = ANY (ARRAY['inspector_app'::character varying, 'inspector'::character varying]::text[]) THEN 'inspector'::text
+            WHEN sr.source::text = ANY (ARRAY['citizen_wizard'::character varying, 'web'::character varying, 'agent_dashboard'::character varying, 'admin_dashboard'::character varying]::text[]) THEN 'web'::text
+            WHEN sr.source IS NULL OR sr.source::text = ''::text THEN 'unknown'::text
+            ELSE sr.source::text
+        END AS channel
+   FROM service_payments sp
+     LEFT JOIN service_requests sr ON sr.id = sp.service_request_id
+     LEFT JOIN entities e ON e.code::text = COALESCE(sr.entity_code, sp.entity_code)::text
+     LEFT JOIN field_inspections fi ON fi.id = sp.field_inspection_id
+     LEFT JOIN agent_profiles ap_collected ON ap_collected.user_id = sp.collected_by
+     LEFT JOIN agent_profiles ap_validated ON ap_validated.id = sp.validated_by_agent_id
+     LEFT JOIN entity_locations el ON el.id = COALESCE(fi.entity_location_id, sr.entity_location_id, ap_collected.entity_location_id, ap_validated.entity_location_id);
+
+CREATE OR REPLACE VIEW "public"."v_user_activity_audit" AS
+ SELECT al.id,
+    al.user_id,
+    u.email AS user_email,
+    u.full_name AS user_name,
+    u.role::text AS user_role,
+    al.entity_type,
+    al.entity_id,
+    al.action,
+    al.ip_address::text AS ip_address,
+    al.created_at,
+        CASE
+            WHEN al.user_agent ~~* '%expo%'::text OR al.user_agent ~~* '%react-native%'::text OR al.user_agent ~~* '%android%'::text OR al.user_agent ~~* '%iphone%'::text OR al.user_agent ~~* '%ipad%'::text OR al.user_agent ~~* '%mobile%'::text THEN 'mobile'::text
+            WHEN al.user_agent ~~* '%inspector%'::text THEN 'inspector'::text
+            WHEN al.user_agent ~~* '%mozilla%'::text OR al.user_agent ~~* '%chrome%'::text OR al.user_agent ~~* '%safari%'::text OR al.user_agent ~~* '%edge%'::text THEN 'web'::text
+            WHEN al.user_agent IS NULL OR al.user_agent = ''::text THEN 'unknown'::text
+            ELSE 'other'::text
+        END AS channel,
+    al.user_agent,
+        CASE
+            WHEN al.action::text ~~ 'LOGIN%'::text OR al.action::text = 'LOGOUT'::text THEN 'auth'::text
+            WHEN al.action::text ~~* '%PERMISSION%'::text OR al.action::text ~~* 'ROLE%'::text THEN 'rbac'::text
+            WHEN al.action::text ~~ 'view_%'::text OR al.action::text ~~ 'list_%'::text THEN 'read'::text
+            WHEN al.action::text ~~ 'update_%'::text OR al.action::text ~~ 'edit_%'::text THEN 'write'::text
+            WHEN al.action::text ~~ 'delete_%'::text OR al.action::text ~~ 'remove_%'::text THEN 'delete'::text
+            WHEN al.action::text ~~ 'dashboard.%'::text THEN 'dashboard'::text
+            WHEN al.action::text ~~ 'mission.%'::text THEN 'mission'::text
+            WHEN al.action::text ~~ 'service_request.%'::text THEN 'service_request'::text
+            WHEN al.action::text ~~ 'payment.%'::text THEN 'payment'::text
+            ELSE 'other'::text
+        END AS action_category
+   FROM audit_logs al
+     LEFT JOIN users u ON u.id = al.user_id;
+
+CREATE OR REPLACE VIEW "public"."v_user_effective_permissions" AS
+ WITH role_perm_counts AS (
+         SELECT r.id AS role_id,
+            r.code AS role_code,
+            r.name AS role_name,
+            count(rp.permission_id) AS role_perm_count,
+            array_agg(DISTINCT p.module_name ORDER BY p.module_name) AS accessible_modules,
+            count(
+                CASE
+                    WHEN p.is_critical THEN 1
+                    ELSE NULL::integer
+                END) AS critical_perm_count
+           FROM roles r
+             LEFT JOIN role_permissions rp ON rp.role_id = r.id
+             LEFT JOIN permissions p ON p.id = rp.permission_id
+          GROUP BY r.id, r.code, r.name
+        ), user_override_counts AS (
+         SELECT up.user_id,
+            count(*) FILTER (WHERE up.granted = true AND (up.expires_at IS NULL OR up.expires_at >= now())) AS explicit_grants,
+            count(*) FILTER (WHERE up.granted = false AND (up.expires_at IS NULL OR up.expires_at >= now())) AS explicit_denies,
+            count(*) FILTER (WHERE up.expires_at IS NOT NULL AND up.expires_at < now()) AS expired_count
+           FROM user_permissions up
+          GROUP BY up.user_id
+        )
+ SELECT u.id AS user_id,
+    u.email,
+    COALESCE((u.first_name::text || ' '::text) || u.last_name::text, u.email::text) AS full_name,
+    u.role::text AS role,
+    u.status::text AS status,
+    rpc.role_code,
+    rpc.role_name,
+    COALESCE(rpc.role_perm_count, 0::bigint) AS role_permissions_count,
+    COALESCE(rpc.accessible_modules, ARRAY[]::character varying[]) AS accessible_modules,
+    COALESCE(rpc.critical_perm_count, 0::bigint) AS critical_permissions_count,
+    COALESCE(uoc.explicit_grants, 0::bigint) AS explicit_grants,
+    COALESCE(uoc.explicit_denies, 0::bigint) AS explicit_denies,
+    COALESCE(uoc.expired_count, 0::bigint) AS expired_overrides,
+    COALESCE(rpc.role_perm_count, 0::bigint) + COALESCE(uoc.explicit_grants, 0::bigint) - COALESCE(uoc.explicit_denies, 0::bigint) AS total_effective_permissions,
+        CASE
+            WHEN (COALESCE(rpc.role_perm_count, 0::bigint) + COALESCE(uoc.explicit_grants, 0::bigint)) > 100 THEN 'FULL_ACCESS'::text
+            WHEN (COALESCE(rpc.role_perm_count, 0::bigint) + COALESCE(uoc.explicit_grants, 0::bigint)) > 50 THEN 'ELEVATED'::text
+            WHEN (COALESCE(rpc.role_perm_count, 0::bigint) + COALESCE(uoc.explicit_grants, 0::bigint)) > 20 THEN 'STANDARD'::text
+            WHEN (COALESCE(rpc.role_perm_count, 0::bigint) + COALESCE(uoc.explicit_grants, 0::bigint)) > 0 THEN 'LIMITED'::text
+            ELSE 'NONE'::text
+        END AS capability_level,
+    u.role::text = 'admin'::text AS is_admin
+   FROM users u
+     LEFT JOIN roles r_link ON r_link.id = u.role_id
+     LEFT JOIN role_perm_counts rpc ON rpc.role_id = u.role_id
+     LEFT JOIN user_override_counts uoc ON uoc.user_id = u.id
+  WHERE u.status::text <> 'deactivated'::text;
+
+CREATE OR REPLACE VIEW "public"."v_verificacion_stats" AS
+ SELECT count(*) FILTER (WHERE status::text = 'pendiente'::text) AS pendientes,
+    count(*) FILTER (WHERE status::text = 'pendiente'::text AND (((verification_data -> 'validacion_cruzada'::text) ->> 'validacion_automatica_posible'::text)::boolean) = true) AS pendientes_auto_validables,
+    count(*) FILTER (WHERE status::text = 'aprobado'::text) AS aprobadas,
+    count(*) FILTER (WHERE status::text = 'rechazado'::text) AS rechazadas,
+    count(*) AS total,
+    avg(EXTRACT(epoch FROM processed_at - created_at) / 3600::numeric) FILTER (WHERE processed_at IS NOT NULL) AS avg_processing_hours,
+    count(*) FILTER (WHERE verification_data ? 'nombramiento'::text) AS con_nombramiento,
+    count(*) FILTER (WHERE verification_data ? 'carnet_funcionario'::text) AS con_carnet,
+    count(*) FILTER (WHERE verification_data ? 'contrato_funcionario'::text) AS con_contrato
+   FROM verificacion_funcionario;
+
+CREATE OR REPLACE VIEW "public"."v_verificaciones_pendientes" AS
+ SELECT vf.id,
+    vf.matricula,
+    vf.created_at,
+    COALESCE((((vf.verification_data -> 'dip'::text) -> 'extraction'::text) -> 'titular'::text) ->> 'apellidos'::text, ((vf.verification_data -> 'dip'::text) -> 'extraction'::text) ->> 'nombre'::text) AS nombre_dip,
+    COALESCE((((vf.verification_data -> 'dip'::text) -> 'extraction'::text) -> 'documento'::text) ->> 'numero_dip'::text, ((vf.verification_data -> 'dip'::text) -> 'extraction'::text) ->> 'numero_dip'::text) AS numero_dip,
+        CASE
+            WHEN vf.verification_data ? 'nombramiento'::text THEN 'nombramiento'::text
+            WHEN vf.verification_data ? 'carnet_funcionario'::text THEN 'carnet_funcionario'::text
+            WHEN vf.verification_data ? 'contrato_funcionario'::text THEN 'contrato_funcionario'::text
+            ELSE 'desconocido'::text
+        END AS tipo_documento_prueba,
+    COALESCE((((vf.verification_data -> 'nombramiento'::text) -> 'extraction'::text) -> 'funcionario'::text) ->> 'matricula'::text, (((vf.verification_data -> 'carnet_funcionario'::text) -> 'extraction'::text) -> 'titular'::text) ->> 'matricula'::text, (((vf.verification_data -> 'contrato_funcionario'::text) -> 'extraction'::text) -> 'empleado'::text) ->> 'matricula'::text) AS matricula_extraida,
+    ((vf.verification_data -> 'validacion_cruzada'::text) ->> 'nombres_coinciden'::text)::boolean AS nombres_coinciden,
+    ((vf.verification_data -> 'validacion_cruzada'::text) ->> 'matriculas_coinciden'::text)::boolean AS matriculas_coinciden,
+    ((vf.verification_data -> 'validacion_cruzada'::text) ->> 'validacion_automatica_posible'::text)::boolean AS auto_validable,
+    u.id AS user_id,
+    u.email AS user_email,
+    u.full_name AS user_full_name,
+    u.phone_number AS user_phone
+   FROM verificacion_funcionario vf
+     JOIN users u ON vf.user_id = u.id
+  WHERE vf.status::text = 'pendiente'::text
+  ORDER BY (((vf.verification_data -> 'validacion_cruzada'::text) ->> 'validacion_automatica_posible'::text)::boolean) DESC NULLS LAST, vf.created_at;
+
+CREATE OR REPLACE VIEW "public"."v_verification_config_fields" AS
+ SELECT dvc.id AS config_id,
+    dvc.document_code,
+    dvc.identifier_type,
+    dvc.source,
+    dvc.extraction_paths,
+    dvc.expiration_path,
+    wdr.extraction_schema_key,
+    wdr.document_name_es,
+        CASE
+            WHEN dvc.document_code::text = 'dip'::text THEN ARRAY['numero_dip'::text, 'id_lateral'::text, 'numero_registro'::text, 'fecha_expiracion'::text, 'fecha_emision'::text]::character varying[]
+            WHEN dvc.document_code::text = 'pasaporte_antiguo'::text THEN ARRAY['numero_pasaporte'::text, 'numero_dip'::text, 'fecha_expiracion'::text, 'fecha_expedicion'::text]::character varying[]
+            WHEN dvc.document_code::text = 'permiso_residencia'::text THEN ARRAY['numero_nie'::text, 'numero_residencia'::text, 'fecha_expiracion'::text]::character varying[]
+            ELSE ARRAY[]::character varying[]
+        END AS available_fields
+   FROM document_verification_config dvc
+     LEFT JOIN workflow_document_requirements wdr ON wdr.document_code::text = dvc.document_code::text
+  WHERE dvc.is_active = true;
+
+CREATE OR REPLACE VIEW "public"."v_verification_dashboard" AS
+ SELECT sr.id AS request_id,
+    sr.reference AS request_reference,
+    sr.workflow_code,
+    sr.verification_status,
+    sr.verification_details,
+    sr.created_at AS request_created_at,
+    vq.id AS queue_id,
+    vq.status AS queue_status,
+    vq.retry_count,
+    vq.error_message,
+    vq.next_retry_at,
+    u.full_name AS user_name,
+    u.email AS user_email
+   FROM service_requests sr
+     LEFT JOIN verification_queue vq ON sr.id = vq.service_request_id
+     LEFT JOIN users u ON sr.user_id = u.id
+  WHERE sr.verification_status <> 'pending'::verification_status_enum OR vq.id IS NOT NULL
+  ORDER BY sr.created_at DESC;
+
+CREATE OR REPLACE VIEW "public"."v_verification_stats" AS
+ SELECT verification_status,
+    count(*) AS count,
+    count(*) FILTER (WHERE created_at >= (now() - '24:00:00'::interval)) AS last_24h,
+    count(*) FILTER (WHERE created_at >= (now() - '7 days'::interval)) AS last_7d
+   FROM service_requests
+  WHERE status <> 'DRAFT'::service_request_status_enum
+  GROUP BY verification_status;
+
+CREATE OR REPLACE VIEW "public"."v_verified_identifiers_admin" AS
+ SELECT id,
+    identifier_type,
+    source,
+    user_id,
+    verified_at,
+    expires_at,
+    is_active,
+    verified_by,
+    verification_request_id,
+    created_at,
+    updated_at,
+    length(encrypted_value) AS encrypted_value_size,
+        CASE
+            WHEN encrypted_metadata IS NOT NULL THEN true
+            ELSE false
+        END AS has_metadata
+   FROM verified_identifiers;
+
+CREATE OR REPLACE VIEW "public"."v_verified_identifiers_stats" AS
+ SELECT identifier_type,
+    source,
+    count(*) AS total,
+    count(*) FILTER (WHERE is_active) AS active,
+    count(*) FILTER (WHERE NOT is_active) AS inactive,
+    count(*) FILTER (WHERE expires_at < now() AND is_active) AS expired,
+    min(verified_at) AS oldest_verification,
+    max(verified_at) AS newest_verification,
+    count(DISTINCT user_id) AS unique_users
+   FROM verified_identifiers
+  GROUP BY identifier_type, source;
+
+CREATE OR REPLACE VIEW "public"."v_workflow_supplements" AS
+ SELECT wsc.workflow_code,
+    ts.code AS supplement_code,
+    ts.name_es AS supplement_name,
+    ts.amount AS unit_price,
+    wsc.quantity_per_request,
+    ts.amount * wsc.quantity_per_request::numeric AS subtotal,
+    wsc.is_required,
+    wsc.is_active
+   FROM workflow_supplement_config wsc
+     JOIN tariff_supplements ts ON ts.code::text = wsc.supplement_code::text
+  WHERE wsc.is_active = true AND ts.is_active = true
+  ORDER BY wsc.workflow_code, ts.name_es;
+
+CREATE OR REPLACE VIEW "public"."v_workflow_tariffs_summary" AS
+ SELECT wt.workflow_code,
+    wt.solicitud_type,
+    wt.tariff_type,
+    wt.amount AS base_amount,
+    wt.percentage_rate,
+    COALESCE(supp.supplements_total, 0::numeric) AS supplements_total,
+        CASE
+            WHEN wt.tariff_type::text = 'FIXED'::text THEN wt.amount + COALESCE(supp.supplements_total, 0::numeric)
+            WHEN wt.tariff_type::text = 'PERCENTAGE'::text THEN COALESCE(supp.supplements_total, 0::numeric)
+            ELSE COALESCE(supp.supplements_total, 0::numeric)
+        END AS total_amount,
+    wt.currency,
+    wt.legal_reference,
+    wt.effective_from,
+    wt.is_active
+   FROM workflow_tariffs wt
+     LEFT JOIN LATERAL ( SELECT sum(ts.amount * wsc.quantity_per_request::numeric) AS supplements_total
+           FROM workflow_supplement_config wsc
+             JOIN tariff_supplements ts ON ts.code::text = wsc.supplement_code::text
+          WHERE wsc.workflow_code::text = wt.workflow_code::text AND wsc.is_active = true AND ts.is_active = true) supp ON true
+  WHERE wt.is_active = true AND (wt.effective_to IS NULL OR wt.effective_to > CURRENT_DATE)
+  ORDER BY wt.workflow_code, wt.solicitud_type;
+
+CREATE OR REPLACE VIEW "public"."v_workflows_hierarchy" AS
+ SELECT w.code,
+    w.name_es,
+    w.description_es,
+    w.category,
+    w.entity_code,
+    w.workflow_type,
+    w.requires_agent_validation,
+    w.requires_appointment,
+    w.is_generic,
+    COALESCE(w.is_parent, false) AS is_parent,
+    w.parent_workflow_code,
+    COALESCE(w.tags, '[]'::jsonb) AS tags,
+    w.sla_hours,
+    w.display_order,
+    w.is_active,
+    pw.name_es AS parent_name_es,
+    ( SELECT count(*) AS count
+           FROM workflow_document_requirements
+          WHERE workflow_document_requirements.workflow_code::text = w.code::text) AS documents_count,
+    ( SELECT count(*) AS count
+           FROM workflow_tariffs
+          WHERE workflow_tariffs.workflow_code::text = w.code::text AND workflow_tariffs.is_active = true) AS tariffs_count,
+    ( SELECT jsonb_agg(jsonb_build_object('solicitud_type', wt.solicitud_type, 'amount', wt.amount, 'tariff_type', wt.tariff_type, 'percentage_rate', wt.percentage_rate)) AS jsonb_agg
+           FROM workflow_tariffs wt
+          WHERE wt.workflow_code::text = w.code::text AND wt.is_active = true) AS tariffs
+   FROM workflows w
+     LEFT JOIN workflows pw ON w.parent_workflow_code::text = pw.code::text
+  ORDER BY w.display_order, w.code;
+
+CREATE OR REPLACE VIEW "public"."vw_agent_daily_workload" AS
+ SELECT report_date,
+    agent_profile_id,
+    agent_name,
+    approved,
+    rejected,
+    total_actions,
+    avg_duration_seconds,
+    min_duration_seconds,
+    max_duration_seconds,
+    p50_duration_seconds
+   FROM mv_agent_daily_workload;
+
+CREATE OR REPLACE VIEW "public"."vw_agent_rbac_roles" AS
+ SELECT r.id,
+    r.code,
+    r.name,
+    r.description,
+    r.entity_type,
+    count(rp.permission_id) AS permission_count,
+    array_agg(p.name ORDER BY p.name) FILTER (WHERE p.name IS NOT NULL) AS permissions
+   FROM roles r
+     LEFT JOIN role_permissions rp ON r.id = rp.role_id
+     LEFT JOIN permissions p ON rp.permission_id = p.id
+  WHERE r.entity_type::text = 'agent'::text AND r.is_system = true
+  GROUP BY r.id, r.code, r.name, r.description, r.entity_type
+  ORDER BY r.name;
+
+CREATE OR REPLACE VIEW "public"."vw_agents" AS
+ SELECT u.id AS user_id,
+    u.email,
+    u.full_name,
+    u.first_name,
+    u.last_name,
+    u.phone_number,
+    u.role AS user_role,
+    ap.id AS agent_profile_id,
+    ap.agent_type,
+    ap.is_supervisor,
+    ap.entity_id,
+    e.code AS entity_code,
+    e.name AS entity_name,
+    e.ministry_id AS entity_ministry_id,
+    ap.entity_location_id,
+    el.location_name,
+    el.city AS location_city,
+    el.region AS location_region,
+    ap.ministry_id,
+    m.ministry_code,
+    m.name_es AS ministry_name,
+        CASE
+            WHEN m.ministry_code::text = 'DGI'::text THEN 'dgi'::text
+            WHEN m.ministry_code::text = 'TESORO'::text THEN 'treasury'::text
+            WHEN ap.agent_type::text = 'entity_agent'::text THEN 'entity'::text
+            ELSE 'ministry'::text
+        END AS agent_category,
+    ap.can_approve_unlimited,
+    ap.max_approval_amount,
+    ap.can_escalate,
+    ap.can_assign_tasks,
+    ap.can_reassign,
+    ap.specializations,
+    ap.working_hours_start,
+    ap.working_hours_end,
+    ap.working_days,
+    ap.is_active AS agent_is_active,
+    ap.is_backup_agent,
+    aw.id AS workload_id,
+    aw.current_assignments,
+    aw.max_concurrent_assignments,
+    aw.capacity_percentage,
+    aw.workload_status,
+    aw.availability,
+    aw.last_assignment_at,
+    aw.last_completion_at
+   FROM users u
+     JOIN agent_profiles ap ON u.id = ap.user_id
+     LEFT JOIN entities e ON ap.entity_id = e.id
+     LEFT JOIN entity_locations el ON ap.entity_location_id = el.id
+     LEFT JOIN ministries m ON ap.ministry_id = m.id
+     LEFT JOIN agent_workloads aw ON ap.id = aw.agent_profile_id;
+
+CREATE OR REPLACE VIEW "public"."vw_categories_with_services" AS
+ SELECT id,
+    category_code,
+    name_es,
+    description_es,
+    icon,
+    color,
+    ministry_id,
+    sector_id,
+    ministry_name,
+    sector_name,
+    service_count,
+    last_updated
+   FROM categories_with_services;
+
+CREATE OR REPLACE VIEW "public"."vw_company_analytics" AS
+ SELECT id,
+    by_zone_regime,
+    by_forma_juridica,
+    by_city,
+    debt_by_fee_type,
+    top_debtors,
+    monthly_trend,
+    refreshed_at
+   FROM mv_company_analytics;
+
+CREATE OR REPLACE VIEW "public"."vw_company_global_stats" AS
+ SELECT total_companies,
+    active_companies,
+    verified_companies,
+    inactive_companies,
+    bundle_count,
+    declarativo_count,
+    exento_count,
+    pendiente_count,
+    with_nif,
+    with_reg_number,
+    with_zone,
+    missing_identifier,
+    active_licenses,
+    total_obligations_amount,
+    total_paid_amount,
+    total_debt,
+    recovery_rate_pct,
+    refreshed_at
+   FROM mv_company_global_stats;
+
+CREATE OR REPLACE VIEW "public"."vw_company_stats_by_zone" AS
+ SELECT zone_id,
+    zone_code,
+    zone_tier,
+    zone_name,
+    total_companies,
+    active_companies,
+    verified_companies,
+    inactive_companies,
+    pending_verification,
+    bundle_count,
+    declarativo_count,
+    exento_count,
+    pendiente_count,
+    with_nif,
+    with_reg_number,
+    with_zone,
+    missing_identifier,
+    active_licenses,
+    total_obligations_amount,
+    total_paid_amount,
+    total_debt,
+    recovery_rate_pct,
+    refreshed_at
+   FROM mv_company_stats_by_zone;
+
+CREATE OR REPLACE VIEW "public"."vw_declarations_dashboard" AS
+ SELECT declaration_id,
+    declaration_number,
+    fiscal_year,
+    fiscal_period,
+    declaration_status,
+    declaration_nature,
+    declaration_type_code,
+    total_amount,
+    user_id,
+    user_full_name,
+    user_email,
+    company_id,
+    company_name,
+    company_tax_id,
+    submitted_at,
+    processed_by,
+    processed_at,
+    priority_status,
+    age_hours,
+    data_type,
+    created_at,
+    updated_at
+   FROM v_declarations_dashboard;
+
+CREATE OR REPLACE VIEW "public"."vw_declarations_stats" AS
+ SELECT declaration_type,
+    declarations_count,
+    payments_count,
+    total_amount,
+    avg_amount,
+    first_declaration,
+    last_declaration,
+    unique_users,
+    unique_companies
+   FROM v_declarations_stats;
+
+CREATE OR REPLACE VIEW "public"."vw_declarations_stats_by_type" AS
+ SELECT declaration_type_code,
+    total_declarations,
+    count_draft,
+    count_submitted,
+    count_processing,
+    count_accepted,
+    count_rejected,
+    total_amount_sum,
+    average_amount,
+    max_amount,
+    avg_processing_hours,
+    approval_rate_percentage,
+    last_updated
+   FROM v_declarations_stats_by_type;
+
+CREATE OR REPLACE VIEW "public"."vw_fiscal_services_catalog" AS
+ SELECT id,
+    service_code,
+    name_es,
+    description_es,
+    service_type,
+    calculation_method,
+    status,
+    tasa_expedicion,
+    tasa_renovacion,
+    processing_time_days,
+    priority,
+    complexity_level,
+    validity_period_months,
+    parent_service_id,
+    view_count,
+    calculation_count,
+    payment_count,
+    favorite_count,
+    created_at,
+    updated_at,
+    category_id,
+    category_code,
+    category_name,
+    sector_id,
+    sector_code,
+    sector_name,
+    ministry_id,
+    ministry_code,
+    ministry_name
+   FROM mv_fiscal_services_catalog;
+
+CREATE OR REPLACE VIEW "public"."vw_homepage_stats" AS
+ SELECT total_services,
+    total_ministries,
+    total_categories,
+    total_sectors,
+    last_updated
+   FROM homepage_stats;
+
+CREATE OR REPLACE VIEW "public"."vw_inspection_zone_analytics" AS
+ SELECT entity_id,
+    zone_id,
+    zone_code,
+    zone_name,
+    zone_tier,
+    week_start,
+    inspections,
+    conforme,
+    non_conforme,
+    collections,
+    collected_amount,
+    med_count,
+    seal_count,
+    agents_active,
+    avg_duration_minutes,
+    conformity_rate,
+    collection_rate
+   FROM mv_inspection_zone_analytics;
+
+CREATE OR REPLACE VIEW "public"."vw_ministries_with_stats" AS
+ SELECT id,
+    ministry_code,
+    name_es,
+    description_es,
+    website_url,
+    is_active,
+    categories_count,
+    services_count,
+    last_updated
+   FROM ministries_with_stats;
+
+CREATE OR REPLACE VIEW "public"."vw_obligation_stats_by_ministry" AS
+ SELECT ministry_id,
+    fee_type,
+    zone_id,
+    zone_code,
+    companies_count,
+    obligations_count,
+    paid_count,
+    pending_count,
+    overdue_count,
+    total_amount,
+    paid_amount,
+    overdue_amount,
+    total_penalties,
+    recovery_rate_pct,
+    refreshed_at
+   FROM mv_obligation_stats_by_ministry;
+
+CREATE OR REPLACE VIEW "public"."vw_payment_plans_monitoring" AS
+ SELECT payment_plan_id,
+    total_amount,
+    total_paid,
+    remaining_balance,
+    number_of_installments,
+    plan_status,
+    declaration_number,
+    declaration_type,
+    user_id,
+    user_full_name,
+    user_email,
+    total_installments,
+    installments_paid,
+    installments_overdue,
+    installments_pending,
+    total_due,
+    total_paid_installments,
+    total_late_fees,
+    next_due_date,
+    next_amount_due,
+    alert_status,
+    created_at,
+    updated_at
+   FROM v_payment_plans_monitoring;
+
+CREATE OR REPLACE VIEW "public"."vw_payments_dashboard" AS
+ SELECT payment_id,
+    amount,
+    currency,
+    payment_type,
+    payment_status,
+    payment_method,
+    bank_reference,
+    payment_source_type,
+    fiscal_service_id,
+    tax_declaration_id,
+    service_code,
+    service_name,
+    declaration_number,
+    declaration_type,
+    user_id,
+    user_full_name,
+    user_email,
+    payment_plan_id,
+    plan_total_amount,
+    plan_remaining_balance,
+    installment_number,
+    installment_due_date,
+    bank_code,
+    bank_transaction_date,
+    bank_transaction_status,
+    priority_status,
+    created_at,
+    updated_at,
+    paid_at
+   FROM v_payments_dashboard;
+
+CREATE OR REPLACE VIEW "public"."vw_reconciliation_stats" AS
+ SELECT report_date,
+    bank_code,
+    total_transactions,
+    reconciled_count,
+    unreconciled_count,
+    failed_count,
+    total_amount,
+    reconciled_amount,
+    unreconciled_amount,
+    reconciliation_rate,
+    avg_reconciliation_hours
+   FROM mv_reconciliation_stats;
+
+CREATE OR REPLACE VIEW "public"."vw_request_telemetry_hourly" AS
+ SELECT hour,
+    geo_country,
+    device_type,
+    user_role,
+    method,
+    request_count_est,
+    request_count_raw,
+    unique_ips,
+    unique_users,
+    error_count,
+    server_error_count,
+    bot_count,
+    suspicious_count,
+    p50_latency_ms,
+    p95_latency_ms,
+    p99_latency_ms,
+    total_response_bytes
+   FROM mv_request_telemetry_hourly;
+
+CREATE OR REPLACE VIEW "public"."vw_services_translated" AS
+ SELECT id,
+    service_code,
+    name_es,
+    description_es,
+    service_type,
+    status,
+    category_id,
+    tasa_expedicion,
+    tasa_renovacion,
+    processing_time_days,
+    calculation_method,
+    view_count,
+    calculation_count,
+    category_code,
+    category_name_es,
+    sector_code,
+    sector_name_es,
+    ministry_id,
+    ministry_code,
+    ministry_name_es,
+    name_fr,
+    description_fr,
+    category_name_fr,
+    sector_name_fr,
+    ministry_name_fr,
+    name_en,
+    description_en,
+    category_name_en,
+    sector_name_en,
+    ministry_name_en
+   FROM mv_services_translated;
+
+CREATE OR REPLACE VIEW "public"."vw_treasury_daily_kpis" AS
+ SELECT report_date,
+    payment_method,
+    entity_code,
+    entity_name,
+    ministry_id,
+    ministry_name,
+    service_code,
+    service_name,
+    workflow_code,
+    solicitud_type,
+    payment_count,
+    completed_count,
+    rejected_count,
+    cancelled_by_user_count,
+    total_amount,
+    avg_amount,
+    min_amount,
+    max_amount,
+    avg_processing_minutes,
+    sla_breached_count,
+    sla_warning_count
+   FROM mv_treasury_daily_kpis;
+
+-- ---------- 15. Materialized view indexes ----------
+CREATE UNIQUE INDEX idx_amount_adjustments_audit_id ON public.v_amount_adjustments_audit USING btree (adjustment_id);
+CREATE INDEX idx_amount_adjustments_audit_status ON public.v_amount_adjustments_audit USING btree (adjustment_status);
+CREATE INDEX idx_categories_with_services_code ON public.categories_with_services USING btree (category_code);
+CREATE UNIQUE INDEX idx_categories_with_services_id ON public.categories_with_services USING btree (id);
+CREATE INDEX idx_categories_with_services_ministry ON public.categories_with_services USING btree (ministry_id);
+CREATE INDEX idx_categories_with_services_sector ON public.categories_with_services USING btree (sector_id);
+CREATE UNIQUE INDEX idx_declarations_dashboard_id ON public.v_declarations_dashboard USING btree (declaration_id);
+CREATE INDEX idx_declarations_dashboard_status ON public.v_declarations_dashboard USING btree (declaration_status);
+CREATE INDEX idx_declarations_dashboard_type ON public.v_declarations_dashboard USING btree (data_type);
+CREATE UNIQUE INDEX idx_declarations_stats_type_code ON public.v_declarations_stats_by_type USING btree (declaration_type_code);
+CREATE UNIQUE INDEX idx_declarations_type ON public.v_declarations_stats USING btree (declaration_type);
+CREATE UNIQUE INDEX idx_doc_template_stats_code ON public.v_document_templates_stats USING btree (template_code);
+CREATE INDEX idx_effective_perms_perm ON public.effective_permissions_mv USING btree (permission_name);
+CREATE INDEX idx_effective_perms_user ON public.effective_permissions_mv USING btree (user_id);
+CREATE UNIQUE INDEX idx_effective_perms_user_perm ON public.effective_permissions_mv USING btree (user_id, permission_name);
+CREATE UNIQUE INDEX idx_homepage_stats_singleton ON public.homepage_stats USING btree ((1));
+CREATE UNIQUE INDEX idx_import_batches_summary_id ON public.v_import_batches_summary USING btree (batch_id);
+CREATE INDEX idx_import_batches_summary_status ON public.v_import_batches_summary USING btree (batch_status);
+CREATE UNIQUE INDEX idx_ministries_with_stats_id ON public.ministries_with_stats USING btree (id);
+CREATE INDEX idx_ministries_with_stats_services_count ON public.ministries_with_stats USING btree (services_count DESC);
+CREATE INDEX idx_mv_agent_daily_agent ON public.mv_agent_daily_workload USING btree (agent_profile_id, report_date DESC);
+CREATE INDEX idx_mv_agent_daily_date ON public.mv_agent_daily_workload USING btree (report_date DESC);
+CREATE UNIQUE INDEX idx_mv_agent_daily_pk ON public.mv_agent_daily_workload USING btree (report_date, agent_profile_id);
+CREATE INDEX idx_mv_catalog_category ON public.mv_fiscal_services_catalog USING btree (category_id) WHERE (status = 'active'::service_status_enum);
+CREATE UNIQUE INDEX idx_mv_catalog_id ON public.mv_fiscal_services_catalog USING btree (id);
+CREATE INDEX idx_mv_catalog_ministry ON public.mv_fiscal_services_catalog USING btree (ministry_id) WHERE (status = 'active'::service_status_enum);
+CREATE INDEX idx_mv_catalog_service_code ON public.mv_fiscal_services_catalog USING btree (service_code);
+CREATE INDEX idx_mv_catalog_status_calc ON public.mv_fiscal_services_catalog USING btree (status, calculation_count DESC);
+CREATE UNIQUE INDEX idx_mv_company_analytics_pk ON public.mv_company_analytics USING btree (id);
+CREATE UNIQUE INDEX idx_mv_global_stats_pk ON public.mv_company_global_stats USING btree ((1));
+CREATE INDEX idx_mv_iza_entity_week ON public.mv_inspection_zone_analytics USING btree (entity_id, week_start DESC);
+CREATE INDEX idx_mv_iza_tier ON public.mv_inspection_zone_analytics USING btree (zone_tier, week_start DESC);
+CREATE UNIQUE INDEX idx_mv_iza_unique ON public.mv_inspection_zone_analytics USING btree (COALESCE(entity_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(zone_id, '00000000-0000-0000-0000-000000000000'::uuid), week_start);
+CREATE INDEX idx_mv_iza_zone ON public.mv_inspection_zone_analytics USING btree (zone_id, week_start DESC);
+CREATE INDEX idx_mv_kpis_date ON public.mv_treasury_daily_kpis USING btree (report_date DESC);
+CREATE INDEX idx_mv_kpis_entity ON public.mv_treasury_daily_kpis USING btree (entity_code);
+CREATE INDEX idx_mv_kpis_method ON public.mv_treasury_daily_kpis USING btree (payment_method);
+CREATE UNIQUE INDEX idx_mv_kpis_unique ON public.mv_treasury_daily_kpis USING btree (report_date, payment_method, COALESCE(entity_code, ''::character varying), COALESCE(service_code, ''::character varying), COALESCE(workflow_code, ''::character varying), COALESCE(solicitud_type, ''::character varying));
+CREATE INDEX idx_mv_kpis_workflow ON public.mv_treasury_daily_kpis USING btree (workflow_code) WHERE (workflow_code IS NOT NULL);
+CREATE INDEX idx_mv_ministry_stats_ministry ON public.mv_obligation_stats_by_ministry USING btree (ministry_id);
+CREATE UNIQUE INDEX idx_mv_ministry_stats_pk ON public.mv_obligation_stats_by_ministry USING btree (ministry_id, fee_type, COALESCE(zone_id, '00000000-0000-0000-0000-000000000000'::uuid));
+CREATE INDEX idx_mv_recon_bank ON public.mv_reconciliation_stats USING btree (bank_code);
+CREATE INDEX idx_mv_recon_date ON public.mv_reconciliation_stats USING btree (report_date DESC);
+CREATE UNIQUE INDEX idx_mv_recon_unique ON public.mv_reconciliation_stats USING btree (report_date, bank_code);
+CREATE UNIQUE INDEX idx_mv_rth_pk ON public.mv_request_telemetry_hourly USING btree (hour, geo_country, device_type, user_role, method);
+CREATE INDEX idx_mv_services_category ON public.mv_services_translated USING btree (category_id);
+CREATE INDEX idx_mv_services_ministry ON public.mv_services_translated USING btree (ministry_id);
+CREATE INDEX idx_mv_services_name_es ON public.mv_services_translated USING btree (name_es);
+CREATE UNIQUE INDEX idx_mv_services_translated_id ON public.mv_services_translated USING btree (id);
+CREATE INDEX idx_mv_services_type ON public.mv_services_translated USING btree (service_type);
+CREATE UNIQUE INDEX idx_mv_zone_stats_zone_id ON public.mv_company_stats_by_zone USING btree (zone_id);
+CREATE INDEX idx_ocr_stats_date ON public.v_ocr_extraction_stats USING btree (extraction_date);
+CREATE INDEX idx_ocr_stats_template ON public.v_ocr_extraction_stats USING btree (template_code);
+CREATE INDEX idx_payment_plans_monitoring_alert ON public.v_payment_plans_monitoring USING btree (alert_status);
+CREATE UNIQUE INDEX idx_payment_plans_monitoring_id ON public.v_payment_plans_monitoring USING btree (payment_plan_id);
+CREATE UNIQUE INDEX idx_payments_dashboard_id ON public.v_payments_dashboard USING btree (payment_id);
+CREATE INDEX idx_payments_dashboard_source ON public.v_payments_dashboard USING btree (payment_source_type);
+CREATE INDEX idx_payments_dashboard_status ON public.v_payments_dashboard USING btree (payment_status);
+CREATE UNIQUE INDEX idx_sectors_with_stats_id ON public.sectors_with_stats USING btree (id);
+CREATE INDEX idx_sectors_with_stats_services_count ON public.sectors_with_stats USING btree (services_count DESC);
+CREATE INDEX idx_service_procedures_denorm_code ON public.v_service_procedures_denormalized USING btree (service_code);
+CREATE UNIQUE INDEX idx_services_ministry ON public.v_services_by_ministry USING btree (ministry_code);
+CREATE UNIQUE INDEX idx_services_preview_code ON public.v_services_with_preview USING btree (service_code);
+CREATE UNIQUE INDEX idx_template_stats_code ON public.v_templates_usage_stats USING btree (template_code);
+CREATE UNIQUE INDEX idx_translation_coverage ON public.v_translations_coverage USING btree (entity_type, language_code);
+CREATE UNIQUE INDEX idx_translations_export_key ON public.translations_export USING btree (category, key_code);

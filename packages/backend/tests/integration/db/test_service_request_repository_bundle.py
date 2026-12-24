@@ -8,9 +8,8 @@ Validates the fix for migration 291 trigger fn_enforce_bundle_sr_integrity:
 BUNDLE_PAYMENT / FIELD_INSPECTION service_requests must include
 commercial_license_id + fiscal_year at INSERT time.
 
-Each test runs inside a transaction with automatic ROLLBACK so the real
-staging DB is not polluted. Uses asyncpg directly against Supabase via
-backend/.env DATABASE_URL.
+Each test runs inside a rolled-back transaction on the throwaway Postgres
+given by TEST_DATABASE_URL (see conftest.py).
 """
 
 import sys
@@ -27,16 +26,9 @@ from app.modules.service_requests.repositories.service_request_repository import
     ServiceRequestRepository,
 )
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.requires_db]
 
 
-def load_database_url() -> str:
-    env_path = BACKEND_ROOT / ".env"
-    with open(env_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if line.strip().startswith("DATABASE_URL="):
-                return line.strip().split("=", 1)[1]
-    raise RuntimeError("DATABASE_URL not found in backend/.env")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -44,17 +36,6 @@ def load_database_url() -> str:
 # ═══════════════════════════════════════════════════════════════
 
 
-@pytest_asyncio.fixture(scope="function")
-async def conn():
-    """Connection with outer transaction rollback — zero side effects on DB."""
-    c = await asyncpg.connect(load_database_url())
-    tr = c.transaction()
-    await tr.start()
-    try:
-        yield c
-    finally:
-        await tr.rollback()
-        await c.close()
 
 
 @pytest_asyncio.fixture(scope="function")

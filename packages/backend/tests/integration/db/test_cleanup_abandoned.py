@@ -4,9 +4,8 @@ Integration tests for cleanup_abandoned_requests (P2).
 
 Plan: .claude/plans/INSPECTION_BUNDLE_P2_DETAIL.md §4 P2.D
 
-Tests run inside a transaction with automatic ROLLBACK to avoid polluting
-the prod/dev database. Uses asyncpg directly against the real Supabase
-connection.
+Each test runs inside a rolled-back transaction on the throwaway Postgres
+given by TEST_DATABASE_URL (see conftest.py, dataset in fixtures.sql).
 
 Covers 11 tests (P2.D.1 - P2.D.11):
   3.  Normal DRAFT older than cutoff IS deleted
@@ -38,16 +37,9 @@ from app.modules.service_requests.services.service_request_service import (  # n
     service_request_service,
 )
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.requires_db]
 
 
-def load_database_url() -> str:
-    env_path = BACKEND_ROOT / ".env"
-    with open(env_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if line.strip().startswith("DATABASE_URL="):
-                return line.strip().split("=", 1)[1]
-    raise RuntimeError("DATABASE_URL not found in backend/.env")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -55,17 +47,6 @@ def load_database_url() -> str:
 # ═══════════════════════════════════════════════════════════════
 
 
-@pytest_asyncio.fixture(scope="function")
-async def conn():
-    """Yield a connection with an outer transaction rolled back after test."""
-    c = await asyncpg.connect(load_database_url())
-    tr = c.transaction()
-    await tr.start()
-    try:
-        yield c
-    finally:
-        await tr.rollback()
-        await c.close()
 
 
 @pytest_asyncio.fixture(scope="function")

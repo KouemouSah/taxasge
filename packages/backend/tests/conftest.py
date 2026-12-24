@@ -3,6 +3,7 @@
 Pytest Configuration and Fixtures
 Phase 3 - Infrastructure Testing
 """
+import os
 import pytest
 import sys
 from pathlib import Path
@@ -11,7 +12,45 @@ from pathlib import Path
 backend_root = Path(__file__).parent.parent
 sys.path.insert(0, str(backend_root))
 
+# Same environment as CI, whatever backend/.env holds: no database and no
+# Redis. An environment variable wins over .env in pydantic settings, and
+# this runs before app.config is imported. Without it, any route test that
+# answered 4xx/5xx made request_telemetry_middleware open the real pool and
+# write a telemetry row to the database named in .env (the live one on a
+# developer machine). Database tests use TEST_DATABASE_URL
+# (tests/integration/db), never DATABASE_URL.
+os.environ["DATABASE_URL"] = ""
+os.environ["REDIS_URL"] = ""
+
 from app.config import get_settings
+
+
+# ---------------------------------------------------------------------------
+# No Google Cloud from the test suite
+# ---------------------------------------------------------------------------
+# CI runners have no Application Default Credentials, so every GCP client
+# fails there. A developer machine usually has them (gcloud auth
+# application-default login): an unmocked path then reached the real
+# project, e.g. FirebaseStorageService.initialize() writes and deletes
+# _test/access_test.txt in the bucket. Credential discovery is refused
+# for the whole session, so a test behaves the same everywhere and never
+# touches a real project. Storage, FCM, Secret Manager and Vertex clients
+# all resolve credentials through google.auth.default.
+@pytest.fixture(scope="session", autouse=True)
+def _no_google_cloud_credentials():
+    from unittest.mock import patch
+
+    import google.auth
+    from google.auth.exceptions import DefaultCredentialsError
+
+    def _refuse(*args, **kwargs):
+        raise DefaultCredentialsError(
+            "Google Cloud credentials are disabled in tests (tests/conftest.py): "
+            "mock the client instead of reaching a real project."
+        )
+
+    with patch.object(google.auth, "default", _refuse):
+        yield
 
 
 @pytest.fixture(scope="session")

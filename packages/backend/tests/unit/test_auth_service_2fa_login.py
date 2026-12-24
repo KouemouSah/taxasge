@@ -1,445 +1,223 @@
 """
-Unit tests for AuthService 2FA login integration (TASK-M01-013)
+Unit tests for the 2FA login flow of AuthService (TASK-M01-013).
 
-Tests for 2FA login workflow:
-- verify_2fa_login() method
-- Login flow with 2FA enabled
+Contract pinned here (app/modules/auth/services/auth_service.py):
+- login(): a 2FA user gets a 5-minute ``2fa_temp`` token and NO session, and
+  the failed-login counter is only reset after the second factor;
+- verify_2fa_login(): only a ``2fa_temp`` token is accepted, the code goes
+  through TwoFactorService.verify_login_code, the account status is checked
+  again after the code, and a forced password change still blocks the session;
+- a ``2fa_temp`` token is never accepted as an access token.
 
-Coverage:
-- Temp token validation
-- 2FA code verification (TOTP and backup)
-- Session creation after 2FA verification
-- Error handling (invalid temp token, invalid code, 2FA not enabled)
+Repositories and services are mocked: no DB, no Redis.
 """
 
-import pytest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
-import pyotp
 
-from app.services.auth_service import AuthService
+import pytest
+
+from app.modules.auth.services.auth_service import AuthService
+from app.modules.auth.services.jwt_service import JWTService
 from app.modules.users.models.user import UserRole, UserStatus
+
+USER_ID = "11111111-2222-3333-4444-555555555555"
+TWO_FACTOR_FACTORY = "app.modules.auth.services.two_factor_service.get_two_factor_service"
+
+
+def _user(**overrides):
+    data = dict(
+        id=USER_ID,
+        email="citizen@example.test",
+        role=UserRole.citizen,
+        status=UserStatus.active,
+        two_factor_enabled=True,
+        password_must_change=False,
+    )
+    data.update(overrides)
+    return SimpleNamespace(**data)
+
+
+def _row(**overrides):
+    row = {
+        "id": USER_ID,
+        "email": "citizen@example.test",
+        "password_hash": "$2b$12$hash",
+        "role_id": "role-1",
+        "status": UserStatus.active.value,
+        "two_factor_enabled": True,
+    }
+    row.update(overrides)
+    return row
+
+
+def _temp_claims(**overrides):
+    claims = {
+        "sub": USER_ID,
+        "email": "citizen@example.test",
+        "type": "2fa_temp",
+        "remember_me": True,
+        "ip_address": "198.51.100.23",
+        "user_agent": "pytest-agent",
+    }
+    claims.update(overrides)
+    return claims
 
 
 @pytest.fixture
 def auth_service():
-    """Fixture: AuthService instance with mocked dependencies"""
     service = AuthService()
     service.user_repo = AsyncMock()
+    service.user_repo._map_to_model = MagicMock(return_value=_user())
     service.jwt_service = MagicMock()
-    service.password_service = MagicMock()
+    service.password_service = AsyncMock()
+    service._finish_login = AsyncMock(return_value={"access_token": "session-token"})
+    service._password_change_required = MagicMock(return_value={"password_change_required": True})
     return service
 
 
-@pytest.fixture
-def mock_user_2fa_enabled():
-    """Fixture: Mock user with 2FA enabled"""
-    user = MagicMock()
-    user.id = "user_123"
-    user.email = "test@example.com"
-    user.role = UserRole.citizen
-    user.status = UserStatus.active
-    user.two_factor_enabled = True
-    user.two_factor_secret = pyotp.random_base32()
-    user.two_factor_backup_codes = []
-    user.first_name = "Test"
-    user.last_name = "User"
-    user.phone = None
-    user.address = None
-    user.city = None
-    user.language = "es"
-    user.avatar_url = None
-    user.created_at = datetime.utcnow()
-    user.updated_at = datetime.utcnow()
-    return user
-
-
-@pytest.fixture
-def mock_user_2fa_disabled():
-    """Fixture: Mock user with 2FA disabled"""
-    user = MagicMock()
-    user.id = "user_456"
-    user.email = "test2@example.com"
-    user.role = UserRole.citizen
-    user.status = UserStatus.active
-    user.two_factor_enabled = False
-    user.two_factor_secret = None
-    user.two_factor_backup_codes = None
-    user.first_name = "Test"
-    user.last_name = "User2"
-    user.phone = None
-    user.address = None
-    user.city = None
-    user.language = "es"
-    user.avatar_url = None
-    user.created_at = datetime.utcnow()
-    user.updated_at = datetime.utcnow()
-    return user
+def _two_factor(valid: bool):
+    tf = MagicMock()
+    tf.verify_login_code = AsyncMock(return_value=valid)
+    return tf
 
 
 class TestVerify2FALogin:
-    """Unit tests for verify_2fa_login() method"""
 
     @pytest.mark.asyncio
-    async def test_verify_2fa_login_valid_totp_code(self, auth_service, mock_user_2fa_enabled):
-        """Test: verify_2fa_login() succeeds with valid TOTP code"""
-        # Setup: Generate valid TOTP code
-        totp = pyotp.TOTP(mock_user_2fa_enabled.two_factor_secret)
-        valid_code = totp.now()
+    async def test_valid_code_completes_login_with_token_context(self, auth_service):
+        auth_service.jwt_service.decode_token.return_value = _temp_claims()
+        auth_service.user_repo.get_by_id.return_value = _row()
+        tf = _two_factor(True)
 
-        # Setup: Mock temp token validation
-        temp_token_data = {
-            "sub": mock_user_2fa_enabled.id,
-            "email": mock_user_2fa_enabled.email,
-            "role": mock_user_2fa_enabled.role.value,
-            "type": "2fa_temp",
-            "remember_me": False,
-            "ip_address": "192.168.1.1",
-            "user_agent": "Mozilla/5.0",
-        }
-        auth_service.jwt_service.verify_access_token.return_value = temp_token_data
+        with patch(TWO_FACTOR_FACTORY, return_value=tf):
+            result = await auth_service.verify_2fa_login("temp", "123456")
 
-        # Setup: Mock user retrieval
-        auth_service.user_repo.get_by_id.return_value = mock_user_2fa_enabled
-
-        # Setup: Mock 2FA verification
-        with patch("app.services.two_factor_service.get_two_factor_service") as mock_2fa_service:
-            mock_2fa_service.return_value.verify_login_code = AsyncMock(return_value=True)
-
-            # Setup: Mock session creation
-            auth_service._create_session = AsyncMock(
-                return_value={
-                    "access_token": "access_token_123",
-                    "refresh_token": "refresh_token_123",
-                    "token_type": "bearer",
-                    "expires_in": 3600,
-                }
-            )
-
-            # Setup: Mock update last login
-            auth_service.user_repo.update_last_login = AsyncMock()
-
-            # Execute
-            result = await auth_service.verify_2fa_login(
-                temp_token="temp_token_123", code=valid_code
-            )
-
-            # Verify: Returns tokens and user data
-            assert "access_token" in result
-            assert "refresh_token" in result
-            assert "user" in result
-            assert result["access_token"] == "access_token_123"
-
-            # Verify: User data is correct
-            assert result["user"]["id"] == mock_user_2fa_enabled.id
-            assert result["user"]["email"] == mock_user_2fa_enabled.email
-
-            # Verify: Session was created
-            auth_service._create_session.assert_called_once()
-
-            # Verify: Last login was updated
-            auth_service.user_repo.update_last_login.assert_called_once_with(
-                mock_user_2fa_enabled.id
-            )
+        assert result == {"access_token": "session-token"}
+        tf.verify_login_code.assert_awaited_once_with(USER_ID, "123456")
+        auth_service.user_repo.reset_failed_login.assert_awaited_once_with(USER_ID)
+        kwargs = auth_service._finish_login.await_args.kwargs
+        assert kwargs["audit_action"] == "LOGIN_SUCCESS_2FA"
+        assert kwargs["remember_me"] is True
+        assert kwargs["ip_address"] == "198.51.100.23"
+        assert kwargs["user_agent"] == "pytest-agent"
 
     @pytest.mark.asyncio
-    async def test_verify_2fa_login_invalid_temp_token(self, auth_service):
-        """Test: verify_2fa_login() fails with invalid temp token"""
-        # Setup: Invalid temp token
-        auth_service.jwt_service.verify_access_token.return_value = None
+    async def test_invalid_temp_token_rejected(self, auth_service):
+        auth_service.jwt_service.decode_token.return_value = None
 
-        # Execute & Verify: Raises exception
         with pytest.raises(Exception, match="Invalid or expired temporary token"):
-            await auth_service.verify_2fa_login(
-                temp_token="invalid_token", code="123456"
-            )
+            await auth_service.verify_2fa_login("bad", "123456")
+        auth_service._finish_login.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_verify_2fa_login_wrong_token_type(self, auth_service):
-        """Test: verify_2fa_login() fails with wrong token type"""
-        # Setup: Token with wrong type (not "2fa_temp")
-        token_data = {
-            "sub": "user_123",
-            "email": "test@example.com",
-            "role": "citizen",
-            "type": "access",  # Wrong type!
-        }
-        auth_service.jwt_service.verify_access_token.return_value = token_data
+    @pytest.mark.parametrize("token_type", ["access", "refresh", "password_change"])
+    async def test_other_token_types_rejected(self, auth_service, token_type):
+        """A regular access/refresh token must not stand in for the 2FA step."""
+        auth_service.jwt_service.decode_token.return_value = _temp_claims(type=token_type)
 
-        # Execute & Verify: Raises exception
         with pytest.raises(Exception, match="Invalid or expired temporary token"):
-            await auth_service.verify_2fa_login(
-                temp_token="temp_token_123", code="123456"
-            )
+            await auth_service.verify_2fa_login("token", "123456")
+        auth_service.user_repo.get_by_id.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_verify_2fa_login_2fa_not_enabled(
-        self, auth_service, mock_user_2fa_disabled
-    ):
-        """Test: verify_2fa_login() fails if 2FA not enabled for user"""
-        # Setup: Valid temp token
-        temp_token_data = {
-            "sub": mock_user_2fa_disabled.id,
-            "email": mock_user_2fa_disabled.email,
-            "role": mock_user_2fa_disabled.role.value,
-            "type": "2fa_temp",
-        }
-        auth_service.jwt_service.verify_access_token.return_value = temp_token_data
+    async def test_2fa_not_enabled_rejected(self, auth_service):
+        auth_service.jwt_service.decode_token.return_value = _temp_claims()
+        auth_service.user_repo.get_by_id.return_value = _row(two_factor_enabled=False)
 
-        # Setup: User has 2FA disabled
-        auth_service.user_repo.get_by_id.return_value = mock_user_2fa_disabled
-
-        # Execute & Verify: Raises exception
-        with pytest.raises(Exception, match="2FA is not enabled for this account"):
-            await auth_service.verify_2fa_login(
-                temp_token="temp_token_123", code="123456"
-            )
+        with pytest.raises(Exception, match="2FA is not enabled"):
+            await auth_service.verify_2fa_login("temp", "123456")
 
     @pytest.mark.asyncio
-    async def test_verify_2fa_login_invalid_2fa_code(
-        self, auth_service, mock_user_2fa_enabled
-    ):
-        """Test: verify_2fa_login() fails with invalid 2FA code"""
-        # Setup: Valid temp token
-        temp_token_data = {
-            "sub": mock_user_2fa_enabled.id,
-            "email": mock_user_2fa_enabled.email,
-            "role": mock_user_2fa_enabled.role.value,
-            "type": "2fa_temp",
-        }
-        auth_service.jwt_service.verify_access_token.return_value = temp_token_data
+    async def test_invalid_code_creates_no_session(self, auth_service):
+        auth_service.jwt_service.decode_token.return_value = _temp_claims()
+        auth_service.user_repo.get_by_id.return_value = _row()
 
-        # Setup: User with 2FA enabled
-        auth_service.user_repo.get_by_id.return_value = mock_user_2fa_enabled
-
-        # Setup: Invalid 2FA code
-        with patch("app.services.two_factor_service.get_two_factor_service") as mock_2fa_service:
-            mock_2fa_service.return_value.verify_login_code = AsyncMock(
-                return_value=False
-            )
-
-            # Execute & Verify: Raises exception
+        with patch(TWO_FACTOR_FACTORY, return_value=_two_factor(False)):
             with pytest.raises(Exception, match="Invalid or expired 2FA code"):
-                await auth_service.verify_2fa_login(
-                    temp_token="temp_token_123", code="000000"
-                )
+                await auth_service.verify_2fa_login("temp", "000000")
+
+        auth_service.user_repo.reset_failed_login.assert_not_awaited()
+        auth_service._finish_login.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_verify_2fa_login_with_backup_code(
-        self, auth_service, mock_user_2fa_enabled
-    ):
-        """Test: verify_2fa_login() succeeds with valid backup code"""
-        # Setup: Valid temp token
-        temp_token_data = {
-            "sub": mock_user_2fa_enabled.id,
-            "email": mock_user_2fa_enabled.email,
-            "role": mock_user_2fa_enabled.role.value,
-            "type": "2fa_temp",
-            "remember_me": False,
-        }
-        auth_service.jwt_service.verify_access_token.return_value = temp_token_data
+    async def test_account_suspended_during_window_rejected(self, auth_service):
+        """Status can change during the 5-minute window: checked after the code."""
+        auth_service.jwt_service.decode_token.return_value = _temp_claims()
+        auth_service.user_repo.get_by_id.return_value = _row(status=UserStatus.suspended.value)
 
-        # Setup: User with 2FA enabled
-        auth_service.user_repo.get_by_id.return_value = mock_user_2fa_enabled
+        with patch(TWO_FACTOR_FACTORY, return_value=_two_factor(True)):
+            with pytest.raises(Exception, match="Account is not active"):
+                await auth_service.verify_2fa_login("temp", "123456")
 
-        # Setup: Valid backup code
-        backup_code = "1234-5678"
-        with patch("app.services.two_factor_service.get_two_factor_service") as mock_2fa_service:
-            mock_2fa_service.return_value.verify_login_code = AsyncMock(
-                return_value=True
-            )
-
-            # Setup: Mock session creation
-            auth_service._create_session = AsyncMock(
-                return_value={
-                    "access_token": "access_token_123",
-                    "refresh_token": "refresh_token_123",
-                    "token_type": "bearer",
-                    "expires_in": 3600,
-                }
-            )
-
-            # Setup: Mock update last login
-            auth_service.user_repo.update_last_login = AsyncMock()
-
-            # Execute
-            result = await auth_service.verify_2fa_login(
-                temp_token="temp_token_123", code=backup_code
-            )
-
-            # Verify: Returns tokens
-            assert "access_token" in result
-            assert result["access_token"] == "access_token_123"
-
-            # Verify: 2FA service was called with backup code
-            mock_2fa_service.return_value.verify_login_code.assert_called_once_with(
-                mock_user_2fa_enabled.id, backup_code
-            )
+        auth_service._finish_login.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_verify_2fa_login_remember_me_preserved(
-        self, auth_service, mock_user_2fa_enabled
-    ):
-        """Test: verify_2fa_login() preserves remember_me flag from temp token"""
-        # Setup: Valid temp token with remember_me=True
-        temp_token_data = {
-            "sub": mock_user_2fa_enabled.id,
-            "email": mock_user_2fa_enabled.email,
-            "role": mock_user_2fa_enabled.role.value,
-            "type": "2fa_temp",
-            "remember_me": True,  # Should be preserved
-            "ip_address": "192.168.1.1",
-            "user_agent": "Mozilla/5.0",
-        }
-        auth_service.jwt_service.verify_access_token.return_value = temp_token_data
+    async def test_forced_password_change_blocks_session(self, auth_service):
+        """Migration 338: correct 2FA but password_must_change -> restricted token."""
+        auth_service.jwt_service.decode_token.return_value = _temp_claims()
+        auth_service.user_repo.get_by_id.return_value = _row()
+        auth_service.user_repo._map_to_model.return_value = _user(password_must_change=True)
 
-        # Setup: User with 2FA enabled
-        auth_service.user_repo.get_by_id.return_value = mock_user_2fa_enabled
+        with patch(TWO_FACTOR_FACTORY, return_value=_two_factor(True)):
+            result = await auth_service.verify_2fa_login("temp", "123456")
 
-        # Setup: Valid TOTP code
-        totp = pyotp.TOTP(mock_user_2fa_enabled.two_factor_secret)
-        valid_code = totp.now()
-
-        with patch("app.services.two_factor_service.get_two_factor_service") as mock_2fa_service:
-            mock_2fa_service.return_value.verify_login_code = AsyncMock(
-                return_value=True
-            )
-
-            # Setup: Mock session creation
-            auth_service._create_session = AsyncMock(
-                return_value={
-                    "access_token": "access_token_123",
-                    "refresh_token": "refresh_token_123",
-                    "token_type": "bearer",
-                    "expires_in": 3600,
-                }
-            )
-
-            # Setup: Mock update last login
-            auth_service.user_repo.update_last_login = AsyncMock()
-
-            # Execute
-            await auth_service.verify_2fa_login(
-                temp_token="temp_token_123", code=valid_code
-            )
-
-            # Verify: _create_session was called with remember_me=True
-            call_args = auth_service._create_session.call_args
-            assert call_args.kwargs["remember_me"] is True
+        assert result == {"password_change_required": True}
+        auth_service._finish_login.assert_not_awaited()
 
 
 class TestLoginWith2FA:
-    """Unit tests for login() method with 2FA enabled users"""
 
     @pytest.mark.asyncio
-    async def test_login_returns_temp_token_when_2fa_enabled(
-        self, auth_service, mock_user_2fa_enabled
-    ):
-        """Test: login() returns temp_token when user has 2FA enabled"""
-        # Setup: Mock user lookup with password
-        user_data = {
-            "id": mock_user_2fa_enabled.id,
-            "email": mock_user_2fa_enabled.email,
-            "password_hash": "$2b$12$hash",
-            "role": mock_user_2fa_enabled.role.value,
-            "status": mock_user_2fa_enabled.status.value,
-        }
-        auth_service.user_repo.find_by_email_with_password = AsyncMock(
-            return_value=user_data
-        )
-
-        # Setup: Mock password verification
+    async def test_2fa_user_gets_temp_token_and_no_session(self, auth_service):
+        auth_service.user_repo.find_by_email_with_password.return_value = _row()
+        auth_service.user_repo.check_account_lockout.return_value = None
         auth_service.password_service.verify_password.return_value = True
+        auth_service.jwt_service.create_access_token.return_value = "temp-token"
 
-        # Setup: Mock user retrieval (with 2FA enabled)
-        auth_service.user_repo._map_to_model = MagicMock(
-            return_value=mock_user_2fa_enabled
-        )
-
-        # Setup: Mock JWT token generation
-        auth_service.jwt_service.create_access_token.return_value = (
-            "temp_token_123_short_lived"
-        )
-
-        # Execute
         result = await auth_service.login(
-            email="test@example.com",
-            password="password123",
-            remember_me=False,
-            ip_address="192.168.1.1",
-            user_agent="Mozilla/5.0",
+            "citizen@example.test", "pw", remember_me=True,
+            ip_address="198.51.100.23", user_agent="pytest-agent",
         )
 
-        # Verify: Returns 2FA required response
         assert result["requires_2fa"] is True
-        assert "temp_token" in result
-        assert result["temp_token"] == "temp_token_123_short_lived"
-        assert "message" in result
-
-        # Verify: Temp token was created with correct params
-        call_args = auth_service.jwt_service.create_access_token.call_args
-        assert call_args.kwargs["subject"] == mock_user_2fa_enabled.id
-        assert call_args.kwargs["user_data"]["type"] == "2fa_temp"
-        assert call_args.kwargs["user_data"]["remember_me"] is False
-
-        # Verify: Session was NOT created yet
-        # (session creation happens after 2FA verification)
+        assert result["temp_token"] == "temp-token"
+        assert "access_token" not in result
+        kwargs = auth_service.jwt_service.create_access_token.call_args.kwargs
+        assert kwargs["user_data"]["type"] == "2fa_temp"
+        assert kwargs["user_data"]["remember_me"] is True
+        assert kwargs["expires_delta"] == timedelta(minutes=5)
+        auth_service._finish_login.assert_not_awaited()
+        # the counter is only reset once the second factor is verified
+        auth_service.user_repo.reset_failed_login.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_login_returns_tokens_when_2fa_disabled(
-        self, auth_service, mock_user_2fa_disabled
-    ):
-        """Test: login() returns access/refresh tokens when 2FA disabled"""
-        # Setup: Mock user lookup with password
-        user_data = {
-            "id": mock_user_2fa_disabled.id,
-            "email": mock_user_2fa_disabled.email,
-            "password_hash": "$2b$12$hash",
-            "role": mock_user_2fa_disabled.role.value,
-            "status": mock_user_2fa_disabled.status.value,
-        }
-        auth_service.user_repo.find_by_email_with_password = AsyncMock(
-            return_value=user_data
-        )
-
-        # Setup: Mock password verification
+    async def test_user_without_2fa_logs_in_directly(self, auth_service):
+        auth_service.user_repo.find_by_email_with_password.return_value = _row(two_factor_enabled=False)
+        auth_service.user_repo.check_account_lockout.return_value = None
         auth_service.password_service.verify_password.return_value = True
+        auth_service.user_repo._map_to_model.return_value = _user(two_factor_enabled=False)
 
-        # Setup: Mock user retrieval (2FA disabled)
-        auth_service.user_repo._map_to_model = MagicMock(
-            return_value=mock_user_2fa_disabled
+        result = await auth_service.login("citizen@example.test", "pw")
+
+        assert result == {"access_token": "session-token"}
+        assert auth_service._finish_login.await_args.kwargs["audit_action"] == "LOGIN_SUCCESS"
+        auth_service.jwt_service.create_access_token.assert_not_called()
+
+
+class TestTempTokenIsolation:
+
+    def test_2fa_temp_token_is_not_an_access_token(self):
+        """The temp token is minted by create_access_token: its type must be
+        overridden so verify_access_token (used by every authenticated route)
+        rejects it. Otherwise the password alone would grant a session."""
+        jwt_service = JWTService(secret_key="unit-test-secret-key-0123456789abcdef")
+        token = jwt_service.create_access_token(
+            subject=USER_ID,
+            user_data={"email": "citizen@example.test", "type": "2fa_temp"},
+            expires_delta=timedelta(minutes=5),
         )
 
-        # Setup: Mock update last login
-        auth_service.user_repo.update_last_login = AsyncMock()
-
-        # Setup: Mock session creation
-        auth_service._create_session = AsyncMock(
-            return_value={
-                "access_token": "access_token_123",
-                "refresh_token": "refresh_token_123",
-                "token_type": "bearer",
-                "expires_in": 3600,
-            }
-        )
-
-        # Execute
-        result = await auth_service.login(
-            email="test2@example.com",
-            password="password123",
-            remember_me=False,
-            ip_address="192.168.1.1",
-            user_agent="Mozilla/5.0",
-        )
-
-        # Verify: Returns standard tokens (no 2FA required)
-        assert "requires_2fa" not in result
-        assert "access_token" in result
-        assert "refresh_token" in result
-        assert "user" in result
-
-        # Verify: Session was created
-        auth_service._create_session.assert_called_once()
-
-        # Verify: Last login was updated
-        auth_service.user_repo.update_last_login.assert_called_once()
+        assert jwt_service.decode_token(token)["type"] == "2fa_temp"
+        assert jwt_service.verify_access_token(token) is None

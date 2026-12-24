@@ -979,17 +979,15 @@ class ConducirWorkflow(PredefinedWorkflow):
         """
         sub_type = self._resolve_sub_type(solicitud_type, context)
 
-        # EXTENSION: price per new class
+        # EXTENSION: price per distinct requested class. Nothing is deducted
+        # for classes "already held": the current certificate data can be
+        # edited by the citizen (confirm_document overwrites extracted_data),
+        # so it must never lower the price. An overlap is rejected by the
+        # blocking extension_clase_nueva check instead.
         if sub_type == "EXTENSION" and context and context.form_data:
-            clases_solicitadas = context.form_data.get("select_classes", [])
-            clases_actuales = context.form_data.get("clases_actuales", [])
-            if isinstance(clases_solicitadas, str):
-                clases_solicitadas = [c.strip() for c in clases_solicitadas.split(",")]
-            if isinstance(clases_actuales, str):
-                clases_actuales = [c.strip() for c in clases_actuales.split(",")]
-            nuevas_clases = set(clases_solicitadas) - set(clases_actuales)
-            if nuevas_clases:
-                return len(nuevas_clases) * self.TARIFFS["EXTENSION"]
+            clases = set(self._requested_classes(context))
+            if clases:
+                return len(clases) * self.TARIFFS["EXTENSION"]
 
         return self.TARIFFS.get(sub_type, 30000)
 
@@ -1145,21 +1143,36 @@ class ConducirWorkflow(PredefinedWorkflow):
 
         return results
 
+    @staticmethod
+    def _as_class_list(value: Any) -> List[str]:
+        """Normalise a class selection ("B, C" or ["B", "C"]) to a list."""
+        if not value:
+            return []
+        if isinstance(value, str):
+            return [c.strip() for c in value.split(",") if c.strip()]
+        return [str(c).strip() for c in value if str(c).strip()]
+
+    def _requested_classes(self, context: WorkflowContext) -> List[str]:
+        """Classes selected at the select_classes step (frontend key)."""
+        return self._as_class_list((context.form_data or {}).get("select_classes"))
+
+    def _current_certificate_classes(self, context: WorkflowContext) -> List[str]:
+        """Classes on the current certificate, from its extracted data
+        (form field cert_clases_actuales maps to the same path)."""
+        cert_data = (context.extracted_data or {}).get("certificado_actual") or {}
+        return self._as_class_list((cert_data.get("permiso") or {}).get("clases_permiso"))
+
     def _validate_extension_new_class(
         self,
         context: WorkflowContext
     ) -> List[ValidationResult]:
         """Verify that requested classes are not already on the current certificate."""
         results = []
-        clases_solicitadas = context.form_data.get("select_classes", [])
-        if isinstance(clases_solicitadas, str):
-            clases_solicitadas = [c.strip() for c in clases_solicitadas.split(",")]
+        clases_solicitadas = self._requested_classes(context)
         if not clases_solicitadas:
             return results
 
-        # Get existing classes from extracted certificate data
-        cert_data = context.extracted_data.get("certificado_actual", {})
-        clases_existentes = cert_data.get("permiso", {}).get("clases_permiso", [])
+        clases_existentes = self._current_certificate_classes(context)
         if not clases_existentes:
             return results
 

@@ -31,6 +31,49 @@ def mock_user_repo():
     return AsyncMock()
 
 
+class _MemoryCache:
+    """In-memory stand-in for app.core.cache (replay protection, pending 2FA)."""
+
+    def __init__(self):
+        self.store = {}
+
+    async def get(self, key):
+        return self.store.get(key)
+
+    async def set(self, key, value, ttl=None):
+        self.store[key] = value
+        return True
+
+
+@pytest.fixture
+def totp_key(monkeypatch):
+    """Dedicated TOTP_ENCRYPTION_KEY (mandatory since hardening 4c-2)."""
+    from cryptography.fernet import Fernet
+    from app.config import get_settings
+
+    key = Fernet.generate_key()
+    monkeypatch.setattr(get_settings(), "TOTP_ENCRYPTION_KEY", key.decode())
+    return Fernet(key)
+
+
+@pytest.fixture
+def memory_cache():
+    cache = _MemoryCache()
+    with patch("app.core.cache.get_cache", return_value=cache):
+        yield cache
+
+
+def _user_row(totp_key, secret=None, enabled=True, backup_codes=None):
+    """users row as UserRepository.get_by_id returns it (dict, Fernet secret)."""
+    return {
+        "id": "user_123",
+        "email": "test@example.com",
+        "two_factor_enabled": enabled,
+        "two_factor_secret": totp_key.encrypt(secret.encode()).decode() if secret else None,
+        "two_factor_backup_codes": backup_codes or [],
+    }
+
+
 class TestSecretGeneration:
     """Unit tests for TOTP secret generation"""
 
@@ -212,27 +255,24 @@ class TestEnable2FA:
     """Unit tests for 2FA enable workflow"""
 
     @pytest.mark.asyncio
-    async def test_enable_2fa_returns_complete_data(self, two_factor_service):
-        """Test: enable_2fa() returns secret, QR code, and backup codes"""
+    async def test_enable_2fa_returns_complete_data(self, two_factor_service, memory_cache):
+        """Test: enable_2fa() returns secret, QR code, 10 backup codes and
+        caches them as pending (nothing written to the DB before verification)."""
         with patch.object(two_factor_service, 'user_repo') as mock_repo:
-            mock_user = MagicMock()
-            mock_user.email = "test@example.com"
-            mock_repo.get_by_id = AsyncMock(return_value=mock_user)
+            mock_repo.get_by_id = AsyncMock(return_value={"email": "test@example.com"})
 
             result = await two_factor_service.enable_2fa("user_id_123")
 
-            assert 'secret' in result
-            assert 'qr_code' in result
-            assert 'backup_codes' in result
+            assert result['qr_code']
             assert len(result['backup_codes']) == 10
+            assert "2fa_pending:user_id_123" in memory_cache.store
+            mock_repo.enable_two_factor.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_enable_2fa_secret_is_base32(self, two_factor_service):
+    async def test_enable_2fa_secret_is_base32(self, two_factor_service, memory_cache):
         """Test: Secret returned by enable_2fa() is base32"""
         with patch.object(two_factor_service, 'user_repo') as mock_repo:
-            mock_user = MagicMock()
-            mock_user.email = "test@example.com"
-            mock_repo.get_by_id = AsyncMock(return_value=mock_user)
+            mock_repo.get_by_id = AsyncMock(return_value={"email": "test@example.com"})
 
             result = await two_factor_service.enable_2fa("user_id_123")
 
@@ -311,68 +351,90 @@ class TestVerifyLoginCode:
     """Unit tests for 2FA login verification"""
 
     @pytest.mark.asyncio
-    async def test_verify_login_code_totp_valid(self, two_factor_service):
-        """Test: verify_login_code() accepts valid TOTP code"""
+    async def test_verify_login_code_totp_valid(self, two_factor_service, totp_key, memory_cache):
+        """Test: verify_login_code() accepts a valid TOTP code"""
         secret = pyotp.random_base32()
-        totp = pyotp.TOTP(secret)
-        valid_code = totp.now()
-
         with patch.object(two_factor_service, 'user_repo') as mock_repo:
-            mock_user = MagicMock()
-            mock_user.two_factor_enabled = True
-            mock_user.two_factor_secret = secret
-            mock_user.two_factor_backup_codes = []
-            mock_repo.get_by_id = AsyncMock(return_value=mock_user)
+            mock_repo.get_by_id = AsyncMock(return_value=_user_row(totp_key, secret))
 
-            result = await two_factor_service.verify_login_code("user_123", valid_code)
+            result = await two_factor_service.verify_login_code("user_123", pyotp.TOTP(secret).now())
 
             assert result is True
 
     @pytest.mark.asyncio
-    async def test_verify_login_code_backup_valid(self, two_factor_service):
-        """Test: verify_login_code() accepts valid backup code"""
+    async def test_verify_login_code_replay_rejected(self, two_factor_service, totp_key, memory_cache):
+        """Test: the same TOTP code cannot be used twice (replay protection)"""
         secret = pyotp.random_base32()
+        code = pyotp.TOTP(secret).now()
+        with patch.object(two_factor_service, 'user_repo') as mock_repo:
+            mock_repo.get_by_id = AsyncMock(return_value=_user_row(totp_key, secret))
+
+            assert await two_factor_service.verify_login_code("user_123", code) is True
+            assert await two_factor_service.verify_login_code("user_123", code) is False
+
+    @pytest.mark.asyncio
+    async def test_verify_login_code_backup_valid(self, two_factor_service, totp_key, memory_cache):
+        """Test: a valid backup code is accepted and consumed"""
         backup_code = "1234-5678"
         hashed_code = two_factor_service.hash_backup_code(backup_code)
+        row = _user_row(totp_key, pyotp.random_base32(), backup_codes=[hashed_code, "other_hash"])
 
         with patch.object(two_factor_service, 'user_repo') as mock_repo:
-            mock_user = MagicMock()
-            mock_user.two_factor_enabled = True
-            mock_user.two_factor_secret = secret
-            mock_user.two_factor_backup_codes = [hashed_code, "other_hash"]
-            mock_repo.get_by_id = AsyncMock(return_value=mock_user)
+            mock_repo.get_by_id = AsyncMock(return_value=row)
             mock_repo.update_backup_codes = AsyncMock(return_value=True)
 
             result = await two_factor_service.verify_login_code("user_123", backup_code)
 
             assert result is True
-            # Should update backup codes (remove used one)
-            mock_repo.update_backup_codes.assert_called_once()
+            mock_repo.update_backup_codes.assert_called_once_with("user_123", ["other_hash"])
 
     @pytest.mark.asyncio
-    async def test_verify_login_code_2fa_not_enabled(self, two_factor_service):
+    async def test_verify_login_code_backup_denied_if_not_consumed(
+        self, two_factor_service, totp_key, memory_cache
+    ):
+        """Test: if the used backup code cannot be removed in DB, access is
+        denied (otherwise the code would stay reusable)."""
+        backup_code = "1234-5678"
+        row = _user_row(
+            totp_key, pyotp.random_base32(),
+            backup_codes=[two_factor_service.hash_backup_code(backup_code)],
+        )
+        with patch.object(two_factor_service, 'user_repo') as mock_repo:
+            mock_repo.get_by_id = AsyncMock(return_value=row)
+            mock_repo.update_backup_codes = AsyncMock(return_value=False)
+
+            assert await two_factor_service.verify_login_code("user_123", backup_code) is False
+
+    @pytest.mark.asyncio
+    async def test_verify_login_code_2fa_not_enabled(self, two_factor_service, totp_key):
         """Test: verify_login_code() fails if 2FA not enabled"""
         with patch.object(two_factor_service, 'user_repo') as mock_repo:
-            mock_user = MagicMock()
-            mock_user.two_factor_enabled = False
-            mock_repo.get_by_id = AsyncMock(return_value=mock_user)
+            mock_repo.get_by_id = AsyncMock(return_value=_user_row(totp_key, enabled=False))
 
-            result = await two_factor_service.verify_login_code("user_123", "123456")
-
-            assert result is False
+            assert await two_factor_service.verify_login_code("user_123", "123456") is False
 
     @pytest.mark.asyncio
-    async def test_verify_login_code_invalid(self, two_factor_service):
-        """Test: verify_login_code() fails with invalid code"""
-        secret = pyotp.random_base32()
-
+    async def test_verify_login_code_invalid(self, two_factor_service, totp_key, memory_cache):
+        """Test: verify_login_code() fails with an invalid code"""
         with patch.object(two_factor_service, 'user_repo') as mock_repo:
-            mock_user = MagicMock()
-            mock_user.two_factor_enabled = True
-            mock_user.two_factor_secret = secret
-            mock_user.two_factor_backup_codes = []
-            mock_repo.get_by_id = AsyncMock(return_value=mock_user)
+            mock_repo.get_by_id = AsyncMock(
+                return_value=_user_row(totp_key, pyotp.random_base32())
+            )
 
-            result = await two_factor_service.verify_login_code("user_123", "000000")
+            assert await two_factor_service.verify_login_code("user_123", "000000") is False
 
-            assert result is False
+    @pytest.mark.asyncio
+    async def test_verify_login_code_undecryptable_secret_fails_closed(
+        self, two_factor_service, totp_key, memory_cache
+    ):
+        """Test: secret encrypted with another key (key rotated/missing) and no
+        backup code -> explicit error, never a silent success."""
+        from cryptography.fernet import Fernet
+
+        other = Fernet(Fernet.generate_key())
+        secret = pyotp.random_base32()
+        with patch.object(two_factor_service, 'user_repo') as mock_repo:
+            mock_repo.get_by_id = AsyncMock(return_value=_user_row(other, secret))
+
+            with pytest.raises(Exception, match="temporarily unavailable"):
+                await two_factor_service.verify_login_code("user_123", pyotp.TOTP(secret).now())

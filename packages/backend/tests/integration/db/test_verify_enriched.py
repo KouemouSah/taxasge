@@ -28,16 +28,9 @@ from app.modules.inspections.services.inspection_service import (  # noqa: E402
     InspectionService,
 )
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.requires_db]
 
 
-def load_database_url() -> str:
-    env_path = BACKEND_ROOT / ".env"
-    with open(env_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if line.strip().startswith("DATABASE_URL="):
-                return line.strip().split("=", 1)[1]
-    raise RuntimeError("DATABASE_URL not found in backend/.env")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -45,16 +38,6 @@ def load_database_url() -> str:
 # ═══════════════════════════════════════════════════════════════
 
 
-@pytest_asyncio.fixture(scope="function")
-async def conn():
-    c = await asyncpg.connect(load_database_url())
-    tr = c.transaction()
-    await tr.start()
-    try:
-        yield c
-    finally:
-        await tr.rollback()
-        await c.close()
 
 
 @pytest_asyncio.fixture(scope="function")

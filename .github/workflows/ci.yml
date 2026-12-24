@@ -53,6 +53,16 @@ jobs:
         run: |
           pytest tests/test_config.py tests/test_init_database.py tests/test_i18n_json.py tests/test_legislacion_reindex.py -v --tb=short
 
+      # Unit tests: never ran in CI before (failures had piled up unseen).
+      # Database tests live in tests/integration/db (job below).
+      # REDIS_URL empty: the cache falls back to memory, no 4 s timeouts.
+      - name: Run unit tests
+        env:
+          ENVIRONMENT: testing
+          REDIS_URL: ""
+        run: |
+          pytest tests/unit -q --tb=short --no-cov -p no:cacheprovider --durations=15
+
       # Security regression gate (incident 2026-12-14): SSRF egress guard,
       # sign-up role allowlist, debug endpoint guard, PDF resource loading,
       # static access-control guard-rails. No secrets needed, must stay blocking.
@@ -62,7 +72,7 @@ jobs:
         run: |
           pytest tests/security -v --tb=short --no-cov
 
-      # Deploy kit (deploy/): 198 tests that previously ran in no workflow.
+      # Deploy kit (deploy/): tests that previously ran in no workflow.
       # Run from the repo root so the backend pytest.ini (coverage gate) does
       # not apply.
       - name: Run deploy kit tests
@@ -176,10 +186,104 @@ jobs:
       - name: Smoke inside the image
         run: docker run --rm -e ENVIRONMENT=testing taxasge-backend:ci python scripts/container_smoke.py
 
+  # Fresh install of the database (baseline + seeds + migrations) on a
+  # throwaway Postgres, then the database tests. Proves init_database can
+  # rebuild an environment (disaster recovery) and runs tests that used to
+  # need the live database. Service container on the GitHub runner: free.
+  backend-db-tests:
+    name: Backend DB tests (fresh install)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: packages/backend
+    services:
+      postgres:
+        # pgvector/pgvector:pg16 (PostgreSQL 16 + pgvector), pinned by digest
+        image: pgvector/pgvector@sha256:1d533553fefe4f12e5d80c7b80622ba0c382abb5758856f52983d8789179f0fb
+        env:
+          POSTGRES_PASSWORD: ci-throwaway
+          POSTGRES_DB: taxasge_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      ENVIRONMENT: testing
+      REDIS_URL: ""
+      DATABASE_URL: postgresql://postgres:ci-throwaway@localhost:5432/taxasge_test
+      TEST_DATABASE_URL: postgresql://postgres:ci-throwaway@localhost:5432/taxasge_test
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: |
+            packages/backend/requirements.txt
+            packages/backend/requirements-dev.txt
+
+      - name: Install system dependencies
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/azure-cli.list || true
+          sudo apt-get update || true
+          sudo apt-get install -y libcairo2-dev libpango1.0-dev libgdk-pixbuf-2.0-dev libffi-dev shared-mime-info postgresql-client
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Fresh install, pass 1 (baseline + seeds, stops for an admin)
+        run: |
+          set +e
+          python scripts/deploy/init_database.py --mode=hybrid
+          code=$?
+          set -e
+          if [ "$code" -ne 4 ]; then
+            echo "::error::expected exit 4 (admin needed) on a fresh install, got $code"
+            exit 1
+          fi
+
+      - name: Bootstrap a non-login admin
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/integration/db/bootstrap_admin.sql
+
+      - name: Fresh install, pass 2 (migrations)
+        run: python scripts/deploy/init_database.py --mode=hybrid
+
+      - name: Re-run is a no-op
+        run: |
+          set -o pipefail
+          python scripts/deploy/init_database.py --mode=hybrid | tee rerun.log
+          grep -q "applied=0 " rerun.log
+
+      - name: Load the test business dataset
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/integration/db/fixtures.sql
+
+      # -rs lists skips; a skip here means the dataset no longer matches a
+      # test's needs, so it fails the job instead of passing silently.
+      - name: Database tests
+        run: |
+          set -o pipefail
+          pytest tests/integration/db -q --tb=short --no-cov -p no:cacheprovider -rs | tee db-tests.log
+          if grep -qE "[0-9]+ skipped" db-tests.log; then
+            echo "::error::database tests skipped: the fixture dataset no longer covers them"
+            exit 1
+          fi
+
   summary:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [backend-tests, frontend-tests, backend-image-smoke]
+    needs: [backend-tests, frontend-tests, backend-image-smoke, backend-db-tests]
 
     steps:
       - name: CI Status

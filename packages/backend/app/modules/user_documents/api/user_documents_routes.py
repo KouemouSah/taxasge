@@ -525,7 +525,7 @@ async def upload_document(
         status="processing",
         file_name=file_name,
         file_size_bytes=file_size,
-        duplicate=duplicate_info,
+        duplicate=None,  # true duplicates returned early above (Phase 1 dedup)
         archived_count=archived_count,
     )
 

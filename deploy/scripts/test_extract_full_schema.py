@@ -36,11 +36,11 @@ class TestRenderSqlExtensions:
     def test_extensions_use_create_extension_if_not_exists(self) -> None:
         ex = efs.SchemaExtraction(extensions=[
             ("uuid-ossp", "public"),
-            ("pgvector", "public"),
+            ("vector", "public"),
         ])
         out = efs.render_sql(ex)
         assert 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";' in out
-        assert 'CREATE EXTENSION IF NOT EXISTS "pgvector";' in out
+        assert 'CREATE EXTENSION IF NOT EXISTS "vector";' in out
 
 
 class TestRenderSqlEnums:
@@ -146,9 +146,69 @@ class TestConstants:
         assert efs.TARGET_SCHEMA == "public"
 
     def test_relevant_extensions_includes_pgvector(self) -> None:
-        assert "pgvector" in efs.RELEVANT_EXTENSIONS
+        # pg_extension.extname of pgvector is "vector": filtering on
+        # "pgvector" silently dropped it from the 2026-05-09 baseline.
+        assert "vector" in efs.RELEVANT_EXTENSIONS
+        assert "pgvector" not in efs.RELEVANT_EXTENSIONS
         assert "uuid-ossp" in efs.RELEVANT_EXTENSIONS
 
     def test_default_output_under_baseline_dir(self) -> None:
         assert efs.DEFAULT_OUTPUT.parent.name == "baseline"
         assert efs.DEFAULT_OUTPUT.parent.parent.name == "database"
+
+
+class TestFreshInstallRendering:
+    """Bugs found by installing the 2026-05-09 baseline on an empty Postgres."""
+
+    def test_matview_definition_semicolon_is_stripped(self) -> None:
+        assert efs._strip_statement_end("SELECT 1;\n") == "SELECT 1"
+
+    def test_user_defined_type_keeps_its_modifier(self) -> None:
+        assert efs.render_user_defined_type("public", "vector", "vector(768)") == '"public"."vector"(768)'
+        assert efs.render_user_defined_type("public", "status_enum", "status_enum") == '"public"."status_enum"'
+        assert efs.render_user_defined_type("public", "x", None) == '"public"."x"'
+
+    def test_matview_indexes_are_split_from_table_indexes(self) -> None:
+        tables, views = efs.split_matview_indexes(
+            [("i1", "CREATE INDEX i1 ON public.users USING btree (id)"),
+             ("i2", "CREATE UNIQUE INDEX i2 ON public.mv_stats USING btree (k)"),
+             ("i3", "CREATE INDEX i3 ON ONLY public.mv_stats USING btree (k)")],
+            ["mv_stats"],
+        )
+        assert tables == ["CREATE INDEX i1 ON public.users USING btree (id)"]
+        assert len(views) == 2
+
+    def test_views_are_ordered_by_dependency(self) -> None:
+        items = [
+            ("a_view", 'CREATE OR REPLACE VIEW "public"."a_view" AS\nSELECT * FROM mv_z;'),
+            ("mv_z", 'CREATE MATERIALIZED VIEW IF NOT EXISTS "public"."mv_z" AS\nSELECT * FROM b_view\nWITH NO DATA;'),
+            ("b_view", 'CREATE OR REPLACE VIEW "public"."b_view" AS\nSELECT 1 AS x;'),
+        ]
+        assert [n for n, _ in efs.order_by_dependencies(items)] == ["b_view", "mv_z", "a_view"]
+
+    def test_view_name_prefix_is_not_a_dependency(self) -> None:
+        items = [
+            ("v_stats", 'CREATE OR REPLACE VIEW "public"."v_stats" AS\nSELECT * FROM v_stats_daily;'),
+            ("v_stats_daily", 'CREATE OR REPLACE VIEW "public"."v_stats_daily" AS\nSELECT 1;'),
+        ]
+        assert [n for n, _ in efs.order_by_dependencies(items)] == ["v_stats_daily", "v_stats"]
+
+    def test_dependency_cycle_is_reported(self) -> None:
+        items = [
+            ("a", 'CREATE OR REPLACE VIEW "public"."a" AS\nSELECT * FROM b;'),
+            ("b", 'CREATE OR REPLACE VIEW "public"."b" AS\nSELECT * FROM a;'),
+        ]
+        with pytest.raises(ValueError):
+            efs.order_by_dependencies(items)
+
+    def test_functions_render_before_constraints_and_indexes(self) -> None:
+        ex = efs.SchemaExtraction(
+            tables=[("t", 'CREATE TABLE IF NOT EXISTS "public"."t" (c jsonb);')],
+            check_constraints=[("t", "c", 'ALTER TABLE "public"."t" ADD CONSTRAINT c CHECK (f(c));')],
+            indexes=[("i", "CREATE INDEX i ON public.t USING btree (c)")],
+            functions=[("f", "CREATE OR REPLACE FUNCTION public.f(x jsonb) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;")],
+        )
+        out = efs.render_sql(ex)
+        assert out.index("SET check_function_bodies = false;") < out.index("FUNCTION public.f")
+        assert out.index("FUNCTION public.f") < out.index("CHECK (f(c))")
+        assert out.index("FUNCTION public.f") < out.index("CREATE INDEX i")

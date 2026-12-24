@@ -55,6 +55,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import re
 import os
 import sys
 from dataclasses import dataclass, field
@@ -83,7 +84,7 @@ RELEVANT_EXTENSIONS = {
     "uuid-ossp",     # uuid_generate_v4()
     "pgcrypto",      # gen_random_uuid(), encryption
     "pg_trgm",       # trigram search
-    "pgvector",      # vector embeddings (RAG)
+    "vector",        # pgvector embeddings (RAG) — extname is "vector", not "pgvector"
     "btree_gin",     # GIN index on btree types
     "btree_gist",    # GiST index on btree types
     "unaccent",      # accent-insensitive search
@@ -120,6 +121,74 @@ class SchemaExtraction:
 # ---------------------------------------------------------------------------
 # Extractors — each fetches one DDL category
 # ---------------------------------------------------------------------------
+
+def render_user_defined_type(schema: str, name: str, formatted: str | None) -> str:
+    """Schema-qualified user type, keeping its modifier.
+
+    information_schema drops the typmod: pgvector columns came out as bare
+    "public"."vector", and their ivfflat/hnsw indexes then fail with
+    "column does not have dimensions". format_type() keeps "(768)".
+    """
+    suffix = ""
+    if formatted:
+        m = re.search(r"\([^()]*\)$", formatted.strip())
+        if m:
+            suffix = m.group(0)
+    return f'"{schema}"."{name}"{suffix}'
+
+
+def split_matview_indexes(
+    indexes: list[tuple[str, str]], matview_names: list[str]
+) -> tuple[list[str], list[str]]:
+    """(table index definitions, materialized-view index definitions).
+
+    Indexes on a materialized view cannot be created before the view; they
+    used to be emitted with the table indexes ("relation ... does not exist").
+    """
+    mvs = set(matview_names)
+    on_target = re.compile(
+        rf'\sON\s+(?:ONLY\s+)?(?:"?{re.escape(TARGET_SCHEMA)}"?\.)?"?([A-Za-z0-9_]+)"?\s'
+    )
+    tables: list[str] = []
+    views: list[str] = []
+    for _, definition in indexes:
+        m = on_target.search(definition)
+        (views if m and m.group(1) in mvs else tables).append(definition)
+    return tables, views
+
+
+def order_by_dependencies(items: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Topological order of (name, CREATE statement) by name references.
+
+    A relation depends on every other listed relation whose name appears as
+    a word in its body. Ties keep alphabetical order (stable, diff-friendly).
+    Raises ValueError on a cycle.
+    """
+    names = [name for name, _ in items]
+    sql_by_name = dict(items)
+    deps: dict[str, set[str]] = {}
+    for name, sql in items:
+        body = sql.split(" AS\n", 1)[-1]
+        deps[name] = {
+            other for other in names
+            if other != name and re.search(rf"\b{re.escape(other)}\b", body)
+        }
+    ordered: list[str] = []
+    remaining = sorted(names)
+    while remaining:
+        ready = [n for n in remaining if deps[n] <= set(ordered)]
+        if not ready:
+            raise ValueError(f"Dependency cycle among views: {remaining}")
+        ordered.append(ready[0])
+        remaining.remove(ready[0])
+    return [(n, sql_by_name[n]) for n in ordered]
+
+
+def _strip_statement_end(definition: str) -> str:
+    """pg_matviews.definition ends with ';': appending WITH NO DATA after it
+    produced `...;\nWITH NO DATA;`, a syntax error on any fresh install."""
+    return definition.rstrip().rstrip(";").rstrip()
+
 
 async def fetch_extensions(conn: asyncpg.Connection) -> list[tuple[str, str]]:
     rows = await conn.fetch("""
@@ -197,7 +266,11 @@ async def render_create_table(conn: asyncpg.Connection, table: str) -> str:
                numeric_precision,
                numeric_scale,
                is_nullable,
-               column_default
+               column_default,
+               (SELECT pg_catalog.format_type(a.atttypid, a.atttypmod)
+                  FROM pg_catalog.pg_attribute a
+                 WHERE a.attrelid = format('%I.%I', table_schema, table_name)::regclass
+                   AND a.attname = column_name) AS formatted_type
         FROM information_schema.columns
         WHERE table_schema = $1 AND table_name = $2
         ORDER BY ordinal_position
@@ -209,7 +282,9 @@ async def render_create_table(conn: asyncpg.Connection, table: str) -> str:
         # Render the type with the right formatting.
         if c["data_type"] == "USER-DEFINED":
             # Enum or composite — use the udt_name, qualified by schema.
-            col_type = f'"{c["udt_schema"]}"."{c["udt_name"]}"'
+            col_type = render_user_defined_type(
+                c["udt_schema"], c["udt_name"], c["formatted_type"]
+            )
         elif c["data_type"] == "ARRAY":
             # ARRAY of <udt_name minus leading underscore>
             inner = c["udt_name"].lstrip("_")
@@ -324,7 +399,7 @@ async def fetch_views(conn: asyncpg.Connection) -> list[tuple[str, str]]:
     return [
         (r["view_name"],
          f'CREATE OR REPLACE VIEW "{TARGET_SCHEMA}"."{r["view_name"]}" AS\n'
-         f'{r["definition"]}')
+         f'{_strip_statement_end(r["definition"])}')
         for r in rows
     ]
 
@@ -341,7 +416,7 @@ async def fetch_materialized_views(conn: asyncpg.Connection) -> list[tuple[str, 
     return [
         (r["mv_name"],
          f'CREATE MATERIALIZED VIEW IF NOT EXISTS "{TARGET_SCHEMA}"."{r["mv_name"]}" AS\n'
-         f'{r["definition"]}\nWITH NO DATA;')
+         f'{_strip_statement_end(r["definition"])}\nWITH NO DATA;')
         for r in rows
     ]
 
@@ -432,6 +507,9 @@ def render_sql(extraction: SchemaExtraction) -> str:
     parts.append(f"-- DO NOT EDIT MANUALLY. Re-run the extractor to regenerate.")
     parts.append(f"-- =============================================================")
     parts.append("")
+    # Functions are created before the views/functions their bodies use.
+    parts.append("SET check_function_bodies = false;")
+    parts.append("")
 
     # 1. Extensions
     if extraction.extensions:
@@ -476,6 +554,16 @@ def render_sql(extraction: SchemaExtraction) -> str:
         parts.append(create_sql)
         parts.append("")
 
+    # 5b. Functions — right after the tables (signatures may use table row
+    # types) and BEFORE the constraints, indexes and triggers that call them
+    # (e.g. CHECK (validate_menu_config(menu_config))). Bodies are not
+    # validated at creation (check_function_bodies = off, as pg_dump does).
+    if extraction.functions:
+        parts.append("-- ---------- 5b. Functions ----------")
+        for _, definition in extraction.functions:
+            parts.append(definition)
+            parts.append("")
+
     # 6. Primary keys
     if extraction.primary_keys:
         parts.append("-- ---------- 6. Primary keys ----------")
@@ -505,18 +593,14 @@ def render_sql(extraction: SchemaExtraction) -> str:
         parts.append("")
 
     # 10. Indexes
-    if extraction.indexes:
+    table_indexes, matview_indexes = split_matview_indexes(
+        extraction.indexes, [name for name, _ in extraction.materialized_views]
+    )
+    if table_indexes:
         parts.append("-- ---------- 10. Indexes ----------")
-        for _, definition in extraction.indexes:
+        for definition in table_indexes:
             parts.append(definition)
         parts.append("")
-
-    # 11. Functions
-    if extraction.functions:
-        parts.append("-- ---------- 11. Functions ----------")
-        for _, definition in extraction.functions:
-            parts.append(definition)
-            parts.append("")
 
     # 12. Triggers
     if extraction.triggers:
@@ -525,19 +609,22 @@ def render_sql(extraction: SchemaExtraction) -> str:
             parts.append(definition)
         parts.append("")
 
-    # 13. Views
-    if extraction.views:
-        parts.append("-- ---------- 13. Views ----------")
-        for _, definition in extraction.views:
-            parts.append(definition + ";")
-            parts.append("")
-
-    # 14. Materialized views
-    if extraction.materialized_views:
-        parts.append("-- ---------- 14. Materialized views ----------")
-        for _, definition in extraction.materialized_views:
+    # 13-14. Views and materialized views, in dependency order: views read
+    # materialized views and vice versa, so two separate blocks cannot work.
+    relations = [(name, sql + ";") for name, sql in extraction.views]
+    relations += list(extraction.materialized_views)
+    if relations:
+        parts.append("-- ---------- 13. Views and materialized views (dependency order) ----------")
+        for _, definition in order_by_dependencies(relations):
             parts.append(definition)
             parts.append("")
+
+    # 15. Indexes on materialized views (the views must exist first)
+    if matview_indexes:
+        parts.append("-- ---------- 15. Materialized view indexes ----------")
+        for definition in matview_indexes:
+            parts.append(definition)
+        parts.append("")
 
     return "\n".join(parts) + "\n"
 

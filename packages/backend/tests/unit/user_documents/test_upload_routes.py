@@ -273,7 +273,9 @@ class TestUploadRoutes:
     async def test_duplicate_upload_returns_duplicate_info(
         self, client, valid_pdf_bytes, mock_db
     ):
-        """UP-12: Uploading a file with same hash signals duplicate."""
+        """UP-12: Same SHA-256 already in the vault -> HTTP 200, the EXISTING
+        document is returned with status='duplicate' and nothing new is created
+        (Phase 1 strict dedup, see route docstring)."""
         first_id = uuid4()
         doc_id = uuid4()
 
@@ -286,10 +288,34 @@ class TestUploadRoutes:
             "file": ("doc_copy.pdf", BytesIO(valid_pdf_bytes), "application/pdf")
         }
         response = await client.post(f"{BASE}/upload", files=files)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["status"] == "duplicate"
+        assert data["id"] == str(first_id)
+        assert data["duplicate"]["existing_document_id"] == str(first_id)
+        # quota + find_duplicate only: create_document must never run
+        assert mock_db.fetchrow.call_count == 2
+
+    # -- UP-13: Non-duplicate upload has no duplicate info (regression) --------
+
+    async def test_non_duplicate_upload_has_null_duplicate(
+        self, client, valid_pdf_bytes, mock_db
+    ):
+        """UP-13: Regression for commit 39e5080a1 — the nominal path referenced
+        an undefined `duplicate_info` and returned 500 AFTER storing the file."""
+        doc_id = uuid4()
+        created_row = _make_doc_row(doc_id=doc_id, file_name="unique.pdf")
+        _setup_upload_mocks(mock_db, created_row)
+
+        files = {
+            "file": ("unique.pdf", BytesIO(valid_pdf_bytes), "application/pdf")
+        }
+        response = await client.post(f"{BASE}/upload", files=files)
         assert response.status_code == 201
         data = response.json()
-        assert data["duplicate"] is not None
-        assert data["duplicate"]["existing_document_id"] == str(first_id)
+        assert data["id"] == str(doc_id)
+        assert data["status"] == "processing"
+        assert data["duplicate"] is None
 
     # -- UP-14: Response fields match UploadResult schema ----------------------
 

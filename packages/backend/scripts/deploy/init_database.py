@@ -15,8 +15,8 @@ auto         Same as hybrid for now (Phase A). Will detect baseline vs
 hybrid       Default. Uses schema_migrations if present (skip applied).
              Falls back to legacy "replay-all with already-exists skip"
              for entries that error on first apply (smooth rollout).
-             For a FRESH DB this is the recommended mode: applies all
-             319 migrations + 9 TIER_0 seeds in one shot.
+             Recommended for a FRESH DB: baseline + seeds, then the
+             migrations once an admin exists (see "Fresh DB workflow").
 strict       Errors out on any unexpected SQL exception. No legacy fallback.
              Use only after Phase G validation has confirmed all migrations
              apply cleanly on a fresh DB.
@@ -29,15 +29,17 @@ migrations-only Apply only DDL migrations, skip seeds.
 
 Fresh DB workflow
 -----------------
-For a brand-new Postgres DB (new env, fork install, dev local):
+For a brand-new Postgres DB (new env, disaster recovery, CI):
 
     DATABASE_URL=postgresql://... \
       python scripts/deploy/init_database.py --mode=hybrid
 
-This applies (in order):
-  1. The 319 migrations in database/migrations/   (idempotent skip on
-     re-runs once schema_migrations is populated)
-  2. The 9 TIER_0 seeds in database/seeds/        (ON CONFLICT DO UPDATE)
+Run 1 applies database/baseline/ (schema up to the migrations kept in
+migrations/historical/) then database/seeds/, and exits with code 4 because
+the permission migrations need an active admin account. Create one, then
+run the same command again: the DB is no longer empty, so only the
+migrations in database/migrations/ (all later than the baseline) are applied.
+An existing DB only ever gets the pending migrations (see plan_steps()).
 
 After this, the boot of the FastAPI app calls initialize_permissions()
 which auto-syncs any new permissions added in code since the last run.
@@ -59,6 +61,8 @@ Exit codes
 1  Configuration error (missing env, missing migration dir, etc.).
 2  At least one migration failed (any mode except legacy-compat).
 3  Could not acquire advisory lock within timeout (concurrent deploy).
+4  Fresh install: baseline + seeds applied, an active admin is required
+   before the migrations (create it, then re-run).
 """
 
 from __future__ import annotations
@@ -230,6 +234,139 @@ async def acquire_lock(conn: asyncpg.Connection) -> bool:
     return False
 
 
+async def rollback_aborted_transaction(conn) -> None:
+    """Leave no aborted transaction behind a failed file.
+
+    A file with its own BEGIN that fails mid-way leaves the session in an
+    aborted transaction block: every later command (next step, lock release)
+    then fails with "current transaction is aborted".
+    """
+    in_tx = getattr(conn, "is_in_transaction", None)
+    if in_tx is None or not in_tx():
+        return
+    try:
+        await conn.execute("ROLLBACK")
+    except Exception as e:
+        log("WARN", f"  ROLLBACK after failure did not succeed: {e}")
+
+
+async def enter_seed_load_mode(conn) -> bool:
+    """Load seeds like a pg_dump data restore: triggers off for the session.
+
+    Seeds are full-column snapshots of reference data (derived columns such
+    as search_vector included). With triggers on, the audit triggers write
+    audit_logs rows attributed to the nil "system" user, which does not
+    exist on a fresh database (FK violation on the first seed).
+    """
+    try:
+        await conn.execute("SET session_replication_role = replica")
+        return True
+    except Exception as e:
+        log("ERROR",
+            f"Cannot load seeds: SET session_replication_role needs a role "
+            f"allowed to change it (superuser, or SET privilege): {e}")
+        await rollback_aborted_transaction(conn)
+        return False
+
+
+async def leave_seed_load_mode(conn) -> None:
+    await rollback_aborted_transaction(conn)
+    try:
+        await conn.execute("RESET session_replication_role")
+    except Exception as e:
+        log("WARN", f"Could not reset session_replication_role: {e}")
+
+
+SEQUENCE_COLUMNS_SQL = """
+    SELECT s.oid::regclass::text AS seq, ad.adrelid::regclass::text AS tbl, a.attname AS col
+    FROM pg_attrdef ad
+    JOIN pg_depend d ON d.classid = 'pg_attrdef'::regclass AND d.objid = ad.oid
+                    AND d.refclassid = 'pg_class'::regclass
+    JOIN pg_class s ON s.oid = d.refobjid AND s.relkind = 'S'
+    JOIN pg_attribute a ON a.attrelid = ad.adrelid AND a.attnum = ad.adnum
+    UNION
+    SELECT s.oid::regclass::text, d.refobjid::regclass::text, a.attname
+    FROM pg_class s
+    JOIN pg_depend d ON d.objid = s.oid AND d.deptype = 'i'
+    JOIN pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
+    WHERE s.relkind = 'S'
+"""
+
+
+async def sync_sequences(conn) -> int:
+    """Move every column-default / identity sequence past the largest value
+    already stored (what pg_dump does after a data load).
+
+    Seeds insert explicit ids; without this the next INSERT that relies on
+    the default collides with a seeded id (migration 348 on email_templates:
+    "duplicate key value ... Key (id)=(5) already exists"). Sequences are
+    only moved forward. Returns how many were moved.
+    """
+    by_seq: dict[str, int] = {}
+    for row in await conn.fetch(SEQUENCE_COLUMNS_SQL):
+        col = '"' + row["col"].replace('"', '""') + '"'
+        top = await conn.fetchval(f"SELECT max({col}) FROM {row['tbl']}")
+        if top is not None:
+            by_seq[row["seq"]] = max(by_seq.get(row["seq"], top), top)
+    moved = 0
+    for seq, top in sorted(by_seq.items()):
+        current = await conn.fetchval(f"SELECT last_value FROM {seq}")
+        if top > current:
+            await conn.execute("SELECT setval($1::regclass, $2, true)", seq, top)
+            moved += 1
+    return moved
+
+
+FOREIGN_KEYS_SQL = """
+    SELECT c.conname,
+           c.conrelid::regclass::text AS child,
+           c.confrelid::regclass::text AS parent,
+           array_agg(ac.attname ORDER BY k.i) AS child_cols,
+           array_agg(ap.attname ORDER BY k.i) AS parent_cols
+    FROM pg_constraint c
+    CROSS JOIN LATERAL unnest(c.conkey, c.confkey) WITH ORDINALITY AS k(ck, pk, i)
+    JOIN pg_attribute ac ON ac.attrelid = c.conrelid AND ac.attnum = k.ck
+    JOIN pg_attribute ap ON ap.attrelid = c.confrelid AND ap.attnum = k.pk
+    WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace
+    GROUP BY c.oid, c.conname, c.conrelid, c.confrelid
+    ORDER BY 2, 1
+"""
+
+
+def _quote_ident(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def orphan_count_sql(child: str, parent: str, child_cols, parent_cols) -> str:
+    """Rows of `child` whose (non-null) foreign key has no parent row."""
+    not_null = " AND ".join(f"c.{_quote_ident(col)} IS NOT NULL" for col in child_cols)
+    match = " AND ".join(
+        f"c.{_quote_ident(cc)} = p.{_quote_ident(pc)}"
+        for cc, pc in zip(child_cols, parent_cols)
+    )
+    return (f"SELECT count(*) FROM {child} c WHERE {not_null} "
+            f"AND NOT EXISTS (SELECT 1 FROM {parent} p WHERE {match})")
+
+
+async def find_orphan_references(conn) -> list[str]:
+    """Check every foreign key once the seeds are in.
+
+    Seeds load with triggers off (enter_seed_load_mode), which also turns
+    off foreign-key enforcement. A seed set missing a parent table then
+    loads "successfully" with dangling references: this is how the absent
+    commerce_zones seed went unnoticed. Returns one line per violated key.
+    """
+    problems = []
+    for fk in await conn.fetch(FOREIGN_KEYS_SQL):
+        n = await conn.fetchval(orphan_count_sql(
+            fk["child"], fk["parent"], fk["child_cols"], fk["parent_cols"],
+        ))
+        if n:
+            cols = ", ".join(fk["child_cols"])
+            problems.append(f"{fk['child']}({cols}) -> {fk['parent']}: {n} row(s)")
+    return problems
+
+
 async def release_lock(conn: asyncpg.Connection) -> None:
     try:
         await conn.fetchval("SELECT pg_advisory_unlock($1)", ADVISORY_LOCK_ID)
@@ -237,18 +374,57 @@ async def release_lock(conn: asyncpg.Connection) -> None:
         log("WARN", f"Could not release advisory lock cleanly: {e}")
 
 
-def split_statements(sql: str) -> list[str]:
-    """Naive split on `;`. Identical to legacy workflow logic.
+_LEADING_COMMENTS = re.compile(r"\A(?:\s+|--[^\n]*(?:\n|\Z)|/\*.*?\*/)*", re.S)
+_DOLLAR_TAG = re.compile(r"\$[A-Za-z_][A-Za-z0-9_]*\$|\$\$")
 
-    Limitations: does NOT handle DO $$ ... $$ blocks containing ';' inside.
-    Only used by `legacy-compat` and as the `hybrid` "already exists"
-    fallback; the default path executes the whole file (apply_one_file).
+
+def split_statements(sql: str) -> list[str]:
+    """Split on top-level `;`, ignoring those inside quotes, comments and
+    dollar-quoted bodies.
+
+    Used by `legacy-compat` and as the `hybrid` "already exists" fallback;
+    the default path executes the whole file (apply_one_file). The former
+    naive `sql.split(";")` cut string literals and DO bodies (migration 348:
+    `style="...;max-width..."` became a syntax error) and dropped every
+    statement preceded by a `--` comment line.
     """
-    return [
-        s.strip()
-        for s in sql.split(";")
-        if s.strip() and not s.strip().startswith("--")
-    ]
+    statements: list[str] = []
+    start = i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch == "'" or ch == '"':
+            end = i + 1
+            while end < n:
+                if sql[end] == ch:
+                    if end + 1 < n and sql[end + 1] == ch:  # doubled quote
+                        end += 2
+                        continue
+                    break
+                end += 1
+            i = end + 1
+        elif sql.startswith("--", i):
+            nl = sql.find("\n", i)
+            i = n if nl == -1 else nl + 1
+        elif sql.startswith("/*", i):
+            close = sql.find("*/", i + 2)
+            i = n if close == -1 else close + 2
+        elif ch == "$" and (m := _DOLLAR_TAG.match(sql, i)):
+            close = sql.find(m.group(0), m.end())
+            i = n if close == -1 else close + len(m.group(0))
+        elif ch == ";":
+            statements.append(sql[start:i])
+            start = i = i + 1
+        else:
+            i += 1
+    statements.append(sql[start:])
+
+    out = []
+    for stmt in statements:
+        body = _LEADING_COMMENTS.sub("", stmt).strip()
+        if body:
+            out.append(body)
+    return out
 
 
 def is_already_exists_error(exc: Exception) -> bool:
@@ -401,6 +577,7 @@ async def apply_one_file(
             await apply_no_transaction_file(conn, sql, mig.filename)
         except Exception as e:
             log("ERROR", f"  {mig.filename} (no-transaction): {str(e)[:200]}")
+            await rollback_aborted_transaction(conn)
             result.failed += 1
             if mode == "strict":
                 raise
@@ -415,6 +592,7 @@ async def apply_one_file(
                 use_split = True
             else:
                 log("ERROR", f"  {mig.filename}: {str(e)[:200]}")
+                await rollback_aborted_transaction(conn)
                 result.failed += 1
                 if mode == "strict":
                     raise
@@ -430,6 +608,7 @@ async def apply_one_file(
                     legacy_fallback_used = True
                     continue
                 log("ERROR", f"  {mig.filename}: {str(e)[:200]}")
+                await rollback_aborted_transaction(conn)
                 result.failed += 1
                 if mode == "strict":
                     raise
@@ -490,14 +669,129 @@ async def apply_directory(
             result.warned_checksum_mismatch += 1
             continue
 
+        failed_before = result.failed
         await apply_one_file(
             conn, mig, mode=mode, applied_by=applied_by, result=result
         )
+        if result.failed > failed_before and mode != "legacy-compat":
+            # Later files may depend on this one: never apply them out of order.
+            log("ERROR", f"  Stopping after {mig.filename}: later files are not applied.")
+            return
+
+
+def plan_steps(mode: str, *, db_empty: bool, has_baseline: bool) -> list[str]:
+    """Ordered steps for a run (pure, unit-tested).
+
+    The baseline captures the schema up to the migrations moved to
+    ``migrations/historical/``; ``migrations/`` (root) only holds LATER
+    migrations. Fresh DB (auto/hybrid): baseline -> seeds -> root migrations
+    (seeds first: later migrations grant/revoke permissions by joining roles).
+    Existing DB: root migrations only. The seeds are a 2026-05-09 snapshot
+    with ON CONFLICT DO UPDATE: replaying them on a live DB would re-grant
+    permissions revoked since (e.g. migration 341), so they only run on a
+    fresh DB or with --mode=seeds-only.
+
+    Before 2026-12-23 a fresh install applied the baseline and only *marked*
+    the root migrations as applied: it silently lacked 337+ (e.g.
+    users.password_must_change, the cash module, reversements).
+    """
+    fresh = mode in ("auto", "hybrid") and has_baseline and db_empty
+    steps: list[str] = []
+    if fresh:
+        steps += ["baseline", "seeds"]
+    elif mode == "seeds-only":
+        steps.append("seeds")
+    if mode != "seeds-only":
+        steps.append("migrations")
+    return steps
+
+
+async def has_active_admin(conn: asyncpg.Connection) -> bool:
+    """Permission migrations attribute their audit trail to an active
+    admin (FK to users) and RAISE without one (339, 341, 343, 351, 363)."""
+    return bool(await conn.fetchval(
+        """
+        SELECT EXISTS (
+            SELECT 1 FROM users u JOIN roles r ON r.id = u.role_id
+            WHERE r.code IN ('super_admin', 'admin') AND u.status = 'active'
+        )
+        """
+    ))
 
 
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
+
+async def run_plan(
+    conn,
+    steps: list[str],
+    *,
+    mode: str,
+    applied_by: str,
+    applied_versions: dict[str, str],
+    result: ApplyResult,
+) -> Optional[int]:
+    """Run the planned steps in order. Returns an exit code to stop with
+    (4: fresh install needs an admin), or None to let main() summarise.
+
+    A failed step stops the run (except legacy-compat): seeds on a missing
+    schema, or migrations on missing seeds, only pile up misleading errors.
+    """
+    for step in steps:
+        if step == "migrations" and "baseline" in steps and not await has_active_admin(conn):
+            log("ERROR",
+                "Fresh install: baseline and seeds applied, but the "
+                "permission migrations need an active admin account to "
+                "attribute their audit trail to. Create one (role admin "
+                "or super_admin, status active), then re-run: the DB is "
+                "no longer empty, so only the migrations will be applied.")
+            return 4
+        if step == "baseline":
+            files = discover_files(BASELINE_DIR, filetype="baseline")
+            source = BASELINE_DIR
+        elif step == "migrations":
+            files = discover_files(MIGRATIONS_DIR, filetype="migration")
+            source = MIGRATIONS_DIR
+        else:
+            files = discover_files(SEEDS_DIR, filetype="seed")
+            source = SEEDS_DIR
+        if not files:
+            log("INFO", f"No {step} files in {source.relative_to(REPO_ROOT)} — skipping.")
+            continue
+        log("INFO", f"Applying {len(files)} {step} file(s) from "
+                    f"{source.relative_to(REPO_ROOT)}")
+        failed_before = result.failed
+        if step == "seeds" and not await enter_seed_load_mode(conn):
+            result.failed += 1
+            return None
+        try:
+            await apply_directory(
+                conn, files,
+                mode=mode,
+                applied_by=applied_by,
+                applied_versions=applied_versions,
+                result=result,
+            )
+        finally:
+            if step == "seeds":
+                await leave_seed_load_mode(conn)
+        if result.failed > failed_before and mode != "legacy-compat":
+            log("ERROR", f"Step '{step}' failed: later steps are not run.")
+            return None
+        if step == "seeds":
+            orphans = await find_orphan_references(conn)
+            if orphans:
+                for line in orphans:
+                    log("ERROR", f"  dangling reference {line}")
+                log("ERROR", "Seeds leave dangling foreign keys (a parent table is "
+                             "missing from the seed set): later steps are not run.")
+                result.failed += 1
+                return None
+            moved = await sync_sequences(conn)
+            log("INFO", f"Sequences moved past seeded ids: {moved}")
+    return None
+
 
 async def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -546,86 +840,20 @@ async def main(argv: Optional[list[str]] = None) -> int:
                 f"recorded.")
 
             result = ApplyResult()
+            has_baseline = bool(discover_files(BASELINE_DIR, filetype="baseline"))
+            db_empty = await is_database_empty(conn) if has_baseline else False
+            steps = plan_steps(args.mode, db_empty=db_empty, has_baseline=has_baseline)
+            log("INFO", f"Plan: {' -> '.join(steps) or 'nothing'}")
 
-            # ---- Baseline-first detection (auto / hybrid only) ----
-            # If the DB is empty AND a baseline/*.sql exists, prefer it
-            # over replaying the 319 incremental migrations (≈30s vs ≈4min
-            # on a fresh DB). Falls back to migrations otherwise.
-            applied_baseline = False
-            if args.mode in ("auto", "hybrid") and BASELINE_DIR.exists():
-                baselines = discover_files(BASELINE_DIR, filetype="baseline")
-                if baselines and await is_database_empty(conn):
-                    log("INFO",
-                        f"Empty DB detected — applying {len(baselines)} "
-                        f"baseline file(s) from "
-                        f"{BASELINE_DIR.relative_to(REPO_ROOT)}")
-                    await apply_directory(
-                        conn, baselines,
-                        mode=args.mode,
-                        applied_by=args.applied_by,
-                        applied_versions=applied_versions,
-                        result=result,
-                    )
-                    applied_baseline = True
-                    # Mark every existing migration as applied (so future
-                    # `--mode=hybrid` runs skip them — they're already
-                    # captured by the baseline).
-                    pending_migs = discover_files(
-                        MIGRATIONS_DIR, filetype="migration"
-                    )
-                    log("INFO",
-                        f"Marking {len(pending_migs)} legacy migration(s) "
-                        f"as applied via baseline (no replay needed).")
-                    for mig in pending_migs:
-                        await conn.execute(
-                            """
-                            INSERT INTO schema_migrations
-                                (version, checksum, applied_by, filename, filetype)
-                            VALUES ($1, $2, $3, $4, 'migration')
-                            ON CONFLICT (version) DO NOTHING
-                            """,
-                            mig.version, mig.checksum,
-                            f"{args.applied_by}:via-baseline",
-                            mig.filename,
-                        )
-
-            if not applied_baseline and args.mode != "seeds-only":
-                migs = discover_files(MIGRATIONS_DIR, filetype="migration")
-                log("INFO",
-                    f"Discovered {len(migs)} migration files "
-                    f"(baseline {'absent' if not BASELINE_DIR.exists() else 'skipped'}).")
-                await apply_directory(
-                    conn, migs,
-                    mode=args.mode,
-                    applied_by=args.applied_by,
-                    applied_versions=applied_versions,
-                    result=result,
-                )
-
-            if args.mode in ("auto", "hybrid", "strict", "seeds-only"):
-                # Apply TIER_0 seeds (RBAC + communication templates).
-                # Idempotent ON CONFLICT DO UPDATE — safe to re-apply.
-                if SEEDS_DIR.exists():
-                    seeds = discover_files(SEEDS_DIR, filetype="seed")
-                    if seeds:
-                        log("INFO",
-                            f"Applying {len(seeds)} seed files from "
-                            f"{SEEDS_DIR.relative_to(REPO_ROOT)}")
-                        await apply_directory(
-                            conn, seeds,
-                            mode=args.mode,
-                            applied_by=args.applied_by,
-                            applied_versions=applied_versions,
-                            result=result,
-                        )
-                    else:
-                        log("INFO",
-                            f"No seed files in {SEEDS_DIR.relative_to(REPO_ROOT)} "
-                            f"— skipping seeds step.")
-                else:
-                    log("INFO",
-                        "No seeds/ directory found — skipping seeds step. "
-                        "(Generate with deploy/scripts/extract_seeds.py)")
+            exit_code = await run_plan(
+                conn, steps,
+                mode=args.mode,
+                applied_by=args.applied_by,
+                applied_versions=applied_versions,
+                result=result,
+            )
+            if exit_code is not None:
+                return exit_code
 
             log("INFO",
                 f"Summary: applied={result.applied} skipped={result.skipped} "

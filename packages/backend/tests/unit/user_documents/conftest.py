@@ -20,16 +20,19 @@ import httpx
 from httpx import ASGITransport
 
 # ============================================================================
-# Stub cv2/numpy/pytesseract BEFORE any app import that might reach
-# app.modules.documents (which has a hard dep on cv2).
+# Stub cv2/numpy/pytesseract ONLY when they are genuinely not installed
+# (minimal local env). They are declared in requirements.txt, so in CI the
+# real modules load. Stubbing an installed numpy unconditionally poisoned
+# sys.modules for the whole session: pandas (via vertexai) then failed on
+# `np.__version__` and test_chatbot_tools.py could no longer be collected.
 # ============================================================================
+import importlib
 import sys
 
-for _mod_name in (
-    "cv2", "numpy", "np", "pytesseract", "pdf2image",
-    "PIL", "PIL.Image",
-):
-    if _mod_name not in sys.modules:
+for _mod_name in ("cv2", "numpy", "pytesseract", "pdf2image", "PIL", "PIL.Image"):
+    try:
+        importlib.import_module(_mod_name)
+    except ImportError:
         sys.modules[_mod_name] = MagicMock()
 
 # ============================================================================
