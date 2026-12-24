@@ -4453,7 +4453,7 @@ async def validate_payment(
 
             if entity_code:
                 await assignment_outbox_service.enqueue(
-                    conn=conn,
+                    db=conn,
                     service_request_id=payment["service_request_id"],
                     workflow_code=sr_data["workflow_code"],
                     entity_code=entity_code,
