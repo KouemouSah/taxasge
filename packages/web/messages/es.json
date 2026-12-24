@@ -12993,7 +12993,12 @@
       "METHOD_NOT_AVAILABLE": "Este método de pago no está disponible en este momento. Elija otro.",
       "PROVIDER_REQUIRED": "Elija el monedero móvil con el que desea pagar.",
       "PROVIDER_NOT_AVAILABLE": "El monedero elegido no está disponible en este momento. Elija otro.",
-      "PHONE_INVALID": "Número no válido: 9 cifras que empiecen por 222, 333, 551 o 555 (con o sin +240)."
+      "PHONE_INVALID": "Número no válido: 9 cifras que empiecen por 222, 333, 551 o 555 (con o sin +240).",
+      "TARIFF_CHANGED": "El importe de su solicitud ha cambiado. Revise el nuevo importe y confirme el pago.",
+      "NOT_READY_FOR_PAYMENT": "Su solicitud ha cambiado desde el cálculo del importe. Revise el nuevo importe y confirme el pago.",
+      "VALIDATION_ERRORS": "La solicitud no cumple todos los requisitos. Corrija los puntos indicados antes de pagar.",
+      "SESSION_LOCKED": "El pago de esta solicitud ya está en curso.",
+      "PAYMENT_IN_PROGRESS": "Ya hay un pago en curso para esta solicitud. Espere unos segundos."
     }
   }
 }

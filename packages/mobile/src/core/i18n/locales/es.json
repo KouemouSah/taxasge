@@ -790,6 +790,13 @@
       "PROVIDER_REQUIRED": "Elige el monedero móvil con el que deseas pagar.",
       "PROVIDER_NOT_AVAILABLE": "El monedero elegido no está disponible en este momento.",
       "PHONE_INVALID": "Número de teléfono no válido (+240 y 9 cifras)."
+    },
+    "wizardConflict": {
+      "TARIFF_CHANGED": "El importe de tu solicitud ha cambiado. Revisa el nuevo importe y confirma el pago.",
+      "NOT_READY_FOR_PAYMENT": "Tu solicitud ha cambiado desde el cálculo del importe. Revisa el nuevo importe y confirma el pago.",
+      "VALIDATION_ERRORS": "La solicitud no cumple todos los requisitos. Corrige los puntos indicados antes de pagar.",
+      "SESSION_LOCKED": "El pago de esta solicitud ya está en curso.",
+      "PAYMENT_IN_PROGRESS": "Ya hay un pago en curso para esta solicitud. Espera unos segundos."
     }
   },
   "notifications": {

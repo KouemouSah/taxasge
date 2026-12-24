@@ -26,7 +26,13 @@ import {
   walletWaitUrl,
   type ElectronicMethodInfo,
 } from '../utils/payment-flow'
-import { isRoutingErrorCode, isWalletActionType, transformInstructions } from '../types/routing'
+import {
+  isPaymentBusyCode,
+  isQuoteConflictCode,
+  isRoutingErrorCode,
+  isWalletActionType,
+  transformInstructions,
+} from '../types/routing'
 
 const REQ = '0b5f1c3e-8a2d-4c1b-9e7f-abcdefabcdef'
 
@@ -96,6 +102,21 @@ describe('wallet / phone selection', () => {
     expect(isWalletActionType(null)).toBe(false)
     expect(isRoutingErrorCode('PROVIDER_REQUIRED')).toBe(true)
     expect(isRoutingErrorCode('PAYMENT_FAILED')).toBe(false)
+  })
+
+  it('separates quote conflicts (refresh the amount) from busy sessions', () => {
+    for (const code of ['TARIFF_CHANGED', 'NOT_READY_FOR_PAYMENT', 'VALIDATION_ERRORS']) {
+      expect(isQuoteConflictCode(code)).toBe(true)
+      expect(isPaymentBusyCode(code)).toBe(false)
+      expect(isRoutingErrorCode(code)).toBe(false)
+    }
+    for (const code of ['SESSION_LOCKED', 'PAYMENT_IN_PROGRESS']) {
+      expect(isPaymentBusyCode(code)).toBe(true)
+      expect(isQuoteConflictCode(code)).toBe(false)
+    }
+    expect(isQuoteConflictCode('PAYMENT_FAILED')).toBe(false)
+    expect(isQuoteConflictCode(null)).toBe(false)
+    expect(isPaymentBusyCode(undefined)).toBe(false)
   })
 
   it('maps backend instructions to camelCase', () => {

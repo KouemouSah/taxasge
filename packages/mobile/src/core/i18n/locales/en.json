@@ -790,6 +790,13 @@
       "PROVIDER_REQUIRED": "Choose the mobile wallet you want to pay with.",
       "PROVIDER_NOT_AVAILABLE": "The chosen wallet is not available at the moment.",
       "PHONE_INVALID": "Invalid phone number (+240 and 9 digits)."
+    },
+    "wizardConflict": {
+      "TARIFF_CHANGED": "The amount of your request has changed. Check the new amount and confirm the payment.",
+      "NOT_READY_FOR_PAYMENT": "Your request changed after the amount was calculated. Check the new amount and confirm the payment.",
+      "VALIDATION_ERRORS": "The request does not meet all requirements. Fix the points shown before paying.",
+      "SESSION_LOCKED": "The payment for this request is already in progress.",
+      "PAYMENT_IN_PROGRESS": "A payment is already in progress for this request. Wait a few seconds."
     }
   },
   "notifications": {

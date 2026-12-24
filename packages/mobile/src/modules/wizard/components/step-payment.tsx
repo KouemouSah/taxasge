@@ -15,12 +15,15 @@ import {
 } from '@modules/payments/utils/gq-phone';
 import {
   needsProviderChoice,
+  needsQuoteRefresh,
   nextStepAfterInitiation,
   paymentRoutingErrorCode,
   phoneRequiredFor,
   providerChoiceComplete,
   providerCodeToSend,
   routingErrorKey,
+  wizardConflictKey,
+  wizardPaymentConflictCode,
 } from '@modules/payments/utils/payment-flow';
 import type {
   PreparePaymentResult,
@@ -174,12 +177,28 @@ export function StepPayment({
       // Generic errors are surfaced by the parent hook; routing refusals the
       // payer can act on (wallet, phone, method) are explained here.
       const code = paymentRoutingErrorCode(e);
-      if (code) setPayError(t(routingErrorKey(code)));
+      if (code) {
+        setPayError(t(routingErrorKey(code)));
+        return;
+      }
+      // The server recomputed the amount / re-ran the checks: show the fresh
+      // quote (or the blocking errors) instead of letting the payer retry.
+      const conflict = wizardPaymentConflictCode(e);
+      if (conflict) {
+        setPayError(t(wizardConflictKey(conflict)));
+        if (needsQuoteRefresh(conflict)) {
+          try {
+            setPrepareResult(await preparePayment());
+          } catch {
+            setPrepareError(t('wizard.payment.errorPrepare'));
+          }
+        }
+      }
     } finally {
       setPaying(false);
     }
   }, [canPay, selectedMethod, currentMethod, providerCode, needsPhone, phoneNumber, sessionId,
-    initiatePayment, onPaymentComplete, t]);
+    initiatePayment, preparePayment, onPaymentComplete, t]);
 
   // ── Loading state ──────────────────────────────────────────────────────
   if (loading) {
