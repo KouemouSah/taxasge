@@ -344,7 +344,9 @@ SECRET_VALUE = re.compile(
     r"((?<![\w-])gAAAAA[\w-]{20,}"
     r"|\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*"
     r"|-----BEGIN [A-Z ]*KEY"
-    r"|://[^/\s?#'\"@{}]+@"
+    # userinfo: user:password@ (any password character) and token@; only a
+    # userinfo made entirely of {{placeholders}} is exempt.
+    r"|://(?!(?:\{\{[^{}]*\}\}:?)+@)[^/\s'\"@]+@"
     r"|[?&](?:access_token|api_key|apikey|key|token|secret|password|sig|signature)=(?!\{\{)[^&\s'\"]+"
     r"|^\s*(?:bearer|basic)\s+[A-Za-z0-9+/=._~-]{16,}\s*$"
     r"|authorization[\"']?\s*[:=]\s*[\"']?(?:bearer|basic)\s+[A-Za-z0-9+/=._~-]{16,}"
@@ -382,6 +384,21 @@ def _keeps_value(key: str, value: Any) -> bool:
     return any(k.search(norm) and v.match(value) for k, v in LOCATION_VALUE_SHAPES)
 
 
+_NOT_JSON = object()
+
+
+def _as_json(text: str) -> Any:
+    """Decoded value if `text` is a JSON object/array (leading BOM and
+    whitespace ignored), else _NOT_JSON."""
+    stripped = text.lstrip("\ufeff \t\r\n")
+    if stripped[:1] not in ("{", "["):
+        return _NOT_JSON
+    try:
+        return json.loads(stripped)
+    except ValueError:
+        return _NOT_JSON
+
+
 def redact_json_secrets(value: Any) -> Any:
     """Copy of a decoded JSON value with secrets nulled.
 
@@ -403,6 +420,11 @@ def redact_json_secrets(value: Any) -> Any:
         return [redact_json_secrets(v) for v in value]
     if looks_like_secret_value(value):
         return None
+    if isinstance(value, str):
+        # JSON stored as a string inside JSON gets the same check.
+        nested = _as_json(value)
+        if nested is not _NOT_JSON and redact_json_secrets(nested) != nested:
+            return None
     return value
 
 
@@ -415,13 +437,8 @@ def _holds_secret(value: Any) -> bool:
     if isinstance(value, str):
         if looks_like_secret_value(value):
             return True
-        if value[:1] in "{[":
-            try:
-                decoded = json.loads(value)
-            except ValueError:
-                return False
-            return redact_json_secrets(decoded) != decoded
-        return False
+        decoded = _as_json(value)
+        return decoded is not _NOT_JSON and redact_json_secrets(decoded) != decoded
     if isinstance(value, dict):
         return redact_json_secrets(value) != value or any(_holds_secret(v) for v in value.values())
     if isinstance(value, (list, tuple, set, frozenset)):

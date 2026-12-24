@@ -499,3 +499,28 @@ class TestSecretDetectionEdges:
         with pytest.raises(ValueError, match="t.meta"):
             es.refuse_secret_text(info, [FakeRecord(id=1, blob=None, meta='{"client_secret": "x"}')])
         es.refuse_secret_text(info, [FakeRecord(id=1, blob=b"plain", meta='{"label": "x"}')])
+
+
+class TestUserinfoAndNestedJson:
+    @pytest.mark.parametrize("leak", [
+        "https://user:p#ss" + "@host/x",
+        "https://user:p?ss" + "@host/x",
+        "https://user:p{s}s" + "@host/x",
+        "https://{{user}}:literal" + "pw@host/x",
+    ])
+    def test_any_password_character_is_caught(self, leak: str) -> None:
+        assert es.looks_like_secret_value(leak)
+
+    def test_only_pure_placeholders_are_exempt(self) -> None:
+        assert not es.looks_like_secret_value("https://{{user}}:{{password}}@host/x")
+        assert not es.looks_like_secret_value("https://{{user}}@host/x")
+
+    def test_json_text_with_bom_or_whitespace_is_inspected(self) -> None:
+        info = es.TableInfo(name="t", columns=["id", "meta"], pk_columns=["id"])
+        for text in ['\ufeff{"client_secret": "x"}', '  \n[{"password": "x"}]']:
+            with pytest.raises(ValueError, match="t.meta"):
+                es.refuse_secret_text(info, [FakeRecord(id=1, meta=text)])
+
+    def test_json_string_nested_in_json_is_redacted(self) -> None:
+        value = {"payload": '{"api_key": "x"}', "label": '{"name": "ok"}'}
+        assert es.redact_json_secrets(value) == {"payload": None, "label": '{"name": "ok"}'}
