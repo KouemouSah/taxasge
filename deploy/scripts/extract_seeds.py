@@ -399,6 +399,20 @@ def _as_json(text: str) -> Any:
         return _NOT_JSON
 
 
+_WORD = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
+
+
+def _malformed_json_with_secret_name(text: str) -> bool:
+    """Text that starts like JSON but does not parse cannot be inspected key
+    by key: fail closed as soon as any word in it is a secret name, whatever
+    the quoting or escaping."""
+    if text.lstrip("\ufeff \t\r\n")[:1] not in ("{", "["):
+        return False
+    if _as_json(text) is not _NOT_JSON:
+        return False
+    return any(is_secret_name(w) for w in _WORD.findall(text))
+
+
 def redact_json_secrets(value: Any) -> Any:
     """Copy of a decoded JSON value with secrets nulled.
 
@@ -425,10 +439,9 @@ def redact_json_secrets(value: Any) -> Any:
         nested = _as_json(value)
         if nested is not _NOT_JSON and redact_json_secrets(nested) != nested:
             return None
+        if _malformed_json_with_secret_name(value):
+            return None
     return value
-
-
-_KEY_WITH_VALUE = re.compile(r"[\"']?([A-Za-z][\w-]*)[\"']?\s*[:=]\s*[\"']?[^\s\"',}\]]")
 
 
 def _holds_secret(value: Any) -> bool:
@@ -443,11 +456,7 @@ def _holds_secret(value: Any) -> bool:
         decoded = _as_json(value)
         if decoded is not _NOT_JSON:
             return redact_json_secrets(decoded) != decoded
-        if value.lstrip("\ufeff \t\r\n")[:1] in ("{", "["):
-            # Looks like JSON but does not parse: fail closed on any
-            # secret-named key that carries a value.
-            return any(is_secret_name(m.group(1)) for m in _KEY_WITH_VALUE.finditer(value))
-        return False
+        return _malformed_json_with_secret_name(value)
     if isinstance(value, dict):
         return redact_json_secrets(value) != value or any(_holds_secret(v) for v in value.values())
     if isinstance(value, (list, tuple, set, frozenset)):

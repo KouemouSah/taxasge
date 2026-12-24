@@ -531,3 +531,15 @@ def test_malformed_json_text_with_a_secret_key_stops_extraction() -> None:
     with pytest.raises(ValueError, match="t.meta"):
         es.refuse_secret_text(info, [FakeRecord(id=1, meta="{client_secret: abc, label: x")])
     es.refuse_secret_text(info, [FakeRecord(id=1, meta="{label: x, broken")])
+
+
+@pytest.mark.parametrize("text", [
+    "{config: password=x",
+    '{data: "api_key=x',
+    '{\\"client_secret\\": \\"abc\\"',
+])
+def test_malformed_json_with_any_secret_name_is_refused(text: str) -> None:
+    info = es.TableInfo(name="t", columns=["id", "meta"], pk_columns=["id"])
+    with pytest.raises(ValueError, match="t.meta"):
+        es.refuse_secret_text(info, [FakeRecord(id=1, meta=text)])
+    assert es.redact_json_secrets({"nested": text}) == {"nested": None}
