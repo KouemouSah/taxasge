@@ -294,3 +294,31 @@ class TestDetachedForeignKeys:
 
     def test_tier1_includes_commerce_zones_after_existing_tables(self) -> None:
         assert es.TIER_1_TABLES[-1] == "commerce_zones"
+
+
+class TestSecretsNeverSeeded:
+    """Seed 009 shipped a provider API key ciphertext (public repository)."""
+
+    def test_secret_columns_are_matched_by_name(self) -> None:
+        cols = ["id", "provider_name", "api_key_encrypted", "api_secret_encrypted",
+                "webhook_token", "password_hash", "endpoint_url", "config"]
+        assert es.secret_columns(cols) == frozenset(
+            {"api_key_encrypted", "api_secret_encrypted", "webhook_token", "password_hash"}
+        )
+
+    def test_secret_column_renders_null(self) -> None:
+        info = es.TableInfo(
+            name="communication_provider_settings", columns=["id", "api_key_encrypted"],
+            pk_columns=["id"], detached_columns=es.secret_columns(["id", "api_key_encrypted"]),
+        )
+        sql = es.render_seed_sql(info, [FakeRecord(id=1, api_key_encrypted="gAAAAABfake")])
+        assert "gAAAAA" not in sql and "VALUES (1, NULL)" in sql
+
+    def test_committed_seeds_hold_no_secret_material(self) -> None:
+        seeds = Path(__file__).resolve().parents[2] / "packages" / "backend" / "database" / "seeds"
+        files = sorted(seeds.glob("*.sql"))
+        assert files, seeds
+        for f in files:
+            text = f.read_text(encoding="utf-8")
+            assert "gAAAAA" not in text, f"Fernet token in {f.name}"
+            assert "-----BEGIN" not in text, f"PEM material in {f.name}"

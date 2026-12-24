@@ -52,6 +52,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timezone
@@ -236,9 +237,9 @@ class TableInfo:
     columns: list[str]
     pk_columns: list[str]  # empty = no PK, will use ON CONFLICT DO NOTHING
     array_types: dict[str, str] = field(default_factory=dict)  # col -> "text[]"
-    # Nullable FK columns whose target table is not seeded (created_by ->
-    # users, ...): rendered as NULL, or the fresh database holds dangling
-    # references to rows that only exist in the source environment.
+    # Rendered as NULL: nullable FK columns whose target table is not seeded
+    # (created_by -> users, ...: they would dangle on a fresh database) and
+    # secret columns (SECRET_COLUMN).
     detached_columns: frozenset[str] = frozenset()
 
     @property
@@ -298,6 +299,21 @@ async def table_exists(conn: asyncpg.Connection, table: str) -> bool:
     ))
 
 
+# Secrets never go into a seed file (the repository is public). Matched on
+# the column name, so a new *_encrypted / *_token column is covered without
+# anyone remembering to list it. Until 2026-12-24 seed 009 shipped the
+# Infobip API key ciphertext, encrypted with a key derived from the JWT
+# secret stolen on 2026-12-14 (or from a constant published in the repo).
+SECRET_COLUMN = re.compile(
+    r"(secret|password|passwd|token|encrypted|api_key|private_key|credential)",
+    re.IGNORECASE,
+)
+
+
+def secret_columns(columns: list[str]) -> frozenset[str]:
+    return frozenset(c for c in columns if SECRET_COLUMN.search(c))
+
+
 FK_COLUMNS_SQL = """
     SELECT a.attname AS column_name, c.confrelid::regclass::text AS target,
            a.attnotnull AS not_null
@@ -342,7 +358,8 @@ async def fetch_table_info(
     arrays = await fetch_array_types(conn, table)
     detached = await fetch_detached_columns(conn, table, seeded | {table})
     return TableInfo(name=table, columns=cols, pk_columns=pk,
-                     array_types=arrays, detached_columns=detached)
+                     array_types=arrays,
+                     detached_columns=detached | secret_columns(cols))
 
 
 # ---------------------------------------------------------------------------
