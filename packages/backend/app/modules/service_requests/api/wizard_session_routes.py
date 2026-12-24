@@ -104,11 +104,25 @@ def _handle_session_error(e: WizardSessionError):
             status_code=http_status,
             detail={"message": e.message, "code": e.code, "details": e.details}
         )
+    elif e.code in _CONFLICT_CODES:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"message": e.message, "code": e.code}
+        )
     else:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"message": e.message, "code": e.code}
         )
+
+
+# The session state changed under the client: it must refresh, not retry blindly.
+_CONFLICT_CODES = frozenset({
+    "TARIFF_CHANGED",          # amount differs from the quote shown to the citizen
+    "SESSION_LOCKED",          # edit attempted while the payment is being persisted
+    "PAYMENT_IN_PROGRESS",     # concurrent persist / payment on the same session
+    "NOT_READY_FOR_PAYMENT",   # quote voided by an edit: prepare again
+})
 
 
 # =============================================================================

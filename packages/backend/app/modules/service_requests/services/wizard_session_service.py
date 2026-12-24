@@ -25,6 +25,7 @@ Flow:
 import base64
 import hashlib
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Dict, Any, Optional, List, Tuple
 from uuid import UUID, uuid4
 
@@ -217,6 +218,212 @@ class WizardSessionService:
         except Exception as e:
             logger.error(f"[WizardSession] Cache error saving session {session_id}: {e}")
             return False
+
+    # Statuses in which the payment snapshot is being (or has been) persisted:
+    # the citizen can no longer edit the request.
+    _LOCKED_STATUSES = frozenset({
+        WizardSessionStatus.PAYMENT_INITIATED.value,
+        WizardSessionStatus.PERSISTED.value,
+    })
+    _PAYMENT_LOCK_TTL_SECONDS = 120
+
+    def _invalidate_payment_readiness(self, session: Dict[str, Any]) -> None:
+        """Void the price quoted by prepare-payment after an edit.
+
+        Documents, extracted data and form data all feed the tariff and the
+        blocking validations. Any change to them voids the quote: the citizen
+        prepares again and sees the new amount before paying.
+        """
+        if session.get("status") in self._LOCKED_STATUSES:
+            raise WizardSessionError(
+                "La solicitud está en proceso de pago y ya no puede modificarse.",
+                "SESSION_LOCKED",
+            )
+        session.pop("tariff", None)
+        session.pop("validation_results", None)
+        session.pop("has_errors", None)
+        if session.get("status") == WizardSessionStatus.READY_FOR_PAYMENT.value:
+            session["status"] = WizardSessionStatus.ACTIVE.value
+
+    async def _evaluate_payment_readiness(
+        self,
+        session: Dict[str, Any],
+        workflow,
+        db: asyncpg.Connection,
+    ) -> Dict[str, Any]:
+        """Compute price and blocking checks from the session as it is now.
+
+        Shared by prepare-payment (quote) and by the payment endpoints
+        (re-check), so the amount charged is always derived server-side from
+        the exact snapshot that gets persisted.
+        """
+        context = self._build_context(session)
+
+        missing_documents: List[str] = []
+        for doc_req in self._get_doc_requirements(workflow, context):
+            if doc_req.should_show(context) and doc_req.is_required:
+                if doc_req.document_code not in session.get("documents", {}):
+                    missing_documents.append(doc_req.document_code)
+
+        errors: List[Dict[str, Any]] = []
+        warnings: List[Dict[str, Any]] = []
+        seen = set()
+
+        def collect(results) -> None:
+            for result in results or []:
+                is_error = getattr(result, "is_error", False)
+                is_warning = getattr(result, "is_warning", False)
+                if not (is_error or is_warning):
+                    continue
+                key = (
+                    result.rule_id,
+                    getattr(result, "field_name", None),
+                    getattr(result, "document_code", None),
+                )
+                if key in seen:
+                    continue
+                seen.add(key)
+                entry = {
+                    "rule_id": result.rule_id,
+                    "message_es": result.message_es,
+                    "field": getattr(result, "field_name", None),
+                }
+                (errors if is_error else warnings).append(entry)
+
+        if hasattr(workflow, "validate_documents"):
+            collect(workflow.validate_documents(context))
+
+        # Business rules of the form steps (minimum age, class already held,
+        # ...). The client may skip or replay steps: they are re-run here.
+        if hasattr(workflow, "validate_step") and hasattr(workflow, "get_steps"):
+            from ..workflows.workflow_interface import StepType
+            for step in workflow.get_steps(context):
+                if step.step_type == StepType.FORM_REVIEW:
+                    collect(workflow.validate_step(step.step_number, context))
+
+        form_data = session.get("form_data", {})
+        if hasattr(workflow, "get_form_config"):
+            step_num = 1
+            while True:
+                step_id = f"form_review_{step_num}"
+                try:
+                    form_config = workflow.get_form_config(step_id, context)
+                except (ValueError, AttributeError):
+                    break  # No more form_review steps
+                for section in form_config.sections:
+                    for field in section.fields:
+                        if field.required:
+                            value = form_data.get(field.key)
+                            if value is None or value == "" or value == []:
+                                errors.append({
+                                    "rule_id": f"required_field_{field.key}",
+                                    "message_es": f"Campo obligatorio: {field.label_es}",
+                                    "field": field.key,
+                                })
+                step_num += 1
+
+        tariff = await tariff_calculator.calculate(db, workflow, context)
+
+        return {
+            "tariff": tariff,
+            "errors": errors,
+            "warnings": warnings,
+            "missing_documents": missing_documents,
+            "ready": not errors and not missing_documents,
+        }
+
+    @staticmethod
+    def _tariff_signature(tariff: Optional[Dict[str, Any]]) -> Tuple[Decimal, str]:
+        tariff = tariff or {}
+        return (
+            Decimal(str(tariff.get("total_amount", 0) or 0)),
+            str(tariff.get("currency", "XAF") or "XAF"),
+        )
+
+    async def _revalidate_for_payment(
+        self,
+        session_id: str,
+        session: Dict[str, Any],
+        workflow,
+        db: asyncpg.Connection,
+    ) -> Dict[str, Any]:
+        """Re-check the session right before it is persisted and charged.
+
+        Returns the freshly computed tariff. Refuses when the session was not
+        prepared, no longer passes the blocking checks, or when the amount
+        differs from the one shown to the citizen (edit, or tariff changed by
+        an administrator): the citizen must see the new amount first.
+        """
+        if session.get("status") != WizardSessionStatus.READY_FOR_PAYMENT.value:
+            raise WizardSessionError(
+                "Debe preparar el pago primero (prepare-payment).",
+                "NOT_READY_FOR_PAYMENT",
+            )
+
+        readiness = await self._evaluate_payment_readiness(session, workflow, db)
+        if not readiness["ready"]:
+            self._invalidate_payment_readiness(session)
+            session["validation_results"] = readiness["errors"] + readiness["warnings"]
+            session["has_errors"] = True
+            await self._save_session(session_id, session, renew_ttl=True)
+            raise WizardPersistError(
+                "No se puede procesar: hay errores de validación pendientes.",
+                "VALIDATION_ERRORS",
+                {
+                    "errors": readiness["errors"],
+                    "missing_documents": readiness["missing_documents"],
+                },
+            )
+
+        fresh = readiness["tariff"]
+        quoted_sig = self._tariff_signature(session.get("tariff"))
+        fresh_sig = self._tariff_signature(fresh)
+        if fresh_sig != quoted_sig:
+            logger.warning(
+                f"[WizardSession] Tariff changed since prepare-payment: "
+                f"session={session_id}, quoted={quoted_sig}, fresh={fresh_sig}"
+            )
+            self._invalidate_payment_readiness(session)
+            await self._save_session(session_id, session, renew_ttl=True)
+            raise WizardSessionError(
+                "El importe de la solicitud ha cambiado. Revise el nuevo importe antes de pagar.",
+                "TARIFF_CHANGED",
+            )
+
+        session["tariff"] = fresh
+        return fresh
+
+    async def _acquire_payment_lock(self, session_id: str) -> str:
+        """One persist/payment at a time per session (atomic INCR claim).
+
+        The session store (preview_cache) has no atomic primitive, so the
+        claim uses the shared cache (Redis INCR, same REDIS_URL).
+        """
+        from app.core.cache import get_cache
+        lock_key = f"wizard_payment_lock:{self._get_cache_key(session_id)}"
+        try:
+            lock_cache = get_cache()
+            claims = await lock_cache.incr(lock_key)
+            await lock_cache.expire(lock_key, self._PAYMENT_LOCK_TTL_SECONDS)
+        except Exception as e:
+            logger.error(f"[WizardSession] Payment lock unavailable for {session_id}: {e}")
+            raise WizardSessionError(
+                "Servicio temporalmente no disponible. Intente de nuevo.",
+                "PAYMENT_LOCK_UNAVAILABLE",
+            )
+        if claims != 1:
+            raise WizardSessionError(
+                "Ya hay un pago en curso para esta solicitud.",
+                "PAYMENT_IN_PROGRESS",
+            )
+        return lock_key
+
+    async def _release_payment_lock(self, lock_key: str) -> None:
+        from app.core.cache import get_cache
+        try:
+            await get_cache().delete(lock_key)
+        except Exception as e:  # the lock TTL bounds a failed release
+            logger.warning(f"[WizardSession] Payment lock release failed: {e}")
 
     def _build_context(self, session: Dict[str, Any]) -> "WorkflowContext":
         """
@@ -651,6 +858,7 @@ class WizardSessionService:
 
         # Get session
         session = await self._get_session(session_id, user_id)
+        self._invalidate_payment_readiness(session)
 
         # Get workflow for document validation and schema
         workflow = workflow_engine.get_workflow_by_string(session["workflow_code"])
@@ -799,6 +1007,7 @@ class WizardSessionService:
         logger.info(f"[WizardSession] Confirm document: session={session_id}, doc={document_code}")
 
         session = await self._get_session(session_id, user_id)
+        self._invalidate_payment_readiness(session)
 
         # Verify document exists in session
         if document_code not in session.get("documents", {}):
@@ -864,6 +1073,7 @@ class WizardSessionService:
         logger.info(f"[WizardSession] Delete document: session={session_id}, doc={document_code}")
 
         session = await self._get_session(session_id, user_id)
+        self._invalidate_payment_readiness(session)
 
         # Verify document exists in session
         if document_code not in session.get("documents", {}):
@@ -920,6 +1130,7 @@ class WizardSessionService:
         )
 
         session = await self._get_session(session_id, user_id)
+        self._invalidate_payment_readiness(session)
 
         # Validate vault document ownership and existence
         vault_doc = await db.fetchrow(
@@ -1037,6 +1248,7 @@ class WizardSessionService:
         logger.info(f"[WizardSession] Save form data: session={session_id}, step={step_id}")
 
         session = await self._get_session(session_id, user_id)
+        self._invalidate_payment_readiness(session)
 
         # Merge form data (user edits take precedence)
         existing_form_data = session.get("form_data", {})
@@ -1317,84 +1529,38 @@ class WizardSessionService:
         if not workflow:
             raise WizardSessionError(f"Workflow not found: {session['workflow_code']}")
 
-        # Build context for validation and tariff
-        context = self._build_context(session)
+        if session.get("status") in self._LOCKED_STATUSES:
+            raise WizardSessionError(
+                "La solicitud está en proceso de pago y ya no puede modificarse.",
+                "SESSION_LOCKED",
+            )
 
-        # Diagnostic logging for payment validation
-        uploaded_docs = list(session.get("documents", {}).keys())
         logger.info(
-            f"[WizardSession] Payment context: solicitud_type={context.solicitud_type.value}, "
-            f"motivo={context.motivo}, is_minor={context.is_minor}, "
-            f"uploaded_docs={uploaded_docs}, docs_in_context={list(context.documents_uploaded.keys())}"
+            f"[WizardSession] Payment context: solicitud_type={session.get('solicitud_type')}, "
+            f"motivo={session.get('motivo')}, uploaded_docs={list(session.get('documents', {}).keys())}"
         )
 
-        # Check required documents
-        missing_documents = []
-        doc_reqs = self._get_doc_requirements(workflow, context)
-        for doc_req in doc_reqs:
-            if doc_req.should_show(context) and doc_req.is_required:
-                if doc_req.document_code not in session.get("documents", {}):
-                    missing_documents.append(doc_req.document_code)
+        readiness = await self._evaluate_payment_readiness(session, workflow, db)
+        tariff = readiness["tariff"]
+        errors = readiness["errors"]
+        warnings = readiness["warnings"]
+        missing_documents = readiness["missing_documents"]
+        ready_for_payment = readiness["ready"]
 
-        # Run validation
-        errors = []
-        warnings = []
-        if hasattr(workflow, 'validate_documents'):
-            validation_results = workflow.validate_documents(context)
-            for result in validation_results:
-                if hasattr(result, 'is_error') and result.is_error:
-                    errors.append({
-                        "rule_id": result.rule_id,
-                        "message_es": result.message_es,
-                        "field": getattr(result, 'field', None),
-                    })
-                elif hasattr(result, 'is_warning') and result.is_warning:
-                    warnings.append({
-                        "rule_id": result.rule_id,
-                        "message_es": result.message_es,
-                        "field": getattr(result, 'field', None),
-                    })
-
-        # Validate required form fields across all form_review steps
-        form_data = session.get("form_data", {})
-        if hasattr(workflow, 'get_form_config'):
-            # Check each form_review step
-            step_num = 1
-            while True:
-                step_id = f"form_review_{step_num}"
-                try:
-                    form_config = workflow.get_form_config(step_id, context)
-                    for section in form_config.sections:
-                        for field in section.fields:
-                            if field.required:
-                                value = form_data.get(field.key)
-                                if value is None or value == "" or value == []:
-                                    errors.append({
-                                        "rule_id": f"required_field_{field.key}",
-                                        "message_es": f"Campo obligatorio: {field.label_es}",
-                                        "field": field.key,
-                                    })
-                    step_num += 1
-                except (ValueError, AttributeError):
-                    break  # No more form_review steps
-
-        # Calculate tariff
-        tariff = await tariff_calculator.calculate(db, workflow, context)
-
-        # Update session
+        # Update session: the quote is only payable while nothing changes.
         session["tariff"] = tariff
         session["validation_results"] = errors + warnings
-        session["has_errors"] = len(errors) > 0 or len(missing_documents) > 0
-
-        if not session["has_errors"] and not missing_documents:
-            session["status"] = WizardSessionStatus.READY_FOR_PAYMENT.value
+        session["has_errors"] = not ready_for_payment
+        session["status"] = (
+            WizardSessionStatus.READY_FOR_PAYMENT.value
+            if ready_for_payment
+            else WizardSessionStatus.ACTIVE.value
+        )
 
         # Save session
         success = await self._save_session(session_id, session, renew_ttl=True)
         if not success:
             raise WizardSessionError("Error al preparar el pago.")
-
-        ready_for_payment = not session["has_errors"] and not missing_documents
 
         if not ready_for_payment:
             error_details = [e.get("message_es", e.get("rule_id")) for e in errors]
@@ -1786,6 +1952,20 @@ class WizardSessionService:
         db: asyncpg.Connection,
         payment_id: Optional[str] = None,
     ) -> WizardPersistResult:
+        """Persist the session (free services). See _persist_to_db_locked."""
+        lock_key = await self._acquire_payment_lock(session_id)
+        try:
+            return await self._persist_to_db_locked(session_id, user_id, db, payment_id)
+        finally:
+            await self._release_payment_lock(lock_key)
+
+    async def _persist_to_db_locked(
+        self,
+        session_id: str,
+        user_id: UUID,
+        db: asyncpg.Connection,
+        payment_id: Optional[str] = None,
+    ) -> WizardPersistResult:
         """
         Persist session data to database (atomic transaction).
 
@@ -1808,14 +1988,12 @@ class WizardSessionService:
 
         session = await self._get_session(session_id, user_id)
 
-        # Verify session is ready
-        if session.get("status") != WizardSessionStatus.READY_FOR_PAYMENT.value:
-            if session.get("has_errors"):
-                raise WizardPersistError(
-                    "No se puede procesar: hay errores de validación pendientes.",
-                    "VALIDATION_ERRORS"
-                )
-            # Allow even if not explicitly ready (tariff calculated)
+        workflow = workflow_engine.get_workflow_by_string(session["workflow_code"])
+        if not workflow:
+            raise WizardSessionError(f"Workflow not found: {session['workflow_code']}")
+
+        # Server-side price and blocking checks on the snapshot to persist
+        await self._revalidate_for_payment(session_id, session, workflow, db)
 
         # Mark session as persisting
         session["status"] = WizardSessionStatus.PAYMENT_INITIATED.value
@@ -1981,6 +2159,36 @@ class WizardSessionService:
         return_url: Optional[str] = None,
         provider_code: Optional[str] = None,
     ) -> WizardInitiatePaymentResponse:
+        """Persist and pay, one attempt at a time per session.
+
+        See _initiate_payment_locked for the transaction itself.
+        """
+        lock_key = await self._acquire_payment_lock(session_id)
+        try:
+            return await self._initiate_payment_locked(
+                session_id, user_id, db, payment_method,
+                phone_number=phone_number, user_email=user_email,
+                user_phone=user_phone, user_name=user_name,
+                treasury_location_id=treasury_location_id,
+                return_url=return_url, provider_code=provider_code,
+            )
+        finally:
+            await self._release_payment_lock(lock_key)
+
+    async def _initiate_payment_locked(
+        self,
+        session_id: str,
+        user_id: UUID,
+        db: asyncpg.Connection,
+        payment_method: str,
+        phone_number: Optional[str] = None,
+        user_email: Optional[str] = None,
+        user_phone: Optional[str] = None,
+        user_name: Optional[str] = None,
+        treasury_location_id: Optional[str] = None,
+        return_url: Optional[str] = None,
+        provider_code: Optional[str] = None,
+    ) -> WizardInitiatePaymentResponse:
         """
         Atomically persist session to database AND initiate payment.
 
@@ -2014,19 +2222,6 @@ class WizardSessionService:
 
         session = await self._get_session(session_id, user_id)
 
-        # Validate session is ready
-        if session.get("status") != WizardSessionStatus.READY_FOR_PAYMENT.value:
-            if session.get("has_errors"):
-                raise WizardPersistError(
-                    "No se puede procesar: hay errores de validación pendientes.",
-                    "VALIDATION_ERRORS"
-                )
-            if not session.get("tariff"):
-                raise WizardSessionError(
-                    "Debe preparar el pago primero (prepare-payment).",
-                    "NOT_READY_FOR_PAYMENT"
-                )
-
         # Validate payment method
         from app.modules.payments.models.payment import PaymentMethod as PM
         try:
@@ -2040,13 +2235,13 @@ class WizardSessionService:
         # The payer phone is validated by the processor when the serving
         # wallet pushes an approval request (PHONE_INVALID, F6b).
 
-        # Validate tariff
-        tariff = session.get("tariff")
-        if not tariff:
-            raise WizardSessionError(
-                "Tarifa no calculada. Ejecute prepare-payment primero.",
-                "NO_TARIFF"
-            )
+        workflow = workflow_engine.get_workflow_by_string(session["workflow_code"])
+        if not workflow:
+            raise WizardSessionError(f"Workflow not found: {session['workflow_code']}")
+
+        # The amount charged is recomputed from the snapshot that gets
+        # persisted, never taken from the quote stored at prepare-payment.
+        tariff = await self._revalidate_for_payment(session_id, session, workflow, db)
         total_amount = tariff.get("total_amount", 0)
         if total_amount <= 0:
             raise WizardSessionError(
