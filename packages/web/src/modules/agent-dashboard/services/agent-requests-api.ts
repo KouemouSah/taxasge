@@ -594,15 +594,6 @@ class AgentRequestsApiClient {
   }
 
   /**
-   * Resolve (de-escalate) a service request
-   */
-  async resolveEscalation(requestId: string): Promise<{ message: string }> {
-    return this.request(`/${requestId}/resolve-escalation`, {
-      method: 'POST',
-    });
-  }
-
-  /**
    * Get my escalated service requests
    */
   async getMyEscalations(options?: {

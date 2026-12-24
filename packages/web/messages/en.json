@@ -6082,7 +6082,9 @@
       "batchConfirm": "Process {count} obligations?",
       "feeTypeTesoro": "Treasury",
       "feeTypeMunicipal": "Municipal",
-      "feeTypeChamber": "Chamber"
+      "feeTypeChamber": "Chamber",
+      "escalateReason": "Escalation reason (at least 10 characters):",
+      "escalated": "Escalation sent to the supervisor"
     },
     "status": {
       "pending": "Pending",
@@ -6200,6 +6202,25 @@
       "reminderSent": "Reminder sent to",
       "reminderDesc": "Overdue obligation notification",
       "loadError": "Error loading compliance data"
+    },
+    "escalations": {
+      "myTitle": "My escalations",
+      "mySubtitle": "Obligations you escalated to your supervisor",
+      "pendingCount": "{count} pending",
+      "refresh": "Refresh",
+      "reference": "Reference",
+      "reason": "Reason",
+      "date": "Date",
+      "status": "Status",
+      "loading": "Loading…",
+      "loadError": "Could not load escalations",
+      "noEscalations": "You have no active escalations",
+      "showingOf": "Showing {shown} of {total}",
+      "statusLabel": {
+        "pending": "Pending",
+        "in_review": "In review",
+        "resolved": "Resolved"
+      }
     }
   },
   "enrichment": {
@@ -9425,7 +9446,9 @@
         "vencimiento": "Expiration",
         "perdida": "Loss",
         "robo": "Theft",
-        "deterioro": "Damage"
+        "deterioro": "Damage",
+        "agent": "Agent",
+        "allAgents": "All agents"
       },
       "priorityUrgent": "Urgent",
       "priorityHigh": "High",
@@ -9573,13 +9596,6 @@
           "complexValidation": "Complex validation requiring expertise",
           "other": "Other reason"
         },
-        "escalationBanner": {
-          "title": "Escalated request",
-          "since": "Escalated on {date}",
-          "resolve": "Resolve",
-          "resolved": "Escalation resolved",
-          "resolveError": "Error resolving escalation"
-        },
         "waitingDocuments": "Waiting for citizen to re-upload documents. Actions will be available once documents are resubmitted."
       },
       "extractedFields": {
@@ -9631,6 +9647,12 @@
         "takeover": "Take over",
         "takeoverSuccess": "Request taken over successfully",
         "takeoverError": "Failed to take over request"
+      },
+      "quickApprove": {
+        "title": "Approve this request?",
+        "description": "You are about to approve request {reference}. Press Enter to confirm or Escape to cancel.",
+        "confirm": "Approve",
+        "cancel": "Cancel"
       }
     },
     "accessDenied": {

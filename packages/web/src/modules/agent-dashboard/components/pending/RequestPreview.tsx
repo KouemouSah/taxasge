@@ -48,6 +48,7 @@ import { PaymentDetailsSection } from './sections/PaymentDetailsSection';
 import { useDisplayConfigForWorkflow } from '@/modules/admin/hooks/useDisplayConfigs';
 import type { ServiceRequestPreview, ActionType } from '../../services/agent-requests-api';
 import type { EntityCode } from '../../types';
+import { isRequestReadOnly } from './actionability';
 
 // =============================================================================
 // DEFAULT PREVIEW SECTIONS
@@ -91,7 +92,6 @@ interface RequestPreviewProps {
   onReject: (reason: string) => Promise<void>;
   onRequestDocuments: (requestedDocuments: string[], comments: string) => Promise<void>;
   onEscalate?: (reason: string, priorityBoost: number) => Promise<void>;
-  onResolveEscalation?: () => Promise<void>;
   onNavigate: (direction: 'prev' | 'next') => void;
   canNavigatePrev: boolean;
   canNavigateNext: boolean;
@@ -102,8 +102,7 @@ interface RequestPreviewProps {
   onRequestDocsDialogChange?: (open: boolean) => void;
   // Callback when appointment is created
   onAppointmentCreated?: () => void;
-  // Escalation context (passed from list item for banner display)
-  escalationReason?: string | null;
+  // Set while a supervisor holds the request: makes the preview read-only
   escalatedAt?: string | null;
 }
 
@@ -120,7 +119,6 @@ export function RequestPreview({
   onReject,
   onRequestDocuments,
   onEscalate,
-  onResolveEscalation,
   onNavigate,
   canNavigatePrev,
   canNavigateNext,
@@ -129,15 +127,14 @@ export function RequestPreview({
   showRequestDocsDialog: externalShowRequestDocsDialog,
   onRequestDocsDialogChange,
   onAppointmentCreated,
-  escalationReason,
   escalatedAt,
 }: RequestPreviewProps) {
   // History action is read-only (no approve/reject buttons)
   // Escalated requests are also read-only (supervisor must decide)
   // DOCUMENTS_REQUIRED: agent already requested docs — waiting for citizen
-  const isEscalationView = action === 'escalations';
+  // Shared with PendingPage's keyboard shortcuts (actionability.ts).
   const isWaitingDocuments = data.status === 'DOCUMENTS_REQUIRED';
-  const isReadOnly = action === 'history' || isEscalationView || !!escalatedAt || isWaitingDocuments;
+  const isReadOnly = isRequestReadOnly({ action, status: data.status, escalatedAt });
   const locale = useLocale();
   const t = useTranslations('agent.pending.preview');
 
@@ -156,7 +153,6 @@ export function RequestPreview({
   const [isRejecting, setIsRejecting] = useState(false);
   const [isRequestingDocs, setIsRequestingDocs] = useState(false);
   const [isEscalating, setIsEscalating] = useState(false);
-  const [isResolving, setIsResolving] = useState(false);
   const [internalShowRejectDialog, setInternalShowRejectDialog] = useState(false);
   const [internalShowRequestDocsDialog, setInternalShowRequestDocsDialog] = useState(false);
   const [showEscalateDialog, setShowEscalateDialog] = useState(false);
@@ -337,50 +333,6 @@ export function RequestPreview({
           </Button>
         </Link>
       </div>
-
-      {/* Escalation Banner (only in escalation view) */}
-      {isEscalationView && escalationReason && (
-        <div className="mx-3 mt-3 p-3 bg-orange-50 border border-orange-200 rounded-lg">
-          <div className="flex items-start gap-2">
-            <ShieldAlert className="h-4 w-4 text-orange-500 mt-0.5 flex-shrink-0" />
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-orange-800">{t('escalationBanner.title')}</p>
-              <p className="text-sm text-orange-700 mt-0.5">{escalationReason}</p>
-              {escalatedAt && (
-                <p className="text-xs text-orange-500 mt-1">
-                  {t('escalationBanner.since', { date: new Date(escalatedAt).toLocaleString() })}
-                </p>
-              )}
-            </div>
-            {onResolveEscalation && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="border-orange-300 text-orange-700 hover:bg-orange-100 flex-shrink-0"
-                onClick={async () => {
-                  setIsResolving(true);
-                  try {
-                    await onResolveEscalation();
-                    toast.success(t('escalationBanner.resolved'));
-                  } catch {
-                    toast.error(t('escalationBanner.resolveError'));
-                  } finally {
-                    setIsResolving(false);
-                  }
-                }}
-                disabled={isResolving}
-              >
-                {isResolving ? (
-                  <Loader2 className="h-3 w-3 animate-spin mr-1" />
-                ) : (
-                  <Check className="h-3 w-3 mr-1" />
-                )}
-                {t('escalationBanner.resolve')}
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Content - Sections rendered based on display config */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
