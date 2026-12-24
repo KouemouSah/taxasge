@@ -459,7 +459,7 @@ class TestRollbackAndSeedMode:
 
 
 class TestRunPlanStopsAfterFailedStep:
-    def _run_plan(self, monkeypatch, failing_step: str) -> tuple[list[str], int | None, "init_db.ApplyResult"]:
+    def _run_plan(self, monkeypatch, failing_step: str, orphans=()) -> tuple[list[str], int | None, "init_db.ApplyResult"]:
         seen: list[str] = []
 
         async def fake_apply_directory(conn, files, *, mode, applied_by, applied_versions, result):
@@ -476,6 +476,11 @@ class TestRunPlanStopsAfterFailedStep:
         monkeypatch.setattr(init_db, "enter_seed_load_mode", ok)
         monkeypatch.setattr(init_db, "leave_seed_load_mode", ok)
         monkeypatch.setattr(init_db, "sync_sequences", lambda conn: _zero())
+
+        async def fake_orphans(conn):
+            return list(orphans)
+
+        monkeypatch.setattr(init_db, "find_orphan_references", fake_orphans)
         monkeypatch.setattr(init_db, "has_active_admin", ok)
         result = init_db.ApplyResult()
         code = _run(init_db.run_plan(
@@ -492,6 +497,14 @@ class TestRunPlanStopsAfterFailedStep:
     def test_failed_seeds_skip_migrations(self, monkeypatch) -> None:
         seen, _, _ = self._run_plan(monkeypatch, "seed")
         assert seen == ["baseline", "seed"]
+
+    def test_dangling_seed_references_stop_before_migrations(self, monkeypatch) -> None:
+        seen, code, result = self._run_plan(
+            monkeypatch, "none",
+            orphans=["service_bundle_items(zone_id) -> commerce_zones: 1062 row(s)"],
+        )
+        assert seen == ["baseline", "seed"]
+        assert code is None and result.failed == 1
 
     def test_all_steps_run_when_nothing_fails(self, monkeypatch) -> None:
         seen, code, _ = self._run_plan(monkeypatch, "none")
@@ -570,3 +583,38 @@ class TestBaselineInstallsOnAFreshDatabase:
         assert sql.index("-- ---------- 13. Views and materialized views") < sql.index(
             "-- ---------- 15. Materialized view indexes ----------"
         )
+
+
+def test_orphan_count_sql_matches_composite_keys_and_ignores_nulls() -> None:
+    sql = init_db.orphan_count_sql(
+        "public.child", "public.parent", ["a_id", 'we"ird'], ["id", "code"],
+    )
+    assert sql == (
+        'SELECT count(*) FROM public.child c WHERE c."a_id" IS NOT NULL AND '
+        'c."we""ird" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.parent p '
+        'WHERE c."a_id" = p."id" AND c."we""ird" = p."code")'
+    )
+
+
+class _FkConn:
+    async def fetch(self, sql):
+        return [
+            {"conname": "f1", "child": "cities", "parent": "commerce_zones",
+             "child_cols": ["zone_id"], "parent_cols": ["id"]},
+            {"conname": "f2", "child": "roles", "parent": "users",
+             "child_cols": ["created_by"], "parent_cols": ["id"]},
+        ]
+
+    async def fetchval(self, sql):
+        return 17 if "FROM cities" in sql else 0
+
+
+def test_find_orphan_references_reports_only_violated_keys() -> None:
+    assert _run(init_db.find_orphan_references(_FkConn())) == [
+        "cities(zone_id) -> commerce_zones: 17 row(s)"
+    ]
+
+
+def test_committed_seeds_cover_commerce_zones() -> None:
+    names = [f.path.name for f in init_db.discover_files(init_db.SEEDS_DIR, filetype="seed")]
+    assert "040_commerce_zones.sql" in names

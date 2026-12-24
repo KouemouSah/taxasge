@@ -12,8 +12,8 @@ hotfix `entity_fee_type = entity_obligations[0]['fee_type']` would pick
 an arbitrary value and the other obligations would end up attached to a
 service_payment with a mismatched fee_type.
 
-This test asserts the invariant against the real DB and fails loudly if
-the mapping ever drifts.
+This test asserts the invariant on the seeded catalogue (fresh install in
+the CI db-tests job) and fails loudly if the mapping ever drifts.
 
 Also validates that:
 - service_payments_fee_type_check still matches the
@@ -30,23 +30,11 @@ import pytest_asyncio
 BACKEND_ROOT = Path(__file__).parent.parent.parent.parent
 sys.path.insert(0, str(BACKEND_ROOT))
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.requires_db]
 
 
-def load_database_url() -> str:
-    env_path = BACKEND_ROOT / ".env"
-    with open(env_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if line.strip().startswith("DATABASE_URL="):
-                return line.strip().split("=", 1)[1]
-    raise RuntimeError("DATABASE_URL not found in backend/.env")
 
 
-@pytest_asyncio.fixture(scope="function")
-async def conn():
-    c = await asyncpg.connect(load_database_url())
-    yield c
-    await c.close()
 
 
 # ─────────────────────────────────────────────────────────────

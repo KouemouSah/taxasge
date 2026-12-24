@@ -150,6 +150,11 @@ TIER_1_TABLES: list[str] = TIER_0_TABLES + [
     "workflows",
     "dashboard_registrations",
     "export_templates",
+    # Pricing zones: service_bundle_items.zone_id and cities.zone_id point
+    # here. Missing until 2026-12-24: a fresh install loaded 1 079 rows
+    # pointing at zones that did not exist. Appended last so the existing
+    # seed file numbers do not move.
+    "commerce_zones",
 ]
 
 
@@ -231,6 +236,10 @@ class TableInfo:
     columns: list[str]
     pk_columns: list[str]  # empty = no PK, will use ON CONFLICT DO NOTHING
     array_types: dict[str, str] = field(default_factory=dict)  # col -> "text[]"
+    # Nullable FK columns whose target table is not seeded (created_by ->
+    # users, ...): rendered as NULL, or the fresh database holds dangling
+    # references to rows that only exist in the source environment.
+    detached_columns: frozenset[str] = frozenset()
 
     @property
     def has_pk(self) -> bool:
@@ -289,11 +298,51 @@ async def table_exists(conn: asyncpg.Connection, table: str) -> bool:
     ))
 
 
-async def fetch_table_info(conn: asyncpg.Connection, table: str) -> TableInfo:
+FK_COLUMNS_SQL = """
+    SELECT a.attname AS column_name, c.confrelid::regclass::text AS target,
+           a.attnotnull AS not_null
+    FROM pg_constraint c
+    CROSS JOIN LATERAL unnest(c.conkey) AS k(attnum)
+    JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum
+    WHERE c.contype = 'f' AND c.conrelid = $1::regclass
+"""
+
+
+def _bare_table(regclass_text: str) -> str:
+    name = regclass_text.split(".")[-1]
+    return name.strip('"')
+
+
+async def fetch_detached_columns(
+    conn: asyncpg.Connection, table: str, seeded: frozenset[str],
+) -> frozenset[str]:
+    """FK columns of `table` whose target is outside the seed set.
+
+    A NOT NULL one cannot be nulled: the seed set itself is incomplete, so
+    extraction fails instead of producing seeds that cannot load cleanly.
+    """
+    detached = set()
+    for row in await conn.fetch(FK_COLUMNS_SQL, f"public.{table}"):
+        if _bare_table(row["target"]) in seeded:
+            continue
+        if row["not_null"]:
+            raise ValueError(
+                f"{table}.{row['column_name']} is NOT NULL and references "
+                f"{row['target']}, which is not in the seed set: add it."
+            )
+        detached.add(row["column_name"])
+    return frozenset(detached)
+
+
+async def fetch_table_info(
+    conn: asyncpg.Connection, table: str, seeded: frozenset[str] = frozenset(),
+) -> TableInfo:
     cols = await fetch_columns(conn, table)
     pk = await fetch_pk_columns(conn, table)
     arrays = await fetch_array_types(conn, table)
-    return TableInfo(name=table, columns=cols, pk_columns=pk, array_types=arrays)
+    detached = await fetch_detached_columns(conn, table, seeded | {table})
+    return TableInfo(name=table, columns=cols, pk_columns=pk,
+                     array_types=arrays, detached_columns=detached)
 
 
 # ---------------------------------------------------------------------------
@@ -321,7 +370,9 @@ def render_seed_sql(info: TableInfo, rows: list[asyncpg.Record]) -> str:
         col_list = ", ".join(f'"{c}"' for c in info.columns)
         for row in rows:
             values = ", ".join(
-                to_sql_literal(row[c], info.array_types.get(c)) for c in info.columns
+                "NULL" if c in info.detached_columns
+                else to_sql_literal(row[c], info.array_types.get(c))
+                for c in info.columns
             )
             stmt = f'INSERT INTO public."{info.name}" ({col_list})\n  VALUES ({values})'
             if info.has_pk:
@@ -358,6 +409,7 @@ async def extract_table(
     table: str,
     output_dir: Path,
     seed_index: int,
+    seeded: frozenset[str] = frozenset(),
 ) -> ExtractResult:
     if not await table_exists(conn, table):
         return ExtractResult(
@@ -365,7 +417,7 @@ async def extract_table(
             output_path=Path("/dev/null"),
             skipped_reason="table not found in public schema",
         )
-    info = await fetch_table_info(conn, table)
+    info = await fetch_table_info(conn, table, seeded)
     rows = await conn.fetch(f'SELECT * FROM public."{table}"')
     sql = render_seed_sql(info, rows)
     out_file = output_dir / f"{seed_index:03d}_{table}.sql"
@@ -394,7 +446,9 @@ async def main_async(
         results: list[ExtractResult] = []
         for idx, table in enumerate(tables, start=1):
             try:
-                result = await extract_table(conn, table, output_dir, idx)
+                result = await extract_table(
+                    conn, table, output_dir, idx, frozenset(tables),
+                )
             except Exception as e:
                 print(f"ERROR extracting {table}: {e}", file=sys.stderr)
                 rc = 2

@@ -7,7 +7,7 @@ Plan: .claude/plans/INSPECTION_BUNDLE_P3_DETAIL.md §3 P3.F
 Tests:
   - compute_collection_scope returns correct tuples for each role
   - check_obligations_in_scope flags wrong fee_type / ministry
-  - collect_field_payment raises PermissionError for out-of-scope obligations
+  - collect_field_payment raises FieldScopeError (403) for out-of-scope obligations
   - Happy paths for polyvalent + independent + ministry agents
 """
 
@@ -29,17 +29,13 @@ from app.modules.fiscal_services.services.oms_agent_service import (  # noqa: E4
 from app.modules.inspections.services.collection_service import (  # noqa: E402
     CollectionService,
 )
+from app.modules.inspections.services.field_scope import (  # noqa: E402
+    FieldScopeError,
+)
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.requires_db]
 
 
-def load_database_url() -> str:
-    env_path = BACKEND_ROOT / ".env"
-    with open(env_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if line.strip().startswith("DATABASE_URL="):
-                return line.strip().split("=", 1)[1]
-    raise RuntimeError("DATABASE_URL not found in backend/.env")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -47,16 +43,6 @@ def load_database_url() -> str:
 # ═══════════════════════════════════════════════════════════════
 
 
-@pytest_asyncio.fixture(scope="function")
-async def conn():
-    c = await asyncpg.connect(load_database_url())
-    tr = c.transaction()
-    await tr.start()
-    try:
-        yield c
-    finally:
-        await tr.rollback()
-        await c.close()
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -204,7 +190,7 @@ def test_check_obligations_no_fee_type_filter_means_all_allowed():
 async def test_collect_field_payment_blocks_wrong_ministry(conn):
     """
     An agent_min_* trying to collect an obligation of another ministry
-    must raise PermissionError via CollectionService.collect_field_payment.
+    must raise FieldScopeError via CollectionService.collect_field_payment.
 
     We pick: licence with tesoro obligation ministry X, agent of ministry Y.
     """
@@ -280,8 +266,8 @@ async def test_collect_field_payment_blocks_wrong_ministry(conn):
         lic_row["id"], lic_row["company_id"],
     )
 
-    # Try to collect obligations of the wrong ministry → must raise PermissionError
-    with pytest.raises(PermissionError, match="fee_type/ministry scope"):
+    # Wrong ministry: refused as out of scope (403), nothing written.
+    with pytest.raises(FieldScopeError) as exc:
         await CollectionService.collect_field_payment(
             conn,
             inspection_id=insp_id,
@@ -290,6 +276,8 @@ async def test_collect_field_payment_blocks_wrong_ministry(conn):
             method="cash",
             amount=Decimal(str(lic_row["total"])),
         )
+    assert exc.value.code == "OBLIGATIONS_OUT_OF_SCOPE"
+    assert exc.value.status_code == 403
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -409,7 +397,7 @@ async def test_collect_field_payment_polyvalent_municipal_rejected(conn):
         lic_row["id"], lic_row["company_id"],
     )
 
-    with pytest.raises(PermissionError, match="fee_type"):
+    with pytest.raises(FieldScopeError) as exc:
         await CollectionService.collect_field_payment(
             conn,
             inspection_id=insp_id,
@@ -418,3 +406,5 @@ async def test_collect_field_payment_polyvalent_municipal_rejected(conn):
             method="cash",
             amount=Decimal(str(lic_row["total"])),
         )
+    assert exc.value.code == "OBLIGATIONS_OUT_OF_SCOPE"
+    assert exc.value.status_code == 403

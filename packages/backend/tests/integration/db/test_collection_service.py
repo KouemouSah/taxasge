@@ -4,9 +4,9 @@ Integration tests for CollectionService (P1).
 
 Plan: .claude/plans/INSPECTION_BUNDLE_P1_DETAIL.md §4 P1.C
 
-Each test runs inside a transaction with automatic ROLLBACK to avoid
-polluting the prod/dev database. Uses asyncpg directly (no mocks)
-against the real Supabase connection.
+Each test runs inside a rolled-back transaction on the throwaway Postgres
+given by TEST_DATABASE_URL (asyncpg, no mocks; see conftest.py, dataset in
+fixtures.sql).
 
 Covers 15 tests (P1.C.1 - P1.C.14ter):
   1.  Create new dossier when none exists
@@ -44,16 +44,9 @@ from app.modules.inspections.services.collection_service import (  # noqa: E402
     CollectionService,
 )
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.requires_db]
 
 
-def load_database_url() -> str:
-    env_path = BACKEND_ROOT / ".env"
-    with open(env_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if line.strip().startswith("DATABASE_URL="):
-                return line.strip().split("=", 1)[1]
-    raise RuntimeError("DATABASE_URL not found in backend/.env")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -61,17 +54,6 @@ def load_database_url() -> str:
 # ═══════════════════════════════════════════════════════════════
 
 
-@pytest_asyncio.fixture(scope="function")
-async def conn():
-    """Yield a connection with an outer transaction that will be rolled back."""
-    c = await asyncpg.connect(load_database_url())
-    tr = c.transaction()
-    await tr.start()
-    try:
-        yield c
-    finally:
-        await tr.rollback()
-        await c.close()
 
 
 @pytest_asyncio.fixture(scope="function")

@@ -317,6 +317,56 @@ async def sync_sequences(conn) -> int:
     return moved
 
 
+FOREIGN_KEYS_SQL = """
+    SELECT c.conname,
+           c.conrelid::regclass::text AS child,
+           c.confrelid::regclass::text AS parent,
+           array_agg(ac.attname ORDER BY k.i) AS child_cols,
+           array_agg(ap.attname ORDER BY k.i) AS parent_cols
+    FROM pg_constraint c
+    CROSS JOIN LATERAL unnest(c.conkey, c.confkey) WITH ORDINALITY AS k(ck, pk, i)
+    JOIN pg_attribute ac ON ac.attrelid = c.conrelid AND ac.attnum = k.ck
+    JOIN pg_attribute ap ON ap.attrelid = c.confrelid AND ap.attnum = k.pk
+    WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace
+    GROUP BY c.oid, c.conname, c.conrelid, c.confrelid
+    ORDER BY 2, 1
+"""
+
+
+def _quote_ident(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def orphan_count_sql(child: str, parent: str, child_cols, parent_cols) -> str:
+    """Rows of `child` whose (non-null) foreign key has no parent row."""
+    not_null = " AND ".join(f"c.{_quote_ident(col)} IS NOT NULL" for col in child_cols)
+    match = " AND ".join(
+        f"c.{_quote_ident(cc)} = p.{_quote_ident(pc)}"
+        for cc, pc in zip(child_cols, parent_cols)
+    )
+    return (f"SELECT count(*) FROM {child} c WHERE {not_null} "
+            f"AND NOT EXISTS (SELECT 1 FROM {parent} p WHERE {match})")
+
+
+async def find_orphan_references(conn) -> list[str]:
+    """Check every foreign key once the seeds are in.
+
+    Seeds load with triggers off (enter_seed_load_mode), which also turns
+    off foreign-key enforcement. A seed set missing a parent table then
+    loads "successfully" with dangling references: this is how the absent
+    commerce_zones seed went unnoticed. Returns one line per violated key.
+    """
+    problems = []
+    for fk in await conn.fetch(FOREIGN_KEYS_SQL):
+        n = await conn.fetchval(orphan_count_sql(
+            fk["child"], fk["parent"], fk["child_cols"], fk["parent_cols"],
+        ))
+        if n:
+            cols = ", ".join(fk["child_cols"])
+            problems.append(f"{fk['child']}({cols}) -> {fk['parent']}: {n} row(s)")
+    return problems
+
+
 async def release_lock(conn: asyncpg.Connection) -> None:
     try:
         await conn.fetchval("SELECT pg_advisory_unlock($1)", ADVISORY_LOCK_ID)
@@ -730,6 +780,14 @@ async def run_plan(
             log("ERROR", f"Step '{step}' failed: later steps are not run.")
             return None
         if step == "seeds":
+            orphans = await find_orphan_references(conn)
+            if orphans:
+                for line in orphans:
+                    log("ERROR", f"  dangling reference {line}")
+                log("ERROR", "Seeds leave dangling foreign keys (a parent table is "
+                             "missing from the seed set): later steps are not run.")
+                result.failed += 1
+                return None
             moved = await sync_sequences(conn)
             log("INFO", f"Sequences moved past seeded ids: {moved}")
     return None

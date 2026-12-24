@@ -248,3 +248,49 @@ class TestArrayColumns:
         sql = es.render_seed_sql(info, [FakeRecord(id=1, regulatory_articles=["Art. 5"], meta=["m"])])
         assert "'{\"Art. 5\"}'::text[]" in sql
         assert "'[\"m\"]'::jsonb" in sql
+
+
+class _FkConn:
+    def __init__(self, rows):
+        self.rows = rows
+
+    async def fetch(self, sql, *args):
+        return self.rows
+
+
+class TestDetachedForeignKeys:
+    """FK columns pointing outside the seed set (created_by -> users) used
+    to keep the source environment's ids: 4 900+ dangling references."""
+
+    def _run(self, coro):
+        import asyncio
+        return asyncio.run(coro)
+
+    def test_nullable_fk_to_unseeded_table_is_detached(self) -> None:
+        conn = _FkConn([
+            {"column_name": "created_by", "target": "users", "not_null": False},
+            {"column_name": "zone_id", "target": "commerce_zones", "not_null": True},
+        ])
+        got = self._run(es.fetch_detached_columns(conn, "cities", frozenset({"cities", "commerce_zones"})))
+        assert got == frozenset({"created_by"})
+
+    def test_schema_qualified_target_is_recognised(self) -> None:
+        conn = _FkConn([{"column_name": "zone_id", "target": 'public."commerce_zones"', "not_null": False}])
+        assert self._run(es.fetch_detached_columns(conn, "cities", frozenset({"commerce_zones"}))) == frozenset()
+
+    def test_not_null_fk_outside_the_seed_set_fails_extraction(self) -> None:
+        conn = _FkConn([{"column_name": "zone_id", "target": "commerce_zones", "not_null": True}])
+        with pytest.raises(ValueError, match="commerce_zones"):
+            self._run(es.fetch_detached_columns(conn, "service_bundle_items", frozenset({"service_bundle_items"})))
+
+    def test_detached_column_renders_null(self) -> None:
+        info = es.TableInfo(
+            name="cities", columns=["id", "name", "created_by"], pk_columns=["id"],
+            detached_columns=frozenset({"created_by"}),
+        )
+        sql = es.render_seed_sql(info, [FakeRecord(id=1, name="Bata", created_by="7c6073e3-66b0-45ba-be8d-80fcf98b7ad2")])
+        assert "VALUES (1, 'Bata', NULL)" in sql
+        assert "7c6073e3" not in sql
+
+    def test_tier1_includes_commerce_zones_after_existing_tables(self) -> None:
+        assert es.TIER_1_TABLES[-1] == "commerce_zones"
