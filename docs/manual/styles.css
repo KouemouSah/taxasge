@@ -48,7 +48,7 @@
 
   /* Layout */
   --sidebar-width: 260px;
-  --content-max-width: 900px;
+  --content-max-width: none; /* contenu en pleine largeur (sidebar exclue) */
   --header-height: 56px;
   --toc-width: 220px;
 
@@ -1344,9 +1344,12 @@ figure {
 }
 figure img {
   display: block;
-  width: 100%;
+  /* Native size, never upscaled: on a full-width page a 1366 px capture
+     stretched to 1700 px would blur. */
+  width: auto;
   height: auto;
   max-width: 100%;
+  margin: 0 auto;
 }
 figcaption {
   font-size: 0.82rem;

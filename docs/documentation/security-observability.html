@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Facil Security Observability — IP / device / geo monitoring + prompt injection detection">
-  <title>Security Observability - Facil Documentation</title>
+  <meta name="description" content="Facil Security Observability: IP / device / geo monitoring + prompt injection detection">
+  <title>Security Observability | Facil Documentation</title>
   <link rel="icon" type="image/png" href="../assets/icon_facil.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -40,7 +40,7 @@
       </header>
 
       <div class="content-body">
-        <h1 class="page-title" data-i18n="secobs.title">Security Observability — IP / device / geo + prompt injection</h1>
+        <h1 class="page-title" data-i18n="secobs.title">Security Observability: IP / device / geo + prompt injection</h1>
         <p class="page-description" data-i18n-html="secobs.description">
           Per-request HTTP telemetry (IPs, devices, geolocation, suspicious patterns) + prompt injection detection persisted to BD for SQL queryability + Grafana dashboard with 20 panels + 3 security alert rules. Closes the gap from Phase B.5 where injection detection was log-only. Privacy-safe (RGPD): IPs retained 30 days raw, aggregations preserved indefinitely via materialized view.
         </p>
@@ -78,14 +78,14 @@ Cron every 6h:
   └─ DELETE rows > 30d + REFRESH MATERIALIZED VIEW CONCURRENTLY hourly</code></pre>
 
         <h2 id="schema"><span data-i18n="secobs.toc.schema">3. BD schema</span> <a href="#schema" class="anchor-link">#</a></h2>
-        <h3 data-i18n="secobs.schema.328">Mig 328 — extends ai_call_metrics</h3>
+        <h3 data-i18n="secobs.schema.328">Mig 328: extends ai_call_metrics</h3>
         <ul>
           <li><code>injection_risk</code> text (none/low/medium/high)</li>
           <li><code>injection_score</code> int (0..100+)</li>
           <li><code>injection_rules</code> text[] (top 5 matched)</li>
           <li>Partial index <code>idx_aim_high_risk</code> WHERE risk IN (medium, high)</li>
         </ul>
-        <h3 data-i18n="secobs.schema.329">Mig 329 — request_telemetry table</h3>
+        <h3 data-i18n="secobs.schema.329">Mig 329: request_telemetry table</h3>
         <p data-i18n-html="secobs.schema.329_desc">
           31 columns / 9 indexes / 7 CHECK constraints / 1 hourly MV.
           Key columns: <code>ip_address inet</code>, <code>device_type</code>,
@@ -93,14 +93,14 @@ Cron every 6h:
           <code>geo_lat/lon</code>, <code>sampled_pct</code>, <code>is_suspicious</code>,
           <code>suspicious_reasons text[]</code>.
         </p>
-        <h3 data-i18n="secobs.schema.330">Mig 330 — register security-monitoring dashboard</h3>
+        <h3 data-i18n="secobs.schema.330">Mig 330: register security-monitoring dashboard</h3>
         <p data-i18n-html="secobs.schema.330_desc">
           12th dashboard in <code>dashboard_registrations</code>: UID <code>facil-security-monitoring</code>, category=security, rls_mode=admin_only, display_order=95.
         </p>
 
         <h2 id="middleware"><span data-i18n="secobs.toc.middleware">4. Capture middleware (sampling)</span> <a href="#middleware" class="anchor-link">#</a></h2>
         <p data-i18n-html="secobs.middleware.intro">
-          <code>app/core/request_telemetry_middleware.py</code> — pure ASGI (NOT BaseHTTPMiddleware which would consume the request body). Decision tree per request:
+          <code>app/core/request_telemetry_middleware.py</code>: pure ASGI (NOT BaseHTTPMiddleware which would consume the request body). Decision tree per request:
         </p>
         <ol>
           <li data-i18n-html="secobs.middleware.s1"><strong>Excluded path</strong> (healthz / static / metrics / docs) → bypass entirely</li>
@@ -110,12 +110,12 @@ Cron every 6h:
           <li data-i18n-html="secobs.middleware.s5"><strong>Steady-state success</strong> → sample 10%</li>
         </ol>
         <p data-i18n-html="secobs.middleware.note">
-          <code>sampled_pct</code> stored on each row → aggregations multiply by <code>100 / sampled_pct</code> for accurate counts. Persistence is fire-and-forget via <code>asyncio.create_task</code> — never blocks the response. Tracked WeakSet flushed at shutdown (5s timeout).
+          <code>sampled_pct</code> stored on each row → aggregations multiply by <code>100 / sampled_pct</code> for accurate counts. Persistence is fire-and-forget via <code>asyncio.create_task</code>: never blocks the response. Tracked WeakSet flushed at shutdown (5s timeout).
         </p>
 
         <h2 id="ua"><span data-i18n="secobs.toc.ua">5. UA parsing &amp; device classification</span> <a href="#ua" class="anchor-link">#</a></h2>
         <p data-i18n-html="secobs.ua.intro">
-          <code>app/core/user_agent_parser.py</code> wraps the <code>user-agents</code> Python lib with <code>@lru_cache(4096)</code>. UA strings are extremely repetitive in real traffic — expected hit rate ~99% → 200ns cached vs 30-50µs uncached. Soft-import: returns all-NULL when lib missing.
+          <code>app/core/user_agent_parser.py</code> wraps the <code>user-agents</code> Python lib with <code>@lru_cache(4096)</code>. UA strings are extremely repetitive in real traffic: expected hit rate ~99% → 200ns cached vs 30-50µs uncached. Soft-import: returns all-NULL when lib missing.
         </p>
         <p data-i18n-html="secobs.ua.classify">
           Device type derivation order: <strong>bot &gt; mobile &gt; tablet &gt; desktop &gt; unknown</strong>. Bot detection is the lib's responsibility (uses regex against thousands of known bot UAs).
@@ -123,7 +123,7 @@ Cron every 6h:
 
         <h2 id="geo"><span data-i18n="secobs.toc.geo">6. GeoIP enrichment (MaxMind)</span> <a href="#geo" class="anchor-link">#</a></h2>
         <p data-i18n-html="secobs.geo.intro">
-          <code>app/core/geoip.py</code> wraps <code>geoip2</code> Python lib over the offline <code>GeoLite2-City.mmdb</code> file. <strong>Fully offline</strong> — IPs never leave the backend. Free of rate-limits (vs ip-api.com online). LRU 4096 cached.
+          <code>app/core/geoip.py</code> wraps <code>geoip2</code> Python lib over the offline <code>GeoLite2-City.mmdb</code> file. <strong>Fully offline</strong>: IPs never leave the backend. Free of rate-limits (vs ip-api.com online). LRU 4096 cached.
         </p>
         <p data-i18n-html="secobs.geo.private">
           Private/loopback IPs (<code>127.x</code>, <code>10.x</code>, <code>192.168.x</code>, <code>172.16-31.x</code>, <code>169.254.x</code>, IPv6 <code>::1</code>, <code>fe80:</code>, <code>fc00:</code>) are short-circuited to NULL without hitting the reader.
@@ -160,27 +160,27 @@ Cron every 6h:
           </table>
         </div>
 
-        <h3 id="ip-spike" data-i18n="secobs.runbook.ip_spike">Runbook — IP request spike</h3>
+        <h3 id="ip-spike" data-i18n="secobs.runbook.ip_spike">Runbook: IP request spike</h3>
         <p data-i18n-html="secobs.runbook.ip_spike_body">
-          1. Open dashboard, drill <strong>"Top 20 IPs by request count"</strong>. 2. Identify the offending IP. 3. Check geo + device — if cluster of bots from same country, suspect coordinated attack. 4. Block via Cloud Armor / Cloudflare WAF / iptables. 5. Document in <code>audit_logs</code> with action='security.ip_blocked'.
+          1. Open dashboard, drill <strong>"Top 20 IPs by request count"</strong>. 2. Identify the offending IP. 3. Check geo + device: if cluster of bots from same country, suspect coordinated attack. 4. Block via Cloud Armor / Cloudflare WAF / iptables. 5. Document in <code>audit_logs</code> with action='security.ip_blocked'.
         </p>
-        <h3 id="failed-login" data-i18n="secobs.runbook.failed_login">Runbook — Failed login burst</h3>
+        <h3 id="failed-login" data-i18n="secobs.runbook.failed_login">Runbook: Failed login burst</h3>
         <p data-i18n-html="secobs.runbook.failed_login_body">
-          1. <strong>"Failed logins by IP"</strong> panel → identify top IP. 2. Check if the user_email being targeted exists (BD lookup) — if yes, force password reset + 2FA enrollment. 3. Block IP. 4. If sustained → enable CAPTCHA on /login or temporary 2FA-mandatory mode.
+          1. <strong>"Failed logins by IP"</strong> panel → identify top IP. 2. Check if the user_email being targeted exists (BD lookup): if yes, force password reset + 2FA enrollment. 3. Block IP. 4. If sustained → enable CAPTCHA on /login or temporary 2FA-mandatory mode.
         </p>
-        <h3 id="bot-share" data-i18n="secobs.runbook.bot_share">Runbook — Bot share &gt;50%</h3>
+        <h3 id="bot-share" data-i18n="secobs.runbook.bot_share">Runbook: Bot share &gt;50%</h3>
         <p data-i18n-html="secobs.runbook.bot_share_body">
           1. <strong>"Top browser × OS"</strong> panel → identify the dominant bot UA. 2. Either legitimate scraper (search engine, archive.org) → whitelist the UA, or vulnerability scanner → block. 3. Verify <code>robots.txt</code> served correctly.
         </p>
 
         <h2 id="privacy"><span data-i18n="secobs.toc.privacy">9. Privacy &amp; retention (RGPD)</span> <a href="#privacy" class="anchor-link">#</a></h2>
         <ul>
-          <li data-i18n-html="secobs.privacy.basis"><strong>Legal basis</strong>: legitimate interest — security monitoring (Art. 6.1.f GDPR)</li>
+          <li data-i18n-html="secobs.privacy.basis"><strong>Legal basis</strong>: legitimate interest, security monitoring (Art. 6.1.f GDPR)</li>
           <li data-i18n-html="secobs.privacy.retention"><strong>Retention</strong>: raw rows 30 days max (cron auto-delete). MV aggregations 90 days (no IP, just country/device counts).</li>
-          <li data-i18n-html="secobs.privacy.fk"><strong>FK</strong>: <code>user_id</code> ON DELETE SET NULL — user deletion clears the link</li>
+          <li data-i18n-html="secobs.privacy.fk"><strong>FK</strong>: <code>user_id</code> ON DELETE SET NULL, user deletion clears the link</li>
           <li data-i18n-html="secobs.privacy.geo_offline"><strong>GeoIP fully offline</strong>: IPs never leave our backend (vs ip-api.com cloud)</li>
           <li data-i18n-html="secobs.privacy.no_pii"><strong>No PII in MV</strong>: aggregations dropped IP/UA/path → safe long-term storage</li>
-          <li data-i18n-html="secobs.privacy.iam"><strong>RLS</strong>: dashboard <code>rls_mode='admin_only'</code> — non-admin users do not see IP data</li>
+          <li data-i18n-html="secobs.privacy.iam"><strong>RLS</strong>: dashboard <code>rls_mode='admin_only'</code>, non-admin users do not see IP data</li>
         </ul>
 
       </div>

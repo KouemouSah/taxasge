@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="3 variantes de la función Verify en Facil — Verify público (QR ciudadano), Verify Treasury (reconciliación BANGE), Verify CNEDOGE (control biométrico DIP).">
-  <title>Funciones Verify (3 variantes) — Manual Facil</title>
+  <meta name="description" content="3 variantes de la función Verify en Facil: Verify público (QR ciudadano), Verify Treasury (reconciliación BANGE), Verify CNEDOGE (control biométrico DIP).">
+  <title>Funciones Verify (3 variantes) | Manual Facil</title>
   <link rel="icon" type="image/png" href="_assets/icons/icon_facil.png">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -143,7 +143,7 @@
 
       <div class="content-body">
         <h1 class="page-title" data-i18n="page68.title">Funciones Verify: 4 endpoints públicos HMAC + Verify agentes</h1>
-        <p class="page-description" data-i18n-html="page68.description">Facil expone 4 endpoints de verificación <strong>públicos</strong> (sin autenticación, protegidos por token HMAC-SHA256 incrustado en el código QR) más 2 funciones de verificación reservadas a agentes autenticados. Esta página describe la realidad del módulo <code>app/modules/payments/api/verify_routes.py</code> (públicos) y de los endpoints agente en <code>inspections/api/inspection_routes.py</code> y <code>verified_identifiers/api/verified_identifiers_routes.py</code>. Cada endpoint tiene su propio scope, su propio formato de input y su propia respuesta — todos están listados a continuación.</p>
+        <p class="page-description" data-i18n-html="page68.description">Facil expone 4 endpoints de verificación <strong>públicos</strong> (sin autenticación, protegidos por token HMAC-SHA256 incrustado en el código QR) más 2 funciones de verificación reservadas a agentes autenticados. Esta página describe la realidad del módulo <code>app/modules/payments/api/verify_routes.py</code> (públicos) y de los endpoints agente en <code>inspections/api/inspection_routes.py</code> y <code>verified_identifiers/api/verified_identifiers_routes.py</code>. Cada endpoint tiene su propio scope, su propio formato de input y su propia respuesta: todos están listados a continuación.</p>
 
         <section>
           <h2 data-i18n="page68.s1.title">1. Los 4 endpoints públicos de verificación HMAC</h2>
@@ -226,10 +226,10 @@
           <div class="callout callout-warning">
             <h3 class="callout-title" data-i18n="page68.s6.warn.title">Tickets de soporte recurrentes</h3>
             <ul>
-              <li data-i18n-html="page68.s6.warn.l1"><strong>«El comerciante me dice que mi recibo no es válido»</strong> — verifique que escanea el código QR completo (no solo el número de recibo). El token HMAC <code>t</code> está en el QR, sin él la verificación falla siempre.</li>
-              <li data-i18n-html="page68.s6.warn.l2"><strong>«El agente OMS no encuentra mi licencia con el NIF»</strong> — el NIF debe ser exactamente el formato <code>GExxxxx</code> o el registro <code>PE-xxxxxx</code>. Espacios o errores de tipeo causan «not found». Pedir al ciudadano que muestre su QR de licencia o que confirme el formato exacto.</li>
-              <li data-i18n-html="page68.s6.warn.l3"><strong>«El agente CNEDOGE quiere comparar mi foto presente con la foto del DIP»</strong> — esto es un <em>control visual humano</em>, no un algoritmo automatizado. El agente compara directamente las dos imágenes (la del DIP escaneado/presentado y la del ciudadano presente), y firma su decisión. Es responsabilidad del agente, no del sistema.</li>
-              <li data-i18n-html="page68.s6.warn.l4"><strong>«¿Por qué la verificación pública no me muestra el nombre del comprador?»</strong> — protección de la privacidad. Los endpoints públicos retornan el mínimo necesario para constatar la autenticidad (importe, fecha, servicio). Los datos personales solo aparecen vía agente autenticado.</li>
+              <li data-i18n-html="page68.s6.warn.l1"><strong>«El comerciante me dice que mi recibo no es válido»</strong>: verifique que escanea el código QR completo (no solo el número de recibo). El token HMAC <code>t</code> está en el QR, sin él la verificación falla siempre.</li>
+              <li data-i18n-html="page68.s6.warn.l2"><strong>«El agente OMS no encuentra mi licencia con el NIF»</strong>: el NIF debe ser exactamente el formato <code>GExxxxx</code> o el registro <code>PE-xxxxxx</code>. Espacios o errores de tipeo causan «not found». Pedir al ciudadano que muestre su QR de licencia o que confirme el formato exacto.</li>
+              <li data-i18n-html="page68.s6.warn.l3"><strong>«El agente CNEDOGE quiere comparar mi foto presente con la foto del DIP»</strong>: esto es un <em>control visual humano</em>, no un algoritmo automatizado. El agente compara directamente las dos imágenes (la del DIP escaneado/presentado y la del ciudadano presente), y firma su decisión. Es responsabilidad del agente, no del sistema.</li>
+              <li data-i18n-html="page68.s6.warn.l4"><strong>«¿Por qué la verificación pública no me muestra el nombre del comprador?»</strong>: protección de la privacidad. Los endpoints públicos retornan el mínimo necesario para constatar la autenticidad (importe, fecha, servicio). Los datos personales solo aparecen vía agente autenticado.</li>
             </ul>
           </div>
         </section>

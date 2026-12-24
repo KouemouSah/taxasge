@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Facil AI Observability — token cost, latency, error tracking on 18 Gemini call sites">
+  <meta name="description" content="Facil AI Observability: token cost, latency, error tracking on 18 Gemini call sites">
   <meta name="author" content="Facil Engineering Team">
-  <title>AI Observability - Facil Documentation</title>
+  <title>AI Observability | Facil Documentation</title>
   <link rel="icon" type="image/png" href="../assets/icon_facil.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -91,7 +91,7 @@
             <li><a href="#alerts" data-i18n="aio.toc.alerts">7. Alerts (3 rules + runbooks)</a></li>
             <li><a href="#privacy" data-i18n="aio.toc.privacy">8. Privacy &amp; security</a></li>
             <li><a href="#cohabitation" data-i18n="aio.toc.cohabitation">9. Coexistence with VertexAIManager</a></li>
-            <li><a href="#phaseb" data-i18n="aio.toc.phaseb">10. Phase B — Backend APM (full instrumentation)</a></li>
+            <li><a href="#phaseb" data-i18n="aio.toc.phaseb">10. Phase B: Backend APM (full instrumentation)</a></li>
           </ul>
         </div>
 
@@ -205,9 +205,9 @@
         </p>
 
         <figure style="margin: 1.5rem 0; text-align: center;">
-          <img src="images/grafana/d_ai.png" alt="Facil AI Observability dashboard — 12 panels in 5 row sections (Cost / Trends / Errors / Top costs / Models breakdown)" style="max-width: 100%; border: 1px solid var(--border); border-radius: 4px;">
+          <img src="images/grafana/d_ai.png" alt="Facil AI Observability dashboard: 12 panels in 5 row sections (Cost / Trends / Errors / Top costs / Models breakdown)" style="max-width: 100%; border: 1px solid var(--border); border-radius: 4px;">
           <figcaption style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.5rem;" data-i18n="aio.dashboard.screenshot_caption">
-            Live capture: 5 calls today (3 chatbot_rag + 1 embeddings_rag + 1 intent_classification), 22.4K input tokens, 0% error rate. Cost shows "XAF0" because token-volume × pricing rounds to sub-1 XAF — see Phase B note below for fixing the model_name "publishers/google/models/g..." truncation.
+            Live capture: 5 calls today (3 chatbot_rag + 1 embeddings_rag + 1 intent_classification), 22.4K input tokens, 0% error rate. Cost shows "XAF0" because token-volume × pricing rounds to sub-1 XAF: see Phase B note below for fixing the model_name "publishers/google/models/g..." truncation.
           </figcaption>
         </figure>
         <ul>
@@ -253,7 +253,7 @@
           <li data-i18n-html="aio.privacy.token_hash"><strong>prompt_hash format</strong> enforced by BD CHECK <code>chk_aim_prompt_hash_format</code>: <code>^[a-f0-9]&lcub;16&rcub;$</code></li>
           <li data-i18n-html="aio.privacy.user_fk"><strong>user_id FK ON DELETE SET NULL</strong> &mdash; user deletion clears the link without deleting the audit row</li>
           <li data-i18n-html="aio.privacy.token_secret"><strong>OTLP token via Secret Manager</strong> (<code>grafana-otlp-token</code>) &mdash; CAP token scoped to <code>traces:write</code> only, never exposed in YAML descriptors</li>
-          <li data-i18n-html="aio.privacy.iam"><strong>RLS</strong>: dashboard <code>rls_mode='admin_only'</code> — non-admins don't see cost data even via <code>/api/v1/dashboards/reports-config</code></li>
+          <li data-i18n-html="aio.privacy.iam"><strong>RLS</strong>: dashboard <code>rls_mode='admin_only'</code>, non-admins don't see cost data even via <code>/api/v1/dashboards/reports-config</code></li>
         </ul>
 
         <h2 id="cohabitation"><span data-i18n="aio.toc.cohabitation">9. Coexistence with VertexAIManager</span> <a href="#cohabitation" class="anchor-link">#</a></h2>
@@ -278,9 +278,9 @@
         <p data-i18n-html="aio.cohabitation.pattern">
           Call site pattern: <code>await traced_generate_sync(...)</code> followed by <code>VertexAIManager().track_usage(response, "X")</code> + <code>track_success()</code>. Both calls coexist; neither blocks the other.
         </p>
-        <h2 id="phaseb"><span data-i18n="aio.toc.phaseb">10. Phase B — Backend APM (full instrumentation)</span> <a href="#phaseb" class="anchor-link">#</a></h2>
+        <h2 id="phaseb"><span data-i18n="aio.toc.phaseb">10. Phase B: Backend APM (full instrumentation)</span> <a href="#phaseb" class="anchor-link">#</a></h2>
         <p data-i18n-html="aio.phaseb.intro">
-          Phase A instrumented only the 18 Gemini call sites. Phase B (2026-05-05) extends the OTEL coverage to <strong>the entire FastAPI backend</strong> via auto-instrumentation packages — every HTTP request, every <code>asyncpg</code> query, every <code>httpx</code> external call, every Redis op becomes a span. This unlocks Grafana Cloud's <strong>Application Observability</strong> feature (RED metrics + service map auto-derived from Tempo spans).
+          Phase A instrumented only the 18 Gemini call sites. Phase B (2026-05-05) extends the OTEL coverage to <strong>the entire FastAPI backend</strong> via auto-instrumentation packages: every HTTP request, every <code>asyncpg</code> query, every <code>httpx</code> external call, every Redis op becomes a span. This unlocks Grafana Cloud's <strong>Application Observability</strong> feature (RED metrics + service map auto-derived from Tempo spans).
         </p>
 
         <h3 data-i18n="aio.phaseb.what">What gets instrumented</h3>
@@ -300,7 +300,7 @@
 
         <h3 data-i18n="aio.phaseb.sampling">Sampling policy: 100% (zero sampling)</h3>
         <p data-i18n-html="aio.phaseb.sampling_body">
-          User decision 2026-05-05: <strong>no sampling</strong> — instrument everything. Trade-off: full visibility on 100+ concurrent agent traces and bundle workflow debug, at the cost of higher Tempo ingestion (50GB/month free tier). If quota saturates, drop to 25% head-sampling on HTTP via <code>TraceIdRatioBased</code> sampler in <code>main.py</code>; keep 100% on AI calls (low volume) and errors (always sample).
+          User decision 2026-05-05: <strong>no sampling</strong>, instrument everything. Trade-off: full visibility on 100+ concurrent agent traces and bundle workflow debug, at the cost of higher Tempo ingestion (50GB/month free tier). If quota saturates, drop to 25% head-sampling on HTTP via <code>TraceIdRatioBased</code> sampler in <code>main.py</code>; keep 100% on AI calls (low volume) and errors (always sample).
         </p>
 
         <h3 data-i18n="aio.phaseb.activate">Activate Application Observability in Grafana</h3>
@@ -325,12 +325,12 @@
        └─ BANGE webhook (payment validation)</code></pre>
 
         <figure style="margin: 1.5rem 0; text-align: left;">
-          <img src="images/grafana/d_ob0.png" alt="Grafana Application Observability — Services list with facil-backend, postgres, redis auto-discovered from spans" style="max-width: 100%; border: 1px solid var(--border); border-radius: 4px; display: block; margin: 0 auto;">
+          <img src="images/grafana/d_ob0.png" alt="Grafana Application Observability: Services list with facil-backend, postgres, redis auto-discovered from spans" style="max-width: 100%; border: 1px solid var(--border); border-radius: 4px; display: block; margin: 0 auto;">
           <figcaption style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.75rem; line-height: 1.5;" data-i18n-html="aio.phaseb.cap_services"></figcaption>
         </figure>
 
         <figure style="margin: 1.5rem 0; text-align: left;">
-          <img src="images/grafana/d_ob.png" alt="facil-backend service Overview — RED metrics + Operations + Outbound databases" style="max-width: 100%; border: 1px solid var(--border); border-radius: 4px; display: block; margin: 0 auto;">
+          <img src="images/grafana/d_ob.png" alt="facil-backend service Overview: RED metrics + Operations + Outbound databases" style="max-width: 100%; border: 1px solid var(--border); border-radius: 4px; display: block; margin: 0 auto;">
           <figcaption style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.75rem; line-height: 1.5;" data-i18n-html="aio.phaseb.cap_overview"></figcaption>
         </figure>
 
@@ -346,10 +346,10 @@
 
         <h3 data-i18n="aio.phaseb.benefits">Concrete benefits</h3>
         <ul>
-          <li data-i18n-html="aio.phaseb.b1"><strong>Bundle workflow debug</strong> — trace a single <code>service_request_id</code> across web → backend → 5 entity locks → BANGE → email → vault, end-to-end in one click</li>
-          <li data-i18n-html="aio.phaseb.b2"><strong>BD lock contention</strong> — heatmap of slow asyncpg queries surfaces deadlocks before users notice</li>
-          <li data-i18n-html="aio.phaseb.b3"><strong>Deployment regression</strong> — p95 latency by endpoint pre/post deploy; revert decision in 30s</li>
-          <li data-i18n-html="aio.phaseb.b4"><strong>Auto anomaly detection</strong> — Grafana Knowledge Graph correlates spike + deploy + slow query without manual digging</li>
+          <li data-i18n-html="aio.phaseb.b1"><strong>Bundle workflow debug</strong>: trace a single <code>service_request_id</code> across web → backend → 5 entity locks → BANGE → email → vault, end-to-end in one click</li>
+          <li data-i18n-html="aio.phaseb.b2"><strong>BD lock contention</strong>: heatmap of slow asyncpg queries surfaces deadlocks before users notice</li>
+          <li data-i18n-html="aio.phaseb.b3"><strong>Deployment regression</strong>: p95 latency by endpoint pre/post deploy; revert decision in 30s</li>
+          <li data-i18n-html="aio.phaseb.b4"><strong>Auto anomaly detection</strong>: Grafana Knowledge Graph correlates spike + deploy + slow query without manual digging</li>
         </ul>
       </div>
 

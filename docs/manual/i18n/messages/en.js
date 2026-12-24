@@ -153,7 +153,7 @@ window.__I18N__.en = {
   "indexpage": {
     "html_title": "Facil user manual",
     "title": "Facil user manual",
-    "description": "Complete guide to using the Facil platform — Web and Mobile versions, for all user profiles.",
+    "description": "Complete guide to using the Facil platform: Web and Mobile versions, for all user profiles.",
     "hero": {
       "subtitle": "Version 1.1.8 · May 2026",
       "lead": "Find the section that applies to you based on your profile and the platform you use.",
@@ -191,7 +191,7 @@ window.__I18N__.en = {
       },
       "admin": {
         "title": "Administrator",
-        "description": "Technical platform administrator — users, roles, catalog, communications, configuration."
+        "description": "Technical platform administrator: users, roles, catalog, communications, configuration."
       },
       "public": {
         "title": "Visitor (no account)",
@@ -229,23 +229,23 @@ window.__I18N__.en = {
     }
   },
   "searchpage": {
-    "html_title": "Search — Facil Manual",
+    "html_title": "Search | Facil Manual",
     "title": "Search the manual",
     "description": "Quickly find the information you need across the 62 pages of the manual.",
     "breadcrumb": "Search",
     "info": "Search works in all 3 languages. If you can't find a page, try navigating via the side menu or the home page summary."
   },
   "errorpage": {
-    "html_title": "404 — Facil Manual",
+    "html_title": "404 | Facil Manual",
     "message": "Page not found",
     "description": "The page you are looking for does not exist or has been moved. Go back home or use search.",
     "back_home": "Back to home",
     "search": "Search"
   },
   "page01": {
-    "html_title": "Welcome — Facil Manual",
+    "html_title": "Welcome | Facil Manual",
     "title": "Welcome to Facil",
-    "description": "The first screen you see when you open Facil — Web version or Mobile app. This page describes each element of the welcome screen, the onboarding steps (first mobile install), and the actions available without signing in.",
+    "description": "The first screen you see when you open Facil: Web version or Mobile app. This page describes each element of the welcome screen, the onboarding steps (first mobile install), and the actions available without signing in.",
     "next": "Next: Explore services →",
     "prev": "← Previous: Manual home",
     "toc": {
@@ -258,12 +258,12 @@ window.__I18N__.en = {
     },
     "s1": {
       "title": "2. The home screen",
-      "intro": "When you open <strong>Facil</strong> without being signed in — either from a browser at <code>taxasge.emacsah.com</code> or from the mobile app — you reach the public welcome screen. This screen is available <strong>in Spanish, French, and English</strong>: the language selector is in the header (ES / FR / EN).",
+      "intro": "When you open <strong>Facil</strong> without being signed in, either from a browser at <code>taxasge.emacsah.com</code> or from the mobile app, you reach the public welcome screen. This screen is available <strong>in Spanish, French, and English</strong>: the language selector is in the header (ES / FR / EN).",
       "body": "The screen is structured into 4 main zones:",
-      "zone1": "<strong>Main banner (hero)</strong> — tagline \"Nothing easier to serve you\", with the Facil logo and the coat of arms of the Republic of Equatorial Guinea.",
-      "zone2": "<strong>4 action cards</strong> — quick access to Services, Licenses, Companies, and Calculator. Each card takes you directly to its section.",
-      "zone3": "<strong>Header with menu</strong> — language selector, quick links (Services, Licenses, Directory, Ministries, Calculator, Guide, AI Assistant).",
-      "zone4": "<strong>Account buttons</strong> — \"Create account\" (red) and \"Sign in\" (blue) at the bottom, clearly visible.",
+      "zone1": "<strong>Main banner (hero)</strong>: tagline \"Nothing easier to serve you\", with the Facil logo and the coat of arms of the Republic of Equatorial Guinea.",
+      "zone2": "<strong>4 action cards</strong>: quick access to Services, Licenses, Companies, and Calculator. Each card takes you directly to its section.",
+      "zone3": "<strong>Header with menu</strong>: language selector, quick links (Services, Licenses, Directory, Ministries, Calculator, Guide, AI Assistant).",
+      "zone4": "<strong>Account buttons</strong>: \"Create account\" (red) and \"Sign in\" (blue) at the bottom, clearly visible.",
       "fig1": {
         "alt": "Welcome screen in Spanish",
         "caption": "Home screen in mobile version (Spanish language). ES/FR/EN selector on top, hero banner, 4 quick-access cards, Create account / Sign in buttons at the bottom."
@@ -273,21 +273,21 @@ window.__I18N__.en = {
       "title": "3. The news carousel",
       "intro": "The welcome screen includes a <strong>carousel</strong> of several slides highlighting Facil's key features. The slides advance automatically every 5 seconds, or you can swipe manually.",
       "slide1": {
-        "title": "Slide 1 — General welcome",
+        "title": "Slide 1: General welcome",
         "body": "Main presentation with the tagline \"Nothing easier to serve you\" and the 4 action cards."
       },
       "slide2": {
-        "title": "Slide 2 — AI Assistant",
-        "body": "Blue banner highlighting the <strong>fiscal AI Assistant</strong>: \"Ask our AI assistant about procedures in Equatorial Guinea — available 24/7\". The 4 action cards remain visible below."
+        "title": "Slide 2: AI Assistant",
+        "body": "Blue banner highlighting the <strong>fiscal AI Assistant</strong>: \"Ask our AI assistant about procedures in Equatorial Guinea, available 24/7\". The 4 action cards remain visible below."
       },
       "fig1": {
-        "alt": "Carousel slide 2 - AI Assistant",
-        "caption": "Slide 2 of the carousel — banner for the fiscal AI Assistant available 24/7 (captured in the French version, identical behavior in Spanish)."
+        "alt": "Carousel slide 2: AI Assistant",
+        "caption": "Slide 2 of the carousel: banner for the fiscal AI Assistant available 24/7 (captured in the French version, identical behavior in Spanish)."
       }
     },
     "s3": {
       "title": "4. The 4 main actions",
-      "intro": "From the welcome screen, 4 cards give you direct access to the most-used features — without signing in:",
+      "intro": "From the welcome screen, 4 cards give you direct access to the most-used features, without signing in:",
       "table": {
         "col1": "Card",
         "col2": "What it does",
@@ -315,31 +315,31 @@ window.__I18N__.en = {
       "title": "1. Mobile onboarding (first install)",
       "intro": "The <strong>first time</strong> you open the Facil mobile app after installing it, you reach a 3-slide presentation screen (onboarding) before seeing the standard welcome screen. These slides briefly explain Facil's benefits.",
       "slide1": {
-        "title": "Slide 1 — Welcome",
-        "body": "Illustration of a chatbot robot, message \"Welcome to FACIL — The digital platform for administrative procedures\". <strong>\"Skip\"</strong> and <strong>\"next arrow\"</strong> buttons at the bottom."
+        "title": "Slide 1: Welcome",
+        "body": "Illustration of a chatbot robot, message \"Welcome to FACIL: The digital platform for administrative procedures\". <strong>\"Skip\"</strong> and <strong>\"next arrow\"</strong> buttons at the bottom."
       },
       "fig1": {
         "alt": "Onboarding slide 1",
-        "caption": "Onboarding slide 1/3 — Welcome with assistant illustration."
+        "caption": "Onboarding slide 1/3: Welcome with assistant illustration."
       },
       "slide2": {
-        "title": "Slide 2 — Smart and secure",
-        "body": "Red background with illustration of a woman and a smartphone, message \"Smart and Secure — AI Assistant + Enhanced security\". Mentions <strong>2FA authentication</strong> and <strong>data encryption</strong>."
+        "title": "Slide 2: Smart and secure",
+        "body": "Red background with illustration of a woman and a smartphone, message \"Smart and Secure: AI Assistant + Enhanced security\". Mentions <strong>2FA authentication</strong> and <strong>data encryption</strong>."
       },
       "fig2": {
         "alt": "Onboarding slide 2",
-        "caption": "Onboarding slide 2/3 — Message about intelligence (AI) and security (2FA, encryption)."
+        "caption": "Onboarding slide 2/3: Message about intelligence (AI) and security (2FA, encryption)."
       },
       "slide3": {
-        "title": "Slide 3 — Final with choice",
-        "body": "Orange background with rocket illustration, message \"Start now — Everything in one place\". 3 links to choose your next action:",
-        "option1": "<strong>Explore without an account</strong> — go directly to the standard welcome screen (services, licenses, calculator) without signing in.",
-        "option2": "<strong>Create an account</strong> — if this is your first time on Facil.",
-        "option3": "<strong>Sign in</strong> — if you already have an account."
+        "title": "Slide 3: Final with choice",
+        "body": "Orange background with rocket illustration, message \"Start now: Everything in one place\". 3 links to choose your next action:",
+        "option1": "<strong>Explore without an account</strong>: go directly to the standard welcome screen (services, licenses, calculator) without signing in.",
+        "option2": "<strong>Create an account</strong>: if this is your first time on Facil.",
+        "option3": "<strong>Sign in</strong>: if you already have an account."
       },
       "fig3": {
         "alt": "Onboarding slide 3",
-        "caption": "Onboarding slide 3/3 — Final screen with 3 entry options."
+        "caption": "Onboarding slide 3/3: Final screen with 3 entry options."
       },
       "warning": "<strong>Known limitation</strong>: currently the 3 onboarding slides display text in French even if your phone is set to Spanish or English. This is a known internationalization bug (the screen always loaded the French file). Button behavior is identical in all languages. This will be fixed in a future version.",
       "info": "The onboarding shows only on the first opening of the mobile app. After that, the app opens directly to the standard welcome screen (Section 1). To see the onboarding again, you must uninstall and reinstall the app."
@@ -353,7 +353,7 @@ window.__I18N__.en = {
         "col3": "Limitations",
         "r1": {
           "c1": "Explore without an account",
-          "c2": "You want to browse services, simulate a fee, use the calculator, or verify a receipt — with no commitment.",
+          "c2": "You want to browse services, simulate a fee, use the calculator, or verify a receipt: with no commitment.",
           "c3": "You cannot start procedures, upload documents, or receive notifications."
         },
         "r2": {
@@ -405,9 +405,9 @@ window.__I18N__.en = {
     }
   },
   "page51": {
-    "html_title": "Browse services — Facil Manual",
+    "html_title": "Browse services | Facil Manual",
     "title": "Browse the service catalog",
-    "description": "Discover the 873 fiscal and administrative services available in Facil — no login required. Filter by ministry, search by keyword, and consult the details of each procedure.",
+    "description": "Discover the 873 fiscal and administrative services available in Facil: no login required. Filter by ministry, search by keyword, and consult the details of each procedure.",
     "next": "Next: Tax calculator →",
     "toc": {
       "s1": "1. What is the service catalog?",
@@ -436,7 +436,7 @@ window.__I18N__.en = {
       "step3": "The full list of 873 available services, grouped by entity, will be displayed.",
       "fig1": {
         "alt": "Service catalog in grid view",
-        "caption": "Catalog in grid view — welcome screen with the 20 available entities."
+        "caption": "Catalog in grid view: welcome screen with the 20 available entities."
       }
     },
     "s3": {
@@ -456,11 +456,11 @@ window.__I18N__.en = {
       },
       "fig1": {
         "alt": "Filter by ministry active",
-        "caption": "\"Ministry of Foreign Affairs\" filter active — only the 14 services of this entity are shown."
+        "caption": "\"Ministry of Foreign Affairs\" filter active: only the 14 services of this entity are shown."
       },
       "fig2": {
         "alt": "Compact list view",
-        "caption": "List view — more services visible per screen, ideal when you already know the name of the procedure."
+        "caption": "List view: more services visible per screen, ideal when you already know the name of the procedure."
       }
     },
     "s4": {
@@ -496,7 +496,7 @@ window.__I18N__.en = {
       },
       "fig1": {
         "alt": "Passport service details",
-        "caption": "Example: \"Passport form acquisition\" record — documents, 4-step procedure, related services, \"Start request\" button."
+        "caption": "Example: \"Passport form acquisition\" record, documents, 4-step procedure, related services, \"Start request\" button."
       },
       "tip": "Before starting a procedure, carefully read the <strong>\"Required documents\"</strong> section: having all documents ready from the start will save you trips and delays."
     },
@@ -541,7 +541,7 @@ window.__I18N__.en = {
     }
   },
   "page21": {
-    "html_title": "Web Main Dashboard — Facil Manual",
+    "html_title": "Web Main Dashboard | Facil Manual",
     "title": "Your main dashboard on Facil Web",
     "description": "After signing in, you land on your main dashboard: the nerve center from which you track all your requests, manage your documents, and access services. This page describes every element of the screen.",
     "next": "Next: Start a procedure (Web) →",
@@ -563,12 +563,12 @@ window.__I18N__.en = {
     "s2": {
       "title": "2. Overall screen layout",
       "intro": "The dashboard is split into 3 main zones:",
-      "zone1": "<strong>Left sidebar</strong> — all sections available to you (Overview, Requests, Documents, Chat, Support, Profile, Settings). It stays visible on every page.",
-      "zone2": "<strong>Top header</strong> — contains the notifications icon (with a red dot if you have unread messages), the language selector, and your profile menu.",
-      "zone3": "<strong>Main area</strong> — displays the content of the current section (by default: the «Overview» with your statistics and recent requests).",
+      "zone1": "<strong>Left sidebar</strong>: all sections available to you (Overview, Requests, Documents, Chat, Support, Profile, Settings). It stays visible on every page.",
+      "zone2": "<strong>Top header</strong>: contains the notifications icon (with a red dot if you have unread messages), the language selector, and your profile menu.",
+      "zone3": "<strong>Main area</strong>, displays the content of the current section (by default: the «Overview» with your statistics and recent requests).",
       "fig1": {
         "alt": "Citizen main dashboard",
-        "caption": "Main dashboard — «Overview» view. Left sidebar, header with notifications on top, central area with statistics cards, required-actions banner, and tabs (Recent Requests / Payments / Alerts)."
+        "caption": "Main dashboard: «Overview» view. Left sidebar, header with notifications on top, central area with statistics cards, required-actions banner, and tabs (Recent Requests / Payments / Alerts)."
       }
     },
     "s3": {
@@ -591,7 +591,7 @@ window.__I18N__.en = {
         "r3": {
           "c1": "Pending actions",
           "c2": "Requests waiting for something from you (payment, document, appointment confirmation, answer to an agent's question).",
-          "c3": "Goes to «My Requests» filtered on pending — matches the orange «Required actions» banner."
+          "c3": "Goes to «My Requests» filtered on pending: matches the orange «Required actions» banner."
         },
         "r4": {
           "c1": "Total paid (XAF)",
@@ -606,10 +606,10 @@ window.__I18N__.en = {
       "intro": "If you have requests waiting for action from you, an <strong>orange banner</strong> appears at the top of the dashboard. It lists each blocked request with its reference number (e.g., <code>SRV-2026-00001</code>) and the reason for the block.",
       "types": {
         "title": "Types of required actions",
-        "payment": "<strong>Pending payment</strong> — you must pay the fee before the request can be processed.",
-        "docs": "<strong>Missing documents</strong> — the agent has asked you to provide an additional document.",
-        "appointment": "<strong>Appointment to confirm</strong> — you must select an appointment date.",
-        "question": "<strong>Question from the agent</strong> — the agent has asked for a clarification or document."
+        "payment": "<strong>Pending payment</strong>: you must pay the fee before the request can be processed.",
+        "docs": "<strong>Missing documents</strong>: the agent has asked you to provide an additional document.",
+        "appointment": "<strong>Appointment to confirm</strong>: you must select an appointment date.",
+        "question": "<strong>Question from the agent</strong>: the agent has asked for a clarification or document."
       },
       "warning": "Requests with required actions may have a deadline. If you do not respond within the allotted time, the request may be automatically rejected and you will have to start over (with loss of payment if already made in some cases)."
     },
@@ -702,14 +702,14 @@ window.__I18N__.en = {
     }
   },
   "page52": {
-    "html_title": "Tax calculator — Facil Manual",
+    "html_title": "Tax calculator | Facil Manual",
     "title": "Tax calculator",
     "description": "Simulate your taxes before declaring them. The calculator covers 4 categories: IRPF (personal income tax), IVA (value-added tax), IS (corporate tax) and specific fiscal services. No login required.",
     "toc": {
       "s1": "1. Access the calculator",
-      "s2": "2. IRPF — Personal income tax",
-      "s3": "3. IVA — Value-added tax",
-      "s4": "4. IS — Corporate tax",
+      "s2": "2. IRPF: Personal income tax",
+      "s3": "3. IVA: Value-added tax",
+      "s4": "4. IS: Corporate tax",
       "s5": "5. Fiscal services (formulas)",
       "s6": "6. Calculator limitations"
     },
@@ -718,33 +718,33 @@ window.__I18N__.en = {
       "intro": "From the welcome screen, tap the <strong>\"Calculator\"</strong> card. The calculator is made of 4 tabs: IRPF, IVA, IS, Services. Each tab asks for the required data and shows the calculation automatically.",
       "fig1": {
         "alt": "Tax calculator with 4 tabs",
-        "caption": "Calculator in mobile version (Spanish UI) — IRPF tab active with sample income 200 000 XAF and breakdown by bracket."
+        "caption": "Calculator in mobile version (Spanish UI): IRPF tab active with sample income 200 000 XAF and breakdown by bracket."
       }
     },
     "s2": {
-      "title": "2. IRPF — Personal income tax",
+      "title": "2. IRPF: Personal income tax",
       "intro": "IRPF is computed with <strong>6 progressive brackets</strong>: the higher your annual income, the higher the rate applied to the portion exceeding each threshold. Only the amounts within each bracket are subject to the corresponding rate.",
       "brackets": {
         "title": "Official IRPF bracket table (Equatorial Guinea)",
         "col1": "Bracket",
         "col2": "Annual income (XAF)",
         "col3": "Rate",
-        "r1": "0 – 1 000 000",
-        "r2": "1 000 001 – 3 000 000",
-        "r3": "3 000 001 – 5 000 000",
-        "r4": "5 000 001 – 10 000 000",
-        "r5": "10 000 001 – 15 000 000",
+        "r1": "0 to 1 000 000",
+        "r2": "1 000 001 to 3 000 000",
+        "r3": "3 000 001 to 5 000 000",
+        "r4": "5 000 001 to 10 000 000",
+        "r5": "10 000 001 to 15 000 000",
         "r6": "> 15 000 000"
       },
       "example": {
         "title": "Calculation example",
         "intro": "For an annual income of <strong>4 000 000 XAF</strong>:",
-        "calc": "Bracket 1 (0–1M)         : 1 000 000 × 0%  =       0 XAF\nBracket 2 (1M–3M)        : 2 000 000 × 10% = 200 000 XAF\nBracket 3 (3M–4M partial):  1 000 000 × 15% = 150 000 XAF\n                                             ─────────\nTOTAL annual IRPF                           = 350 000 XAF\nEffective rate                              = 8.75%"
+        "calc": "Bracket 1 (0 to 1M)         : 1 000 000 × 0%  =       0 XAF\nBracket 2 (1M to 3M)        : 2 000 000 × 10% = 200 000 XAF\nBracket 3 (3M to 4M partial):  1 000 000 × 15% = 150 000 XAF\n                                             ─────────\nTOTAL annual IRPF                           = 350 000 XAF\nEffective rate                              = 8.75%"
       },
       "tip": "Enter your <strong>annual</strong> gross income (not monthly). The calculator automatically performs the bracket-based calculation and displays the detailed breakdown."
     },
     "s3": {
-      "title": "3. IVA — Value-added tax",
+      "title": "3. IVA: Value-added tax",
       "intro": "IVA is a <strong>flat tax at 15%</strong> on most goods and services in Equatorial Guinea. The calculator offers 2 modes:",
       "mode1": "<strong>Add IVA</strong> (price excl. IVA → price incl. IVA): <code>price_incl_iva = price_excl_iva × 1.15</code>",
       "mode2": "<strong>Extract IVA</strong> (price incl. IVA → price excl. IVA): <code>price_excl_iva = price_incl_iva / 1.15</code>",
@@ -752,17 +752,17 @@ window.__I18N__.en = {
         "title": "Examples",
         "calc": "Add IVA :     1 000 000 XAF (excl. IVA) → 1 150 000 XAF (incl. IVA), IVA = 150 000\nExtract IVA : 1 150 000 XAF (incl. IVA) → 1 000 000 XAF (excl. IVA), IVA = 150 000"
       },
-      "info": "Some products are <strong>exempt</strong> (basic food, health, education). The calculator applies 15% by default — check with your accountant whether your product/service is exempt."
+      "info": "Some products are <strong>exempt</strong> (basic food, health, education). The calculator applies 15% by default: check with your accountant whether your product/service is exempt."
     },
     "s4": {
-      "title": "4. IS — Corporate tax",
+      "title": "4. IS: Corporate tax",
       "intro": "IS applies to the <strong>net profit</strong> of corporations at a single rate of <strong>35%</strong>. Formula:",
       "formula": "IS = (Revenue − Deductible expenses) × 35%",
       "example": {
         "title": "Example",
         "calc": "Revenue              : 50 000 000 XAF\nDeductible expenses  : 35 000 000 XAF\n                       ─────────────\nNet profit           : 15 000 000 XAF\nIS (35%)             :  5 250 000 XAF"
       },
-      "warning": "The calculator estimates an approximate IS. The actual declaration requires the official accounting certified by an authorized accountant. A <strong>minimum tax</strong> applies even in case of loss — consult a chartered accountant."
+      "warning": "The calculator estimates an approximate IS. The actual declaration requires the official accounting certified by an authorized accountant. A <strong>minimum tax</strong> applies even in case of loss: consult a chartered accountant."
     },
     "s5": {
       "title": "5. Fiscal services (specific formulas)",
@@ -800,22 +800,22 @@ window.__I18N__.en = {
           "c3": "Base fee + extra pages"
         }
       },
-      "body": "The calculator asks for data according to the chosen service type. The calculations follow the same logic as the official Treasury invoices — the result is indicative and is confirmed when you start the request (see <a href=\"22-iniciar-tramite-web.html\" class=\"coming-soon\">Start procedure</a>)."
+      "body": "The calculator asks for data according to the chosen service type. The calculations follow the same logic as the official Treasury invoices: the result is indicative and is confirmed when you start the request (see <a href=\"22-iniciar-tramite-web.html\" class=\"coming-soon\">Start procedure</a>)."
     },
     "s6": {
       "title": "6. Calculator limitations",
-      "limit1": "<strong>Indicative</strong> — the result is an estimate based on the official rates in force. Actual amounts may include extra fees (stamps, expedited service, remote-procedure surcharges).",
-      "limit2": "<strong>No personal deductions</strong> — the calculator does not factor in individual deductions (large family, first home, donations to recognized entities).",
-      "limit3": "<strong>No legal guarantee</strong> — the calculations do not constitute an official assessment. For a legal declaration, consult a chartered accountant or use the official form.",
+      "limit1": "<strong>Indicative</strong>: the result is an estimate based on the official rates in force. Actual amounts may include extra fees (stamps, expedited service, remote-procedure surcharges).",
+      "limit2": "<strong>No personal deductions</strong>: the calculator does not factor in individual deductions (large family, first home, donations to recognized entities).",
+      "limit3": "<strong>No legal guarantee</strong>: the calculations do not constitute an official assessment. For a legal declaration, consult a chartered accountant or use the official form.",
       "success": "You now know how to estimate your taxes. If you need specific help, consult the <a href=\"55-asistente-ia-publica.html\">AI assistant</a> or contact a chartered accountant."
     },
     "prev": "← Previous: Browse services",
     "next": "Next: Company directory →"
   },
   "page53": {
-    "html_title": "Company directory — Facil Manual",
+    "html_title": "Company directory | Facil Manual",
     "title": "Company directory",
-    "description": "Consult the public directory of companies registered in Equatorial Guinea. For each company: trade name, NIF, sector, tier (A/B/C/D), city and legal representative. Fully public access — useful to verify the legal existence of a supplier before signing a contract.",
+    "description": "Consult the public directory of companies registered in Equatorial Guinea. For each company: trade name, NIF, sector, tier (A/B/C/D), city and legal representative. Fully public access: useful to verify the legal existence of a supplier before signing a contract.",
     "toc": {
       "s1": "1. Access the directory",
       "s2": "2. Search and filter",
@@ -828,15 +828,15 @@ window.__I18N__.en = {
       "intro": "From the welcome screen, tap the <strong>\"Companies\"</strong> card. The directory is shown with a counter of total registered companies (example: \"20/49 companies\" on screen, pagination below).",
       "fig1": {
         "alt": "Company directory",
-        "caption": "Company directory in mobile version — list with search, tier badge per company (A1/C1/C2/D1), 20 results per page."
+        "caption": "Company directory in mobile version: list with search, tier badge per company (A1/C1/C2/D1), 20 results per page."
       }
     },
     "s2": {
       "title": "2. Search and filter",
       "intro": "Three tools to locate a company:",
-      "search": "<strong>Search by name</strong> — type the full or partial trade name. The search works by best match (no exact spelling needed).",
-      "nif": "<strong>Search by NIF</strong> — the unique Tax Identification Number of the company. Useful when you already have an invoice.",
-      "filter": "<strong>Filters</strong> — by tier (A/B/C/D), sector (commerce, services, industry…), city (Malabo, Bata, Mongomo…)."
+      "search": "<strong>Search by name</strong>: type the full or partial trade name. The search works by best match (no exact spelling needed).",
+      "nif": "<strong>Search by NIF</strong>: the unique Tax Identification Number of the company. Useful when you already have an invoice.",
+      "filter": "<strong>Filters</strong>: by tier (A/B/C/D), sector (commerce, services, industry…), city (Malabo, Bata, Mongomo…)."
     },
     "s3": {
       "title": "3. Tier system (A / B / C / D)",
@@ -876,24 +876,24 @@ window.__I18N__.en = {
     },
     "s5": {
       "title": "5. Practical uses",
-      "use1": "<strong>Verify a supplier</strong> before signing a contract — check that the company is active and declared in the appropriate sector.",
+      "use1": "<strong>Verify a supplier</strong> before signing a contract: check that the company is active and declared in the appropriate sector.",
       "use2": "<strong>Find the NIF of a company</strong> from its trade name (useful to issue an invoice).",
-      "use3": "<strong>Verify a change of representative</strong> — the update date of the legal representative indicates whether they are correctly identified.",
-      "use4": "<strong>Study the market</strong> — visualize active companies by sector and by city before creating a new activity.",
+      "use3": "<strong>Verify a change of representative</strong>: the update date of the legal representative indicates whether they are correctly identified.",
+      "use4": "<strong>Study the market</strong>: visualize active companies by sector and by city before creating a new activity.",
       "success": "The directory is accessible 24/7 without an account. To register your own company, see the page <a href=\"42-gestion-empresas.html\" class=\"coming-soon\">Manage companies</a>."
     },
     "prev": "← Previous: Tax calculator",
     "next": "Next: License simulator →"
   },
   "page54": {
-    "html_title": "Commercial license simulator — Facil Manual",
+    "html_title": "Commercial license simulator | Facil Manual",
     "title": "Commercial license simulator",
     "description": "Before opening a business in Equatorial Guinea, find out the exact fee of your commercial license. The simulator guides you in 3 stages: business type, geographic zone, detailed result. No account required.",
     "toc": {
       "s1": "1. Access the simulator",
-      "s2": "2. Stage 1/3 — Business type",
-      "s3": "3. Stage 2/3 — Commercial zone",
-      "s4": "4. Stage 3/3 — Result",
+      "s2": "2. Stage 1/3: Business type",
+      "s3": "3. Stage 2/3: Commercial zone",
+      "s4": "4. Stage 3/3: Result",
       "s5": "5. Variants by tier",
       "s6": "6. After the simulation"
     },
@@ -902,7 +902,7 @@ window.__I18N__.en = {
       "intro": "From the welcome screen, tap the <strong>\"Licenses\"</strong> card. The simulator opens at stage 1/3 with the list of available business types."
     },
     "s2": {
-      "title": "2. Stage 1/3 — Business type",
+      "title": "2. Stage 1/3: Business type",
       "intro": "Choose your business type from the 10+ available categories:",
       "cat1": "Grocery stores (food)",
       "cat2": "Bars and restaurants",
@@ -915,11 +915,11 @@ window.__I18N__.en = {
       "cat9": "And other specific categories",
       "fig1": {
         "alt": "Stage 1/3 business type selection",
-        "caption": "Stage 1/3 — List of business types in Spanish version."
+        "caption": "Stage 1/3: List of business types in Spanish version."
       }
     },
     "s3": {
-      "title": "3. Stage 2/3 — Commercial zone",
+      "title": "3. Stage 2/3: Commercial zone",
       "intro": "Choose the geographic zone where your business will be located. Zones are grouped in 4 levels (tier) with sub-zones:",
       "table": {
         "col1": "Tier",
@@ -940,11 +940,11 @@ window.__I18N__.en = {
       },
       "fig1": {
         "alt": "Stage 2/3 zone selection",
-        "caption": "Stage 2/3 — Zone selector with 3 expandable levels."
+        "caption": "Stage 2/3: Zone selector with 3 expandable levels."
       }
     },
     "s4": {
-      "title": "4. Stage 3/3 — Detailed result",
+      "title": "4. Stage 3/3: Detailed result",
       "intro": "The simulator automatically computes the fee based on the two selections and shows:",
       "r1": "<strong>Total amount</strong> payable (example: 204 000 XAF)",
       "r2": "<strong>Breakdown</strong>: Treasury fee, optional surcharges (Chamber of Commerce for tier C+, etc.)",
@@ -953,7 +953,7 @@ window.__I18N__.en = {
       "r5": "<strong>Action buttons</strong>: Copy summary, Download PDF, Share (WhatsApp, SMS…)",
       "fig1": {
         "alt": "Stage 3/3 simulator result",
-        "caption": "Stage 3/3 — Result for a clinic/pharmacy, tier D, total 114 000 XAF, required documents and CTAs Copy / Download / Share."
+        "caption": "Stage 3/3: Result for a clinic/pharmacy, tier D, total 114 000 XAF, required documents and CTAs Copy / Download / Share."
       }
     },
     "s5": {
@@ -961,11 +961,11 @@ window.__I18N__.en = {
       "intro": "Depending on tier, the breakdown may include <strong>additional fees</strong>. Concrete example with cafés:",
       "fig1": {
         "alt": "Tier D simple result",
-        "caption": "Café tier D — Total 204 000 XAF (Treasury only). Screenshot in French version."
+        "caption": "Café tier D: Total 204 000 XAF (Treasury only). Screenshot in French version."
       },
       "fig2": {
         "alt": "Tier C result with Chamber",
-        "caption": "Café tier C — Total 242 000 XAF (Treasury + Chamber of Commerce). Screenshot in French version."
+        "caption": "Café tier C: Total 242 000 XAF (Treasury + Chamber of Commerce). Screenshot in French version."
       },
       "info": "Starting at tier C, the <strong>Chamber of Commerce</strong> adds a mandatory annual fee. Tiers A and B also require a sanitary inspection certificate for some categories (restaurants, clinics)."
     },
@@ -983,7 +983,7 @@ window.__I18N__.en = {
     "next": "Next: AI assistant →"
   },
   "page55": {
-    "html_title": "Public AI assistant — Facil Manual",
+    "html_title": "Public AI assistant | Facil Manual",
     "title": "Public AI assistant",
     "description": "Facil includes a conversational assistant powered by AI (Gemini 2.5 Flash) that answers your questions about administrative procedures in Equatorial Guinea: required documents, estimated costs, processing times, step-by-step procedures. Available 24/7 with no account required.",
     "toc": {
@@ -999,7 +999,7 @@ window.__I18N__.en = {
       "intro": "From the welcome screen, tap the <strong>\"AI Assistant\"</strong> button in the header or the carousel banner. The assistant opens with a welcome message and 4 tappable suggested questions.",
       "fig1": {
         "alt": "AI assistant empty state",
-        "caption": "AI assistant in mobile version — home screen with title, welcome message and 4 suggestions (services, documents, payment, verify request)."
+        "caption": "AI assistant in mobile version: home screen with title, welcome message and 4 suggestions (services, documents, payment, verify request)."
       }
     },
     "s2": {
@@ -1011,7 +1011,7 @@ window.__I18N__.en = {
       "cap4": "<strong>Processing times</strong>: estimated processing time by category",
       "cap5": "<strong>Step-by-step procedures</strong>: sequence of stages to follow, location of each appointment",
       "cap6": "<strong>Comparisons</strong>: e.g., \"How much does it cost to open a restaurant in Malabo vs Bata?\"",
-      "tip": "The assistant understands questions in Spanish, French and English — even if you mix them in the same sentence. Use natural language without needing technical keywords."
+      "tip": "The assistant understands questions in Spanish, French and English: even if you mix them in the same sentence. Use natural language without needing technical keywords."
     },
     "s3": {
       "title": "3. Suggested questions (to get started)",
@@ -1025,59 +1025,59 @@ window.__I18N__.en = {
     },
     "s4_new": {
       "title": "4. Full conversation example",
-      "intro": "Below, a sample conversation in 3 stages — from the question to the detailed answer. The screenshots below are in the French version (Spanish version visually identical except for the translated text):",
+      "intro": "Below, a sample conversation in 3 stages: from the question to the detailed answer. The screenshots below are in the French version (Spanish version visually identical except for the translated text):",
       "stage1": {
-        "title": "Stage 1 — Submitting the question and loading",
+        "title": "Stage 1: Submitting the question and loading",
         "body": "After typing your question (example: <em>\"Procédure de passeport\"</em>), the user bubble appears followed by a typing indicator while the assistant prepares the answer. Response time varies with complexity: 1-2 seconds for a simple question, 4-6 seconds for a complex question with calculations."
       },
       "fig1": {
         "alt": "AI assistant loading response",
-        "caption": "Stage 1 — User bubble \"Procédure de passeport\" followed by the assistant's typing indicator. (Screenshot in French version)"
+        "caption": "Stage 1: User bubble \"Procédure de passeport\" followed by the assistant's typing indicator. (Screenshot in French version)"
       },
       "stage2": {
-        "title": "Stage 2 — Structured answer",
+        "title": "Stage 2: Structured answer",
         "body": "The assistant delivers a <strong>complete and structured</strong> answer: section title (\"Biometric Passport\"), key information (cost, time-frame, required documents), followed by the numbered list of steps. The presentation enables quick visual scanning."
       },
       "fig2": {
         "alt": "AI assistant complete structured answer",
-        "caption": "Stage 2 — Detailed answer with cost, time-frame, required documents, numbered steps. (Screenshot in French version)"
+        "caption": "Stage 2: Detailed answer with cost, time-frame, required documents, numbered steps. (Screenshot in French version)"
       },
       "stage3": {
-        "title": "Stage 3 — Continuation + feedback actions",
+        "title": "Stage 3: Continuation + feedback actions",
         "body": "If the answer is long, you can scroll to see the final steps + a contextual <strong>note</strong> + 4 actions available at the end of each answer:",
-        "action1": "<strong>👍 Thumbs up</strong> — the answer is useful. Improves the model.",
-        "action2": "<strong>👎 Thumbs down</strong> — the answer is incorrect or incomplete. Lets the teams improve the assistant.",
-        "action3": "<strong>📋 Copy</strong> — copies the full text to the clipboard.",
-        "action4": "<strong>📤 Share</strong> — share the answer via WhatsApp, SMS, email, or another installed app."
+        "action1": "<strong>👍 Thumbs up</strong>: the answer is useful. Improves the model.",
+        "action2": "<strong>👎 Thumbs down</strong>: the answer is incorrect or incomplete. Lets the teams improve the assistant.",
+        "action3": "<strong>📋 Copy</strong>: copies the full text to the clipboard.",
+        "action4": "<strong>📤 Share</strong>: share the answer via WhatsApp, SMS, email, or another installed app."
       },
       "fig3": {
         "alt": "AI assistant continuation and actions",
-        "caption": "Stage 3 — End of the answer (steps 7-9), contextual note and 4 feedback actions (👍 / 👎 / copy / share). (Screenshot in French version)"
+        "caption": "Stage 3: End of the answer (steps 7-9), contextual note and 4 feedback actions (👍 / 👎 / copy / share). (Screenshot in French version)"
       },
-      "tip": "Use <strong>👎 Thumbs down</strong> without hesitation if the answer is wrong or outdated — it is the main mechanism to improve assistant quality. Your feedback is processed anonymously."
+      "tip": "Use <strong>👎 Thumbs down</strong> without hesitation if the answer is wrong or outdated: it is the main mechanism to improve assistant quality. Your feedback is processed anonymously."
     },
     "s4": {
       "title": "5. Limitations without a session",
       "intro": "Without a logged-in account, the assistant <strong>cannot</strong>:",
       "limit1": "<strong>Access your personal data</strong> (it does not know your name, your requests, your history)",
-      "limit2": "<strong>Start a procedure for you</strong> — it only describes the procedure, it does not act",
-      "limit3": "<strong>Check the status of your request</strong> — for that, log in or use the page <a href=\"57-verificar.html\">Verify a receipt</a>",
-      "limit4": "<strong>Access your saved documents</strong> — only in connected mode",
+      "limit2": "<strong>Start a procedure for you</strong>: it only describes the procedure, it does not act",
+      "limit3": "<strong>Check the status of your request</strong>: for that, log in or use the page <a href=\"57-verificar.html\">Verify a receipt</a>",
+      "limit4": "<strong>Access your saved documents</strong>: only in connected mode",
       "body": "For those advanced features (personalized assistant, digital vault management, proactive suggestions), <a href=\"11-crear-cuenta.html\" class=\"coming-soon\">create an account</a> and see the page <a href=\"29-soporte-web.html\" class=\"coming-soon\">Connected AI assistant</a>."
     },
     "s5": {
       "title": "6. Privacy and data",
-      "priv1": "<strong>No personal recording</strong> — your questions are not associated with any identifier (no session)",
-      "priv2": "<strong>Anonymous statistics</strong> — only global statistics are collected (volume, frequent topics) to improve the service",
-      "priv3": "<strong>Do not provide sensitive data</strong> — DIP number, phone, address are not required to answer a general question. If you provide them, they are not stored.",
-      "priv4": "<strong>GDPR compliance</strong> — see <a href=\"58-legal.html\">legal page</a> for details on data processing",
+      "priv1": "<strong>No personal recording</strong>: your questions are not associated with any identifier (no session)",
+      "priv2": "<strong>Anonymous statistics</strong>: only global statistics are collected (volume, frequent topics) to improve the service",
+      "priv3": "<strong>Do not provide sensitive data</strong>: DIP number, phone, address are not required to answer a general question. If you provide them, they are not stored.",
+      "priv4": "<strong>GDPR compliance</strong>: see <a href=\"58-legal.html\">legal page</a> for details on data processing",
       "success": "The assistant is available 24/7 to answer your questions. If you need to act (file a request, pay, download a document), log in."
     },
     "prev": "← Previous: License simulator",
     "next": "Next: Guide →"
   },
   "page56": {
-    "html_title": "Guide — Facil Manual",
+    "html_title": "Guide | Facil Manual",
     "title": "Facil quick guide",
     "description": "The guide integrated in Facil walks you through your first steps. Three tabs: steps to follow to start a procedure, frequently asked questions (FAQ), official downloadable forms. Public access without a session.",
     "toc": {
@@ -1086,40 +1086,40 @@ window.__I18N__.en = {
       "s3": "3. \"Forms\" tab"
     },
     "s1": {
-      "title": "1. \"Steps\" tab — step-by-step guide",
+      "title": "1. \"Steps\" tab: step-by-step guide",
       "intro": "The \"Steps\" tab lists the 6 generic steps to complete any procedure in Facil:",
-      "step1": "<strong>Create your account</strong> — email verification + optional 2FA",
-      "step2": "<strong>Log in</strong> — with email and password, optionally with biometrics on mobile",
-      "step3": "<strong>Choose your procedure</strong> — from the catalog, AI assistant suggestions, or search",
-      "step4": "<strong>Upload the required documents</strong> — photo from mobile or PDF/JPG file upload. OCR automatically extracts the data.",
-      "step5": "<strong>Fill in the form</strong> — most fields are pre-filled with the OCR data. Verify and complete.",
-      "step6": "<strong>Schedule the appointment</strong> — choose office, date and time among the available slots, then pay.",
+      "step1": "<strong>Create your account</strong>: email verification + optional 2FA",
+      "step2": "<strong>Log in</strong>: with email and password, optionally with biometrics on mobile",
+      "step3": "<strong>Choose your procedure</strong>: from the catalog, AI assistant suggestions, or search",
+      "step4": "<strong>Upload the required documents</strong>: photo from mobile or PDF/JPG file upload. OCR automatically extracts the data.",
+      "step5": "<strong>Fill in the form</strong>: most fields are pre-filled with the OCR data. Verify and complete.",
+      "step6": "<strong>Schedule the appointment</strong>: choose office, date and time among the available slots, then pay.",
       "fig1": {
         "alt": "Steps tab in Spanish version",
-        "caption": "\"Steps\" tab in Spanish version — 6 numbered steps with icons."
+        "caption": "\"Steps\" tab in Spanish version: 6 numbered steps with icons."
       }
     },
     "s2": {
       "title": "2. \"Frequently Asked Questions\" tab",
       "intro": "The FAQ contains 6 questions whose answers expand when tapped. Questions cover the most frequent topics:",
-      "q1": "<strong>Do I need an account for everything?</strong> — No, public services (catalog, calculator, simulator, AI assistant, verification) are accessible without a session.",
-      "q2": "<strong>How do I change language?</strong> — ES/FR/EN selector in the header, at any time.",
-      "q3": "<strong>Can I pay in cash?</strong> — Yes, at the Treasury office. The request generates a reference that you present at the cash desk.",
-      "q4": "<strong>How long does processing take?</strong> — Variable depending on the procedure (from 24h for a verification to 15 days for a complex license). The time-frame is shown on each service record.",
-      "q5": "<strong>Is my data safe?</strong> — Yes, GDPR compliant. Encrypted in transit (HTTPS) and at rest. See <a href=\"58-legal.html\">legal page</a> and <a href=\"16-seguridad.html\" class=\"coming-soon\">security page</a>.",
-      "q6": "<strong>What happens if I lose my account?</strong> — Use \"Forgot password\" on the login screen. If you also lose access to the email, contact support."
+      "q1": "<strong>Do I need an account for everything?</strong>: No, public services (catalog, calculator, simulator, AI assistant, verification) are accessible without a session.",
+      "q2": "<strong>How do I change language?</strong>: ES/FR/EN selector in the header, at any time.",
+      "q3": "<strong>Can I pay in cash?</strong>: Yes, at the Treasury office. The request generates a reference that you present at the cash desk.",
+      "q4": "<strong>How long does processing take?</strong>: Variable depending on the procedure (from 24h for a verification to 15 days for a complex license). The time-frame is shown on each service record.",
+      "q5": "<strong>Is my data safe?</strong>: Yes, GDPR compliant. Encrypted in transit (HTTPS) and at rest. See <a href=\"58-legal.html\">legal page</a> and <a href=\"16-seguridad.html\" class=\"coming-soon\">security page</a>.",
+      "q6": "<strong>What happens if I lose my account?</strong>: Use \"Forgot password\" on the login screen. If you also lose access to the email, contact support."
     },
     "s3": {
-      "title": "3. \"Forms\" tab — official downloads",
+      "title": "3. \"Forms\" tab: official downloads",
       "intro": "The Forms tab gives access to the <strong>official fiscal forms in PDF</strong> that you can download, fill in and then upload to your request. List of available forms:",
-      "f1": "<strong>Withholding 3%, 5%, 10%</strong> — withholding tax forms for employers",
-      "f2": "<strong>Minimum tax</strong> — minimum IS tax declaration",
-      "f3": "<strong>IVA Forfaitaire / IVA Real</strong> — IVA declarations by regime",
-      "f4": "<strong>IRPF</strong> — annual income tax declaration",
-      "f5": "<strong>Other sectoral forms</strong> — oil, mining, agricultural",
+      "f1": "<strong>Withholding 3%, 5%, 10%</strong>: withholding tax forms for employers",
+      "f2": "<strong>Minimum tax</strong>: minimum IS tax declaration",
+      "f3": "<strong>IVA Forfaitaire / IVA Real</strong>: IVA declarations by regime",
+      "f4": "<strong>IRPF</strong>: annual income tax declaration",
+      "f5": "<strong>Other sectoral forms</strong>: oil, mining, agricultural",
       "fig1": {
         "alt": "Forms tab",
-        "caption": "\"Forms\" tab in Spanish version — list of downloadable PDFs grouped by declaration type."
+        "caption": "\"Forms\" tab in Spanish version: list of downloadable PDFs grouped by declaration type."
       },
       "info": "The forms are the <strong>official ones from the Ministry of Finance</strong>. If you fill them in on paper, scan them in good quality before uploading. The <a href=\"52-calculadora.html\">Tax calculator</a> helps you compute the amounts before filling in the form.",
       "success": "You now know the available public resources. If you have a question not covered by the FAQ, use the AI assistant or contact support once logged in."
@@ -1128,9 +1128,9 @@ window.__I18N__.en = {
     "next": "Next: Verify a receipt →"
   },
   "page57": {
-    "html_title": "Verify a receipt — Facil Manual",
+    "html_title": "Verify a receipt | Facil Manual",
     "title": "Verify the authenticity of a receipt",
-    "description": "Anyone can verify the authenticity of a receipt, a request or a commercial license issued by Facil — without an account. Verification works via QR code (scanned from the mobile app or from a PDF) or by reference number. Useful for field agents, suppliers and citizens who receive a document.",
+    "description": "Anyone can verify the authenticity of a receipt, a request or a commercial license issued by Facil: without an account. Verification works via QR code (scanned from the mobile app or from a PDF) or by reference number. Useful for field agents, suppliers and citizens who receive a document.",
     "no_capture": "<strong>This page combines text, ASCII diagrams and real screenshots</strong> of the verification system. The screenshots (section 4) show the 3 typical cases: valid receipt, verified request and errors. The technical description of the flow (section 2) uses an ASCII diagram to represent the exchange between frontend and backend.",
     "toc": {
       "s1": "1. How to access verification",
@@ -1146,18 +1146,18 @@ window.__I18N__.en = {
       "intro": "There are two ways to initiate a verification:",
       "qr": {
         "title": "A. Scan the QR code",
-        "body": "Every document generated by Facil (PDF receipt, request, certificate) carries a <strong>QR code</strong> in a corner. Scan this QR with your phone camera or with the Facil app — it opens the verification page directly with all the data pre-filled."
+        "body": "Every document generated by Facil (PDF receipt, request, certificate) carries a <strong>QR code</strong> in a corner. Scan this QR with your phone camera or with the Facil app: it opens the verification page directly with all the data pre-filled."
       },
       "url": {
         "title": "B. Enter the number manually",
         "body": "Go to <code>https://taxasge.emacsah.com/verify/{REFERENCE}</code> in your browser. The <code>{REFERENCE}</code> is the document number (example: <code>REC-2026-000013</code> for a receipt, <code>CON-2026-00001</code> for a Driving request). The system automatically detects the type and shows the corresponding information."
       },
-      "warning": "The verification URL includes a <strong>signed token</strong> (parameter <code>?t=...</code>) that proves authenticity. Without this token, verification fails — even if you know the exact reference. The token is generated automatically when Facil issues the document."
+      "warning": "The verification URL includes a <strong>signed token</strong> (parameter <code>?t=...</code>) that proves authenticity. Without this token, verification fails: even if you know the exact reference. The token is generated automatically when Facil issues the document."
     },
     "s2": {
       "title": "2. Verification flow",
       "intro": "Diagram of the flow from the scan to the server response:",
-      "diagram": "┌────────────────┐    Scans QR /                 ┌──────────────────┐\n│   USER         │   opens URL                    │  FACIL FRONTEND  │\n│ (Agent / pub.) ├──────────────────────────────► │  /verify/{ref}   │\n└────────────────┘                                └────────┬─────────┘\n                                                           │\n                                                           ▼\n                                              ┌────────────────────────┐\n                                              │  GET /api/v1/verify/   │\n                                              │  {ref}?t={token}       │\n                                              └────────┬───────────────┘\n                                                       │\n                                                       ▼\n                                            ┌─────────────────────────┐\n                                            │  VERIFICATION BACKEND   │\n                                            │                         │\n                                            │  1. Detect type from    │\n                                            │     the ref prefix:     │\n                                            │       REC- → receipt    │\n                                            │       CON-/PAS-/LIC- →  │\n                                            │           request       │\n                                            │       LIC- (only) →     │\n                                            │           license       │\n                                            │  2. Verify the signed   │\n                                            │     token (HMAC)        │\n                                            │  3. Load the document   │\n                                            │     from the DB         │\n                                            │  4. Return public data  │\n                                            │     (no sensitive       │\n                                            │     personal info)      │\n                                            └────────┬────────────────┘\n                                                     │\n                                                     ▼\n                                          ┌──────────────────────────┐\n                                          │   DISPLAYED RESULT       │\n                                          │                          │\n                                          │   ✅ Valid document      │\n                                          │   - Number               │\n                                          │   - Issue date           │\n                                          │   - Amount (if any)      │\n                                          │   - Issuing entity       │\n                                          │   - Current status       │\n                                          │                          │\n                                          │   ❌ Invalid document    │\n                                          │   - Wrong token          │\n                                          │   - Document revoked     │\n                                          │   - Reference not found  │\n                                          └──────────────────────────┘",
+      "diagram": "┌────────────────┐    Scans QR /                 ┌──────────────────┐\n│   USER         │   opens URL                    │  FACIL FRONTEND  │\n│ (Agent / pub.) ├──────────────────────────────► │  /verify/{ref}   │\n└────────────────┘                                └────────┬─────────┘\n                                                           │\n                                                           ▼\n                                              ┌────────────────────────┐\n                                              │  GET /api/v1/verify/   │\n                                              │  {ref}?t={token}       │\n                                              └────────┬───────────────┘\n                                                       │\n                                                       ▼\n                                            ┌─────────────────────────┐\n                                            │  VERIFICATION BACKEND   │\n                                            │                         │\n                                            │  1. Detect type from    │\n                                            │     the ref prefix:     │\n                                            │       REC- → receipt    │\n                                            │       CON-/PAS-/LIC- →  │\n                                            │           request       │\n                                            │       LIC- (only) →     │\n                                            │           license       │\n                                            │  2. Verify the signed   │\n                                            │     token (HMAC)        │\n                                            │  3. Load the document   │\n                                            │     from the DB         │\n                                            │  4. Return public data  │\n                                            │     (no sensitive       │\n                                            │     personal info)      │\n                                            └────────┬────────────────┘\n                                                     │\n                                                     ▼\n                                          ┌──────────────────────────┐\n                                          │   DISPLAYED RESULT       │\n                                          │                          │\n                                          │   ✅ Valid document      │\n                                          │, Number               │\n                                          │, Issue date           │\n                                          │, Amount (if any)      │\n                                          │, Issuing entity       │\n                                          │, Current status       │\n                                          │                          │\n                                          │   ❌ Invalid document    │\n                                          │, Wrong token          │\n                                          │, Document revoked     │\n                                          │, Reference not found  │\n                                          └──────────────────────────┘",
       "body": "The whole operation takes <strong>less than 200 ms</strong> under normal conditions. The verification page is optimized for mobiles with slow connections (CDN cache, compressed payload)."
     },
     "s3": {
@@ -1168,7 +1168,7 @@ window.__I18N__.en = {
         "col2": "Detail"
       },
       "v1": {
-        "title": "Variant 1 — Payment receipt (prefix REC-)",
+        "title": "Variant 1: Payment receipt (prefix REC-)",
         "field1": "Identifier",
         "field2": "Data shown",
         "detail2": "Number, date, time, amount XAF, payment method, issuing entity (Treasury), payer name (partial), associated procedure code, receipt status (valid / revoked).",
@@ -1178,7 +1178,7 @@ window.__I18N__.en = {
         "detail4": "An agent checks that a citizen has indeed paid before processing the next stage of their file."
       },
       "v2": {
-        "title": "Variant 2 — Request (prefixes CON-, PAS-, LIC-, etc.)",
+        "title": "Variant 2: Request (prefixes CON-, PAS-, LIC-, etc.)",
         "field1": "Identifier",
         "field2": "Data shown",
         "detail2": "Procedure type, request status (Draft, Submitted, In progress, Completed, Rejected), processing entity (DGT, CNEDOGE, Town hall…), creation date, scheduled appointment date and place (if applicable), amount paid (if applicable).",
@@ -1188,14 +1188,14 @@ window.__I18N__.en = {
         "detail4": "A citizen shares the QR of their request with their employer, bank, or a third party who needs to prove the existence of the official procedure."
       },
       "v3": {
-        "title": "Variant 3 — Active commercial license (prefix LIC- after final validation)",
+        "title": "Variant 3: Active commercial license (prefix LIC- after final validation)",
         "field1": "Identifier",
         "field2": "Data shown",
         "detail2": "Trade name of holder, company NIF, sector, tier (A1/B2/C1/D), validity (start date + expiry), pending obligations (outstanding amounts), last recorded inspection.",
         "field3": "Permissions",
         "detail3": "Full public access. Useful for field inspection agents (OMS) who verify the conformity of a business before inspection.",
         "field4": "Use case",
-        "detail4": "An OMS agent scans the QR stuck on the storefront during a field inspection — immediately checks the license's validity and any pending obligations."
+        "detail4": "An OMS agent scans the QR stuck on the storefront during a field inspection: immediately checks the license's validity and any pending obligations."
       }
     },
     "s_visual": {
@@ -1203,98 +1203,98 @@ window.__I18N__.en = {
       "intro": "This section shows <strong>real screenshots</strong> of the verification system as presented to the user after scanning a QR or opening the URL. Screenshots in Spanish version are prioritized; French versions are included as reference for francophone users.",
       "loading": {
         "title": "Loading state (verification in progress)",
-        "body": "Immediately after opening the verification URL, the system shows a blue <strong>spinner</strong> with the reference being verified. The operation typically takes less than 200 ms — this state is only visible if the connection is slow.",
+        "body": "Immediately after opening the verification URL, the system shows a blue <strong>spinner</strong> with the reference being verified. The operation typically takes less than 200 ms: this state is only visible if the connection is slow.",
         "fig": {
-          "alt": "Verification in progress — loading state",
-          "caption": "Loading state during verification of REC-2026-000002 — blue spinner with visible reference. (Screenshot in French version, identical behavior in Spanish)"
+          "alt": "Verification in progress: loading state",
+          "caption": "Loading state during verification of REC-2026-000002: blue spinner with visible reference. (Screenshot in French version, identical behavior in Spanish)"
         }
       },
       "recibo": {
-        "title": "Case 1 — Valid receipt",
+        "title": "Case 1: Valid receipt",
         "body": "When the receipt is authentic, the screen shows a green <strong>validation icon</strong> with the \"Valid Receipt\" badge and all payment details: number, date, amount in XAF, method, payer (partially anonymized), associated procedure code, issuing entity, request type and reference.",
         "fig1": {
           "alt": "Valid receipt upper view",
-          "caption": "Upper view — header with Facil logo, title \"Receipt Verification\", green \"Valid Receipt\" badge and first fields (Number, Date, Amount, Method, Payer, Code)."
+          "caption": "Upper view: header with Facil logo, title \"Receipt Verification\", green \"Valid Receipt\" badge and first fields (Number, Date, Amount, Method, Payer, Code)."
         },
         "fig2": {
           "alt": "Valid receipt details",
-          "caption": "Detail view — lower section with Issuing entity (DGT), Request type (issuance), Associated request reference (CON-2026-00001) and Treasury disclaimer."
+          "caption": "Detail view: lower section with Issuing entity (DGT), Request type (issuance), Associated request reference (CON-2026-00001) and Treasury disclaimer."
         }
       },
       "solicitud": {
-        "title": "Case 2 — Verified request",
+        "title": "Case 2: Verified request",
         "body": "When the reference is a request (PAS-, CON-, LIC-, etc.), the screen shows \"Request Verified\" with the procedure details: type, status (Submitted / In progress / Completed), processing entity, creation date, scheduled appointment (date + time + place) and amount paid.",
         "fig1": {
           "alt": "Verified request upper view",
-          "caption": "Upper view — \"Request Verification\" with green \"Request Verified\" badge, Reference (PAS-2026-00001), Procedure (Passport request), Status (Completed), Type (Renewal), Date, Entity (CNEDOGE_PASAPORTE)."
+          "caption": "Upper view: \"Request Verification\" with green \"Request Verified\" badge, Reference (PAS-2026-00001), Procedure (Passport request), Status (Completed), Type (Renewal), Date, Entity (CNEDOGE_PASAPORTE)."
         },
         "fig2": {
           "alt": "Verified request details",
-          "caption": "Detail view — Scheduled Appointment (Date 28/04/2026, Time 09:00, Location MOSTOLES) + Amount 7 500 XAF + Payment Status (Paid)."
+          "caption": "Detail view, Scheduled Appointment (Date 28/04/2026, Time 09:00, Location MOSTOLES) + Amount 7 500 XAF + Payment Status (Paid)."
         }
       },
       "errores": {
-        "title": "Case 3 — Invalid document (errors)",
+        "title": "Case 3: Invalid document (errors)",
         "body": "If the document does not exist, has been revoked, or the token is invalid, the screen shows a red/orange <strong>icon</strong> with a clear message and the reference entered. Two typical examples:",
         "fig1": {
           "alt": "Commercial license invalid",
-          "caption": "Non-existent commercial license case — \"Commercial License Verification\" with red error icon, orange \"License Invalid\" badge and reference (LIC-2026-2982F468) not found in the database."
+          "caption": "Non-existent commercial license case: \"Commercial License Verification\" with red error icon, orange \"License Invalid\" badge and reference (LIC-2026-2982F468) not found in the database."
         },
         "fig2": {
           "alt": "Invalid receipt (French version)",
-          "caption": "Non-existent receipt case — \"Verification du Reçu\" with red icon, \"Recu Non Valide\" badge, and bilingual message \"Recibo no encontrado / Receipt not found\". (Screenshot in French version)"
+          "caption": "Non-existent receipt case: \"Verification du Reçu\" with red icon, \"Recu Non Valide\" badge, and bilingual message \"Recibo no encontrado / Receipt not found\". (Screenshot in French version)"
         }
       },
-      "info": "The floating <strong>\"Facil Assistant\" button</strong> visible in all screenshots allows access to the public AI chatbot without leaving the verification page — useful if the verifier needs additional context about a procedure or error.",
+      "info": "The floating <strong>\"Facil Assistant\" button</strong> visible in all screenshots allows access to the public AI chatbot without leaving the verification page: useful if the verifier needs additional context about a procedure or error.",
       "fr": {
         "title": "French versions (reference)",
         "body": "For francophone users, the same screens in French version are available via the URL <code>/fr/verify/{ref}</code> or the ES/FR/EN selector in the header. The structure is identical:",
         "recu": {
-          "title": "Valid receipt — French version (\"Verification du Recu\")"
+          "title": "Valid receipt: French version (\"Verification du Recu\")"
         },
         "fig1": {
           "alt": "Reçu valide upper view FR",
-          "caption": "Upper view FR — full header (logo + title + sub-title \"Systeme de Verification des Paiements du Tresor Public\"), \"Recu Valide\" badge and first fields (Numero de Recu, Date de Paiement, Montant, Mode de Paiement, Payeur, Code de Procedure)."
+          "caption": "Upper view FR: full header (logo + title + sub-title \"Systeme de Verification des Paiements du Tresor Public\"), \"Recu Valide\" badge and first fields (Numero de Recu, Date de Paiement, Montant, Mode de Paiement, Payeur, Code de Procedure)."
         },
         "fig2": {
           "alt": "Reçu valide details FR",
-          "caption": "Detail view FR — lower section with Entité (DGT), Type de demande (expedicion), Reference de la demande (CON-2026-00001) and disclaimer \"Ce systeme de verification est fourni par la plateforme Facil pour authentifier les requetes\"."
+          "caption": "Detail view FR: lower section with Entité (DGT), Type de demande (expedicion), Reference de la demande (CON-2026-00001) and disclaimer \"Ce systeme de verification est fourni par la plateforme Facil pour authentifier les requetes\"."
         },
         "demande": {
-          "title": "Verified request — French version (\"Verification de la Demande\")"
+          "title": "Verified request: French version (\"Verification de la Demande\")"
         },
         "fig3": {
           "alt": "Demande Verifiée FR upper view",
-          "caption": "Upper view FR — \"Demande Verifiee\" badge, trilingual sub-title \"Solicitud verificada / Request verified\" and fields Reference (PAS-2026-00001), Procedure (Solicitud de Pasaporte), Statut (Completada), Type (Renovacion), Date (23/04/2026), Entité (CNEDOGE_PASAPORTE)."
+          "caption": "Upper view FR: \"Demande Verifiee\" badge, trilingual sub-title \"Solicitud verificada / Request verified\" and fields Reference (PAS-2026-00001), Procedure (Solicitud de Pasaporte), Statut (Completada), Type (Renovacion), Date (23/04/2026), Entité (CNEDOGE_PASAPORTE)."
         },
         "fig4": {
           "alt": "Demande Verifiée FR details",
-          "caption": "Detail view FR — Rendez-vous Programme (Date 28/04/2026, Heure 09:00, Lieu MOSTOLES) + Montant 7 500 XAF + Statut du paiement (Paye)."
+          "caption": "Detail view FR, Rendez-vous Programme (Date 28/04/2026, Heure 09:00, Lieu MOSTOLES) + Montant 7 500 XAF + Statut du paiement (Paye)."
         }
       }
     },
     "s4": {
       "title": "5. Concrete examples (JSON)",
       "ex1": {
-        "title": "Example 1 — Public verification of a receipt",
+        "title": "Example 1: Public verification of a receipt",
         "code": "URL : https://taxasge.emacsah.com/verify/REC-2026-000013?t=eyJhbGc...\nGET → 200 OK\nResponse:\n{\n  \"type\": \"receipt\",\n  \"number\": \"REC-2026-000013\",\n  \"date\": \"2026-04-19T15:07:00\",\n  \"amount_xaf\": 25000,\n  \"method\": \"Cash\",\n  \"payer_partial\": \"libre G***\",\n  \"procedure_ref\": \"CON-2026-00001\",\n  \"entity\": \"Treasury Malabo II\",\n  \"status\": \"valid\"\n}"
       },
       "ex2": {
-        "title": "Example 2 — Verification of a Driving request",
+        "title": "Example 2: Verification of a Driving request",
         "code": "URL : https://taxasge.emacsah.com/es/verify/CON-2026-00001?t=...\nGET → 200 OK\nResponse:\n{\n  \"type\": \"request\",\n  \"subtype\": \"conducir_renovacion\",\n  \"number\": \"CON-2026-00001\",\n  \"status\": \"Completed\",\n  \"entity\": \"DGT\",\n  \"issuance_type\": \"RENEWAL\",\n  \"appointment\": {\n    \"date\": \"2026-04-28\",\n    \"time\": \"09:00\",\n    \"office\": \"MALABO II\"\n  },\n  \"amount_paid_xaf\": 25000\n}"
       },
       "ex3": {
-        "title": "Example 3 — Invalid token",
+        "title": "Example 3: Invalid token",
         "code": "URL : https://taxasge.emacsah.com/verify/REC-2026-000013  ← no token\nGET → 403 Forbidden\nResponse: { \"error\": \"Token required for public access\" }"
       }
     },
     "s5": {
       "title": "6. Security and signature",
-      "sec1": "<strong>HMAC-SHA256 token</strong> — the <code>?t=...</code> parameter is an HMAC signature of the identifier. Without the Treasury key, it is impossible to forge.",
-      "sec2": "<strong>No default expiry</strong> — tokens are valid as long as the document exists. For sensitive documents (receipts), a token can be revoked by an agent.",
-      "sec3": "<strong>Protected sensitive data</strong> — the full DIP, phone, postal address are NEVER returned in public verification. Only data visible on the original PDF document is shown.",
-      "sec4": "<strong>Audit log</strong> — all verifications are recorded (IP, date, reference). Useful for detecting fraud (mass scanning).",
-      "sec5": "<strong>Rate limiting</strong> — maximum 60 verifications / minute / IP to prevent abuse."
+      "sec1": "<strong>HMAC-SHA256 token</strong>: the <code>?t=...</code> parameter is an HMAC signature of the identifier. Without the Treasury key, it is impossible to forge.",
+      "sec2": "<strong>No default expiry</strong>: tokens are valid as long as the document exists. For sensitive documents (receipts), a token can be revoked by an agent.",
+      "sec3": "<strong>Protected sensitive data</strong>: the full DIP, phone, postal address are NEVER returned in public verification. Only data visible on the original PDF document is shown.",
+      "sec4": "<strong>Audit log</strong>: all verifications are recorded (IP, date, reference). Useful for detecting fraud (mass scanning).",
+      "sec5": "<strong>Rate limiting</strong>: maximum 60 verifications / minute / IP to prevent abuse."
     },
     "s6": {
       "title": "7. Possible error messages",
@@ -1323,13 +1323,13 @@ window.__I18N__.en = {
         "cause": "Rate limit (60/min/IP) exceeded",
         "action": "Wait 1 minute and try again. If it persists, contact support."
       },
-      "success": "Public verification is one of Facil's most critical functions — it lets the administration guarantee document authenticity without requiring an account. Public agents have advanced verification functions documented on the page <a href=\"68-funciones-verify-agente.html\" class=\"coming-soon\">Verification functions (agents)</a>."
+      "success": "Public verification is one of Facil's most critical functions: it lets the administration guarantee document authenticity without requiring an account. Public agents have advanced verification functions documented on the page <a href=\"68-funciones-verify-agente.html\" class=\"coming-soon\">Verification functions (agents)</a>."
     },
     "prev": "← Previous: Guide",
     "next": "Next: Legal information →"
   },
   "page58": {
-    "html_title": "Legal information — Facil Manual",
+    "html_title": "Legal information | Facil Manual",
     "title": "Legal information",
     "description": "Summary of the terms of use, the GDPR privacy policy, cookie management and account-deletion procedure for Facil. This page refers to the full official texts available in the application.",
     "disclaimer": "<strong>This page is a summary of the manual</strong>. The official legal texts are available in the application under \"Settings → Legal information\" (Terms, Privacy, Cookies, Account deletion) and prevail in case of divergence.",
@@ -1432,7 +1432,7 @@ window.__I18N__.en = {
     "next": "Next: Create account →"
   },
   "page11": {
-    "html_title": "Create account — Facil Manual",
+    "html_title": "Create account | Facil Manual",
     "title": "Create your Facil account",
     "description": "To complete administrative procedures in Facil (submit a request, pay a fee, download a receipt) you need a personal account. Creation is free, online, and takes 3-5 minutes.",
     "next": "Next: Sign in →",
@@ -1447,7 +1447,7 @@ window.__I18N__.en = {
     },
     "s1": {
       "title": "1. Choose the account type",
-      "intro": "When starting the registration, you must choose between 2 account types — your choice determines the fields to fill in and the services available after sign-in:",
+      "intro": "When starting the registration, you must choose between 2 account types, your choice determines the fields to fill in and the services available after sign-in:",
       "table": {
         "col1": "Type",
         "col2": "For whom",
@@ -1465,7 +1465,7 @@ window.__I18N__.en = {
       },
       "fig1": {
         "alt": "Registration screen with account-type selector",
-        "caption": "Web registration screen — \"Account type\" selector (Citizen selected by default / Company) followed by First name, Last name, Email, Phone, Password fields, and \"Create an account\" CTA."
+        "caption": "Web registration screen: \"Account type\" selector (Citizen selected by default / Company) followed by First name, Last name, Email, Phone, Password fields, and \"Create an account\" CTA."
       },
       "info": "If you manage several companies, start by creating your personal account (Citizen type) and then add the companies via <a href=\"42-gestion-empresas.html\" class=\"coming-soon\">Manage companies</a>. This lets you switch between your different roles from the same sign-in."
     },
@@ -1474,19 +1474,19 @@ window.__I18N__.en = {
       "intro": "Fields vary depending on the account type chosen:",
       "citizen": {
         "title": "Citizen account",
-        "f1": "<strong>First and last names</strong> — exactly as they appear on your DIP/NIE (accents, capitals)",
-        "f2": "<strong>Email address</strong> — a personal email you have access to (not a disabled one, not a temporary email)",
-        "f3": "<strong>Phone</strong> — mobile number with international prefix (+240 for Equatorial Guinea)"
+        "f1": "<strong>First and last names</strong>: exactly as they appear on your DIP/NIE (accents, capitals)",
+        "f2": "<strong>Email address</strong>: a personal email you have access to (not a disabled one, not a temporary email)",
+        "f3": "<strong>Phone</strong>: mobile number with international prefix (+240 for Equatorial Guinea)"
       },
       "business": {
         "title": "Company account",
-        "f1": "<strong>Company NIF</strong> — unique Tax Identification Number, exactly as it appears on the registration certificate",
-        "f2": "<strong>Trade name</strong> — official registered name",
-        "f3": "<strong>Legal representative details</strong> — name, DIP/NIE, professional email, phone"
+        "f1": "<strong>Company NIF</strong>: unique Tax Identification Number, exactly as it appears on the registration certificate",
+        "f2": "<strong>Trade name</strong>: official registered name",
+        "f3": "<strong>Legal representative details</strong>: name, DIP/NIE, professional email, phone"
       },
       "fig1": {
         "alt": "Mobile registration screen step 1/2",
-        "caption": "Mobile screen — step 1/2 \"Create your Facil account\" with the email field and the \"Send code\" verification button."
+        "caption": "Mobile screen: step 1/2 \"Create your Facil account\" with the email field and the \"Send code\" verification button."
       }
     },
     "s3": {
@@ -1562,7 +1562,7 @@ window.__I18N__.en = {
     }
   },
   "page12": {
-    "html_title": "Sign in — Facil Manual",
+    "html_title": "Sign in | Facil Manual",
     "title": "Sign in to Facil",
     "description": "Access your personal account with your email and password. If you have 2FA authentication enabled, you must also enter a TOTP code. The mobile app additionally offers biometric access (fingerprint or facial recognition).",
     "next": "Next: Recover password →",
@@ -1581,11 +1581,11 @@ window.__I18N__.en = {
       "intro": "From the welcome screen, tap the <strong>\"Sign in\"</strong> button (blue, at the bottom). In the Web version, you can also use the direct URL <code>https://taxasge.emacsah.com/login</code>.",
       "fig1": {
         "alt": "Mobile login screen in Spanish",
-        "caption": "Mobile sign-in screen (Spanish version) — Facil logo, message \"Welcome back\", email + password fields, \"Forgot your password?\" link."
+        "caption": "Mobile sign-in screen (Spanish version): Facil logo, message \"Welcome back\", email + password fields, \"Forgot your password?\" link."
       },
       "fig2": {
         "alt": "Web login screen, empty state",
-        "caption": "Web sign-in screen — \"Sign In\" tab active, empty fields with placeholders <code>your@email.com</code>, public header accessible (Services, Licenses, Calculator...)."
+        "caption": "Web sign-in screen: \"Sign In\" tab active, empty fields with placeholders <code>your@email.com</code>, public header accessible (Services, Licenses, Calculator...)."
       }
     },
     "s2": {
@@ -1595,9 +1595,9 @@ window.__I18N__.en = {
       "step3": "Click <strong>\"Sign in\"</strong>.",
       "fig1": {
         "alt": "Web login screen with pre-filled email",
-        "caption": "Web example with email pre-filled by the browser (autocomplete feature) — saves time when signing in again."
+        "caption": "Web example with email pre-filled by the browser (autocomplete feature): saves time when signing in again."
       },
-      "warning": "After <strong>5 failed attempts</strong>, your account is <strong>locked for 15 minutes</strong> for security. After <strong>10 failed attempts in 24h</strong>, you receive an alert email and a longer lock (1h). If you receive this alert without trying to sign in, someone is trying to access your account — change your password immediately."
+      "warning": "After <strong>5 failed attempts</strong>, your account is <strong>locked for 15 minutes</strong> for security. After <strong>10 failed attempts in 24h</strong>, you receive an alert email and a longer lock (1h). If you receive this alert without trying to sign in, someone is trying to access your account: change your password immediately."
     },
     "s3": {
       "title": "3. 2FA code (if enabled)",
@@ -1607,24 +1607,24 @@ window.__I18N__.en = {
     "s4": {
       "title": "4. Biometric access (mobile only)",
       "intro": "After signing in for the first time on the mobile app, Facil suggests you enable <strong>biometric unlock</strong> (fingerprint or facial recognition depending on your phone).",
-      "body": "Once enabled, future sign-ins are done with a simple biometric gesture — no need to retype your email, password, or 2FA code. Biometrics stay local to your phone (the data never leaves the device), compliant with iOS Secure Enclave / Android StrongBox security standards.",
+      "body": "Once enabled, future sign-ins are done with a simple biometric gesture: no need to retype your email, password, or 2FA code. Biometrics stay local to your phone (the data never leaves the device), compliant with iOS Secure Enclave / Android StrongBox security standards.",
       "info": "Biometrics can be disabled at any time from <a href=\"16-seguridad.html\">Security</a>. In case of failure (dirty fingerprint, glasses disturbing Face ID), you can always fall back to classic email + password sign-in."
     },
     "s5": {
       "title": "5. Remember the session",
-      "intro": "The <strong>\"Remember me\"</strong> option (visible below the password field) keeps you signed in for <strong>30 days</strong> on this device, even after closing the browser or app. Useful on your personal phone — not recommended on a public or shared computer.",
+      "intro": "The <strong>\"Remember me\"</strong> option (visible below the password field) keeps you signed in for <strong>30 days</strong> on this device, even after closing the browser or app. Useful on your personal phone: not recommended on a public or shared computer.",
       "body": "If you do not check it, your session expires when you close the browser (web) or after 30 minutes of inactivity (mobile), for security."
     },
     "s_valid": {
       "title": "6. Real-time field validation",
-      "intro": "The app validates your inputs <strong>in real time</strong> as you type — no need to click \"Sign in\" to see errors. Useful to catch typos before submitting the form.",
+      "intro": "The app validates your inputs <strong>in real time</strong> as you type: no need to click \"Sign in\" to see errors. Useful to catch typos before submitting the form.",
       "email": {
         "title": "Email format validation",
         "body": "If you enter a malformed email (e.g., \"yy\" without <code>@</code>, missing domain), the field is outlined in <strong>red</strong> and the message \"Invalid email address\" appears below. The password is outlined in <strong>green</strong> if filled correctly, so you can see at a glance which field needs correcting."
       },
       "fig1": {
         "alt": "Invalid email validation",
-        "caption": "Mobile screen — email field outlined in red with message \"Invalid email address\" (example input \"yy\"). Password field outlined in green because correctly filled. Keyboard open. (Capture in English version, identical behavior in Spanish.)"
+        "caption": "Mobile screen: email field outlined in red with message \"Invalid email address\" (example input \"yy\"). Password field outlined in green because correctly filled. Keyboard open. (Capture in English version, identical behavior in Spanish.)"
       },
       "form": {
         "title": "Fully valid form",
@@ -1634,7 +1634,7 @@ window.__I18N__.en = {
         "alt": "Complete login form",
         "caption": "Full mobile screen with both fields filled in, \"Sign In\" button active in green, \"Forgot your password?\" link and \"Don't have an account? Create Account\" CTA at the bottom. (Capture in English version.)"
       },
-      "tip": "The eye icon in the password field lets you show/hide the password — useful if in doubt about what you typed before submitting."
+      "tip": "The eye icon in the password field lets you show/hide the password: useful if in doubt about what you typed before submitting."
     },
     "s6": {
       "title": "7. Common issues",
@@ -1656,13 +1656,13 @@ window.__I18N__.en = {
       },
       "r4": {
         "c1": "No alert email received",
-        "c2": "Check spam. The registered email may be outdated — contact support."
+        "c2": "Check spam. The registered email may be outdated: contact support."
       },
       "success": "You are signed in. You can now access your main dashboard and complete your procedures."
     }
   },
   "page13": {
-    "html_title": "Recover password — Facil Manual",
+    "html_title": "Recover password | Facil Manual",
     "title": "Recover your password",
     "description": "If you forgot your password, you do not need to create a new account. The recovery procedure restores your access in under 5 minutes via a secure link sent to your email.",
     "next": "Next: 2FA authentication →",
@@ -1684,19 +1684,19 @@ window.__I18N__.en = {
       "step4": "Click <strong>\"Send the link\"</strong>.",
       "step5": "A confirmation message appears: \"If an account exists with this email, you will receive a link in a few minutes\". For security, the system does not reveal whether the email is actually registered.",
       "web": {
-        "title": "Web version — \"Forgot your password?\"",
+        "title": "Web version: \"Forgot your password?\"",
         "body": "In the Web version, the direct URL is <code>https://taxasge.emacsah.com/es/auth/forgot-password</code>. The screen shows the title \"Forgot your password?\" with the \"Reset password\" card, an email field + <strong>\"Send reset link\"</strong> button, and a \"← Back to sign in\" link.",
         "fig": {
           "alt": "Web page Forgot your password?",
-          "caption": "Web page \"Forgot your password?\" (URL <code>taxasge.emacsah.com/es/auth/forgot-password</code>) — header with navigation menu, center card with email field + green \"Send reset link\" button + \"Back to sign in\" link."
+          "caption": "Web page \"Forgot your password?\" (URL <code>taxasge.emacsah.com/es/auth/forgot-password</code>): header with navigation menu, center card with email field + green \"Send reset link\" button + \"Back to sign in\" link."
         }
       },
       "mobile": {
-        "title": "Mobile version — \"Reset password\"",
+        "title": "Mobile version: \"Reset password\"",
         "body": "In the mobile app, a simple screen shows the lock-with-refresh-arrow icon, the title <strong>\"Reset password\"</strong>, a brief explanation, the email field + green <strong>\"Send reset link\"</strong> button. \"← Back\" button at the top left to return to the sign-in screen.",
         "fig": {
           "alt": "Mobile reset password screen",
-          "caption": "Mobile screen \"Reset password\" — green lock+arrow icon, centered title, instruction \"Enter your email address and we'll send you a link to reset your password\", pre-filled email field + green \"Send reset link\" button at the bottom. (Capture in English version.)"
+          "caption": "Mobile screen \"Reset password\": green lock+arrow icon, centered title, instruction \"Enter your email address and we'll send you a link to reset your password\", pre-filled email field + green \"Send reset link\" button at the bottom. (Capture in English version.)"
         }
       }
     },
@@ -1717,13 +1717,13 @@ window.__I18N__.en = {
         "body": "After tapping \"Send reset link\" on mobile, a confirmation screen appears with a validated email icon, title <strong>\"Reset password\"</strong>, message \"If your email is registered, you'll receive a link to reset your password\", a <strong>\"Resend code\"</strong> link (reusable after 30 seconds) and a <strong>\"Back to sign in\"</strong> button.",
         "fig": {
           "alt": "Mobile send-confirmation screen",
-          "caption": "Mobile confirmation screen — green verified-email icon, title, info message, \"Resend code\" link and green \"Back to sign in\" button. (Capture in English version.)"
+          "caption": "Mobile confirmation screen: green verified-email icon, title, info message, \"Resend code\" link and green \"Back to sign in\" button. (Capture in English version.)"
         }
       }
     },
     "s4": {
       "title": "4. Set a new password",
-      "step1": "Click the link in the email — it opens the <code>/reset/{token}</code> page in your browser.",
+      "step1": "Click the link in the email: it opens the <code>/reset/{token}</code> page in your browser.",
       "step2": "Enter your <strong>new password</strong> (same rules as in <a href=\"11-crear-cuenta.html\">account creation</a>: min. 8 characters, uppercase, digit).",
       "step3": "Confirm it in the second field.",
       "step4": "Click <strong>\"Save the new password\"</strong>.",
@@ -1740,7 +1740,7 @@ window.__I18N__.en = {
     "s6": {
       "title": "6. If you no longer have access to the registered email",
       "intro": "The standard procedure requires access to the email. If you have lost it (closed account, deactivated work email, etc.), <strong>contact Facil support directly</strong>:",
-      "step1": "Send an email to <code>facilege26@gmail.com</code> with the subject \"Account recovery - lost email\".",
+      "step1": "Send an email to <code>facilege26@gmail.com</code> with the subject \"Account recovery: lost email\".",
       "step2": "Attach a <strong>copy of your DIP/NIE</strong> (clear photo, front and back).",
       "step3": "Provide your <strong>new email</strong> to associate with the account.",
       "step4": "The support team verifies your identity and replies within <strong>48-72 business hours</strong>.",
@@ -1748,9 +1748,9 @@ window.__I18N__.en = {
     }
   },
   "page14": {
-    "html_title": "2FA authentication — Facil Manual",
+    "html_title": "2FA authentication | Facil Manual",
     "title": "Two-factor authentication (2FA)",
-    "description": "TOTP-based two-factor authentication (2FA) is the strongest protection against account theft. Enabling it adds a 6-digit code generated by an authenticator app each time you sign in — even if someone obtains your password, they cannot get in without your phone.",
+    "description": "TOTP-based two-factor authentication (2FA) is the strongest protection against account theft. Enabling it adds a 6-digit code generated by an authenticator app each time you sign in: even if someone obtains your password, they cannot get in without your phone.",
     "next": "Next: Your profile →",
     "prev": "← Previous: Recover password",
     "toc": {
@@ -1765,7 +1765,7 @@ window.__I18N__.en = {
       "title": "1. Why enable 2FA?",
       "intro": "2FA protects your account even if your password is compromised (leak, phishing, brute-force attack). Concrete figures:",
       "f1": "Without 2FA, an account with a leaked password is compromised in <strong>under 24 hours</strong> on average.",
-      "f2": "With 2FA, the attacker would also need your phone — remote risk is near zero.",
+      "f2": "With 2FA, the attacker would also need your phone: remote risk is near zero.",
       "f3": "2FA is <strong>mandatory</strong> for public agents and administrators. <strong>Strongly recommended</strong> for everyone."
     },
     "s2": {
@@ -1789,7 +1789,7 @@ window.__I18N__.en = {
           "c3": "Integrated with your password manager (auto-fills codes)"
         }
       },
-      "info": "<strong>Avoid SMS for 2FA</strong> — they can be intercepted (SIM swap attacks). TOTP works offline, does not depend on the mobile network, and is much more secure."
+      "info": "<strong>Avoid SMS for 2FA</strong>: they can be intercepted (SIM swap attacks). TOTP works offline, does not depend on the mobile network, and is much more secure."
     },
     "s3": {
       "title": "3. Enable 2FA step by step",
@@ -1802,7 +1802,7 @@ window.__I18N__.en = {
       "step7": "After validation, you receive <strong>10 single-use backup codes</strong> (section 4).",
       "fig1": {
         "alt": "2FA activation modal with QR code",
-        "caption": "2FA activation modal — Screen with QR code (center) + manual alphanumeric code (example: <code>NC7BEZNWYTNDF53VQURQ2LA6MLYZGHPB</code>) + list of recommended apps (Google/Authy/Microsoft) + \"J'ai scanné le QR code\" button (captured in French version)."
+        "caption": "2FA activation modal, Screen with QR code (center) + manual alphanumeric code (example: <code>NC7BEZNWYTNDF53VQURQ2LA6MLYZGHPB</code>) + list of recommended apps (Google/Authy/Microsoft) + \"J'ai scanné le QR code\" button (captured in French version)."
       }
     },
     "s4": {
@@ -1817,9 +1817,9 @@ window.__I18N__.en = {
       },
       "uso": {
         "title": "How to use them",
-        "body": "On the 2FA sign-in screen, click the <strong>\"Use a backup code\"</strong> link instead of entering the TOTP code. Enter one of the 10 codes. After use, that code becomes invalid — 9 remain. If you use them all, you must regenerate new codes from Settings → Security."
+        "body": "On the 2FA sign-in screen, click the <strong>\"Use a backup code\"</strong> link instead of entering the TOTP code. Enter one of the 10 codes. After use, that code becomes invalid: 9 remain. If you use them all, you must regenerate new codes from Settings → Security."
       },
-      "danger": "If you lose your phone <strong>AND</strong> your backup codes, you must contact <a href=\"29-soporte-web.html\" class=\"coming-soon\">support</a> with proof of identity (DIP/NIE) — handling time is 5-10 business days. This is the worst possible situation — always keep your backup codes."
+      "danger": "If you lose your phone <strong>AND</strong> your backup codes, you must contact <a href=\"29-soporte-web.html\" class=\"coming-soon\">support</a> with proof of identity (DIP/NIE): handling time is 5-10 business days. This is the worst possible situation: always keep your backup codes."
     },
     "s5": {
       "title": "5. Daily use with 2FA enabled",
@@ -1837,12 +1837,12 @@ window.__I18N__.en = {
       "step2": "Click the 2FA toggle to disable it.",
       "step3": "Confirm with your password + a valid TOTP code (or a backup code).",
       "step4": "2FA is disabled. Your account is now protected only by the password.",
-      "warning": "You will receive a confirmation email. If it was not you who disabled it, your account is compromised — change your password immediately and re-enable 2FA.",
-      "success": "2FA is the best protection you can enable in under 5 minutes. If you have not done it yet, do it now — your account will thank you."
+      "warning": "You will receive a confirmation email. If it was not you who disabled it, your account is compromised: change your password immediately and re-enable 2FA.",
+      "success": "2FA is the best protection you can enable in under 5 minutes. If you have not done it yet, do it now: your account will thank you."
     }
   },
   "page15": {
-    "html_title": "Your profile — Facil Manual",
+    "html_title": "Your profile | Facil Manual",
     "title": "Your personal profile",
     "description": "The profile brings together all your personal data in Facil, organized into 4 tabs: personal information, account information, notification preferences, and civil servant verification (if applicable). Access it from the side menu \"Profile\".",
     "next": "Next: Security →",
@@ -1858,15 +1858,15 @@ window.__I18N__.en = {
       "intro": "Default tab when you open your profile. Contains the personal data declared at account creation. Click <strong>\"Edit\"</strong> at the bottom to enter edit mode.",
       "editable": {
         "title": "Editable fields",
-        "f1": "<strong>First and last names</strong> — fix spelling errors",
-        "f2": "<strong>Email</strong> — requires a new email verification",
-        "f3": "<strong>Phone</strong> — requires SMS verification",
-        "f4": "<strong>Document type and number</strong> (DIP/NIE) — warning: if you make a mistake here, most of your future requests will be rejected",
-        "f5": "<strong>Postal address and city</strong> — useful for physical mailings (cards, certificates)"
+        "f1": "<strong>First and last names</strong>: fix spelling errors",
+        "f2": "<strong>Email</strong>: requires a new email verification",
+        "f3": "<strong>Phone</strong>: requires SMS verification",
+        "f4": "<strong>Document type and number</strong> (DIP/NIE), warning: if you make a mistake here, most of your future requests will be rejected",
+        "f5": "<strong>Postal address and city</strong>: useful for physical mailings (cards, certificates)"
       },
       "fig1": {
         "alt": "Personal information tab",
-        "caption": "\"Personal information\" tab — First name, Last name, Email (verified), Phone, Document type+number, Address, City fields. \"Edit\" button at bottom right."
+        "caption": "\"Personal information\" tab: First name, Last name, Email (verified), Phone, Document type+number, Address, City fields. \"Edit\" button at bottom right."
       },
       "warning": "If you change the <strong>first name, last name, or DIP number</strong>, active requests may be rejected because the OCR data of the uploaded documents no longer matches. Better to finish ongoing requests before changing these fields."
     },
@@ -1881,7 +1881,7 @@ window.__I18N__.en = {
       "f6": "<strong>\"Security settings\" link</strong> to the <a href=\"16-seguridad.html\">Security</a> page",
       "fig1": {
         "alt": "Account information tab",
-        "caption": "\"Account information\" tab — Role=Citizen, Status=Active, dates, 2FA Disabled, last sign-in, \"Security settings\" link."
+        "caption": "\"Account information\" tab: Role=Citizen, Status=Active, dates, 2FA Disabled, last sign-in, \"Security settings\" link."
       }
     },
     "s3": {
@@ -1893,13 +1893,13 @@ window.__I18N__.en = {
       },
       "canales": {
         "title": "Notification channels",
-        "f1": "<strong>Email</strong> (on by default) — status updates, deadline alerts, PDF receipts",
-        "f2": "<strong>Push notifications</strong> (on by default, mobile only) — instant alerts",
-        "f3": "<strong>SMS</strong> (off by default) — useful without internet, but costs the operator"
+        "f1": "<strong>Email</strong> (on by default): status updates, deadline alerts, PDF receipts",
+        "f2": "<strong>Push notifications</strong> (on by default, mobile only): instant alerts",
+        "f3": "<strong>SMS</strong> (off by default): useful without internet, but costs the operator"
       },
       "fig1": {
         "alt": "Notifications tab",
-        "caption": "\"Notifications\" tab — language selector (FR selected in this example), 3 toggles (Email ON, Push ON, SMS OFF), \"Save preferences\" button."
+        "caption": "\"Notifications\" tab: language selector (FR selected in this example), 3 toggles (Email ON, Push ON, SMS OFF), \"Save preferences\" button."
       },
       "info": "Some notifications are <strong>mandatory</strong> and cannot be disabled: security alerts (password change, suspicious sign-in, 2FA activation), payment validations. Only marketing and promotional notifications are optional."
     },
@@ -1912,18 +1912,18 @@ window.__I18N__.en = {
         "step2": "Attach a <strong>copy of the civil servant card</strong> (front and back photo).",
         "step3": "You have <strong>30 minutes</strong> to complete the form after starting it (timer visible).",
         "step4": "Click <strong>\"Continue\"</strong>.",
-        "step5": "The Public Service team verifies your ID in their central database — handling time is <strong>2-5 business days</strong>.",
+        "step5": "The Public Service team verifies your ID in their central database: handling time is <strong>2-5 business days</strong>.",
         "step6": "You will receive a notification when the verification is validated (or rejected with a reason)."
       },
       "fig1": {
         "alt": "Civil servant verification tab",
-        "caption": "\"Civil servant verification\" tab — \"ID Number\" field (e.g., FP-12345), notice \"You have 30 minutes to complete\" with timer icon, \"Continue\" button (disabled until the field is filled)."
+        "caption": "\"Civil servant verification\" tab: \"ID Number\" field (e.g., FP-12345), notice \"You have 30 minutes to complete\" with timer icon, \"Continue\" button (disabled until the field is filled)."
       },
       "success": "After validation, your role updates to <strong>Civil servant</strong> and the matching discounts and procedures unlock on your next procedure."
     }
   },
   "page16": {
-    "html_title": "Security — Facil Manual",
+    "html_title": "Security | Facil Manual",
     "title": "Configure your account security",
     "description": "The Security page groups all options that protect your account: password, 2FA, active sessions, GDPR export. The mobile version adds biometrics and local app lock. Access: Settings → Security.",
     "next": "Next: Delete account →",
@@ -1932,7 +1932,7 @@ window.__I18N__.en = {
       "s1": "1. Change the password",
       "s2": "2. 2FA authentication",
       "s3": "3. Biometrics (mobile only)",
-      "s4": "4. App lock — local lock (mobile only)",
+      "s4": "4. App lock: local lock (mobile only)",
       "s5": "5. Active sessions",
       "s6": "6. Export my data (GDPR)"
     },
@@ -1942,10 +1942,10 @@ window.__I18N__.en = {
       "step1": "<strong>Current password</strong> (security requirement)",
       "step2": "<strong>New password</strong> (same rules as at creation: 8+ chars, uppercase, digit)",
       "step3": "<strong>New password confirmation</strong>",
-      "step4": "Click <strong>\"Change the password\"</strong>. All your active sessions (web + mobile) close automatically — you will need to sign in again on every device.",
+      "step4": "Click <strong>\"Change the password\"</strong>. All your active sessions (web + mobile) close automatically: you will need to sign in again on every device.",
       "fig1": {
         "alt": "Security settings page",
-        "caption": "\"Security settings\" page — 2 main cards: Password (3 fields + \"Change the password\" button) and 2FA authentication (OFF/ON toggle)."
+        "caption": "\"Security settings\" page, 2 main cards: Password (3 fields + \"Change the password\" button) and 2FA authentication (OFF/ON toggle)."
       }
     },
     "s2": {
@@ -1960,18 +1960,18 @@ window.__I18N__.en = {
       "title": "3. Biometrics (mobile only)",
       "intro": "In the mobile app, you can enable unlock by <strong>fingerprint</strong> (Touch ID, Android fingerprint) or <strong>facial recognition</strong> (Face ID, Android recognition). After enabling:",
       "f1": "Future sign-ins are done with a simple biometric gesture (no email + password + 2FA)",
-      "f2": "Biometric data <strong>never leaves your phone</strong> — it uses the secure chips iOS Secure Enclave / Android StrongBox",
+      "f2": "Biometric data <strong>never leaves your phone</strong>: it uses the secure chips iOS Secure Enclave / Android StrongBox",
       "f3": "In case of failure (dirty fingerprint, glasses disturbing Face ID), you can always fall back to classic sign-in",
       "f4": "After <strong>5 consecutive failures</strong>, biometrics are temporarily disabled and the password is requested",
-      "info": "If you lend your phone to someone whose fingerprint or face is registered on the device, that person can sign in to your Facil account. Be careful with shared phones — disable biometrics in that case."
+      "info": "If you lend your phone to someone whose fingerprint or face is registered on the device, that person can sign in to your Facil account. Be careful with shared phones: disable biometrics in that case."
     },
     "s4": {
-      "title": "4. App lock — local lock (mobile only)",
+      "title": "4. App lock: local lock (mobile only)",
       "intro": "App Lock adds an extra layer <strong>when opening the mobile app</strong> (even without signing out). Useful if you lend your phone or leave it unlocked.",
       "f1": "<strong>Local 4-6 digit PIN</strong> to enter when opening the app",
       "f2": "<strong>Or biometrics</strong> if enabled (faster)",
       "f3": "<strong>Configurable timeout</strong>: apply the lock after 0 seconds / 30 seconds / 1 minute / 5 minutes / when the screen turns off",
-      "f4": "App Lock <strong>does not replace Facil sign-in</strong> — it is only local to the phone"
+      "f4": "App Lock <strong>does not replace Facil sign-in</strong>: it is only local to the phone"
     },
     "s5": {
       "title": "5. Active sessions",
@@ -1980,21 +1980,21 @@ window.__I18N__.en = {
       "f2": "<strong>Approximate location</strong> (city, based on IP)",
       "f3": "<strong>Last activity</strong> (5 min ago, 2 hours ago, 3 days ago, etc.)",
       "f4": "<strong>\"Close this session\" button</strong> to remotely sign out this device",
-      "f5": "<strong>\"Close all sessions\" button</strong>, useful if you lose your phone — signs out everything, including your current session",
-      "warning": "If you see an <strong>unknown</strong> session (unusual device type, distant city, suspicious date) — your account is compromised. Close this session immediately, change your password, and enable 2FA if not already done."
+      "f5": "<strong>\"Close all sessions\" button</strong>, useful if you lose your phone: signs out everything, including your current session",
+      "warning": "If you see an <strong>unknown</strong> session (unusual device type, distant city, suspicious date): your account is compromised. Close this session immediately, change your password, and enable 2FA if not already done."
     },
     "s6": {
       "title": "6. Export my data (GDPR)",
       "intro": "In line with GDPR, you can export all your personal data at any time. Click <strong>\"Export my data\"</strong> and choose the format:",
-      "f1": "<strong>JSON</strong> — technical format, complete, importable into other tools",
-      "f2": "<strong>PDF</strong> — human-readable format, suitable as evidence",
+      "f1": "<strong>JSON</strong>: technical format, complete, importable into other tools",
+      "f2": "<strong>PDF</strong>: human-readable format, suitable as evidence",
       "body": "The file is generated in a few minutes and downloaded directly. It contains: personal data, list of requests, list of payments, uploaded documents, audit log of actions, preferences.",
-      "info": "Export is <strong>free</strong> and possible <strong>without frequency limit</strong>. Your data does not leave the platform — the export is for you only. For more GDPR details, see the <a href=\"58-legal.html\">Legal</a> page.",
+      "info": "Export is <strong>free</strong> and possible <strong>without frequency limit</strong>. Your data does not leave the platform: the export is for you only. For more GDPR details, see the <a href=\"58-legal.html\">Legal</a> page.",
       "success": "Your account is now secure. To go further, consider using a password manager and regularly reviewing your active sessions."
     }
   },
   "page17": {
-    "html_title": "Delete account — Facil Manual",
+    "html_title": "Delete account | Facil Manual",
     "title": "Delete your Facil account",
     "description": "If you no longer want to use Facil, you can request account deletion. The procedure includes a 30-day grace period to protect you against accidental deletions. Some data is kept legally (10 years) due to fiscal and administrative obligations.",
     "next": "Next: Web main dashboard →",
@@ -2020,11 +2020,11 @@ window.__I18N__.en = {
         },
         "r2": {
           "c1": "Compromised account (someone stole your password)",
-          "c2": "Change your password, enable 2FA, close suspicious sessions — deletion is not needed"
+          "c2": "Change your password, enable 2FA, close suspicious sessions: deletion is not needed"
         },
         "r3": {
           "c1": "Temporary pause (not using the account for several months)",
-          "c2": "Deletion is not needed — the account can stay inactive indefinitely"
+          "c2": "Deletion is not needed: the account can stay inactive indefinitely"
         },
         "r4": {
           "c1": "You want to download your data before leaving",
@@ -2052,11 +2052,11 @@ window.__I18N__.en = {
         "title": "📦 Kept for 10 years (anonymized)",
         "intro": "Some data is kept due to <strong>legal fiscal and administrative obligation</strong>, but anonymized (your name + identifiers are erased, only the technical reference remains):",
         "f1": "<strong>PDF receipts</strong> of completed payments (10-year accounting obligation)",
-        "f2": "<strong>Audit log</strong> of actions (request creation, payment validation) — for legal traceability",
+        "f2": "<strong>Audit log</strong> of actions (request creation, payment validation): for legal traceability",
         "f3": "<strong>Completed requests</strong> with their reference number (without your personal data)",
         "f4": "<strong>Validated payments</strong> with amount + issuing entity (without identified payer)"
       },
-      "info": "This retention is <strong>required by law</strong> — we cannot erase more, even at your explicit request. After 10 years, all remaining data is destroyed automatically."
+      "info": "This retention is <strong>required by law</strong>: we cannot erase more, even at your explicit request. After 10 years, all remaining data is destroyed automatically."
     },
     "s4": {
       "title": "4. Step-by-step procedure",
@@ -2065,36 +2065,36 @@ window.__I18N__.en = {
       "step3": "Click the <strong>\"Delete my account\"</strong> button.",
       "step4": "A confirmation screen lists <strong>the consequences</strong> (section 3) and asks you to confirm by reading each item.",
       "step5": "Enter your <strong>password</strong> + optional reason (feedback survey).",
-      "step6": "Validate — you receive a confirmation email with the cancellation link valid for the 30 days.",
+      "step6": "Validate: you receive a confirmation email with the cancellation link valid for the 30 days.",
       "step7": "Your account is <strong>disabled immediately</strong>. You cannot sign in during the grace period."
     },
     "s5": {
       "title": "5. Cancel the request (during the 30 days)",
       "intro": "During the grace period, you can <strong>cancel the deletion</strong> in 2 ways:",
       "f1": "Click the <strong>\"Cancel the deletion\"</strong> link in the confirmation email received on day 0",
-      "f2": "Or sign in normally with your credentials — the system will automatically offer to cancel the deletion and reactivate the account",
+      "f2": "Or sign in normally with your credentials: the system will automatically offer to cancel the deletion and reactivate the account",
       "body": "After cancellation, your account is reactivated immediately with all your data intact. You will receive a confirmation email.",
-      "tip": "You receive a <strong>weekly email</strong> during the grace period, reminding you of the request and the remaining time. These emails also contain the cancellation link — useful if you lost the first one."
+      "tip": "You receive a <strong>weekly email</strong> during the grace period, reminding you of the request and the remaining time. These emails also contain the cancellation link: useful if you lost the first one."
     },
     "s6": {
       "title": "6. After effective deletion (day 30+)",
       "f1": "<strong>Final email</strong> sent on day 30 confirming effective deletion",
-      "f2": "<strong>Your original email is released</strong> — you can reuse it to create a new account if you want to return to Facil",
+      "f2": "<strong>Your original email is released</strong>: you can reuse it to create a new account if you want to return to Facil",
       "f3": "<strong>Your past request references</strong> remain verifiable via the <a href=\"57-verificar.html\">Verify page</a> with the original number (without your personal data)",
       "f4": "<strong>Your past payments</strong> remain historically traceable at the Treasury (without name)",
       "success": "Your account has been deleted in line with GDPR. If you decide to return later, your email is available to create a new account."
     }
   },
   "page22": {
-    "html_title": "Start a procedure (Web) — Facil Manual",
-    "title": "Start a procedure (Web) — 10-step wizard",
+    "html_title": "Start a procedure (Web) | Facil Manual",
+    "title": "Start a procedure (Web): 10-step wizard",
     "description": "The request-creation wizard guides you step by step from selecting the procedure to final payment, in 10 structured stages. This page walks through the complete flow with a concrete example: «Driving Certificate Renewal» (CON-2026-00001).",
     "next": "Next: My requests →",
     "prev": "← Previous: Main dashboard",
     "toc": {
       "s1": "1. Accessing the wizard",
       "s2": "2. Selecting the service",
-      "s3": "3. Wizard — 10 detailed stages",
+      "s3": "3. Wizard: 10 detailed stages",
       "s4": "4. After creation",
       "s5": "5. Generated documents (PDF + verification)",
       "s6": "6. Web vs Mobile differences"
@@ -2111,15 +2111,15 @@ window.__I18N__.en = {
       "intro": "The screen shows <strong>6 collapsible categories</strong> (Identity, Driving, Contracts, Vehicles, Immigration, Commerce) each with the available services. Use the search at the top if you know the procedure name.",
       "fig1": {
         "alt": "Service selection screen",
-        "caption": "«New request» screen — collapsible categories with detail on expand (example: Driving → «Driving Certificate Request», DGT entity, «Agent review» mode, requires appointment)."
+        "caption": "«New request» screen, collapsible categories with detail on expand (example: Driving → «Driving Certificate Request», DGT entity, «Agent review» mode, requires appointment)."
       },
       "body": "For each service, you see: the <strong>full name</strong>, the <strong>handling entity</strong> (DGT, CNEDOGE, Treasury, etc.), the <strong>processing mode</strong> (auto-validation or agent review), and whether an in-person <strong>appointment is required</strong>. Click the service to start the wizard."
     },
     "s3": {
-      "title": "3. Wizard — 10 detailed stages",
+      "title": "3. Wizard: 10 detailed stages",
       "intro": "The horizontal stepper at the top shows your progress. A <strong>timer</strong> in the header (29:34 at the start) limits the session to 30 minutes to protect your data in case of inactivity.",
       "s1": {
-        "title": "Stage 1/10 — Request Type",
+        "title": "Stage 1/10: Request Type",
         "body": "Pick the type from the procedure's options. Driving example: First Certificate (30,000 XAF), Foreign Permit Exchange (35,000), <strong>Renewal (25,000)</strong>, Duplicate (20,000), Class Extension (15,000). Each option shows its fee.",
         "fig": {
           "alt": "Wizard stage 1",
@@ -2127,7 +2127,7 @@ window.__I18N__.en = {
         }
       },
       "s2": {
-        "title": "Stage 2/10 — Applicant Type",
+        "title": "Stage 2/10: Applicant Type",
         "body": "Indicate whether you are a national <strong>Citizen</strong> (with DIP) or a <strong>Foreign Resident</strong> (with NIE). The system adapts the required documents to your choice.",
         "fig": {
           "alt": "Wizard stage 2",
@@ -2135,7 +2135,7 @@ window.__I18N__.en = {
         }
       },
       "s3": {
-        "title": "Stage 3/10 — Permit Class(es)",
+        "title": "Stage 3/10: Permit Class(es)",
         "body": "7 selectable classes (you can pick several): <strong>A</strong> Motorcycles, <strong>B</strong> Light, <strong>B+</strong> Trailer, <strong>C</strong> Trucks, <strong>D</strong> Buses, <strong>E</strong> Articulated, <strong>F</strong> Special. Each class shows the minimum age.",
         "fig": {
           "alt": "Wizard stage 3",
@@ -2143,11 +2143,11 @@ window.__I18N__.en = {
         }
       },
       "s4": {
-        "title": "Stage 4/10 — Required documents (upload + OCR)",
+        "title": "Stage 4/10: Required documents (upload + OCR)",
         "body": "List of documents to provide based on previous choices. You can drag and drop files (drag-drop) or click to select. Each uploaded document goes through <strong>automatic OCR</strong> that extracts key data with a visible confidence percentage (e.g., 77%, 87%, 100%).",
         "fig1": {
           "alt": "Stage 4 initial state",
-          "caption": "Stage 4/10 initial state — 3 empty drag-drop zones: Residence Permit (Foreigners) *, Current Driving Certificate *, ID-style Photograph."
+          "caption": "Stage 4/10 initial state, 3 empty drag-drop zones: Residence Permit (Foreigners) *, Current Driving Certificate *, ID-style Photograph."
         },
         "fig2": {
           "alt": "Stage 4 with documents uploaded",
@@ -2155,63 +2155,63 @@ window.__I18N__.en = {
         }
       },
       "s5": {
-        "title": "Stages 5-7/10 — Verify Data (3 sub-screens)",
-        "body": "The system shows the <strong>OCR-extracted data</strong> grouped in 3 sub-screens. Check each field. OCR fields are <strong>readonly</strong> — to modify them, go back to stage 4 and re-upload the corrected document.",
-        "f1": "<strong>Stage 5 — Personal Data</strong>: NIE/DIP, first name, last name, date of birth, nationality, address. Extracted from the identity document.",
-        "f2": "<strong>Stage 6 — Request Data</strong>: type (Renewal), classes (E). Summary of choices from stages 1-3.",
-        "f3": "<strong>Stage 7 — Current Driving Certificate</strong>: registration number, existing classes, issue date, validity, seniority. Extracted from the current certificate.",
+        "title": "Stages 5-7/10: Verify Data (3 sub-screens)",
+        "body": "The system shows the <strong>OCR-extracted data</strong> grouped in 3 sub-screens. Check each field. OCR fields are <strong>readonly</strong>: to modify them, go back to stage 4 and re-upload the corrected document.",
+        "f1": "<strong>Stage 5, Personal Data</strong>: NIE/DIP, first name, last name, date of birth, nationality, address. Extracted from the identity document.",
+        "f2": "<strong>Stage 6, Request Data</strong>: type (Renewal), classes (E). Summary of choices from stages 1-3.",
+        "f3": "<strong>Stage 7, Current Driving Certificate</strong>: registration number, existing classes, issue date, validity, seniority. Extracted from the current certificate.",
         "fig1": {
           "alt": "Stage 5 personal data",
-          "caption": "Stage 5/10 — Personal data OCR readonly (NIE E12495738, KOUEMOU SAH, JEAN EMAC, date of birth, nationality CMR, address Bioko Norte Malabo)."
+          "caption": "Stage 5/10: Personal data OCR readonly (NIE E12495738, KOUEMOU SAH, JEAN EMAC, date of birth, nationality CMR, address Bioko Norte Malabo)."
         },
         "fig2": {
           "alt": "Stage 6 request data",
-          "caption": "Stage 6/10 — Request data (Type=RENEWAL, Class=E) readonly."
+          "caption": "Stage 6/10: Request data (Type=RENEWAL, Class=E) readonly."
         },
         "fig3": {
           "alt": "Stage 7 current certificate",
-          "caption": "Stage 7/10 — Current driving certificate: Reg. No. 2700, Classes A,B,C,D,E,F, issued 14/01/2021, valid until 14/01/2022, seniority 15/03/2010."
+          "caption": "Stage 7/10, Current driving certificate: Reg. No. 2700, Classes A,B,C,D,E,F, issued 14/01/2021, valid until 14/01/2022, seniority 15/03/2010."
         }
       },
       "s6": {
-        "title": "Stage 8/10 — Schedule Appointment (3 sub-screens)",
+        "title": "Stage 8/10: Schedule Appointment (3 sub-screens)",
         "body": "If the procedure requires an in-person appointment (typical for Driving), 3 sub-screens follow one another to pick the appointment:",
         "fig1": {
           "alt": "Appointment location selection",
-          "caption": "Sub-screen A — Location selection: 1 office available for this procedure (MALABO II - Main Office, Malabo Insular)."
+          "caption": "Sub-screen A, Location selection: 1 office available for this procedure (MALABO II, Main Office, Malabo Insular)."
         },
         "fig2": {
           "alt": "Appointment calendar",
-          "caption": "Sub-screen B — April 2026 calendar with available days highlighted (27, 28, 29, 30) and remaining slots (16 spaces each)."
+          "caption": "Sub-screen B: April 2026 calendar with available days highlighted (27, 28, 29, 30) and remaining slots (16 spaces each)."
         },
         "fig3": {
           "alt": "Appointment time slots",
-          "caption": "Sub-screen C — Time selection for April 28: grid of slots 08:00-15:30 with available spaces (2 spaces per slot)."
+          "caption": "Sub-screen C, Time selection for April 28: grid of slots 08:00-15:30 with available spaces (2 spaces per slot)."
         }
       },
       "s7": {
-        "title": "Stage 9/10 — Fee Payment (5 methods)",
+        "title": "Stage 9/10: Fee Payment (5 methods)",
         "body": "Payment screen with 5 available methods. Total visible at the top (25,000 XAF in this example). Click a method to see the corresponding fields.",
-        "m1": "<strong>Mobile Money</strong>: phone number field +240 — instant payment",
+        "m1": "<strong>Mobile Money</strong>: phone number field +240, instant payment",
         "m2": "<strong>Card</strong>: Visa/Mastercard, redirects to a secure banking gateway",
         "m3": "<strong>Bank transfer</strong>: Treasury IBAN details + unique reference",
-        "m4": "<strong>Cash</strong>: select a Treasury office — requires later agent validation",
+        "m4": "<strong>Cash</strong>: select a Treasury office, requires later agent validation",
         "m5": "<strong>Cheque</strong>: same as cash, requires agent validation",
         "fig1": {
           "alt": "Mobile Money payment",
-          "caption": "Stage 9/10 — Mobile Money selected: «Phone number +240» field visible. CTA «Pay 25,000 XAF»."
+          "caption": "Stage 9/10, Mobile Money selected: «Phone number +240» field visible. CTA «Pay 25,000 XAF»."
         },
         "fig2": {
           "alt": "Cash payment",
-          "caption": "Stage 9/10 — Cash selected: the «Payment office» selector appears with the list of available Treasury offices."
+          "caption": "Stage 9/10, Cash selected: the «Payment office» selector appears with the list of available Treasury offices."
         }
       },
       "s8": {
-        "title": "Stage 10/10 — Confirmation",
+        "title": "Stage 10/10: Confirmation",
         "body": "Final screen with the <strong>reference number</strong> of your request (e.g., CON-2026-00001), the current status («Request registered - Payment pending validation» in the Cash case), the scheduled appointment, and 2 buttons: <strong>«Download PDF»</strong> and <strong>«Print»</strong>.",
         "fig": {
           "alt": "Final confirmation",
-          "caption": "Stage 10/10 — Reference CON-2026-00001, payment ref CSH-..., amount 25,000 XAF, status «Pending validation», appointment 28/04/2026 09:00 MALABO II."
+          "caption": "Stage 10/10, Reference CON-2026-00001, payment ref CSH-..., amount 25,000 XAF, status «Pending validation», appointment 28/04/2026 09:00 MALABO II."
         }
       }
     },
@@ -2220,11 +2220,11 @@ window.__I18N__.en = {
       "intro": "Your request appears automatically in <a href=\"23-mis-solicitudes-web.html\">My requests</a> with a <strong>horizontal stepper</strong> that shows progress (88% in this example: 8 green stages / 1 blue active «Fee Payment»).",
       "fig1": {
         "alt": "Created request detail",
-        "caption": "Detail view CON-2026-00001 — stepper 88%, Summary/Documents tabs, Payment card (Pending 25,000 XAF) and Appointment card (28/04/26 09:00 MALABO II)."
+        "caption": "Detail view CON-2026-00001, stepper 88%, Summary/Documents tabs, Payment card (Pending 25,000 XAF) and Appointment card (28/04/26 09:00 MALABO II)."
       },
       "fig2": {
         "alt": "Detail scroll",
-        "caption": "Detail (scroll down) — Personal data with photo + NIE/name, Request data, Current certificate, CTAs Back / PDF."
+        "caption": "Detail (scroll down): Personal data with photo + NIE/name, Request data, Current certificate, CTAs Back / PDF."
       }
     },
     "s5": {
@@ -2234,7 +2234,7 @@ window.__I18N__.en = {
       "d2": "<strong>Payment receipt</strong> (after validation): number REC-2026-XXXXX, date, amount, method, payer, procedure code, public verification QR.",
       "fig1": {
         "alt": "Generated PDF",
-        "caption": "Generated PDF solicitud_CON-2026-00001.pdf — header with Facil logo, photo, personal data, request data, current certificate, appointment, payment breakdown + QR + verify URL."
+        "caption": "Generated PDF solicitud_CON-2026-00001.pdf: header with Facil logo, photo, personal data, request data, current certificate, appointment, payment breakdown + QR + verify URL."
       },
       "verify": {
         "title": "Public verification via QR",
@@ -2242,15 +2242,15 @@ window.__I18N__.en = {
       },
       "fig2": {
         "alt": "Verify ES",
-        "caption": "Verify ES page (URL <code>/es/verify/CON-2026-00001?t=...</code>) — green badge «Verified Request» with details ref/type/issuance/DGT/appointment."
+        "caption": "Verify ES page (URL <code>/es/verify/CON-2026-00001?t=...</code>): green badge «Verified Request» with details ref/type/issuance/DGT/appointment."
       },
       "fig3": {
         "alt": "Verify FR",
-        "caption": "Verify FR page (same QR) — French version «Demande Verifiee» — scannable by French-speaking interlocutors."
+        "caption": "Verify FR page (same QR), French version «Demande Verifiee», scannable by French-speaking interlocutors."
       },
       "fig4": {
         "alt": "PDF zoom",
-        "caption": "PDF zoom — Scheduled Appointment block + Payment Breakdown 25,000 XAF «Pending validation» + QR + verify URL."
+        "caption": "PDF zoom: Scheduled Appointment block + Payment Breakdown 25,000 XAF «Pending validation» + QR + verify URL."
       },
       "info": "Generated documents are automatically saved in your <a href=\"25-mis-documentos-web.html\">digital vault</a> («Generated» section). You will also receive an email with the PDFs attached."
     },
@@ -2284,7 +2284,7 @@ window.__I18N__.en = {
     }
   },
   "page23": {
-    "html_title": "My requests (Web) — Facil Manual",
+    "html_title": "My requests (Web) | Facil Manual",
     "title": "My service requests",
     "description": "Centralize all your requests on a single screen with filters, KPIs, and access to detail. View progress through a visual stepper, download PDF documents, and track validation by the issuing entities.",
     "next": "Next: My payments →",
@@ -2303,13 +2303,13 @@ window.__I18N__.en = {
     "s2": {
       "title": "2. KPIs and filters",
       "intro": "3 KPI cards at the top:",
-      "f1": "<strong>New Request</strong> (button) — shortcut to the <a href=\"22-iniciar-tramite-web.html\">wizard</a>",
-      "f2": "<strong>My Requests</strong> — total requests with pagination (e.g., «3, Page 1 of 1»)",
-      "f3": "<strong>Pending</strong> — number of requests awaiting action from you",
+      "f1": "<strong>New Request</strong> (button): shortcut to the <a href=\"22-iniciar-tramite-web.html\">wizard</a>",
+      "f2": "<strong>My Requests</strong>: total requests with pagination (e.g., «3, Page 1 of 1»)",
+      "f3": "<strong>Pending</strong>: number of requests awaiting action from you",
       "body": "Filters available above the table: <strong>search by reference</strong>, <strong>all categories</strong> (Identity, Driving, Commerce, etc.), <strong>all statuses</strong> (Draft, Submitted, Processing, Completed, Rejected).",
       "fig1": {
         "alt": "Requests list with KPIs",
-        "caption": "«Service Requests» page with 3 KPIs (New Request, My Requests 3 — Page 1 of 1, Pending). Active filters. Table 1-3 of 3."
+        "caption": "«Service Requests» page with 3 KPIs (New Request, My Requests 3: Page 1 of 1, Pending). Active filters. Table 1-3 of 3."
       }
     },
     "s3": {
@@ -2318,8 +2318,8 @@ window.__I18N__.en = {
       "body": "Requests are sorted by default from most recent to oldest. Use filters to quickly find a specific request."
     },
     "s4": {
-      "title": "4. Request detail — visual stepper",
-      "intro": "The request detail screen shows progress very visually with a <strong>horizontal stepper</strong> indicating validated stages (green) and the current stage (blue). The global progress % is visible (example: 75% — 4/5 stages validated).",
+      "title": "4. Request detail: visual stepper",
+      "intro": "The request detail screen shows progress very visually with a <strong>horizontal stepper</strong> indicating validated stages (green) and the current stage (blue). The global progress % is visible (example: 75%, 4/5 stages validated).",
       "head": {
         "title": "Detail header",
         "f1": "<strong>Reference number</strong> (LIC-2026-00001)",
@@ -2342,7 +2342,7 @@ window.__I18N__.en = {
       },
       "fig2": {
         "alt": "LIC detail scroll obligations",
-        "caption": "Scroll down LIC detail — «2 obligations paid» section (Chamber Fee 50k, Municipal Tax 163,350) and «5 pending obligations» (Treasury: CMF, Signage, Booklet, File, Certificate)."
+        "caption": "Scroll down LIC detail, «2 obligations paid» section (Chamber Fee 50k, Municipal Tax 163,350) and «5 pending obligations» (Treasury: CMF, Signage, Booklet, File, Certificate)."
       }
     },
     "s5": {
@@ -2386,9 +2386,9 @@ window.__I18N__.en = {
     }
   },
   "page24": {
-    "html_title": "My payments (Web) — Facil Manual",
+    "html_title": "My payments (Web) | Facil Manual",
     "title": "My payments",
-    "description": "Centralized view of all your payments made on Facil — independent of the associated procedure. Check the method used, validation status, download the PDF receipt with its public verification QR.",
+    "description": "Centralized view of all your payments made on Facil: independent of the associated procedure. Check the method used, validation status, download the PDF receipt with its public verification QR.",
     "next": "Next: My documents →",
     "prev": "← Previous: My requests",
     "toc": {
@@ -2439,22 +2439,22 @@ window.__I18N__.en = {
     },
     "s2": {
       "title": "2. Payment statuses",
-      "f1": "<strong>Pending</strong> — payment initiated but not received (Mobile Money, card) or not validated (cash, cheque)",
-      "f2": "<strong>Processing</strong> — payment received, being validated by system or agent",
-      "f3": "<strong>Validated</strong> — payment confirmed, receipt generated and available",
-      "f4": "<strong>Rejected</strong> — payment not accepted (cheque without funds, wrong transfer, etc.)",
-      "f5": "<strong>Refunded</strong> — payment previously validated and then cancelled/returned"
+      "f1": "<strong>Pending</strong>: payment initiated but not received (Mobile Money, card) or not validated (cash, cheque)",
+      "f2": "<strong>Processing</strong>: payment received, being validated by system or agent",
+      "f3": "<strong>Validated</strong>: payment confirmed, receipt generated and available",
+      "f4": "<strong>Rejected</strong>: payment not accepted (cheque without funds, wrong transfer, etc.)",
+      "f5": "<strong>Refunded</strong>: payment previously validated and then cancelled/returned"
     },
     "s3": {
       "title": "3. After agent validation",
       "intro": "For cash or cheque payments, a <strong>Treasury agent</strong> must validate the payment manually. The effects on your account are immediate after this validation:",
       "fig1": {
         "alt": "Submitted request post-payment",
-        "caption": "«Submitted» status (post-payment, pre-validation) — Blue banner «Your request has been submitted and is awaiting review». Receipt generated REC-2026-000013, appointment scheduled."
+        "caption": "«Submitted» status (post-payment, pre-validation): Blue banner «Your request has been submitted and is awaiting review». Receipt generated REC-2026-000013, appointment scheduled."
       },
       "fig2": {
         "alt": "Completed request",
-        "caption": "«Completed» status (after final validation) — Stepper 100% green. Green banner «Completed! Your document is ready to collect.» Payment=Completed with Receipt REC-2026-000002."
+        "caption": "«Completed» status (after final validation): Stepper 100% green. Green banner «Completed! Your document is ready to collect.» Payment=Completed with Receipt REC-2026-000002."
       },
       "notif": {
         "title": "Automatic notifications",
@@ -2498,9 +2498,9 @@ window.__I18N__.en = {
     }
   },
   "page25": {
-    "html_title": "My documents (Web) — Facil Manual",
-    "title": "My documents — digital vault",
-    "description": "Your digital vault centralizes all documents linked to your Facil procedures — personal documents you uploaded, automatically generated documents (receipts, certificates), AI-assisted pre-procedure preparation. 4 dedicated tabs + a configurable AI assistant.",
+    "html_title": "My documents (Web) | Facil Manual",
+    "title": "My documents: digital vault",
+    "description": "Your digital vault centralizes all documents linked to your Facil procedures: personal documents you uploaded, automatically generated documents (receipts, certificates), AI-assisted pre-procedure preparation. 4 dedicated tabs + a configurable AI assistant.",
     "next": "Next: Bundle payment →",
     "prev": "← Previous: My payments",
     "toc": {
@@ -2511,24 +2511,24 @@ window.__I18N__.en = {
       "s5": "5. Configurable AI assistant"
     },
     "s1": {
-      "title": "1. First access — welcome modal",
+      "title": "1. First access: welcome modal",
       "intro": "The first time you open «My Documents», an <strong>onboarding modal</strong> presents the module's 4 promises: secure storage, automatic AI classification, expiry alerts, public verification via QR.",
       "fig1": {
         "alt": "Documents onboarding modal",
         "caption": "«Welcome to My Documents» modal with 4 explanatory bullets + «Get started» CTA. Background stats: 36 total documents, 0 personal, 0 generated, 0 expiring, 11.3 MB / 100 MB quota."
       },
-      "body": "The storage <strong>quota</strong> is <strong>100 MB</strong> per account. Files can be in PDF, JPG, PNG format (max. 10 MB per file). The modal only shows once — click «Get started» to access the tabs."
+      "body": "The storage <strong>quota</strong> is <strong>100 MB</strong> per account. Files can be in PDF, JPG, PNG format (max. 10 MB per file). The modal only shows once: click «Get started» to access the tabs."
     },
     "s2": {
       "title": "2. «Personal» tab",
       "intro": "Your manually uploaded documents: DIP/NIE, residence certificates, ID-style photos, identity documents, etc. Grid view of cards with the file-type icon and the name.",
       "actions": {
         "title": "Per-document actions (context menu)",
-        "f1": "<strong>View</strong> — open the document in a new tab",
-        "f2": "<strong>Download</strong> — save to your computer",
-        "f3": "<strong>Reclassify</strong> — correct the category assigned by the AI if wrong",
-        "f4": "<strong>Archive</strong> — hide from active view (can be restored)",
-        "f5": "<strong>Delete</strong> — permanent removal (with confirmation)"
+        "f1": "<strong>View</strong>: open the document in a new tab",
+        "f2": "<strong>Download</strong>: save to your computer",
+        "f3": "<strong>Reclassify</strong>: correct the category assigned by the AI if wrong",
+        "f4": "<strong>Archive</strong>: hide from active view (can be restored)",
+        "f5": "<strong>Delete</strong>: permanent removal (with confirmation)"
       },
       "cat": {
         "title": "AI categories",
@@ -2542,10 +2542,10 @@ window.__I18N__.en = {
     "s3": {
       "title": "3. «Generated» tab",
       "intro": "Documents automatically generated by Facil when validating your procedures. Filtered sub-categories:",
-      "f1": "<strong>Receipts</strong> — payment proofs (REC-2026-XXXXXX)",
-      "f2": "<strong>Request summaries</strong> — PDF document listing the data of each request (CON-, PAS-, LIC-)",
-      "f3": "<strong>Certifications</strong> — final official documents (driving licence, residence certificate, etc.)",
-      "f4": "<strong>Bundle summaries</strong> — multi-entity consolidated payment",
+      "f1": "<strong>Receipts</strong>: payment proofs (REC-2026-XXXXXX)",
+      "f2": "<strong>Request summaries</strong>: PDF document listing the data of each request (CON-, PAS-, LIC-)",
+      "f3": "<strong>Certifications</strong>: final official documents (driving licence, residence certificate, etc.)",
+      "f4": "<strong>Bundle summaries</strong>: multi-entity consolidated payment",
       "body": "All these documents carry the <strong>public verification QR</strong> and can be presented as proof before any administration or third party. See the <a href=\"57-verificar.html\">Verify a receipt</a> page.",
       "fig1": {
         "alt": "Generated tab",
@@ -2561,24 +2561,24 @@ window.__I18N__.en = {
       },
       "fig1": {
         "alt": "Preparation tab",
-        "caption": "«Preparation» tab — Passport/Residence/Civil Servant Card cards, «Preparation for X» section with required-documents checklist + progress bars (100%, 75%)."
+        "caption": "«Preparation» tab: Passport/Residence/Civil Servant Card cards, «Preparation for X» section with required-documents checklist + progress bars (100%, 75%)."
       }
     },
     "s5": {
       "title": "5. Configurable AI assistant (drawer)",
       "intro": "A drawer (right side panel) lets you configure the AI assistant's behavior in relation to your documents. 3 sections:",
-      "f1": "<strong>PERMISSIONS</strong> — 5 toggles: prepare requests, prepare renewals, classify documents, suggest appointments, proactive alerts. Each with Proactive mode (the AI acts without asking) or Preparatory mode (the AI proposes)",
-      "f2": "<strong>LEARNED MEMORIES</strong> — list of learned preferences (with confidence percentage, e.g., 100% «prefers city X»)",
-      "f3": "<strong>STATS</strong> — number of conversations, active permissions, saved memories",
+      "f1": "<strong>PERMISSIONS</strong>, 5 toggles: prepare requests, prepare renewals, classify documents, suggest appointments, proactive alerts. Each with Proactive mode (the AI acts without asking) or Preparatory mode (the AI proposes)",
+      "f2": "<strong>LEARNED MEMORIES</strong>: list of learned preferences (with confidence percentage, e.g., 100% «prefers city X»)",
+      "f3": "<strong>STATS</strong>: number of conversations, active permissions, saved memories",
       "fig1": {
         "alt": "Assistant settings drawer",
-        "caption": "«Assistant settings» drawer — 5 toggles ON (prepare/classify/suggest/alerts), 2 learned memories (100% confidence), stats (4 conversations, 5 permissions, 2 memories)."
+        "caption": "«Assistant settings» drawer: 5 toggles ON (prepare/classify/suggest/alerts), 2 learned memories (100% confidence), stats (4 conversations, 5 permissions, 2 memories)."
       },
       "success": "The AI assistant improves each time you correct a classification or confirm a suggestion. The more you use it, the more relevant it becomes."
     }
   },
   "page26": {
-    "html_title": "Bundle payment (Web) — Facil Manual",
+    "html_title": "Bundle payment (Web) | Facil Manual",
     "title": "Bundle payment of tax obligations",
     "description": "Bundle payment lets you pay multiple tax obligations of your company in a single transaction, automatically split among issuing entities (Treasury, Town hall, Chamber of commerce). It optimizes administrative time and reduces bank fees.",
     "next": "Next: My companies →",
@@ -2595,22 +2595,22 @@ window.__I18N__.en = {
       "intro": "A typical company has several annual tax obligations: <strong>CMF</strong> (Treasury), <strong>Municipal Tax</strong> (Town hall), <strong>Chamber Fee</strong> (Chamber of commerce), <strong>commercial license</strong>, <strong>Commerce Certificates</strong>, etc. Instead of paying each separately (multiple visits, multiple fees), the bundle lets you group them.",
       "benefits": {
         "title": "Benefits",
-        "f1": "<strong>Single bank transaction</strong> — reduced fees",
+        "f1": "<strong>Single bank transaction</strong>: reduced fees",
         "f2": "<strong>Automatic split</strong> across the 3 issuing entities (no handling on your part)",
         "f3": "<strong>Single request LIC-2026-XXXXX</strong> with centralized follow-up",
         "f4": "<strong>3 automatic receipts</strong> generated (one per entity: REC for Treasury, REC for Town hall, REC for Chamber)",
-        "f5": "<strong>Flexible selection</strong> — pay only the obligations you want, the others stay pending"
+        "f5": "<strong>Flexible selection</strong>: pay only the obligations you want, the others stay pending"
       }
     },
     "s2": {
       "title": "2. 4-stage wizard",
       "intro": "The bundle wizard is accessed from <a href=\"27-mis-empresas-web.html\">My companies</a> → <strong>«Pay Obligations»</strong> button on a company. It has 4 stages:",
       "s1": {
-        "title": "Stage 1/4 — Company identification",
+        "title": "Stage 1/4: Company identification",
         "body": "Search or select the company concerned. If you have several companies, they are shown as cards with search by NIF, PE-XXXX, or name.",
         "fig1": {
           "alt": "Wizard stage 1 selection",
-          "caption": "Stage 1/4 — «Company Identification» screen with NIF/PE-XXXX/name search + list of 5 companies with «Pay →» CTA."
+          "caption": "Stage 1/4: «Company Identification» screen with NIF/PE-XXXX/name search + list of 5 companies with «Pay →» CTA."
         },
         "fig2": {
           "alt": "Wizard stage 1 selected",
@@ -2618,45 +2618,45 @@ window.__I18N__.en = {
         }
       },
       "s2": {
-        "title": "Stage 2/4 — Obligation selection (Mode A vs B)",
+        "title": "Stage 2/4: Obligation selection (Mode A vs B)",
         "body": "The screen shows all the company's 2026 tax obligations, grouped by entity. Before selecting, choose the mode:",
-        "f1": "<strong>Mode A — Per line</strong>: individually select each obligation you want to pay (with checkbox)",
-        "f2": "<strong>Mode B — Consolidated payment</strong>: single payment of ALL obligations in one transaction"
+        "f1": "<strong>Mode A, Per line</strong>: individually select each obligation you want to pay (with checkbox)",
+        "f2": "<strong>Mode B, Consolidated payment</strong>: single payment of ALL obligations in one transaction"
       },
       "s3": {
-        "title": "Stage 3/4 — Payment",
+        "title": "Stage 3/4: Payment",
         "body": "Payment screen with summary of selected obligations, total to pay, and payment method selector (Mobile Money, cash at agency, transfer, card, cheque). Same flow as the <a href=\"22-iniciar-tramite-web.html\">standard wizard</a>.",
         "fig": {
           "alt": "Wizard stage 3 payment",
-          "caption": "Stage 3/4 — Summary «Per line · 7 obligations selected» + recap table + Total 723,350 XAF + payment methods (Mobile Money, cash at agency selected)."
+          "caption": "Stage 3/4: Summary «Per line · 7 obligations selected» + recap table + Total 723,350 XAF + payment methods (Mobile Money, cash at agency selected)."
         }
       },
       "s4": {
-        "title": "Stage 4/4 — Confirmation",
+        "title": "Stage 4/4: Confirmation",
         "body": "Final screen with green check, reference number LIC-2026-XXXXX, total amount, number of obligations covered, mode chosen, and next steps (validation 1-3 days, processing, license received by email).",
         "fig": {
           "alt": "Wizard stage 4 confirmation",
-          "caption": "Stage 4/4 — Confirmation with green icon, ref 39ca9893-..., 723,350 XAF, 7 obligations, «Per line» mode. «Next steps» box with 3 stages. CTAs «View my requests» and «Back to Dashboard»."
+          "caption": "Stage 4/4: Confirmation with green icon, ref 39ca9893-..., 723,350 XAF, 7 obligations, «Per line» mode. «Next steps» box with 3 stages. CTAs «View my requests» and «Back to Dashboard»."
         }
       }
     },
     "s3": {
-      "title": "3. Mode A vs Mode B — detailed comparison",
+      "title": "3. Mode A vs Mode B: detailed comparison",
       "fig1": {
-        "alt": "Mode A — per-line selection",
-        "caption": "Mode A — Each obligation has an individual checkbox. «Select all / Deselect all» button. List grouped by entity (TREASURY, TOWN HALL, CHAMBER)."
+        "alt": "Mode A: per-line selection",
+        "caption": "Mode A: Each obligation has an individual checkbox. «Select all / Deselect all» button. List grouped by entity (TREASURY, TOWN HALL, CHAMBER)."
       },
       "fig2": {
-        "alt": "Mode B — consolidated",
-        "caption": "Mode B — No checkboxes. All obligations are included automatically. The list details the items that will be paid together."
+        "alt": "Mode B: consolidated",
+        "caption": "Mode B: No checkboxes. All obligations are included automatically. The list details the items that will be paid together."
       },
       "fig3": {
         "alt": "Total with all selected",
-        "caption": "Mode A with all selected (10 obligations) — Total 855,350 XAF (TREASURY + TOWN HALL + CHAMBER)."
+        "caption": "Mode A with all selected (10 obligations): Total 855,350 XAF (TREASURY + TOWN HALL + CHAMBER)."
       },
       "fig4": {
         "alt": "Partial selection with warning",
-        "caption": "Mode A partial selection (7 of 10) — Total 723,350 XAF + yellow alert «Unselected obligations will remain pending. You can pay them later.»"
+        "caption": "Mode A partial selection (7 of 10): Total 723,350 XAF + yellow alert «Unselected obligations will remain pending. You can pay them later.»"
       },
       "tip": "Use <strong>Mode A</strong> if you want to prioritize the most urgent obligations (close to expiry) or if your cash flow does not allow paying everything. Use <strong>Mode B</strong> if you have funds available to settle all obligations at once (faster, lower fees)."
     },
@@ -2673,13 +2673,13 @@ window.__I18N__.en = {
       "title": "5. Technical lock ordering (technical info)",
       "note": "This section is informative for the curious. You do not need to understand it to use the feature.",
       "intro": "The bundle implements a transactional logic <strong>multi-table with canonical lock ordering</strong> to avoid deadlocks when 100+ simultaneous agents validate similar operations. The strict order:",
-      "diagram": "┌─────────────────────────────────────────────────────────────────┐\n│  CANONICAL LOCK ORDER FOR BUNDLE PAYMENT                        │\n│  (always follow to avoid deadlocks)                             │\n└─────────────────────────────────────────────────────────────────┘\n\n   1. commercial_licenses        ← SELECT FOR UPDATE (root lock)\n              │\n              │  Lock acquired — the commercial license is reserved\n              ▼\n   2. service_requests           ← INSERT (no FOR UPDATE)\n              │                    Concurrency handled by\n              │                    partial unique index idx_sr_commercial_license_unique\n              │\n              ▼\n   3. license_obligations        ← UPDATE batch (auto locks)\n              │                    Obligations are marked\n              │                    paid or pending\n              │\n              ▼\n   4. service_payments           ← Final INSERT\n              │                    Records the actual payment\n              │\n              ▼\n   ✅ Commit transaction         (all or nothing — atomic)\n\n   Transaction configuration:\n       SET LOCAL lock_timeout = '3s';\n       SET LOCAL statement_timeout = '5s';\n\n   On UniqueViolationError on service_requests:\n       deterministic SELECT by commercial_license_id (no retry)",
+      "diagram": "┌─────────────────────────────────────────────────────────────────┐\n│  CANONICAL LOCK ORDER FOR BUNDLE PAYMENT                        │\n│  (always follow to avoid deadlocks)                             │\n└─────────────────────────────────────────────────────────────────┘\n\n   1. commercial_licenses        ← SELECT FOR UPDATE (root lock)\n              │\n              │  Lock acquired: the commercial license is reserved\n              ▼\n   2. service_requests           ← INSERT (no FOR UPDATE)\n              │                    Concurrency handled by\n              │                    partial unique index idx_sr_commercial_license_unique\n              │\n              ▼\n   3. license_obligations        ← UPDATE batch (auto locks)\n              │                    Obligations are marked\n              │                    paid or pending\n              │\n              ▼\n   4. service_payments           ← Final INSERT\n              │                    Records the actual payment\n              │\n              ▼\n   ✅ Commit transaction         (all or nothing, atomic)\n\n   Transaction configuration:\n       SET LOCAL lock_timeout = '3s';\n       SET LOCAL statement_timeout = '5s';\n\n   On UniqueViolationError on service_requests:\n       deterministic SELECT by commercial_license_id (no retry)",
       "body": "This design ensures that <strong>1000+ simultaneous payments</strong> on the same company never end in deadlock. Lock latency is capped at 3 seconds maximum so it does not penalize the user experience.",
       "success": "The bundle is the recommended option for companies with several obligations. It centralizes follow-up and cuts administrative time."
     }
   },
   "page27": {
-    "html_title": "My companies (Web) — Facil Manual",
+    "html_title": "My companies (Web) | Facil Manual",
     "title": "My companies",
     "description": "If you represent one or more companies registered in Equatorial Guinea, this page lets you manage their information, view their tax obligations, payment history, inspections, and download the commercial license PDF. For citizens without a company, this section is not relevant.",
     "next": "Next: Notifications →",
@@ -2729,7 +2729,7 @@ window.__I18N__.en = {
       "body": "Filters available (All / Pending / Paid) and Excel export. Click a specific obligation to view its detail (calculation, legal basis).",
       "fig1": {
         "alt": "Tax obligations detail",
-        "caption": "«Tax Obligations (10)» tab — Carpintería Hermanos PE-1011 with 5 KPIs (Total 491,250, Paid 0, Pending 491,250, Recovery 0%, Expires 31/12/2026). Table of 7 visible obligations (Service, Type, Amount, Due date, Status pending)."
+        "caption": "«Tax Obligations (10)» tab: Carpintería Hermanos PE-1011 with 5 KPIs (Total 491,250, Paid 0, Pending 491,250, Recovery 0%, Expires 31/12/2026). Table of 7 visible obligations (Service, Type, Amount, Due date, Status pending)."
       }
     },
     "s4": {
@@ -2738,24 +2738,24 @@ window.__I18N__.en = {
       "body": "If the company has no history yet, an empty state «No payments recorded» appears.",
       "fig1": {
         "alt": "Empty payment history",
-        "caption": "«History» tab — company with no payments yet, showing the empty state with column table (Reference, Method, Amount, Date, Status, Receipt)."
+        "caption": "«History» tab: company with no payments yet, showing the empty state with column table (Reference, Method, Amount, Date, Status, Receipt)."
       }
     },
     "s5": {
       "title": "5. «Inspections» tab",
       "intro": "List of inspections carried out by public agents (OMS, health, compliance). Contains the date, type, inspector, result (compliant / non-compliant with recommendations / sanction).",
-      "body": "This tab is <strong>informational only</strong> — inspection results are determined by issuing entities and cannot be modified from Facil. You will only receive notifications when an inspection is scheduled or completed.",
+      "body": "This tab is <strong>informational only</strong>: inspection results are determined by issuing entities and cannot be modified from Facil. You will only receive notifications when an inspection is scheduled or completed.",
       "fig1": {
         "alt": "Inspections empty state",
-        "caption": "«Inspections (0)» tab — company with no inspections recorded, eye icon + «No inspections carried out»."
+        "caption": "«Inspections (0)» tab: company with no inspections recorded, eye icon + «No inspections carried out»."
       },
       "info": "OMS field inspections are detailed in the manual <a href=\"69-trabajo-terreno-oms.html\" class=\"coming-soon\">OMS field work</a> (agent side). Company side, you only receive the results.",
       "success": "To register a new company or manage members of your current company (add partners, accountants), see the <a href=\"42-gestion-empresas.html\" class=\"coming-soon\">Manage companies</a> page."
     }
   },
   "page28": {
-    "html_title": "Notifications (Web) — Facil Manual",
-    "title": "Notifications — receiving updates",
+    "html_title": "Notifications (Web) | Facil Manual",
+    "title": "Notifications: receiving updates",
     "description": "Facil keeps you informed by email on every status change of your requests: receipt, pending payment, validation, completion. PDF receipts are attached directly to the emails for immediate access.",
     "next": "Next: AI Assistant and Support →",
     "prev": "← Previous: My companies",
@@ -2769,19 +2769,19 @@ window.__I18N__.en = {
     },
     "s1": {
       "title": "1. Email notification types",
-      "intro": "Each Facil email has a <strong>header color</strong> based on the event type — so you can identify it instantly:",
-      "f1": "<span style=\"color:#FFA500\">🟠</span> <strong>Orange</strong> — Action required (pending payment, document requested by agent)",
-      "f2": "<span style=\"color:#0062A5\">🔵</span> <strong>Blue</strong> — Information (request received, appointment scheduled, status change)",
-      "f3": "<span style=\"color:#009A44\">🟢</span> <strong>Green</strong> — Validation / success (payment validated, procedure completed, document ready)",
-      "f4": "<span style=\"color:#D22630\">🔴</span> <strong>Red</strong> — Security alert (password change, suspicious sign-in) or rejection",
-      "body": "The sender is always <code>noreply@taxasge.emacsah.com</code>. If you receive a Facil email from another sender, it is <strong>phishing</strong> — do not click on the links."
+      "intro": "Each Facil email has a <strong>header color</strong> based on the event type, so you can identify it instantly:",
+      "f1": "<span style=\"color:#FFA500\">🟠</span> <strong>Orange</strong>: Action required (pending payment, document requested by agent)",
+      "f2": "<span style=\"color:#0062A5\">🔵</span> <strong>Blue</strong>: Information (request received, appointment scheduled, status change)",
+      "f3": "<span style=\"color:#009A44\">🟢</span> <strong>Green</strong>: Validation / success (payment validated, procedure completed, document ready)",
+      "f4": "<span style=\"color:#D22630\">🔴</span> <strong>Red</strong>: Security alert (password change, suspicious sign-in) or rejection",
+      "body": "The sender is always <code>noreply@taxasge.emacsah.com</code>. If you receive a Facil email from another sender, it is <strong>phishing</strong>: do not click on the links."
     },
     "s2": {
       "title": "2. «Request Received» email",
       "intro": "Sent immediately after your request is created. Green header, «Request Received» message, name + reference + list of next steps.",
       "fig1": {
         "alt": "Request Received email",
-        "caption": "«Request Received» email — header «Request Received», «Hello libre Gmil», Reference CON-2026-00001, next steps (reviewed / we will notify you / we will contact you), attachment <code>solicitud_CON-...00001.pdf</code> with preview visible."
+        "caption": "«Request Received» email: header «Request Received», «Hello libre Gmil», Reference CON-2026-00001, next steps (reviewed / we will notify you / we will contact you), attachment <code>solicitud_CON-...00001.pdf</code> with preview visible."
       }
     },
     "s3": {
@@ -2789,11 +2789,11 @@ window.__I18N__.en = {
       "intro": "Sent in the case of cash or cheque payment after request creation. Gives you instructions to finalize the payment at an office.",
       "fig1": {
         "alt": "Gmail inbox with 3 emails",
-        "caption": "Gmail inbox — 3 TaxasGE Platform emails: «Cash payment validated» 17:07, «Request received» 15:05, «Cash payment pending» 15:05."
+        "caption": "Gmail inbox, 3 TaxasGE Platform emails: «Cash payment validated» 17:07, «Request received» 15:05, «Cash payment pending» 15:05."
       },
       "fig2": {
         "alt": "Payment Pending email",
-        "caption": "«Cash Payment Pending» email (orange header) — details (Ref CSH-..., 25,000 XAF, Cash) + «Next steps» section in 4 stages (Go to office / Present ref / Make payment / Agent validates)."
+        "caption": "«Cash Payment Pending» email (orange header): details (Ref CSH-..., 25,000 XAF, Cash) + «Next steps» section in 4 stages (Go to office / Present ref / Make payment / Agent validates)."
       }
     },
     "s4": {
@@ -2801,19 +2801,19 @@ window.__I18N__.en = {
       "intro": "Sent after agent validation. Green header, PDF receipt as attachment, public verification link.",
       "fig1": {
         "alt": "Payment Validated email split",
-        "caption": "«Cash Payment Validated» email (green header) — details (Request CON-2026-00001, Ref CSH-..., 25,000 XAF, Cash, Receipt REC-2026-000013, Date 2026-04-19)."
+        "caption": "«Cash Payment Validated» email (green header): details (Request CON-2026-00001, Ref CSH-..., 25,000 XAF, Cash, Receipt REC-2026-000013, Date 2026-04-19)."
       },
       "fig2": {
         "alt": "Email scroll bottom",
-        "caption": "Continuation of «Payment Validated» email — Next steps section «Your request will continue processing», «Verify receipt authenticity» link → verify URL, attachment <code>recibo_REC-...000013.pdf</code> with preview Treasury Receipt Malabo."
+        "caption": "Continuation of «Payment Validated» email: Next steps section «Your request will continue processing», «Verify receipt authenticity» link → verify URL, attachment <code>recibo_REC-...000013.pdf</code> with preview Treasury Receipt Malabo."
       }
     },
     "s5": {
       "title": "5. Public verification from email",
-      "intro": "Each email contains a <strong>«Verify receipt authenticity»</strong> link that opens directly the <a href=\"57-verificar.html\">public verification page</a> with the corresponding reference and token. Useful when a third party (bank, embassy) asks you for proof — just share the link.",
+      "intro": "Each email contains a <strong>«Verify receipt authenticity»</strong> link that opens directly the <a href=\"57-verificar.html\">public verification page</a> with the corresponding reference and token. Useful when a third party (bank, embassy) asks you for proof: just share the link.",
       "fig1": {
         "alt": "Verify receipt page from email",
-        "caption": "Verify receipt page (URL <code>/es/verify/REC-2026-...</code>) opened from the email link — green «Valid Receipt» badge, Number REC-2026-000013, date, amount 25,000 XAF Cash, payer, code CONDUCIR_RENOVACION, entity DGT, ref CON-2026-00001."
+        "caption": "Verify receipt page (URL <code>/es/verify/REC-2026-...</code>) opened from the email link: green «Valid Receipt» badge, Number REC-2026-000013, date, amount 25,000 XAF Cash, payer, code CONDUCIR_RENOVACION, entity DGT, ref CON-2026-00001."
       }
     },
     "s6": {
@@ -2824,31 +2824,31 @@ window.__I18N__.en = {
       "f3": "<strong>SMS</strong> (optional, cost charged by the operator)",
       "body": "The notification language (ES/FR/EN) is based on the preference set in your profile. If you change your preferred language, future notifications will be sent in the new language.",
       "tip": "If you do not receive the emails, <strong>always check the spam folder</strong> first. Add <code>noreply@taxasge.emacsah.com</code> to your contacts to avoid filtering. For persistent problems, contact <a href=\"29-soporte-web.html\">support</a>.",
-      "success": "Email notifications are the backbone of communication with Facil — data is always available on the dashboard too, emails are a complementary channel."
+      "success": "Email notifications are the backbone of communication with Facil: data is always available on the dashboard too, emails are a complementary channel."
     }
   },
   "page29": {
-    "html_title": "AI Assistant and Support (Web) — Facil Manual",
+    "html_title": "AI Assistant and Support (Web) | Facil Manual",
     "title": "Connected AI Assistant and Support",
-    "description": "This page combines 2 complementary features for connected users: the connected AI assistant (access to your personal context — digital vault, companies, requests) and the support-ticket system (technical or administrative issues).",
+    "description": "This page combines 2 complementary features for connected users: the connected AI assistant (access to your personal context, digital vault, companies, requests) and the support-ticket system (technical or administrative issues).",
     "next": "Next: Mobile Main Dashboard →",
     "prev": "← Previous: Notifications",
     "toc": {
-      "s1": "1. AI Assistant — initial screen",
+      "s1": "1. AI Assistant: initial screen",
       "s2": "2. Quick actions (suggestions and procedures)",
-      "s3": "3. Conversations — real examples",
+      "s3": "3. Conversations: real examples",
       "s4": "4. Support-ticket system",
       "s5": "5. Create a ticket",
       "s6": "6. Conversation in a ticket"
     },
     "s1": {
-      "title": "1. AI Assistant — initial screen",
+      "title": "1. AI Assistant: initial screen",
       "intro": "Access: sidebar → <strong>«Assistant Chat»</strong>. On opening, you see a personalized welcome message and <strong>4 contextual suggestions</strong> + a <strong>«My Digital Vault»</strong> section with 5 quick actions:",
-      "f1": "<strong>Documents</strong> — automatic analysis of missing documents",
-      "f2": "<strong>How much does it cost?</strong> — cost simulation",
-      "f3": "<strong>Steps</strong> — step-by-step guide for a procedure",
-      "f4": "<strong>Tax services</strong> — detailed info per service",
-      "f5": "<strong>Digital vault</strong> — expiries, prepared, statistics, missing, pay obligations",
+      "f1": "<strong>Documents</strong>: automatic analysis of missing documents",
+      "f2": "<strong>How much does it cost?</strong>: cost simulation",
+      "f3": "<strong>Steps</strong>: step-by-step guide for a procedure",
+      "f4": "<strong>Tax services</strong>: detailed info per service",
+      "f5": "<strong>Digital vault</strong>: expiries, prepared, statistics, missing, pay obligations",
       "fig1": {
         "alt": "AI Assistant initial state",
         "caption": "«Assistant Chat» screen with welcome «How can I help you?», 4 contextual suggestions, and «My Digital Vault» section with 5 quick actions."
@@ -2859,40 +2859,40 @@ window.__I18N__.en = {
       "intro": "Two popovers offer quick access to popular actions:",
       "fig1": {
         "alt": "Suggestions popover",
-        "caption": "«Suggestions» popover (+ icon) — list of 9 suggestions classified (documents, how much does it cost?, steps, services, expire, prepared, statistics, missing, pay obligations)."
+        "caption": "«Suggestions» popover (+ icon): list of 9 suggestions classified (documents, how much does it cost?, steps, services, expire, prepared, statistics, missing, pay obligations)."
       },
       "fig2": {
         "alt": "Start procedure popover",
-        "caption": "«Start a procedure» popover (rocket icon) — 6 quick-starts: Passport New Issuance, Passport Renewal, Residence First time, Driving License, Civil Servant Card, ONRC Contract."
+        "caption": "«Start a procedure» popover (rocket icon), 6 quick-starts: Passport New Issuance, Passport Renewal, Residence First time, Driving License, Civil Servant Card, ONRC Contract."
       }
     },
     "s3": {
-      "title": "3. Conversations — real examples",
+      "title": "3. Conversations: real examples",
       "intro": "The connected assistant responds with <strong>personal context</strong>: it knows your companies, your requests, your documents, and can run personalized calculations (tax bundles for a specific company).",
       "fig1": {
         "alt": "History drawer",
-        "caption": "«History» drawer (left sidebar) — list «Current conversation (Active)», message «History will be available soon» (future feature)."
+        "caption": "«History» drawer (left sidebar): list «Current conversation (Active)», message «History will be available soon» (future feature)."
       },
       "ex1": {
-        "title": "Example 1 — Digital vault statistics"
+        "title": "Example 1: Digital vault statistics"
       },
       "fig2": {
         "alt": "Digital vault stats",
-        "caption": "Conversation 1 — question «My digital vault statistics» → structured bot response (14 active docs, 0 personal, 6 assistant, 8 generated...)."
+        "caption": "Conversation 1: question «My digital vault statistics» → structured bot response (14 active docs, 0 personal, 6 assistant, 8 generated...)."
       },
       "ex2": {
-        "title": "Example 2 — Pay a company obligation"
+        "title": "Example 2: Pay a company obligation"
       },
       "fig3": {
         "alt": "Pay obligation loading",
-        "caption": "Conversation 2 — question «How can I pay an obligation of my company?» + «Preparing response...» indicator while the AI prepares a personalized response."
+        "caption": "Conversation 2: question «How can I pay an obligation of my company?» + «Preparing response...» indicator while the AI prepares a personalized response."
       },
       "ex3": {
-        "title": "Example 3 — Personalized tax bundle"
+        "title": "Example 3: Personalized tax bundle"
       },
       "fig4": {
         "alt": "Restaurant tax bundle",
-        "caption": "Conversation 3 — response «Opening a Restaurant in Malabo — Tax Bundle» with detailed breakdown (Municipal Tax 163,350, Chamber of commerce 50,000, CMF 480,000...) TOTAL 855,350 XAF + suggestion chips (restaurant documents, how much restaurant)."
+        "caption": "Conversation 3: response «Opening a Restaurant in Malabo — Tax Bundle» with detailed breakdown (Municipal Tax 163,350, Chamber of commerce 50,000, CMF 480,000...) TOTAL 855,350 XAF + suggestion chips (restaurant documents, how much restaurant)."
       },
       "tip": "The assistant can <strong>start procedures</strong> from the conversation. Click any response with a «Start this procedure» CTA to open the wizard directly without going back to the menu."
     },
@@ -2905,16 +2905,16 @@ window.__I18N__.en = {
       "f4": "<strong>Category</strong> (Account / Payment / Procedure / Documents / Technical)",
       "fig1": {
         "alt": "Support tickets list",
-        "caption": "«Support and Assistance» page — list of 3 tickets (SUP-20251218-0002, SUP-20251218-0001, SUP-20251217-0001) with subjects, Closed/Open statuses, Normal priority. CTA «+ New Ticket». «Frequently Asked Questions» section at the bottom."
+        "caption": "«Support and Assistance» page: list of 3 tickets (SUP-20251218-0002, SUP-20251218-0001, SUP-20251217-0001) with subjects, Closed/Open statuses, Normal priority. CTA «+ New Ticket». «Frequently Asked Questions» section at the bottom."
       }
     },
     "s5": {
       "title": "5. Create a ticket",
       "intro": "Click <strong>«+ New Ticket»</strong>. Simple form:",
-      "f1": "<strong>Category</strong> — selector among the 5 available categories",
-      "f2": "<strong>Subject</strong> — short description (max 100 characters)",
-      "f3": "<strong>Description</strong> — detailed text of the issue (with option to attach files)",
-      "f4": "<strong>Priority</strong> — selector among 4 levels (Normal by default)",
+      "f1": "<strong>Category</strong>: selector among the 5 available categories",
+      "f2": "<strong>Subject</strong>: short description (max 100 characters)",
+      "f3": "<strong>Description</strong>: detailed text of the issue (with option to attach files)",
+      "f4": "<strong>Priority</strong>: selector among 4 levels (Normal by default)",
       "fig1": {
         "alt": "New ticket form",
         "caption": "«Create ticket» page with fields Category (select), Subject, Description (textarea), Priority (Normal select by default). CTAs Cancel / Submit ticket."
@@ -2938,7 +2938,7 @@ window.__I18N__.en = {
     }
   },
   "page59": {
-    "html_title": "Public site Web view — Facil Manual",
+    "html_title": "Public site Web view | Facil Manual",
     "title": "Public site Web view (desktop)",
     "description": "Complete overview of the Web (desktop) version of the public Facil site. The dedicated pages (51-58) cover each function in detail with a mobile-first approach; this page gathers desktop Web screenshots for a global view of the visitor journey in a browser.",
     "toc": {
@@ -2962,30 +2962,30 @@ window.__I18N__.en = {
       "intro": "The homepage welcomes the visitor with a green hero \"Simplify your procedures\", a \"Equatorial Guinea AI Digital Procedures\" badge and a <strong>main search bar</strong>. Below, 3 key cards (Calculator, Documents, Guide).",
       "fig1": {
         "alt": "Facil homepage hero",
-        "caption": "Homepage <code>taxasge.emacsah.com/es</code> — header with nav (Services, Licenses, Directory, Ministries, Calculator, Guide, AI Assistant), green hero with tagline + search bar + 3 quick-access cards."
+        "caption": "Homepage <code>taxasge.emacsah.com/es</code>: header with nav (Services, Licenses, Directory, Ministries, Calculator, Guide, AI Assistant), green hero with tagline + search bar + 3 quick-access cards."
       },
       "footer": {
         "title": "Footer + floating chat widget",
-        "body": "Scrolling down, you find a <strong>grid of priced services</strong> (legalization 1/8 page, variable rates) and the footer with quick links (Services / Legal). A floating widget <strong>\"Facil Assistant – Online\"</strong> (bottom right corner) opens persistently for quick questions."
+        "body": "Scrolling down, you find a <strong>grid of priced services</strong> (legalization 1/8 page, variable rates) and the footer with quick links (Services / Legal). A floating widget <strong>\"Facil Assistant: Online\"</strong> (bottom right corner) opens persistently for quick questions."
       },
       "fig2": {
         "alt": "Footer + floating chat widget",
-        "caption": "Lower part of the homepage — grid of priced services at the top (legalization, A3/A4 format…) + floating chat widget \"Facil Assistant – Online\" open on the right."
+        "caption": "Lower part of the homepage, grid of priced services at the top (legalization, A3/A4 format…) + floating chat widget \"Facil Assistant, Online\" open on the right."
       }
     },
     "s3": {
       "title": "3. Fiscal Services Catalog",
-      "intro": "URL <code>/es/services</code>. Title \"Fiscal Services – 869 services found\". <strong>Grid / List</strong> toggle, 4 filter dropdowns (sector, ministry, type, order) + search bar. Each card shows the service title, its fee in XAF, and the processing entity.",
+      "intro": "URL <code>/es/services</code>. Title \"Fiscal Services: 869 services found\". <strong>Grid / List</strong> toggle, 4 filter dropdowns (sector, ministry, type, order) + search bar. Each card shows the service title, its fee in XAF, and the processing entity.",
       "fig1": {
         "alt": "Fiscal services catalog grid",
-        "caption": "Catalog in grid view — Document Legalization 2 000 XAF, Registration Certificate 60 000 XAF, etc. Active filters visible at the top."
+        "caption": "Catalog in grid view: Document Legalization 2 000 XAF, Registration Certificate 60 000 XAF, etc. Active filters visible at the top."
       },
       "detail": {
         "title": "Service detail"
       },
       "fig2": {
         "alt": "Legalization service detail",
-        "caption": "Service detail (URL <code>/es/services/8</code>) — \"Document Legalization\", fee 2 000 XAF, time-frame 1 day, MAE/Diaspora ministry. \"Required documents\" cards (2) + \"Procedures\" (3 stages)."
+        "caption": "Service detail (URL <code>/es/services/8</code>): \"Document Legalization\", fee 2 000 XAF, time-frame 1 day, MAE/Diaspora ministry. \"Required documents\" cards (2) + \"Procedures\" (3 stages)."
       },
       "body": "For more functional details (filters, keyword search, service comparison), see the <a href=\"51-explorar-servicios.html\">dedicated page Browse services</a>."
     },
@@ -2994,7 +2994,7 @@ window.__I18N__.en = {
       "intro": "URL <code>/es/calculateur</code>. 4 tabs: <strong>IRPF, IVA, Corporate, Fiscal Services</strong>. Enter the amount in XAF + view the progressive brackets + real-time computed result.",
       "fig1": {
         "alt": "Tax calculator web",
-        "caption": "Tax Calculator in Web version — IRPF active with income 5 000 000 XAF, brackets 0/10/15/20/25/35% displayed, empty result panel awaiting calculation. Disclaimer \"calculations are indicative only\" at the bottom."
+        "caption": "Tax Calculator in Web version: IRPF active with income 5 000 000 XAF, brackets 0/10/15/20/25/35% displayed, empty result panel awaiting calculation. Disclaimer \"calculations are indicative only\" at the bottom."
       },
       "body": "Details on the formulas and rules on the <a href=\"52-calculadora.html\">Tax calculator page</a>."
     },
@@ -3003,7 +3003,7 @@ window.__I18N__.en = {
       "intro": "URL <code>/es/annuaire</code>. Public listing of registered companies with search + filters by sector and legal form (S.L., Sole proprietor, S.A., NGO). Each card shows NIF, sector, city, tier badge.",
       "fig1": {
         "alt": "Company directory web",
-        "caption": "Company Directory — search bar + filters (All sectors, Legal form, S.L. 23, Sole proprietor 14, S.A. 8, NGO 3) + 48 results. Cards Aceite Palma SA, Agroexport SA, Bar Tropical, etc."
+        "caption": "Company Directory: search bar + filters (All sectors, Legal form, S.L. 23, Sole proprietor 14, S.A. 8, NGO 3) + 48 results. Cards Aceite Palma SA, Agroexport SA, Bar Tropical, etc."
       },
       "body": "More details on the <a href=\"53-directorio.html\">Company directory page</a>."
     },
@@ -3011,30 +3011,30 @@ window.__I18N__.en = {
       "title": "6. Commercial License Simulator",
       "intro": "URL <code>/es/licencias-comerciales</code>. 3-stage wizard with the stepper always visible. The web version shows an <strong>iconographic grid</strong> of business types (more visual than mobile).",
       "s1": {
-        "title": "Stage 1 — Business Type"
+        "title": "Stage 1: Business Type"
       },
       "fig1": {
         "alt": "Licenses stage 1",
         "caption": "Stepper \"1 Business Type\" active. Grid of 10 icon cards (Grocery stores, Bars and Restaurants, Cafés-Pastry shops, Carpentries, Clinics/Pharmacies, Nightclubs, Hardware stores, Workshops, Video Clubs…)."
       },
       "s2": {
-        "title": "Stage 2 — Geographic Zone"
+        "title": "Stage 2: Geographic Zone"
       },
       "fig2": {
         "alt": "Licenses stage 2 zone",
         "caption": "Stepper stage 2. Pills \"Change type\" + selected type. 3 color-coded sections: Regional capitals (A1/A2/A3 red), Provincial capitals (B1/B2/B3 orange), District and Municipal capitals (C1/C2/C3 blue)."
       },
       "s3": {
-        "title": "Stage 3 — Fee Summary",
+        "title": "Stage 3: Fee Summary",
         "body": "Complete result with detailed breakdown by issuing entity, grand total, required documents and <strong>\"Print\"</strong> button to generate an official PDF."
       },
       "fig3": {
         "alt": "Fee summary upper part",
-        "caption": "Fee summary upper part — selection pills + legal reference \"Presidential Decree\" + Treasury table (MinHacienda CMF 45 000, MinComercio Annual Fee 30 000, etc.)."
+        "caption": "Fee summary upper part: selection pills + legal reference \"Presidential Decree\" + Treasury table (MinHacienda CMF 45 000, MinComercio Annual Fee 30 000, etc.)."
       },
       "fig4": {
         "alt": "Fee summary total",
-        "caption": "Fee summary lower part — Treasury Sub-Total 144 000, Chamber of Commerce 20 000, <strong>GRAND TOTAL 164 000 XAF</strong> + Required Documents (2 mandatory) + \"Print\" button."
+        "caption": "Fee summary lower part: Treasury Sub-Total 144 000, Chamber of Commerce 20 000, <strong>GRAND TOTAL 164 000 XAF</strong> + Required Documents (2 mandatory) + \"Print\" button."
       },
       "print": {
         "title": "PDF generation and printing",
@@ -3042,23 +3042,23 @@ window.__I18N__.en = {
       },
       "fig5": {
         "alt": "Chrome print dialog",
-        "caption": "Chrome print dialog with PDF preview — Destination \"Save as PDF\", Pages All, Color. Preview of the Fee Summary document on the right."
+        "caption": "Chrome print dialog with PDF preview: Destination \"Save as PDF\", Pages All, Color. Preview of the Fee Summary document on the right."
       },
       "fig6": {
         "alt": "Final Fee Summary PDF",
-        "caption": "Generated Fee Summary PDF — Facil logo header + title, complete Treasury+Chamber table, TOTAL 164 000 XAF, Required Documents, footer \"FACIL — Fiscal Services Platform / Republic of Equatorial Guinea / 19 April 2026\" + QR \"Verify online\"."
+        "caption": "Generated Fee Summary PDF, Facil logo header + title, complete Treasury+Chamber table, TOTAL 164 000 XAF, Required Documents, footer \"FACIL, Fiscal Services Platform / Republic of Equatorial Guinea / 19 April 2026\" + QR \"Verify online\"."
       },
       "body": "For calculation details and business types, see the <a href=\"54-licencias-comerciales.html\">License simulator page</a>."
     },
     "s7": {
-      "title": "7. AI Assistant — full chat mode + floating widget",
+      "title": "7. AI Assistant: full chat mode + floating widget",
       "intro": "The AI assistant is accessible in 2 ways on the Web version:",
       "full": {
         "title": "Full-page mode (dedicated URL)"
       },
       "fig1": {
         "alt": "AI assistant full page",
-        "caption": "URL <code>/es/chat</code> — left sidebar (Website, Commercial Licenses, Company Directory, Ministries, Guide, Log in), title \"Hi! I'm your Facil assistant\", chat input 0/2000 chars, 5 quick-prompts (passport, commercial license, residence, registered companies, ministries, What is Facil?)."
+        "caption": "URL <code>/es/chat</code>: left sidebar (Website, Commercial Licenses, Company Directory, Ministries, Guide, Log in), title \"Hi! I'm your Facil assistant\", chat input 0/2000 chars, 5 quick-prompts (passport, commercial license, residence, registered companies, ministries, What is Facil?)."
       },
       "widget": {
         "title": "Floating widget mode (on any page)",
@@ -3068,21 +3068,21 @@ window.__I18N__.en = {
       "more": "More functional details on the <a href=\"55-asistente-ia-publica.html\">Public AI assistant page</a>."
     },
     "s8": {
-      "title": "8. Fiscal Guide — resources and forms",
+      "title": "8. Fiscal Guide: resources and forms",
       "intro": "URL <code>/es/guide</code>. 4 tabs: <strong>Declaration, Legislation, Downloads, FAQ</strong>. The Web version offers a richer experience than mobile with integrated PDF previews.",
       "declaracion": {
         "title": "Declaration tab"
       },
       "fig1": {
         "alt": "Guide Declaration",
-        "caption": "\"Declaration\" tab active — section \"How to file a Declaration\" with 2 detailed stages (Gather your documents, Calculate your taxes) + practical tips + platform actions."
+        "caption": "\"Declaration\" tab active: section \"How to file a Declaration\" with 2 detailed stages (Gather your documents, Calculate your taxes) + practical tips + platform actions."
       },
       "descargas": {
         "title": "Downloads tab (with PDF preview)"
       },
       "fig2": {
         "alt": "Guide Downloads with preview",
-        "caption": "\"Downloads\" tab — left column \"Downloadable Forms\" (Withholding 3% Oil Sector selected, 5%, 10% Non-Residents, Minimum Tax Oil) + right column \"PDF Preview\" with inline preview of the form \"WITHHOLDING SELF-ASSESSMENT AT SOURCE 3%\" (Tax Code 0320)."
+        "caption": "\"Downloads\" tab: left column \"Downloadable Forms\" (Withholding 3% Oil Sector selected, 5%, 10% Non-Residents, Minimum Tax Oil) + right column \"PDF Preview\" with inline preview of the form \"WITHHOLDING SELF-ASSESSMENT AT SOURCE 3%\" (Tax Code 0320)."
       },
       "body": "Details on each tab on the <a href=\"56-guia.html\">Quick guide page</a>."
     },
@@ -3094,14 +3094,14 @@ window.__I18N__.en = {
       },
       "fig1": {
         "alt": "Ministry Catalog",
-        "caption": "Ministry Catalog in Kanban view — MIN. TRANSPORT/ICT 292 services, CIVIL AVIATION 155, COMMERCE/SMEs 80, EQUALITY 76, INFORMATION 52, INTERIOR 39, etc."
+        "caption": "Ministry Catalog in Kanban view: MIN. TRANSPORT/ICT 292 services, CIVIL AVIATION 155, COMMERCE/SMEs 80, EQUALITY 76, INFORMATION 52, INTERIOR 39, etc."
       },
       "detail": {
         "title": "Ministry detail"
       },
       "fig2": {
         "alt": "Transport Ministry detail",
-        "caption": "Ministry detail (URL <code>/es/ministere/97</code>) — \"MINISTRY OF TRANSPORT, TELECOMMUNICATIONS AND ARTIFICIAL INTELLIGENCE SYSTEMS\", institutional description, 3 stats (292 services, 8 categories, 1 sectors)."
+        "caption": "Ministry detail (URL <code>/es/ministere/97</code>): \"MINISTRY OF TRANSPORT, TELECOMMUNICATIONS AND ARTIFICIAL INTELLIGENCE SYSTEMS\", institutional description, 3 stats (292 services, 8 categories, 1 sectors)."
       }
     },
     "s10": {
@@ -3143,9 +3143,9 @@ window.__I18N__.en = {
     "next": "Next: Create account →"
   },
   "page31": {
-    "html_title": "Mobile Main Dashboard — Facil Manual",
+    "html_title": "Mobile Main Dashboard | Facil Manual",
     "title": "Main dashboard in the mobile app",
-    "description": "After signing in to the Facil mobile app, you access your main dashboard — a compact, optimized version of the Web dashboard. It offers the same key features (KPIs, quick actions, recent requests, payments, alerts) but adapted to a small screen with a hamburger menu.",
+    "description": "After signing in to the Facil mobile app, you access your main dashboard: a compact, optimized version of the Web dashboard. It offers the same key features (KPIs, quick actions, recent requests, payments, alerts) but adapted to a small screen with a hamburger menu.",
     "toc": {
       "s1": "1. Mobile dashboard access",
       "s2": "2. Overall layout",
@@ -3161,13 +3161,13 @@ window.__I18N__.en = {
     "s2": {
       "title": "2. Overall screen layout",
       "intro": "3 vertical zones:",
-      "zone1": "<strong>Header (top)</strong> — personalized greeting «Hello, [your name]», notifications icon (bell with a red badge if you have unread messages), avatar/initial.",
-      "zone2": "<strong>4 KPI cards</strong> — Active requests, Completed requests, Pending actions, Total paid XAF.",
-      "zone3": "<strong>5 quick actions</strong> — New Request, My Requests, My Documents, My Companies, Support. Large icons in a 2x3 grid.",
-      "zone4": "<strong>Bottom tabs</strong> — Recent requests / Payments / Alerts. Paginated list of the 10 most recent items.",
+      "zone1": "<strong>Header (top)</strong>: personalized greeting «Hello, [your name]», notifications icon (bell with a red badge if you have unread messages), avatar/initial.",
+      "zone2": "<strong>4 KPI cards</strong>: Active requests, Completed requests, Pending actions, Total paid XAF.",
+      "zone3": "<strong>5 quick actions</strong>: New Request, My Requests, My Documents, My Companies, Support. Large icons in a 2x3 grid.",
+      "zone4": "<strong>Bottom tabs</strong>: Recent requests / Payments / Alerts. Paginated list of the 10 most recent items.",
       "fig1": {
         "alt": "ES mobile main dashboard",
-        "caption": "Spanish-version main dashboard screen — greeting «Hello, libre», notifications bell, 4 KPIs (Active requests, Completed, Pending, Total paid), 5 quick actions (New Request, My Requests, My Documents, My Companies, Support), bottom tabs Requests/Payments/Alerts."
+        "caption": "Spanish-version main dashboard screen: greeting «Hello, libre», notifications bell, 4 KPIs (Active requests, Completed, Pending, Total paid), 5 quick actions (New Request, My Requests, My Documents, My Companies, Support), bottom tabs Requests/Payments/Alerts."
       }
     },
     "s3": {
@@ -3203,7 +3203,7 @@ window.__I18N__.en = {
       "intro": "The 4 header cards give you an instant view of your account state. Identical to the Web version (cf. <a href=\"21-dashboard-web.html\">Web Main Dashboard</a> §3) except they are laid out in a 2x2 grid rather than 1x4 horizontal.",
       "fig1": {
         "alt": "FR mobile dashboard",
-        "caption": "French version of the mobile dashboard — same KPIs (1 active, 2 completed, 0 action, 245,850 XAF), 2x3 grid of 5 quick actions. (French-version screenshot)"
+        "caption": "French version of the mobile dashboard: same KPIs (1 active, 2 completed, 0 action, 245,850 XAF), 2x3 grid of 5 quick actions. (French-version screenshot)"
       }
     },
     "s5": {
@@ -3261,7 +3261,7 @@ window.__I18N__.en = {
     "next": "Next: Start a procedure (Mobile) →"
   },
   "page32": {
-    "html_title": "Start a procedure (Mobile) — Facil Manual",
+    "html_title": "Start a procedure (Mobile) | Facil Manual",
     "title": "Start a procedure (Mobile)",
     "description": "The mobile wizard follows the same 10 stages as the Web version (cf. <a href=\"22-iniciar-tramite-web.html\">page 22</a>) but adapted to mobile: collapsible categories, direct camera for document upload, dedicated numeric keypads for numeric fields, touch validation.",
     "toc": {
@@ -3291,7 +3291,7 @@ window.__I18N__.en = {
       "body": "Tap a category to expand the available services. Tap again to collapse.",
       "fig1": {
         "alt": "Start procedure collapsible categories",
-        "caption": "«Start a procedure» screen — 6 collapsible categories. «Vehicles» category expanded (3 sub-options visible), the other 5 categories closed."
+        "caption": "«Start a procedure» screen: 6 collapsible categories. «Vehicles» category expanded (3 sub-options visible), the other 5 categories closed."
       }
     },
     "s3": {
@@ -3299,20 +3299,20 @@ window.__I18N__.en = {
       "intro": "Before tapping «Start», the service detail screen shows all key data: issuing ministry, XAF fee, required documents list, step-by-step procedure, related services.",
       "fig1": {
         "alt": "Duplicates service detail",
-        "caption": "«Duplicates» service detail — MINISTRY OF INTERIOR AND LOCAL ADMIN, issuance 15,000 XAF, 5 required documents, 5-step procedure, related services."
+        "caption": "«Duplicates» service detail: MINISTRY OF INTERIOR AND LOCAL ADMIN, issuance 15,000 XAF, 5 required documents, 5-step procedure, related services."
       }
     },
     "s4": {
-      "title": "4. 10-stage wizard — mobile version",
+      "title": "4. 10-stage wizard: mobile version",
       "intro": "The same 10 stages as the Web version, but adapted:",
       "f1": "<strong>Compact stepper</strong> (round icon) instead of the full horizontal one",
-      "f2": "<strong>One screen per stage</strong> (no continuous scroll) — easier to follow",
+      "f2": "<strong>One screen per stage</strong> (no continuous scroll): easier to follow",
       "f3": "<strong>Large touch buttons</strong> at the bottom (Previous / Next)",
-      "f4": "<strong>Touch validation</strong> — chips, switches, radio cards adapted to touch",
+      "f4": "<strong>Touch validation</strong>: chips, switches, radio cards adapted to touch",
       "body": "Full details of the 10 stages (Request Type, Applicant Type, Classes, OCR Documents, Verify Data 1/2/3, Schedule Appointment, Fee Payment, Confirmation) are on the <a href=\"22-iniciar-tramite-web.html\">Web version page</a>.",
       "fig1": {
         "alt": "Wizard step 2/6 upload",
-        "caption": "Document upload stage (Step 2/6 visible here — the wizard may have fewer stages for some services) — «Obligations Payment - Documents (2/6)», upload «Updated Business Registry Certificate», <strong>«Take photo»</strong> and <strong>«Choose file»</strong> buttons."
+        "caption": "Document upload stage (Step 2/6 visible here, the wizard may have fewer stages for some services), «Obligations Payment - Documents (2/6)», upload «Updated Business Registry Certificate», <strong>«Take photo»</strong> and <strong>«Choose file»</strong> buttons."
       }
     },
     "s5": {
@@ -3322,7 +3322,7 @@ window.__I18N__.en = {
       "step2": "The system requests camera permission the first time (authorize once)",
       "step3": "Frame the document with the camera, tap the shutter",
       "step4": "The photo is previewed with «Retake» or «Reuse» option before validating",
-      "step5": "Tap <strong>«Accept»</strong> — OCR starts immediately and the extracted data shows with its confidence percentage",
+      "step5": "Tap <strong>«Accept»</strong>: OCR starts immediately and the extracted data shows with its confidence percentage",
       "tip": "For optimal OCR: even lighting, flat document (no folds), frame the entire document with a ~5 mm margin, avoid shadows from your body."
     },
     "s6": {
@@ -3350,13 +3350,13 @@ window.__I18N__.en = {
       "r6": {
         "c1": "Share result"
       },
-      "success": "After creation, your request appears in «My requests» — see the next page."
+      "success": "After creation, your request appears in «My requests»: see the next page."
     },
     "prev": "← Previous: Main dashboard",
     "next": "Next: My requests (Mobile) →"
   },
   "page33": {
-    "html_title": "My requests (Mobile) — Facil Manual",
+    "html_title": "My requests (Mobile) | Facil Manual",
     "title": "My requests (Mobile)",
     "description": "List of all your requests with touch filters, FAB (Floating Action Button) to create a new one, and access to detail with a single tap. Simplified, optimized version of the tracking dashboard.",
     "toc": {
@@ -3373,14 +3373,14 @@ window.__I18N__.en = {
     "s2": {
       "title": "2. Filters and FAB",
       "intro": "At the top, a <strong>horizontal filter bar</strong> (chips) lets you switch between statuses:",
-      "f1": "<strong>View all</strong> — shows all requests",
-      "f2": "<strong>Submitted</strong> — awaiting validation",
-      "f3": "<strong>Processing</strong> — agent reviewing",
-      "f4": "<strong>Under review</strong> — agent requesting more info",
+      "f1": "<strong>View all</strong>: shows all requests",
+      "f2": "<strong>Submitted</strong>: awaiting validation",
+      "f3": "<strong>Processing</strong>: agent reviewing",
+      "f4": "<strong>Under review</strong>: agent requesting more info",
       "body": "In the bottom right, a green <strong>FAB (Floating Action Button)</strong> with the icon <strong>«+ New Request»</strong> lets you launch the wizard directly without going back to the dashboard.",
       "fig1": {
         "alt": "My requests list",
-        "caption": "«My Requests» screen — filter chips (View all / Submitted / Processing / Under review), 3 requests listed (Bundle Payment, Driving Renewal, Passport Damage), FAB «+ New Request» bottom right."
+        "caption": "«My Requests» screen: filter chips (View all / Submitted / Processing / Under review), 3 requests listed (Bundle Payment, Driving Renewal, Passport Damage), FAB «+ New Request» bottom right."
       }
     },
     "s3": {
@@ -3395,11 +3395,11 @@ window.__I18N__.en = {
     "s4": {
       "title": "4. Request detail (mobile view)",
       "intro": "The detail screen shows the same elements as the Web version (cf. <a href=\"23-mis-solicitudes-web.html\">page 23</a>) with mobile adaptations:",
-      "f1": "<strong>Vertical stepper</strong> (instead of horizontal) — easier to read on a small screen",
+      "f1": "<strong>Vertical stepper</strong> (instead of horizontal): easier to read on a small screen",
       "f2": "<strong>Swipeable tabs</strong> between Summary / Documents / Payments",
       "f3": "<strong>Native «Share» CTA</strong> (WhatsApp, SMS, email)",
       "f4": "<strong>«Download PDF» CTA</strong> with save to the phone's gallery",
-      "f5": "<strong>Pull-to-refresh</strong> — swipe down to refresh the status"
+      "f5": "<strong>Pull-to-refresh</strong>: swipe down to refresh the status"
     },
     "s5": {
       "title": "5. Differences from the Web version",
@@ -3432,13 +3432,13 @@ window.__I18N__.en = {
     "next": "Next: My payments (Mobile) →"
   },
   "page34": {
-    "html_title": "My payments (Mobile) — Facil Manual",
+    "html_title": "My payments (Mobile) | Facil Manual",
     "title": "My payments (Mobile)",
-    "description": "Quick view of all your payments made in the mobile app — methods, validation statuses, PDF receipts downloadable or shareable via native sharing (WhatsApp, SMS, email).",
+    "description": "Quick view of all your payments made in the mobile app: methods, validation statuses, PDF receipts downloadable or shareable via native sharing (WhatsApp, SMS, email).",
     "toc": {
       "s1": "1. «Payments» tab on the dashboard",
       "s2": "2. BANGE Mobile Money auto-detect (mobile)",
-      "s3": "3. PDF receipt — download and share",
+      "s3": "3. PDF receipt: download and share",
       "s4": "4. Differences from the Web version"
     },
     "s1": {
@@ -3446,24 +3446,24 @@ window.__I18N__.en = {
       "intro": "Access: Main dashboard → <strong>«Payments»</strong> tab at the bottom. Payments list with method badge (Cash, Mobile Money, Card, Transfer, Cheque), amount, date, status.",
       "fig1": {
         "alt": "Mobile Payments tab",
-        "caption": "«Payments» tab active on the main dashboard — 5 payments visible with «Cash» badge, amounts in XAF, dates. Tap a payment to view the receipt."
+        "caption": "«Payments» tab active on the main dashboard: 5 payments visible with «Cash» badge, amounts in XAF, dates. Tap a payment to view the receipt."
       }
     },
     "s2": {
-      "title": "2. BANGE Mobile Money — SIM auto-detection",
+      "title": "2. BANGE Mobile Money: SIM auto-detection",
       "intro": "<strong>Mobile-only</strong> feature: the app automatically detects the phone number tied to the active SIM and pre-fills the «Phone number» field in the Mobile Money payment form. No need to re-enter it each time.",
       "body": "The «Phone read» permission is requested the first time (you can refuse and enter the number manually).",
       "tip": "Mobile Money payment is the fastest (automatic validation via BANGE webhook in under 1 minute). Recommended for urgent payments."
     },
     "s3": {
-      "title": "3. PDF receipt — download and native sharing",
+      "title": "3. PDF receipt: download and native sharing",
       "intro": "After payment validation, the PDF receipt is automatically generated. In the mobile app:",
-      "f1": "<strong>Download</strong> — saves the PDF to the phone's gallery («Documents» or «Images» folder)",
-      "f2": "<strong>Native share</strong> — opens the iOS/Android share sheet (WhatsApp, SMS, email, AirDrop, etc.)",
-      "f3": "<strong>Print</strong> — via AirPrint (iOS) or Cloud Print (Android) on a Wi-Fi-compatible printer",
+      "f1": "<strong>Download</strong>: saves the PDF to the phone's gallery («Documents» or «Images» folder)",
+      "f2": "<strong>Native share</strong>: opens the iOS/Android share sheet (WhatsApp, SMS, email, AirDrop, etc.)",
+      "f3": "<strong>Print</strong>: via AirPrint (iOS) or Cloud Print (Android) on a Wi-Fi-compatible printer",
       "fig1": {
         "alt": "Generated PDF receipt",
-        "caption": "Example of generated PDF receipt «Payment Receipt» REC-2026-000011 — Treasury Malabo II, 5-line breakdown 99,000 XAF, verification QR code + «VALIDATED» stamp."
+        "caption": "Example of generated PDF receipt «Payment Receipt» REC-2026-000011: Treasury Malabo II, 5-line breakdown 99,000 XAF, verification QR code + «VALIDATED» stamp."
       }
     },
     "s4": {
@@ -3492,9 +3492,9 @@ window.__I18N__.en = {
     "next": "Next: My documents →"
   },
   "page35": {
-    "html_title": "My documents (Mobile) — Facil Manual",
+    "html_title": "My documents (Mobile) | Facil Manual",
     "title": "My documents (Mobile)",
-    "description": "Your digital vault in the mobile app — manage uploaded personal files and generated documents (receipts, certificates). 100 MB quota, touch filters, native sharing, QR scan to verify authenticity.",
+    "description": "Your digital vault in the mobile app: manage uploaded personal files and generated documents (receipts, certificates). 100 MB quota, touch filters, native sharing, QR scan to verify authenticity.",
     "toc": {
       "s1": "1. Vault access",
       "s2": "2. The 3 tabs + filters",
@@ -3506,14 +3506,14 @@ window.__I18N__.en = {
       "intro": "Access via dashboard → «My Documents» card or hamburger menu. The screen shows the <strong>used-quota counter</strong> in the header (example: «2 / 100 MB»).",
       "fig1": {
         "alt": "Mobile my documents",
-        "caption": "«My Documents» screen — quota 2/100 MB in the header, 3 tabs (My files / Generated / Alerts), filters (All/Receipts/Certificates/Attestations), PDFs list (Payment Receipt, Procedure Request)."
+        "caption": "«My Documents» screen: quota 2/100 MB in the header, 3 tabs (My files / Generated / Alerts), filters (All/Receipts/Certificates/Attestations), PDFs list (Payment Receipt, Procedure Request)."
       }
     },
     "s2": {
       "title": "2. The 3 tabs + filters",
-      "f1": "<strong>My files</strong> — your manually uploaded personal documents (DIP, ID photo, certificates, etc.)",
-      "f2": "<strong>Generated</strong> — receipts, request summaries, certifications automatically generated by Facil after validation",
-      "f3": "<strong>Alerts</strong> — document expiry notifications (DIP close to expiry, etc.)",
+      "f1": "<strong>My files</strong>: your manually uploaded personal documents (DIP, ID photo, certificates, etc.)",
+      "f2": "<strong>Generated</strong>: receipts, request summaries, certifications automatically generated by Facil after validation",
+      "f3": "<strong>Alerts</strong>: document expiry notifications (DIP close to expiry, etc.)",
       "body": "Filters available in each tab: All, Receipts, Certificates, Attestations. Tap a document to open the preview (PDF/image)."
     },
     "s3": {
@@ -3549,9 +3549,9 @@ window.__I18N__.en = {
     "next": "Next: My companies →"
   },
   "page36": {
-    "html_title": "My companies (Mobile) — Facil Manual",
+    "html_title": "My companies (Mobile) | Facil Manual",
     "title": "My companies (Mobile)",
-    "description": "Manage your companies from the mobile app — compact view of tax obligations, direct «Pay» button on each company, FAB to add a new one, vertical detail optimized for a small screen.",
+    "description": "Manage your companies from the mobile app: compact view of tax obligations, direct «Pay» button on each company, FAB to add a new one, vertical detail optimized for a small screen.",
     "toc": {
       "s1": "1. List of companies",
       "s2": "2. Company detail",
@@ -3567,11 +3567,11 @@ window.__I18N__.en = {
       "body": "A <strong>FAB (+)</strong> in the bottom right lets you add a new company (requires legal documents).",
       "fig1": {
         "alt": "ES My companies",
-        "caption": "Spanish version «My Companies» — 5 companies (Carpentry, Librería Nacional, Tienda El Sol, Supermarket, Gas Natural) with pending obligations + «Pay» button + FAB add."
+        "caption": "Spanish version «My Companies»: 5 companies (Carpentry, Librería Nacional, Tienda El Sol, Supermarket, Gas Natural) with pending obligations + «Pay» button + FAB add."
       },
       "fig2": {
         "alt": "FR Mes entreprises",
-        "caption": "French version «Mes Entreprises» — same 5 companies, translation «Payer les obligations», FAB add icon at the bottom. (French-version screenshot)"
+        "caption": "French version «Mes Entreprises»: same 5 companies, translation «Payer les obligations», FAB add icon at the bottom. (French-version screenshot)"
       }
     },
     "s2": {
@@ -3583,7 +3583,7 @@ window.__I18N__.en = {
       "f4": "Information section (NIF, representative, legal form, city)",
       "fig1": {
         "alt": "Mobile company detail",
-        "caption": "«Tienda El Sol» company detail — obligations list (Annual Fee, Commerce Certificate, etc.), button «Payer les obligations», Payment History section + Information (NIF, representative, legal form, city). (French-version screenshot)"
+        "caption": "«Tienda El Sol» company detail: obligations list (Annual Fee, Commerce Certificate, etc.), button «Payer les obligations», Payment History section + Information (NIF, representative, legal form, city). (French-version screenshot)"
       }
     },
     "s3": {
@@ -3613,7 +3613,7 @@ window.__I18N__.en = {
     "next": "Next: AI Assistant →"
   },
   "page37": {
-    "html_title": "AI Assistant (Mobile) — Facil Manual",
+    "html_title": "AI Assistant (Mobile) | Facil Manual",
     "title": "AI Assistant (Mobile)",
     "description": "The AI assistant in the mobile app offers the same power as the Web version (cf. <a href=\"29-soporte-web.html\">page 29</a>) but adapted to touch + mobile-exclusive features: voice-to-text, SIM auto-detect context, integration with the local digital vault.",
     "toc": {
@@ -3624,7 +3624,7 @@ window.__I18N__.en = {
     },
     "s1": {
       "title": "1. Accessing the assistant",
-      "intro": "Access: Main dashboard → «AI Assistant» card or hamburger menu. The chat screen takes the full screen (full-screen mode, mobile-only — the floating widget is Web-only).",
+      "intro": "Access: Main dashboard → «AI Assistant» card or hamburger menu. The chat screen takes the full screen (full-screen mode, mobile-only: the floating widget is Web-only).",
       "body": "Home screen identical to the Web version: 4 contextual suggestions + «My Digital Vault» section with 5 quick actions. Details on the <a href=\"29-soporte-web.html\">Web version page</a>."
     },
     "s2": {
@@ -3633,16 +3633,16 @@ window.__I18N__.en = {
       "step1": "Tap the microphone icon in the input field",
       "step2": "The system requests microphone permission the first time",
       "step3": "Dictate your question in the selected language (ES/FR/EN)",
-      "step4": "Text fills in automatically — review before submitting",
+      "step4": "Text fills in automatically: review before submitting",
       "step5": "Tap «Send»",
       "tip": "Voice recognition works offline on modern phones (iOS 13+/Android 11+). Use a quiet environment to improve accuracy."
     },
     "s3": {
       "title": "3. Automatic personal context",
       "intro": "The connected assistant has the same personal context as the Web version (your companies, requests, documents). On mobile, additionally:",
-      "f1": "<strong>SIM auto-detect</strong> — the phone number tied to the active SIM is known automatically for Mobile Money payments",
-      "f2": "<strong>GPS location</strong> (opt-in) — the assistant can suggest the nearest office if enabled",
-      "f3": "<strong>Local digital vault</strong> — downloaded documents are available offline and the assistant knows them"
+      "f1": "<strong>SIM auto-detect</strong>: the phone number tied to the active SIM is known automatically for Mobile Money payments",
+      "f2": "<strong>GPS location</strong> (opt-in): the assistant can suggest the nearest office if enabled",
+      "f3": "<strong>Local digital vault</strong>: downloaded documents are available offline and the assistant knows them"
     },
     "s4": {
       "title": "4. Differences from the Web version",
@@ -3675,9 +3675,9 @@ window.__I18N__.en = {
     "next": "Next: Support (Mobile) →"
   },
   "page38": {
-    "html_title": "Support (Mobile) — Facil Manual",
+    "html_title": "Support (Mobile) | Facil Manual",
     "title": "Support (Mobile)",
-    "description": "Support-ticket system in the mobile app — compact list of your tickets with status/priority badge, FAB to create a new one, automatic push notifications on every reply from the support agent.",
+    "description": "Support-ticket system in the mobile app: compact list of your tickets with status/priority badge, FAB to create a new one, automatic push notifications on every reply from the support agent.",
     "toc": {
       "s1": "1. Tickets list",
       "s2": "2. Filters + new-ticket FAB",
@@ -3689,16 +3689,16 @@ window.__I18N__.en = {
       "intro": "Access: Main dashboard → «Support» card or hamburger menu → «Support». The screen shows a vertical list of cards with your tickets.",
       "fig1": {
         "alt": "Mobile support tickets",
-        "caption": "«My Tickets» screen — filter chips (All/Open/Resolved/Closed), 4 visible tickets (Mobile test check, 3rd test, Second test, Tests) with status badge + «New ticket» FAB bottom right."
+        "caption": "«My Tickets» screen: filter chips (All/Open/Resolved/Closed), 4 visible tickets (Mobile test check, 3rd test, Second test, Tests) with status badge + «New ticket» FAB bottom right."
       }
     },
     "s2": {
       "title": "2. Filters + new-ticket FAB",
       "intro": "Horizontal chips at the top:",
-      "f1": "<strong>All</strong> — all your tickets",
-      "f2": "<strong>Open</strong> — tickets awaiting reply",
-      "f3": "<strong>Resolved</strong> — agent replied, awaiting confirmation",
-      "f4": "<strong>Closed</strong> — final, not reopenable",
+      "f1": "<strong>All</strong>: all your tickets",
+      "f2": "<strong>Open</strong>: tickets awaiting reply",
+      "f3": "<strong>Resolved</strong>: agent replied, awaiting confirmation",
+      "f4": "<strong>Closed</strong>: final, not reopenable",
       "body": "The <strong>FAB (+ New ticket)</strong> opens the simplified form to create a ticket: category, subject, description, priority. You can attach screenshots directly from the gallery."
     },
     "s3": {
@@ -3735,10 +3735,10 @@ window.__I18N__.en = {
     "next": "Next: Mobile-only features →"
   },
   "page39": {
-    "html_title": "Mobile-only features — Facil Manual",
+    "html_title": "Mobile-only features | Facil Manual",
     "title": "Mobile-only features",
     "description": "This page groups the 7 features exclusive to the Facil mobile app that the Web version cannot offer. These features are one of the main reasons to use the mobile app in addition to the browser, especially for citizens on the move.",
-    "no_capture": "<strong>This page contains no screenshots</strong> — the features described are integrated within the other screens (screenshots on their dedicated pages). Use the links to access screenshots and contextual examples.",
+    "no_capture": "<strong>This page contains no screenshots</strong>: the features described are integrated within the other screens (screenshots on their dedicated pages). Use the links to access screenshots and contextual examples.",
     "toc": {
       "s1": "1. Biometrics (Touch ID / Face ID)",
       "s2": "2. App Lock (local PIN)",
@@ -3751,15 +3751,15 @@ window.__I18N__.en = {
       "s9": "9. Direct camera (document upload)"
     },
     "s1": {
-      "title": "1. Biometrics — Touch ID / Face ID",
+      "title": "1. Biometrics: Touch ID / Face ID",
       "intro": "Unlock via <strong>fingerprint</strong> or <strong>face recognition</strong> instead of email + password + 2FA. Enable from <a href=\"16-seguridad.html\">Security → Biometrics</a>. Biometric data never leaves the phone (iOS Secure Enclave / Android StrongBox chips)."
     },
     "s2": {
-      "title": "2. App Lock — local PIN lock",
+      "title": "2. App Lock: local PIN lock",
       "intro": "Additional layer <strong>on opening the app</strong>, even without signing out. Local PIN of 4-6 digits or biometrics. Useful if you lend out your phone or leave it unlocked. Configurable timeout (0s / 30s / 1min / 5min / on screen off). Details in <a href=\"16-seguridad.html#applock\">Security §4</a>."
     },
     "s3": {
-      "title": "3. Offline mode — MMKV cache",
+      "title": "3. Offline mode: MMKV cache",
       "intro": "The mobile app uses <strong>MMKV</strong> (ultra-fast local key-value cache, ~50KB of overhead) to store:",
       "f1": "<strong>Your recent requests list</strong> (last 30)",
       "f2": "<strong>Downloaded documents</strong> (receipts, certificates)",
@@ -3768,7 +3768,7 @@ window.__I18N__.en = {
       "body": "Without a connection, you can browse this data. Actions (create, pay, validate) require a connection. Sync happens automatically when the network is back."
     },
     "s4": {
-      "title": "4. Push notifications — FCM (Android) / APNs (iOS)",
+      "title": "4. Push notifications: FCM (Android) / APNs (iOS)",
       "intro": "Real-time notifications on important events:",
       "f1": "Payment validation (green icon + excerpt)",
       "f2": "Request status change (Processing → Completed)",
@@ -3800,27 +3800,27 @@ window.__I18N__.en = {
     },
     "s9": {
       "title": "9. Direct camera (document upload)",
-      "intro": "<strong>«Take photo»</strong> button in every document upload zone — opens the camera directly without going through the gallery. Useful for physical documents (DIP, paper invoice). Details on <a href=\"32-iniciar-tramite-mobile.html#camara\">Mobile Start procedure page §5</a>.",
+      "intro": "<strong>«Take photo»</strong> button in every document upload zone: opens the camera directly without going through the gallery. Useful for physical documents (DIP, paper invoice). Details on <a href=\"32-iniciar-tramite-mobile.html#camara\">Mobile Start procedure page §5</a>.",
       "success": "These 9 features make the mobile app the preferred option for users on the move. The Web app remains recommended for deep administrative tasks (multi-company, document batches, detailed dashboards)."
     },
     "prev": "← Previous: Support (Mobile)",
     "next": "Next: Company role →"
   },
   "page41": {
-    "html_title": "Company Role — Facil Manual",
+    "html_title": "Company Role | Facil Manual",
     "title": "Company Role: working on behalf of a legal entity",
     "subtitle": "Companies (corporations, associations, foundations, branches) operate in Facil with their own identifier (entity NIF), a record in the National Tax Registry (RNT) and the ability to have several members with different roles. This page reviews the key differences from the Citizen role and the entry points to specific functions.",
     "prev": "← Previous: Mobile-exclusive features",
     "next": "Next: Manage companies →",
     "s1": {
       "title": "1. When is the Company role used?",
-      "body": "The Company role is for people who act on behalf of a legal entity registered in Equatorial Guinea: a corporation, a branch, an association, a foundation or any legal form recognized by the RNT. The difference from the Citizen role is not the type of services available — both can initiate procedures, pay and download documents — but the owner of the fiscal record and the specific obligation flows (VAT, withholdings, consolidated declarations, commercial licenses).",
+      "body": "The Company role is for people who act on behalf of a legal entity registered in Equatorial Guinea: a corporation, a branch, an association, a foundation or any legal form recognized by the RNT. The difference from the Citizen role is not the type of services available, both can initiate procedures, pay and download documents, but the owner of the fiscal record and the specific obligation flows (VAT, withholdings, consolidated declarations, commercial licenses).",
       "callout": {
         "title": "Typical Company-role use cases",
         "l1": "A company renews its annual commercial license for one or more establishments.",
         "l2": "A corporation files monthly or quarterly VAT returns.",
-        "l3": "A branch requests passports or work permits for several employees at once (batch requests — page 43).",
-        "l4": "A group settles all its quarterly obligations in a consolidated payment with a single receipt (bundle payment — page 26)."
+        "l3": "A branch requests passports or work permits for several employees at once (batch requests: page 43).",
+        "l4": "A group settles all its quarterly obligations in a consolidated payment with a single receipt (bundle payment: page 26)."
       }
     },
     "s2": {
@@ -3874,16 +3874,16 @@ window.__I18N__.en = {
     "s4": {
       "title": "4. Entry points specific to the Company role",
       "intro": "Once a company is selected, you will find these functions that do not appear in the Citizen role:",
-      "l1": "<strong>Bundle payment</strong> — settle several obligations at once (Treasury, Town hall, Chamber of commerce) with a single receipt. Detailed in <a href=\"26-bundle-payment.html\">Bundle payment</a>.",
-      "l2": "<strong>Batch requests</strong> — create several requests of the same type in a single operation (e.g., 50 passports for employees). Detailed in <a href=\"43-batch-requests.html\">Batch requests</a>.",
-      "l3": "<strong>Member and role management</strong> — invite a collaborator, assign them a role, revoke access. Detailed in <a href=\"42-gestion-empresas.html\">Manage companies</a>.",
-      "l4": "<strong>Consolidated accountant view</strong> — for accountants managing several companies at once, see <a href=\"44-rol-contable.html\">Accountant Role</a>."
+      "l1": "<strong>Bundle payment</strong>: settle several obligations at once (Treasury, Town hall, Chamber of commerce) with a single receipt. Detailed in <a href=\"26-bundle-payment.html\">Bundle payment</a>.",
+      "l2": "<strong>Batch requests</strong>: create several requests of the same type in a single operation (e.g., 50 passports for employees). Detailed in <a href=\"43-batch-requests.html\">Batch requests</a>.",
+      "l3": "<strong>Member and role management</strong>: invite a collaborator, assign them a role, revoke access. Detailed in <a href=\"42-gestion-empresas.html\">Manage companies</a>.",
+      "l4": "<strong>Consolidated accountant view</strong>: for accountants managing several companies at once, see <a href=\"44-rol-contable.html\">Accountant Role</a>."
     },
     "s5": {
       "title": "5. How to add a company to your account",
       "body": "There are two ways to make a company appear in your Facil account:",
-      "l1": "<strong>Create the company</strong> — from <a href=\"27-mis-empresas-web.html\">My companies</a>, button <em>\"Add company\"</em>. You need the entity's NIF and proof of your role (appointment certificate, power of attorney, registry certificate). The company enters the <em>\"verification pending\"</em> state until the DGI validates the supporting documents (24-72 business hours).",
-      "l2": "<strong>Accept an invitation</strong> — if another member has sent you an email invitation, you will receive a link to join the team in a specific role (admin, accountant or member). Access is immediate after acceptance; no additional supporting documents are required."
+      "l1": "<strong>Create the company</strong>: from <a href=\"27-mis-empresas-web.html\">My companies</a>, button <em>\"Add company\"</em>. You need the entity's NIF and proof of your role (appointment certificate, power of attorney, registry certificate). The company enters the <em>\"verification pending\"</em> state until the DGI validates the supporting documents (24-72 business hours).",
+      "l2": "<strong>Accept an invitation</strong>: if another member has sent you an email invitation, you will receive a link to join the team in a specific role (admin, accountant or member). Access is immediate after acceptance; no additional supporting documents are required."
     },
     "s6": {
       "title": "6. Same services, same AI assistant",
@@ -3891,7 +3891,7 @@ window.__I18N__.en = {
     }
   },
   "page42": {
-    "html_title": "Manage companies — Facil Manual",
+    "html_title": "Manage companies | Facil Manual",
     "title": "Manage members, roles and permissions",
     "subtitle": "In Facil, a company can have several members with different levels of responsibility. There are four predefined roles (owner, admin, accountant, member), a clear permission matrix and an email-based invitation system. This page explains how to invite a collaborator, what each role can do, how to revoke access, and how to transfer ownership when an owner leaves.",
     "prev": "← Previous: Company role",
@@ -3990,7 +3990,7 @@ window.__I18N__.en = {
     }
   },
   "page43": {
-    "html_title": "Batch requests — Facil Manual",
+    "html_title": "Batch requests | Facil Manual",
     "title": "File several requests of the same type in a single operation",
     "subtitle": "The batch requests module is designed for companies and accountants who need to create the same type of procedure for several people or several establishments at once: 50 passports for employees, 30 IRPF declarations for clients, 20 commercial license renewals. The benefit: a single consolidated payment, AI classification of uploaded documents, grouped tracking.",
     "prev": "← Previous: Manage companies",
@@ -4069,15 +4069,15 @@ window.__I18N__.en = {
     "s3": {
       "title": "3. Create a batch: step by step",
       "step1": {
-        "title": "Step 1 — Initiate",
-        "body": "From your company's main dashboard, open \"Start procedure\" and choose the service type (e.g., \"Ordinary passport - Issuance\"). On the first screen, instead of choosing \"Single request\", tick \"Batch request\". This option only appears if your role allows it (admin or accountant, not plain member) and if the service type supports batch mode (most do)."
+        "title": "Step 1: Initiate",
+        "body": "From your company's main dashboard, open \"Start procedure\" and choose the service type (e.g., \"Ordinary passport: Issuance\"). On the first screen, instead of choosing \"Single request\", tick \"Batch request\". This option only appears if your role allows it (admin or accountant, not plain member) and if the service type supports batch mode (most do)."
       },
       "step2": {
-        "title": "Step 2 — Add the beneficiaries",
+        "title": "Step 2: Add the beneficiaries",
         "body": "There are two paths: add one by one with the integrated form, or import a CSV list. For each beneficiary, the minimum required is:",
-        "l1": "<strong>Full name</strong> — as it will appear on the official document.",
-        "l2": "<strong>Identifier</strong> (optional but recommended) — DIP, NIF, internal employee number, depending on the procedure type.",
-        "l3": "<strong>Email</strong> (optional) — if provided, the beneficiary will receive a notification when their document is available.",
+        "l1": "<strong>Full name</strong>: as it will appear on the official document.",
+        "l2": "<strong>Identifier</strong> (optional but recommended): DIP, NIF, internal employee number, depending on the procedure type.",
+        "l3": "<strong>Email</strong> (optional): if provided, the beneficiary will receive a notification when their document is available.",
         "csv": {
           "title": "CSV import format",
           "body": "beneficiary_name,beneficiary_identifier,beneficiary_identifier_type,beneficiary_email\nJuan Pérez Esono,12345678,DIP,juan.perez@example.gq\nMaría Ndong Obama,87654321,DIP,maria.ndong@example.gq\nRicardo Mba Nguema,EMP-2024-042,internal,ricardo.mba@example.gq\n...",
@@ -4085,39 +4085,39 @@ window.__I18N__.en = {
         }
       },
       "step3": {
-        "title": "Step 3 — Upload the documents",
+        "title": "Step 3: Upload the documents",
         "body": "Once the beneficiaries are added, upload all documents without worrying about order or who they belong to. The AI handles classification: it identifies the type of each document (DIP, ID photo, employment certificate…) and automatically assigns it to the correct beneficiary based on name and ID. This step takes 1-3 minutes for 50 documents."
       },
       "tip": {
         "title": "Tips to improve AI classification",
-        "l1": "Name files with the beneficiary's name (e.g., <code>juan_perez_dip.jpg</code>) — boosts accuracy to 99%.",
+        "l1": "Name files with the beneficiary's name (e.g., <code>juan_perez_dip.jpg</code>): boosts accuracy to 99%.",
         "l2": "Upload legible documents (minimum 300 dpi, no photos in low light). The AI will ask for a re-scan if quality is insufficient.",
         "l3": "Upload all documents of the same type together (all DIPs first, then all photos). Useful when files come from a copier's scanner."
       },
       "step4": {
-        "title": "Step 4 — Review and exclude incomplete entries",
-        "body": "In the REVIEW state, each beneficiary has a green tick (✓ documents complete) or amber dash (— missing documents). For ambers, two options: go back to UPLOADING to add the missing documents, or exclude the beneficiary from the batch (EXCLUDED state). Excluded ones are not included in the final payment and can be picked up later in another batch."
+        "title": "Step 4: Review and exclude incomplete entries",
+        "body": "In the REVIEW state, each beneficiary has a green tick (✓ documents complete) or amber mark («—»: missing documents). For ambers, two options: go back to UPLOADING to add the missing documents, or exclude the beneficiary from the batch (EXCLUDED state). Excluded ones are not included in the final payment and can be picked up later in another batch."
       },
       "step5": {
-        "title": "Step 5 — Consolidated payment",
-        "body": "The system computes the total cost: fee per request × number of included beneficiaries. The owner or an admin authorizes the BANGE Mobile Money payment — one PIN, one receipt. Detailed on the <a href=\"34-mis-pagos-mobile.html\">My payments</a> page for the BANGE flow."
+        "title": "Step 5: Consolidated payment",
+        "body": "The system computes the total cost: fee per request × number of included beneficiaries. The owner or an admin authorizes the BANGE Mobile Money payment: one PIN, one receipt. Detailed on the <a href=\"34-mis-pagos-mobile.html\">My payments</a> page for the BANGE flow."
       },
       "step6": {
-        "title": "Step 6 — Tracking per beneficiary",
+        "title": "Step 6: Tracking per beneficiary",
         "body": "Once in IN_PROGRESS, each individual request is processed separately on the public-agent side. Its status evolves independently (one may be in document validation while another is awaiting biometric checks). The batch detail page shows a list with a mini-stepper per beneficiary, letting you see at a glance where delays are."
       }
     },
     "s4": {
       "title": "4. Limits and best practices",
-      "l1": "<strong>Maximum size</strong> — 200 beneficiaries per batch. Beyond that, split into several batches (the platform supports several concurrent batches for the same company).",
-      "l2": "<strong>Same workflow</strong> — one batch = one single procedure type. To mix passports and residence for the same employees, create them as two separate batches.",
-      "l3": "<strong>All-or-nothing payment</strong> — the consolidated payment covers all included beneficiaries. If you want to pay some later, exclude them first and create them in another batch.",
-      "l4": "<strong>Processing time</strong> — the SLA per individual request does not change (depends on the type). The batch is not faster per request, but saves hours of manual upload work.",
-      "l5": "<strong>Confidentiality</strong> — a beneficiary's documents are only visible to authorized members of the company, never to the other beneficiaries."
+      "l1": "<strong>Maximum size</strong>: 200 beneficiaries per batch. Beyond that, split into several batches (the platform supports several concurrent batches for the same company).",
+      "l2": "<strong>Same workflow</strong>: one batch = one single procedure type. To mix passports and residence for the same employees, create them as two separate batches.",
+      "l3": "<strong>All-or-nothing payment</strong>: the consolidated payment covers all included beneficiaries. If you want to pay some later, exclude them first and create them in another batch.",
+      "l4": "<strong>Processing time</strong>: the SLA per individual request does not change (depends on the type). The batch is not faster per request, but saves hours of manual upload work.",
+      "l5": "<strong>Confidentiality</strong>: a beneficiary's documents are only visible to authorized members of the company, never to the other beneficiaries."
     }
   },
   "page44": {
-    "html_title": "Accountant Role — Facil Manual",
+    "html_title": "Accountant Role | Facil Manual",
     "title": "Accountant Role: manage several clients from a single account",
     "subtitle": "Accountants (in-house or firms) have needs that differ from those of a plain member: they need to switch quickly between companies, prepare declarations on behalf of the client, view multi-client consolidated dashboards, and justify movements in case of audit. Facil's Accountant role covers these cases without requiring several sessions or technical accounts, thanks to the DGI mandate and a dedicated accounting view.",
     "prev": "← Previous: Batch requests",
@@ -4133,10 +4133,10 @@ window.__I18N__.en = {
     },
     "s2": {
       "title": "2. Accountant role permissions",
-      "intro": "The Accountant role is designed to prepare the work, not to authorize payments or change the team structure. The full matrix is on the page <a href=\"42-gestion-empresas.html#sec-2\" data-i18n=\"page44.s2.link\">Manage companies — section 2</a>; here are the key actions:",
-      "link": "Manage companies — section 2",
-      "l1": "<strong>Can</strong> — create declaration drafts (IVA, withholdings, IS), upload accounting books, calculate amounts, prepare payments, generate supporting documents, download the full fiscal history.",
-      "l2": "<strong>Cannot</strong> — authorize the BANGE Mobile Money payment (always reserved for the owner or an admin), invite/remove members, change the tax regime, close the company account.",
+      "intro": "The Accountant role is designed to prepare the work, not to authorize payments or change the team structure. The full matrix is on the page <a href=\"42-gestion-empresas.html#sec-2\" data-i18n=\"page44.s2.link\">Manage companies: section 2</a>; here are the key actions:",
+      "link": "Manage companies: section 2",
+      "l1": "<strong>Can</strong>: create declaration drafts (IVA, withholdings, IS), upload accounting books, calculate amounts, prepare payments, generate supporting documents, download the full fiscal history.",
+      "l2": "<strong>Cannot</strong>: authorize the BANGE Mobile Money payment (always reserved for the owner or an admin), invite/remove members, change the tax regime, close the company account.",
       "body": "This separation between <em>preparation</em> (accountant) and <em>authorization</em> (admin/owner) corresponds to a basic accounting principle: the person who prepares the declaration is not the one who signs it. In Facil, that signature is the click on \"Validate and pay\", reserved for admins."
     },
     "s3": {
@@ -4151,7 +4151,7 @@ window.__I18N__.en = {
       "l1": "From \"My clients\", the accountant enters the relevant client.",
       "l2": "Company selector correctly positioned, they open \"Start procedure\" → declaration type.",
       "l3": "They fill in the fields, import accounting books (CSV/Excel), review the computed amounts.",
-      "l4": "Save in the state \"Draft validated by accountant\" — an intermediate state specific to the Accountant role.",
+      "l4": "Save in the state \"Draft validated by accountant\": an intermediate state specific to the Accountant role.",
       "l5": "Notify the owner/admin (button \"Request authorization\"): they receive an email + push with a direct link to the declaration.",
       "l6": "The owner/admin authorizes the BANGE Mobile Money payment. The declaration is sent to the DGI with the mention \"prepared by [accountant] / signed by [owner]\".",
       "l7": "The receipt and the filing certificate are accessible to both: accountant (for their archive) and owner (for their official accounting)."
@@ -4167,11 +4167,11 @@ window.__I18N__.en = {
     "s6": {
       "title": "6. Accountant-specific functions",
       "intro": "In addition to the \"My clients\" view, the Accountant role unlocks these functions that do not appear for other roles:",
-      "l1": "<strong>Multi-client tax calendar</strong> — a single calendar cross-referencing the deadlines of all managed companies; useful to plan monthly workload.",
-      "l2": "<strong>Global notifications</strong> — the accountant receives the deadline reminders of all their clients in a single inbox, with filters (overdue, this month, tagged urgent).",
-      "l3": "<strong>Consolidated Excel export</strong> — export in a single sheet all declarations filed during a period for all their clients (useful for the firm's annual reports).",
-      "l4": "<strong>Batch requests</strong> — prepare IRPFs or withholdings for several clients in a single operation (page <a href=\"43-batch-requests.html\">Batch requests</a>).",
-      "l5": "<strong>Enhanced AI assistant</strong> — the AI's context includes the active company's accounting data; questions like \"what is the difference between Q1 and Q2 turnover?\" receive concrete answers with data."
+      "l1": "<strong>Multi-client tax calendar</strong>: a single calendar cross-referencing the deadlines of all managed companies; useful to plan monthly workload.",
+      "l2": "<strong>Global notifications</strong>: the accountant receives the deadline reminders of all their clients in a single inbox, with filters (overdue, this month, tagged urgent).",
+      "l3": "<strong>Consolidated Excel export</strong>: export in a single sheet all declarations filed during a period for all their clients (useful for the firm's annual reports).",
+      "l4": "<strong>Batch requests</strong>: prepare IRPFs or withholdings for several clients in a single operation (page <a href=\"43-batch-requests.html\">Batch requests</a>).",
+      "l5": "<strong>Enhanced AI assistant</strong>: the AI's context includes the active company's accounting data; questions like \"what is the difference between Q1 and Q2 turnover?\" receive concrete answers with data."
     },
     "s7": {
       "title": "7. Fees and billing",
@@ -4179,7 +4179,7 @@ window.__I18N__.en = {
     }
   },
   "page60": {
-    "html_title": "Agent AI Assistant — Facil Manual",
+    "html_title": "Agent AI Assistant | Facil Manual",
     "title": "AI assistant dedicated to public agents",
     "description": "Public agents have their own AI assistant, distinct from the public version (page 55) and the logged-in citizen version (page 29). This variant is fed a context specific to the agent role: internal workflows, Equatorial Guinea administrative case law, similar past cases, rejection reason templates. Its goal is to speed up decision-making and reduce disparities between agents on comparable cases.",
     "s1": {
@@ -4243,10 +4243,10 @@ window.__I18N__.en = {
     "s3": {
       "title": "3. Examples of useful prompts",
       "intro": "A few starter prompts that new agents can adapt:",
-      "l1": "<code>\"What is the legal processing time for a passport renewal?\"</code> — instant answer with the source circular",
-      "l2": "<code>\"Find me the last 5 passport_renewal rejections with reason \\\"expired DIP\\\" to inspire my drafting\"</code> — the AI shows the anonymised reasons",
-      "l3": "<code>\"Does this request present a high fraud risk based on history?\"</code> — the AI applies detection rules to the specific case",
-      "l4": "<code>\"Draft a notification email asking the citizen to resend a compliant ID photo\"</code> — the AI proposes the text, the agent reviews before sending"
+      "l1": "<code>\"What is the legal processing time for a passport renewal?\"</code>: instant answer with the source circular",
+      "l2": "<code>\"Find me the last 5 passport_renewal rejections with reason \\\"expired DIP\\\" to inspire my drafting\"</code>: the AI shows the anonymised reasons",
+      "l3": "<code>\"Does this request present a high fraud risk based on history?\"</code>: the AI applies detection rules to the specific case",
+      "l4": "<code>\"Draft a notification email asking the citizen to resend a compliant ID photo\"</code>: the AI proposes the text, the agent reviews before sending"
     },
     "s4": {
       "title": "4. Important limitations",
@@ -4271,9 +4271,9 @@ window.__I18N__.en = {
     "next": "Next: Supervisor role →"
   },
   "page61": {
-    "html_title": "Agent Role — Facil Manual",
+    "html_title": "Agent Role | Facil Manual",
     "title": "Agent role: a concept common to all public agents",
-    "description": "Public agents are authorised civil servants who process requests from citizens and companies on Facil. Although each entity (CNEDOGE, DGT, Town Hall, Chamber, Treasury, OMS — Obligation Management System, Immigration office) has its own workflow, they all share a single work model: a task queue, a pessimistic locking mechanism (lock_for_review) that prevents two agents from handling the same request, and a fixed set of actions (approve, reject, request documents, escalate). This page describes that common core. Screens and details specific to each entity are covered in pages 62 to 67.",
+    "description": "Public agents are authorised civil servants who process requests from citizens and companies on Facil. Although each entity (CNEDOGE, DGT, Town Hall, Chamber, Treasury, OMS, Obligation Management System, Immigration office) has its own workflow, they all share a single work model: a task queue, a pessimistic locking mechanism (lock_for_review) that prevents two agents from handling the same request, and a fixed set of actions (approve, reject, request documents, escalate). This page describes that common core. Screens and details specific to each entity are covered in pages 62 to 67.",
     "s1": {
       "title": "1. The 7 processing entities",
       "intro": "Facil distributes requests among 7 public entities, each with its own agents. Assignment is automatic: when a citizen submits a request, the system routes it to the competent entity based on the service type (workflow_code). Agents never pick their batch; they receive requests assigned to their entity in order of SLA priority.",
@@ -4303,7 +4303,7 @@ window.__I18N__.en = {
           "c4": "Page 65"
         },
         "r5": {
-          "c1": "OMS — Obligation Management System",
+          "c1": "OMS: Obligation Management System",
           "c3": "Post-payment processing of bundle obligations (commercial licences): distribution of treasury/municipal/chamber obligations in Mode A (per-line by ministry) or Mode B (consolidated, polyvalent)",
           "c4": "Page 66"
         },
@@ -4313,7 +4313,7 @@ window.__I18N__.en = {
           "c4": "Page 67"
         },
         "r7": {
-          "c1": "DGI — Tax Authority",
+          "c1": "DGI: Tax Authority",
           "c3": "Tax filings (IVA, IRPF, IS, withholdings)",
           "c4": "Covered under Treasury agents + DGI supervisors"
         }
@@ -4322,9 +4322,9 @@ window.__I18N__.en = {
     "s2": {
       "title": "2. The work queue",
       "body": "The first screen of any agent is their work queue: the list of requests assigned to their entity, ordered by an automatically computed priority. The formula combines three factors:",
-      "l1": "<strong>Remaining SLA</strong> — how much time is left before the request breaches its legal deadline. The less time, the higher the priority.",
-      "l2": "<strong>Amount</strong> — large payments (over 1 million XAF) are pushed up the queue to reduce financial risk.",
-      "l3": "<strong>Complexity</strong> — requests with many supporting documents or flagged by the AI (document anomalies, name mismatch, etc.) carry a higher score.",
+      "l1": "<strong>Remaining SLA</strong>: how much time is left before the request breaches its legal deadline. The less time, the higher the priority.",
+      "l2": "<strong>Amount</strong>: large payments (over 1 million XAF) are pushed up the queue to reduce financial risk.",
+      "l3": "<strong>Complexity</strong>: requests with many supporting documents or flagged by the AI (document anomalies, name mismatch, etc.) carry a higher score.",
       "body2": "The agent cannot manually skip an entry in the queue; they must handle requests in the proposed order. If a request requires a specialist (for example, a complex medical case in OMS), the <em>\"assign to a colleague\"</em> option allows it to be transferred with a justifying message (see section 4)."
     },
     "s3": {
@@ -4372,7 +4372,7 @@ window.__I18N__.en = {
     },
     "s5": {
       "title": "5. Audit log: every action is traced",
-      "body": "Every agent action is recorded in an audit log with: <em>who</em> (agent's email), <em>when</em> (UTC timestamp), <em>what</em> (the action), <em>before/after</em> (previous and new state), <em>reason</em> (mandatory field on rejection and escalation), <em>IP + user-agent</em>. This log is visible to the entity's supervisor and to the administrator. It is retained for 7 years (legal obligation for administrative archives). The citizen can request a copy of the log for their request under the right of access (page 58 — Legal)."
+      "body": "Every agent action is recorded in an audit log with: <em>who</em> (agent's email), <em>when</em> (UTC timestamp), <em>what</em> (the action), <em>before/after</em> (previous and new state), <em>reason</em> (mandatory field on rejection and escalation), <em>IP + user-agent</em>. This log is visible to the entity's supervisor and to the administrator. It is retained for 7 years (legal obligation for administrative archives). The citizen can request a copy of the log for their request under the right of access (page 58: Legal)."
     },
     "s6": {
       "title": "6. Workflow states (the 17 states)",
@@ -4436,7 +4436,7 @@ window.__I18N__.en = {
     "next": "Next: CNEDOGE agent →"
   },
   "page62": {
-    "html_title": "CNEDOGE Agent — Facil Manual",
+    "html_title": "CNEDOGE Agent | Facil Manual",
     "title": "CNEDOGE Agent: passport validation",
     "description": "Agents of the Centro Nacional de Documentación Ecuatoguineana (CNEDOGE) handle passport requests (issuance and renewal). Their work is three-fold: verify document compliance (valid DIP, recent photo, filiation document), perform the biometric check when the citizen attends in person, and generate the signed official passport PDF. This page describes the full workflow. Shared concepts (queue, lock_for_review, actions, audit log) are covered on <a href=\"61-rol-agente.html\">page 61</a>.",
     "s1": {
@@ -4492,15 +4492,15 @@ window.__I18N__.en = {
     },
     "s5": {
       "title": "5. CNEDOGE-specific indicators",
-      "l1": "<strong>Appointment attendance rate</strong> — percentage of citizens who show up for their appointment; target &gt; 90%",
-      "l2": "<strong>Fraud detection rate</strong> — number of rejections for forged documents / total processed; a spike signals an organised fraud ring",
-      "l3": "<strong>Average processing time</strong> — from submission to PDF generation; target &lt; 5 days for renewals, &lt; 10 days for new issuances"
+      "l1": "<strong>Appointment attendance rate</strong>: percentage of citizens who show up for their appointment; target &gt; 90%",
+      "l2": "<strong>Fraud detection rate</strong>: number of rejections for forged documents / total processed; a spike signals an organised fraud ring",
+      "l3": "<strong>Average processing time</strong>: from submission to PDF generation; target &lt; 5 days for renewals, &lt; 10 days for new issuances"
     },
     "prev": "← Previous: Agent role",
     "next": "Next: DGT agent →"
   },
   "page63": {
-    "html_title": "DGT Agent — Facil Manual",
+    "html_title": "DGT Agent | Facil Manual",
     "title": "DGT Agent: driving licence validation",
     "description": "Agents of the Dirección General de Tráfico (DGT) handle driving licences: first-time issuance, renewal, duplicates, conversion of foreign licences. They work with an appointment calendar for practical exams and issue the final licence card after validation. This page describes the actual DGT agent screen with real back-office screenshots.",
     "s1": {
@@ -4523,14 +4523,14 @@ window.__I18N__.en = {
       "title": "3. Request detail (3 tabs)",
       "intro": "Once locked, the agent reaches the detail screen split into 3 tabs: Summary (personal data and licence type), Documents (verification of uploaded files) and History (chronological timeline of actions).",
       "sub1": {
-        "title": "Summary tab — applicant data"
+        "title": "Summary tab: applicant data"
       },
       "sub2": {
-        "title": "Documents tab — document review",
-        "body": "Each document is previewed in place (zoom, rotation, download). The agent explicitly marks <em>\"Compliant\"</em> or <em>\"Non-compliant\"</em>. If a document is marked <em>\"Non-compliant\"</em>, they must specify the reason (blurry photo, expired date, illegible stamp) — this information is forwarded to the citizen if the final decision is <code>request_documents</code>."
+        "title": "Documents tab: document review",
+        "body": "Each document is previewed in place (zoom, rotation, download). The agent explicitly marks <em>\"Compliant\"</em> or <em>\"Non-compliant\"</em>. If a document is marked <em>\"Non-compliant\"</em>, they must specify the reason (blurry photo, expired date, illegible stamp): this information is forwarded to the citizen if the final decision is <code>request_documents</code>."
       },
       "sub3": {
-        "title": "History tab — chronological timeline"
+        "title": "History tab: chronological timeline"
       }
     },
     "fig3": {
@@ -4603,7 +4603,7 @@ window.__I18N__.en = {
     "next": "Next: Town Hall + Chamber agent →"
   },
   "page64": {
-    "html_title": "Town Hall + Chamber Agent — Facil Manual",
+    "html_title": "Town Hall + Chamber Agent | Facil Manual",
     "title": "Town Hall + Chamber agents: commercial payment validation",
     "description": "Town Hall agents (municipalities of Malabo, Bata, Mongomo…) and Chamber of Commerce agents share the same back-office although they handle different fees. The Town Hall validates municipal fees (commercial licence for bars, restaurants, shops) while the Chamber collects annual registration fees for the commercial registry. The workflow is symmetric: queue of pending payments, validation with supporting documents, generation of the signed PDF receipt.",
     "s1": {
@@ -4659,7 +4659,7 @@ window.__I18N__.en = {
     },
     "fig6": {
       "alt": "Success modal receipt REC-2026-000004 generated",
-      "caption": "Identical modal for the Chamber — shared design."
+      "caption": "Identical modal for the Chamber: shared design."
     },
     "s5": {
       "title": "5. Validation history",
@@ -4693,7 +4693,7 @@ window.__I18N__.en = {
       "body": "Every cash payment validated at the counter is recorded in your <strong>drawer of the day</strong> (opened automatically with the first payment, or manually with an optional opening float). The <em>Treasury › My drawer</em> screen shows the drawer, its entries and the cash and check totals. At the end of the day: <strong>Close the drawer</strong>, count notes, coins and checks in the billetage grid (live total and gap), then <strong>Hand over the drawer</strong> to the supervisor. Once counted and booked, the cash count report (PDF) can be downloaded.",
       "body2": "If a drawer is not handed over within 24 h, or if the cash you hold exceeds the configured ceiling, a red banner appears and cash collection is blocked: hand over your drawer or ask your supervisor for a temporary lift (justified and logged)."
     },
-    "html_title": "Treasury Agent — Facil Manual",
+    "html_title": "Treasury Agent | Facil Manual",
     "title": "Treasury Agent: payment validation and BANGE reconciliation",
     "description": "Treasury agents are the final validators of all payments flowing through Facil. Unlike Town Hall or Chamber agents who validate specific fees, the Treasury centralises bank reconciliation: it confirms that the money has actually landed in the State's accounts via BANGE Mobile Money, bank transfer or cash deposit. Each validation generates the official signed Treasury receipt.",
     "s1": {
@@ -4765,9 +4765,9 @@ window.__I18N__.en = {
     "next": "Next: Ministry of Health agent →"
   },
   "page66": {
-    "html_title": "OMS Agent — Facil Manual",
+    "html_title": "OMS Agent | Facil Manual",
     "title": "OMS Agent: post-payment processing of bundle obligations",
-    "description": "OMS (<em>Obligation Management System</em>) is Facil's internal module that handles bundle commercial licence obligations <strong>after</strong> payment. The acronym has no relation to health (Organisation Mondiale de la Santé) — it refers to the obligation-management system defined in <code>app/modules/fiscal_services/models/licenses.py</code>. When a merchant pays their bundle (page 26), the individual obligations are categorised by <strong>fee_type</strong> (enum <code>FeeType</code> in <code>bundles.py</code>, exactly 3 values: <code>tesoro</code>, <code>municipal</code>, <code>chamber</code>) and distributed across agents according to the obligation's processing mode (enum <code>ProcessingMode</code>, 2 values): <strong>Mode per_line</strong> (each obligation goes to the competent ministerial agent — filtered by <code>ministry_id</code> when <code>fee_type=tesoro</code>) or <strong>Mode consolidated</strong> (a polyvalent agent <code>agent_oms_polyvalent</code> handles everything aggregated, with no ministerial breakdown). Important: <strong>ministerial is not a fee_type</strong>; ministries are identified by the FK <code>ministry_id</code> applied to <code>fee_type=tesoro</code> obligations.",
+    "description": "OMS (<em>Obligation Management System</em>) is Facil's internal module that handles bundle commercial licence obligations <strong>after</strong> payment. The acronym has no relation to health (Organisation Mondiale de la Santé): it refers to the obligation-management system defined in <code>app/modules/fiscal_services/models/licenses.py</code>. When a merchant pays their bundle (page 26), the individual obligations are categorised by <strong>fee_type</strong> (enum <code>FeeType</code> in <code>bundles.py</code>, exactly 3 values: <code>tesoro</code>, <code>municipal</code>, <code>chamber</code>) and distributed across agents according to the obligation's processing mode (enum <code>ProcessingMode</code>, 2 values): <strong>Mode per_line</strong> (each obligation goes to the competent ministerial agent, filtered by <code>ministry_id</code> when <code>fee_type=tesoro</code>) or <strong>Mode consolidated</strong> (a polyvalent agent <code>agent_oms_polyvalent</code> handles everything aggregated, with no ministerial breakdown). Important: <strong>ministerial is not a fee_type</strong>; ministries are identified by the FK <code>ministry_id</code> applied to <code>fee_type=tesoro</code> obligations.",
     "s1": {
       "title": "1. OMS agent dashboard",
       "body": "The dashboard shows the bundle-processing-specific KPIs: number of obligations in queue, compliance by <code>fee_type</code> (the 3 real values: <code>tesoro</code>, <code>municipal</code>, <code>chamber</code>), active commercial licences, average processing time. Quick actions give direct access to the most frequent functions: new field inspection, company lookup by NIF, licence list, compliance by fee type."
@@ -4799,7 +4799,7 @@ window.__I18N__.en = {
     },
     "s4": {
       "title": "4. Daily inspection dashboard",
-      "body": "The <em>\"Inspections\"</em> menu opens the field control dashboard with all of the day's inspections (scheduled and completed). OMS inspections are not health-related — they are <strong>commercial visits</strong> to verify that the merchant is up to date with their bundle obligations and possibly collect outstanding amounts on the spot (cash only; mobile money is paid online). Each inspection shows: company visited, address, scheduled time, observed compliance (if already done), fees collected (if applicable)."
+      "body": "The <em>\"Inspections\"</em> menu opens the field control dashboard with all of the day's inspections (scheduled and completed). OMS inspections are not health-related: they are <strong>commercial visits</strong> to verify that the merchant is up to date with their bundle obligations and possibly collect outstanding amounts on the spot (cash only; mobile money is paid online). Each inspection shows: company visited, address, scheduled time, observed compliance (if already done), fees collected (if applicable)."
     },
     "fig5": {
       "alt": "Field Control Dashboard bundle inspections of the day",
@@ -4847,11 +4847,11 @@ window.__I18N__.en = {
       "info": {
         "title": "Roles defined in OMS_PROCESSOR_ROLES",
         "body": "The roles that process OMS obligations are enumerated in the constant <code>OMS_PROCESSOR_ROLES</code> (<code>app/modules/fiscal_services/services/oms_agent_service.py</code>). Each role has its supervisor counterpart.",
-        "l1": "<strong><code>agent_oms_polyvalent</code></strong> — <strong><code>consolidated</code></strong> processing (a single agent handles every obligation in the bundle, with no ministerial breakdown). <code>supervisor_tesoro</code> also supervises this queue.",
-        "l2": "<strong><code>agent_tesoro</code> + <code>supervisor_tesoro</code></strong> — <code>fee_type=tesoro</code> obligations in <code>per_line</code> mode that are not attributed to a sectoral ministry (see page 65).",
-        "l3": "<strong><code>agent_ayuntamiento</code> + <code>supervisor_ayuntamiento</code></strong> — <code>fee_type=municipal</code> obligations (see page 64).",
-        "l4": "<strong><code>agent_camara</code> + <code>supervisor_camara</code></strong> — <code>fee_type=chamber</code> obligations (see page 64).",
-        "l5": "<strong>Ministerial agents</strong> — <code>fee_type=tesoro</code> obligations filtered by <code>ministry_id</code>, in <code>per_line</code> mode. 6 sectoral ministries are seeded, each with its agent and supervisor: <code>agent_min_comercio</code>/<code>supervisor_min_comercio</code>, <code>agent_min_hacienda</code>/<code>supervisor_min_hacienda</code>, <code>agent_min_informacion</code>/<code>supervisor_min_informacion</code>, <code>agent_min_turismo</code>/<code>supervisor_min_turismo</code>, <code>agent_min_agricultura</code>/<code>supervisor_min_agricultura</code>, <code>agent_min_electricidad</code>/<code>supervisor_min_electricidad</code>."
+        "l1": "<strong><code>agent_oms_polyvalent</code></strong>: <strong><code>consolidated</code></strong> processing (a single agent handles every obligation in the bundle, with no ministerial breakdown). <code>supervisor_tesoro</code> also supervises this queue.",
+        "l2": "<strong><code>agent_tesoro</code> + <code>supervisor_tesoro</code></strong>: <code>fee_type=tesoro</code> obligations in <code>per_line</code> mode that are not attributed to a sectoral ministry (see page 65).",
+        "l3": "<strong><code>agent_ayuntamiento</code> + <code>supervisor_ayuntamiento</code></strong>: <code>fee_type=municipal</code> obligations (see page 64).",
+        "l4": "<strong><code>agent_camara</code> + <code>supervisor_camara</code></strong>: <code>fee_type=chamber</code> obligations (see page 64).",
+        "l5": "<strong>Ministerial agents</strong>: <code>fee_type=tesoro</code> obligations filtered by <code>ministry_id</code>, in <code>per_line</code> mode. 6 sectoral ministries are seeded, each with its agent and supervisor: <code>agent_min_comercio</code>/<code>supervisor_min_comercio</code>, <code>agent_min_hacienda</code>/<code>supervisor_min_hacienda</code>, <code>agent_min_informacion</code>/<code>supervisor_min_informacion</code>, <code>agent_min_turismo</code>/<code>supervisor_min_turismo</code>, <code>agent_min_agricultura</code>/<code>supervisor_min_agricultura</code>, <code>agent_min_electricidad</code>/<code>supervisor_min_electricidad</code>."
       }
     },
     "s10": {
@@ -4874,9 +4874,9 @@ window.__I18N__.en = {
     "next": "Next: Immigration agent →"
   },
   "page67": {
-    "html_title": "Immigration Agent — Facil Manual",
+    "html_title": "Immigration Agent | Facil Manual",
     "title": "Immigration Agent: real workflows for residence and visa procedures",
-    "description": "The Directorate-General of Immigration and Borders (entity <code>EXTRANJERIA</code>) handles two families of procedures in Facil, based on Orden Ministerial 01/2021: <strong>Residence Permits for Foreigners</strong> (Art. 3 Section A — 2 sub_types: First Time and Renewal) and <strong>Visa Procedures</strong> (Art. 3 Section B — 4 sub_types: Extension, Alternative, Stay, Exit with expired visa). The system does NOT issue the physical permit (residence card or visa stamp); that step happens in person at the office. Facil produces the <em>filing receipt for the request</em> and, for residence, schedules the CNEDOGE appointment for the physical handover.",
+    "description": "The Directorate-General of Immigration and Borders (entity <code>EXTRANJERIA</code>) handles two families of procedures in Facil, based on Orden Ministerial 01/2021: <strong>Residence Permits for Foreigners</strong> (Art. 3 Section A, 2 sub_types: First Time and Renewal) and <strong>Visa Procedures</strong> (Art. 3 Section B, 4 sub_types: Extension, Alternative, Stay, Exit with expired visa). The system does NOT issue the physical permit (residence card or visa stamp); that step happens in person at the office. Facil produces the <em>filing receipt for the request</em> and, for residence, schedules the CNEDOGE appointment for the physical handover.",
     "s1": {
       "title": "1. Real workflows handled by EXTRANJERIA",
       "intro": "Two concrete Python classes implement these procedures, registered under <code>app/modules/service_requests/workflows/extranjeria/</code>:",
@@ -4899,25 +4899,25 @@ window.__I18N__.en = {
           "c5": "Yes (CNEDOGE)"
         },
         "r3": {
-          "c1": "<code>TramitesVisadoWorkflow</code> — Extension",
+          "c1": "<code>TramitesVisadoWorkflow</code>: Extension",
           "c3": "4 documents (instance + 3 passport pages)",
           "c4": "20,000 XAF (1 month fixed, only LIMITADO visa in force)",
           "c5": "No"
         },
         "r4": {
-          "c1": "<code>TramitesVisadoWorkflow</code> — Alternative",
+          "c1": "<code>TramitesVisadoWorkflow</code>: Alternative",
           "c3": "4 documents",
           "c4": "20,000 / 40,000 / 80,000 / 600,000 XAF for 3/6/12/24 months",
           "c5": "No"
         },
         "r5": {
-          "c1": "<code>TramitesVisadoWorkflow</code> — Stay (Permanencia)",
+          "c1": "<code>TramitesVisadoWorkflow</code>: Stay (Permanencia)",
           "c3": "4 documents",
           "c4": "50,000 XAF × number of months (max. 12)",
           "c5": "No"
         },
         "r6": {
-          "c1": "<code>TramitesVisadoWorkflow</code> — Expired-Visa Exit",
+          "c1": "<code>TramitesVisadoWorkflow</code>: Expired-Visa Exit",
           "c3": "4 documents",
           "c4": "30,000 XAF × month of irregular stay (auto-calculated, penalty)",
           "c5": "No"
@@ -4927,11 +4927,11 @@ window.__I18N__.en = {
     "s2": {
       "title": "2. ResidenciaWorkflow: the two real phases",
       "intro": "The residence workflow is split into two consecutive phases, separated by the administrative check at Immigration. The <code>con_nota_ingreso</code> field (set at step 0 SELECTION) determines the active phase. The Nota de Ingreso is the official paper document issued by Immigration <strong>after Phase 1 is validated</strong>, authorising the main payment in Phase 2.",
-      "diagram": "┌─────────────────────────────────────────────────────────────────────────┐\n│ ResidenciaWorkflow — real flow (2 phases, verified against residencia_*)│\n├─────────────────────────────────────────────────────────────────────────┤\n│                                                                         │\n│  PHASE 1 (con_nota_ingreso=false): full dossier → stamps                │\n│                                                                         │\n│  Step 0  selection: solicitud_type (EXPEDICION/RENOVACION) +            │\n│                     persona_type (natural/legal) + con_nota=false       │\n│  Step 1  upload_documents: 13-14 docs (CEMAC condition applies)         │\n│  Step 2  form_review_1: passport + entry stamp or previous residence    │\n│  Step 3  form_review_2: professional/company data (legal person)        │\n│  Step 4  form_review_3: buena_conducta, criminal record, NIF/auth.      │\n│  Step 5  appointment: Immigration office appointment                    │\n│  Step 6  stamp_payment: Cédula Personal 1,500 + Póliza 1,000 = 2,500    │\n│  Step 7  payment: Phase 1 stamps payment                                │\n│                       │                                                 │\n│                       ▼                                                 │\n│              Immigration validation (off-platform)                      │\n│                       │                                                 │\n│                       ▼                                                 │\n│              Issuance of the Nota de Ingreso (official paper)           │\n│                                                                         │\n│  ─────────────────────────────────────────────────────                  │\n│                                                                         │\n│  PHASE 2 (con_nota_ingreso=true): nota + ID → CNEDOGE payment           │\n│                                                                         │\n│  Step 8   upload_nota: Nota de Ingreso (scan) + ID document             │\n│  Step 9   form_review_nota: OCR verification of the nota amount         │\n│  Step 10  appointment_cnedoge: CNEDOGE appointment (physical handover)  │\n│  Step 11  payment_phase2: 200,000 XAF (EXPEDICION) or                   │\n│                           100,000 × years (RENOVACION)                  │\n│  Step 12  confirmation: summary + agent_checklist                       │\n│                       │                                                 │\n│                       ▼                                                 │\n│              Filing receipt for the request (Facil PDF)                 │\n│                       │                                                 │\n│                       ▼                                                 │\n│              In-person CNEDOGE appointment → physical permit handover   │\n│                                                                         │\n└─────────────────────────────────────────────────────────────────────────┘"
+      "diagram": "┌─────────────────────────────────────────────────────────────────────────┐\n│ ResidenciaWorkflow, real flow (2 phases, verified against residencia_*)│\n├─────────────────────────────────────────────────────────────────────────┤\n│                                                                         │\n│  PHASE 1 (con_nota_ingreso=false): full dossier → stamps                │\n│                                                                         │\n│  Step 0  selection: solicitud_type (EXPEDICION/RENOVACION) +            │\n│                     persona_type (natural/legal) + con_nota=false       │\n│  Step 1  upload_documents: 13-14 docs (CEMAC condition applies)         │\n│  Step 2  form_review_1: passport + entry stamp or previous residence    │\n│  Step 3  form_review_2: professional/company data (legal person)        │\n│  Step 4  form_review_3: buena_conducta, criminal record, NIF/auth.      │\n│  Step 5  appointment: Immigration office appointment                    │\n│  Step 6  stamp_payment: Cédula Personal 1,500 + Póliza 1,000 = 2,500    │\n│  Step 7  payment: Phase 1 stamps payment                                │\n│                       │                                                 │\n│                       ▼                                                 │\n│              Immigration validation (off-platform)                      │\n│                       │                                                 │\n│                       ▼                                                 │\n│              Issuance of the Nota de Ingreso (official paper)           │\n│                                                                         │\n│  ─────────────────────────────────────────────────────                  │\n│                                                                         │\n│  PHASE 2 (con_nota_ingreso=true): nota + ID → CNEDOGE payment           │\n│                                                                         │\n│  Step 8   upload_nota: Nota de Ingreso (scan) + ID document             │\n│  Step 9   form_review_nota: OCR verification of the nota amount         │\n│  Step 10  appointment_cnedoge: CNEDOGE appointment (physical handover)  │\n│  Step 11  payment_phase2: 200,000 XAF (EXPEDICION) or                   │\n│                           100,000 × years (RENOVACION)                  │\n│  Step 12  confirmation: summary + agent_checklist                       │\n│                       │                                                 │\n│                       ▼                                                 │\n│              Filing receipt for the request (Facil PDF)                 │\n│                       │                                                 │\n│                       ▼                                                 │\n│              In-person CNEDOGE appointment → physical permit handover   │\n│                                                                         │\n└─────────────────────────────────────────────────────────────────────────┘"
     },
     "s3": {
       "title": "3. CEMAC rules: documents required by nationality",
-      "intro": "The workflow constant <code>CEMAC_COUNTRY_CODES</code> contains 6 countries (Central African Economic and Monetary Community): Cameroon (CMR), Central African Republic (CAF), Congo Brazzaville (COG), Gabon (GAB), Equatorial Guinea (GNQ — excluded by the <code>nacionalidad_extranjero</code> rule) and Chad (TCD). Their nationals <strong>do not need a visa</strong> but their entry must be under 90 days (rule <code>cemac_90_dias</code>, warning if exceeded). Non-CEMAC nationals <strong>must provide a valid visa</strong> (<code>VISADO_GQ_V1</code>) — applies only to EXPEDICION (first time).",
+      "intro": "The workflow constant <code>CEMAC_COUNTRY_CODES</code> contains 6 countries (Central African Economic and Monetary Community): Cameroon (CMR), Central African Republic (CAF), Congo Brazzaville (COG), Gabon (GAB), Equatorial Guinea (GNQ, excluded by the <code>nacionalidad_extranjero</code> rule) and Chad (TCD). Their nationals <strong>do not need a visa</strong> but their entry must be under 90 days (rule <code>cemac_90_dias</code>, warning if exceeded). Non-CEMAC nationals <strong>must provide a valid visa</strong> (<code>VISADO_GQ_V1</code>): applies only to EXPEDICION (first time).",
       "info": {
         "title": "Workflow validations (11 real rules)",
         "body": "Rules verify: <code>entrada_legal_fecha</code> (date extracted from the stamp), <code>cemac_90_dias</code>, <code>visado_requerido</code> (non-CEMAC), <code>nacionalidad_extranjero</code>, <code>residencia_renovable</code> (expires within &lt;90 days for RENOVACION), <code>nombres_coherentes</code> (passport vs previous residence match, Levenshtein distance), <code>solvencia_resultado</code> (warning if NO_SOLVENTE), <code>buena_conducta_resultado</code>, <code>antecedentes_resultado</code> (error if POSITIVO/HAS_CONVICTIONS), <code>nota_amount_coherent</code> (Phase 2), <code>nota_expired</code>."
@@ -4948,18 +4948,18 @@ window.__I18N__.en = {
         "body": "Contrary to a common assumption, the system <strong>does not generate the residence card</strong> nor the physical visa stamp. Those documents are handed over in person at the Immigration office or CNEDOGE on the scheduled appointment day. What Facil issues are <em>electronic procedure receipts</em> that the applicant presents at the appointment (and keeps as proof of filing)."
       },
       "body": "Documents automatically generated by Facil (via <code>summary_pdf_service.py</code>):",
-      "l1": "<strong>Filing receipt for the request</strong> (PDF) — at the end of the workflow; contains the request number (<code>SRV-2026-XXXXX</code>), the applicant's data, the sub_type, the documents submitted, the date and a QR verification code. Serves as <em>proof of filing</em>.",
-      "l2": "<strong>Stamps payment receipt</strong> (Phase 1 residence, 2,500 XAF) — format <code>REC-2026-XXXXX</code>, generated after BANGE Mobile Money or cash payment.",
-      "l3": "<strong>Main payment receipt</strong> (Phase 2 residence 200K/100K, or visa procedure) — same format, separate from the stamps receipt.",
-      "l4": "<strong>Appointment notice</strong> (residence: Phase 1 at Immigration, Phase 2 at CNEDOGE) — automatic email + SMS with date, time and address."
+      "l1": "<strong>Filing receipt for the request</strong> (PDF): at the end of the workflow; contains the request number (<code>SRV-2026-XXXXX</code>), the applicant's data, the sub_type, the documents submitted, the date and a QR verification code. Serves as <em>proof of filing</em>.",
+      "l2": "<strong>Stamps payment receipt</strong> (Phase 1 residence, 2,500 XAF): format <code>REC-2026-XXXXX</code>, generated after BANGE Mobile Money or cash payment.",
+      "l3": "<strong>Main payment receipt</strong> (Phase 2 residence 200K/100K, or visa procedure): same format, separate from the stamps receipt.",
+      "l4": "<strong>Appointment notice</strong> (residence: Phase 1 at Immigration, Phase 2 at CNEDOGE), automatic email + SMS with date, time and address."
     },
     "s6": {
       "title": "6. Actions available to the Immigration agent",
       "intro": "The Immigration agent accesses the queue of requests in state <code>pending_agent_review</code> for the workflows above. Generic actions (<code>lock_for_review</code>, <code>approve</code>, <code>reject</code>, <code>request_documents</code>, <code>escalate</code>) are documented on <a href=\"61-rol-agente.html\">page 61</a>. Immigration specifics:",
-      "l1": "<strong>Conditional validation</strong> — before <code>approve</code>, the agent reviews the OCR results from the 12 schemas (some optional based on natural/legal person and CEMAC/non-CEMAC).",
-      "l2": "<strong>Motivated rejection</strong> — valid reasons (<code>rejection_reason</code> field) are: illegible document, inconsistent data, positive criminal record, negative solvency (legal person), expired Nota de Ingreso, nota amount inconsistent with the fee.",
-      "l3": "<strong>Double appointment (residence)</strong> — Phase 1 entails a first appointment at Immigration to validate originals and hand over the Nota; Phase 2 entails a second appointment at CNEDOGE to hand over the residence card.",
-      "l4": "<strong>Visa procedures with no appointment</strong> — the 4 sub_types of <code>TramitesVisadoWorkflow</code> (<code>requires_appointment=False</code>) do not require an in-person visit; settlement happens through correspondence with the entity."
+      "l1": "<strong>Conditional validation</strong>: before <code>approve</code>, the agent reviews the OCR results from the 12 schemas (some optional based on natural/legal person and CEMAC/non-CEMAC).",
+      "l2": "<strong>Motivated rejection</strong>, valid reasons (<code>rejection_reason</code> field) are: illegible document, inconsistent data, positive criminal record, negative solvency (legal person), expired Nota de Ingreso, nota amount inconsistent with the fee.",
+      "l3": "<strong>Double appointment (residence)</strong>: Phase 1 entails a first appointment at Immigration to validate originals and hand over the Nota; Phase 2 entails a second appointment at CNEDOGE to hand over the residence card.",
+      "l4": "<strong>Visa procedures with no appointment</strong>: the 4 sub_types of <code>TramitesVisadoWorkflow</code> (<code>requires_appointment=False</code>) do not require an in-person visit; settlement happens through correspondence with the entity."
     },
     "s7": {
       "title": "7. Documentation honesty note",
@@ -4972,7 +4972,7 @@ window.__I18N__.en = {
     "next": "Next: Verify functions (3 variants) →"
   },
   "page68": {
-    "html_title": "Verify functions (3 variants) — Facil Manual",
+    "html_title": "Verify functions (3 variants) | Facil Manual",
     "title": "The 3 variants of the Verify function",
     "description": "The \"Verify\" function in Facil takes three distinct forms, depending on who uses it and for what. All three share one principle (checking the authenticity of a document or a transaction) but differ radically in scope, accessible data and required permissions. This page describes them side by side to avoid the confusion that was causing recurring support tickets.",
     "s1": {
@@ -5027,11 +5027,11 @@ window.__I18N__.en = {
       }
     },
     "s2": {
-      "title": "2. Public Verify — recap",
+      "title": "2. Public Verify: recap",
       "body": "The public variant is covered in detail on <a href=\"57-verificar.html\">page 57</a>. Its key feature is confidentiality: anyone can verify a receipt without logging in, but the response exposes no personal data about the citizen (only \"yes, this receipt is valid + service name + date\"). This avoids the risk of personal-data scraping by malicious actors."
     },
     "s3": {
-      "title": "3. Treasury Verify — for bank reconciliation",
+      "title": "3. Treasury Verify: for bank reconciliation",
       "intro": "The Treasury agent (see <a href=\"65-agente-tesoro.html\">page 65</a>) uses this variant when the BANGE webhook has failed and they need to reconcile a payment manually. Access requires 2FA authentication + the explicit <code>validate_payment</code> permission.",
       "usecase": {
         "title": "Typical use case",
@@ -5044,11 +5044,11 @@ window.__I18N__.en = {
       }
     },
     "s4": {
-      "title": "4. CNEDOGE Verify — passport biometric check",
+      "title": "4. CNEDOGE Verify: passport biometric check",
       "intro": "The CNEDOGE agent (see <a href=\"62-agente-cnedoge.html\">page 62</a>) uses this variant in two contexts:",
-      "l1": "<strong>Biometric appointment for a new passport</strong> — verifies that the person present matches the DIP submitted (% photo-DIP match, minimum 95% for validation)",
-      "l2": "<strong>On-site identity check</strong> — a border or police agent can request this verification if they suspect a forged passport (rare case, requires hierarchical authorisation)",
-      "diagram": "\n┌─────────────────────────────────────────────────────────────┐\n│ CNEDOGE Verify — biometric check flow                       │\n├─────────────────────────────────────────────────────────────┤\n│                                                             │\n│  Input: DIP number + live photo (camera)                    │\n│                       │                                     │\n│                       ▼                                     │\n│  Retrieve biometric photo from CNEDOGE database              │\n│                       │                                     │\n│                       ▼                                     │\n│  Matching compute (facial-recognition algorithm)             │\n│                       │                                     │\n│       ┌───────────────┴───────────────┐                     │\n│       ▼                               ▼                     │\n│   match >= 95%                   match < 95%                │\n│       │                               │                     │\n│       ▼                               ▼                     │\n│   ✓ Validated                    ✗ Rejected                 │\n│   • First and last names         • Reason: low similarity   │\n│   • Date of birth                • Request to retake photo   │\n│   • Passport status (valid,      • If confirmed: escalate    │\n│     expired, etc.)                 supervisor + investigate   │\n│                                                             │\n└─────────────────────────────────────────────────────────────┘\n"
+      "l1": "<strong>Biometric appointment for a new passport</strong>: verifies that the person present matches the DIP submitted (% photo-DIP match, minimum 95% for validation)",
+      "l2": "<strong>On-site identity check</strong>: a border or police agent can request this verification if they suspect a forged passport (rare case, requires hierarchical authorisation)",
+      "diagram": "\n┌─────────────────────────────────────────────────────────────┐\n│ CNEDOGE Verify, biometric check flow                       │\n├─────────────────────────────────────────────────────────────┤\n│                                                             │\n│  Input: DIP number + live photo (camera)                    │\n│                       │                                     │\n│                       ▼                                     │\n│  Retrieve biometric photo from CNEDOGE database              │\n│                       │                                     │\n│                       ▼                                     │\n│  Matching compute (facial-recognition algorithm)             │\n│                       │                                     │\n│       ┌───────────────┴───────────────┐                     │\n│       ▼                               ▼                     │\n│   match >= 95%                   match < 95%                │\n│       │                               │                     │\n│       ▼                               ▼                     │\n│   ✓ Validated                    ✗ Rejected                 │\n│   • First and last names         • Reason: low similarity   │\n│   • Date of birth                • Request to retake photo   │\n│   • Passport status (valid,      • If confirmed: escalate    │\n│     expired, etc.)                 supervisor + investigate   │\n│                                                             │\n└─────────────────────────────────────────────────────────────┘\n"
     },
     "s5": {
       "title": "5. Why three Verify functions and not one?",
@@ -5058,9 +5058,9 @@ window.__I18N__.en = {
       "title": "6. Common mistakes and how to avoid them",
       "warn": {
         "title": "Recurring support tickets",
-        "l1": "<strong>\"The merchant tells me my receipt is not valid\"</strong> — the merchant uses Public Verify (correct). If the verify returns invalid, contact the Treasury agent for a manual Treasury Verify.",
-        "l2": "<strong>\"I cannot access Treasury Verify\"</strong> — only accessible to Treasury agents. Other agents (DGT, OMS…) do not see it in their menu.",
-        "l3": "<strong>\"CNEDOGE Verify returns a low % even though the person is the holder\"</strong> — camera quality or lighting can affect matching. Retake the photo with good lighting. If it persists, escalate to the supervisor for manual verification."
+        "l1": "<strong>\"The merchant tells me my receipt is not valid\"</strong>: the merchant uses Public Verify (correct). If the verify returns invalid, contact the Treasury agent for a manual Treasury Verify.",
+        "l2": "<strong>\"I cannot access Treasury Verify\"</strong>: only accessible to Treasury agents. Other agents (DGT, OMS…) do not see it in their menu.",
+        "l3": "<strong>\"CNEDOGE Verify returns a low % even though the person is the holder\"</strong>: camera quality or lighting can affect matching. Retake the photo with good lighting. If it persists, escalate to the supervisor for manual verification."
       }
     },
     "prev": "← Previous: Immigration agent",
@@ -5070,27 +5070,27 @@ window.__I18N__.en = {
     "s9": {
       "title": "9. Field evidence: photos, GPS and signature",
       "intro": "Every inspection leaves <strong>verifiable evidence</strong>. The server stores it with its SHA-256 fingerprint and its own reception time; nothing can be deleted or changed afterwards.",
-      "l1": "<strong>Mandatory photo</strong> — at least one photo before completing a <em>non-compliant</em> inspection, issuing a formal notice or proposing a seal (rule <code>FIELD_PHOTO_REQUIRED_RESULTS</code>). Without a photo the button stays disabled and a notice takes you back to the inspection to take one.",
-      "l2": "<strong>Verified photos</strong> — only real images are accepted (JPEG, PNG, WebP, 5 MB max., 10 per inspection). The EXIF position and time are compared with the inspection GPS, then removed from the stored copy.",
-      "l3": "<strong>GPS</strong> — the accuracy is shown on the inspection. Above 50 m (<code>FIELD_GPS_MAX_ACCURACY_M</code>), tap <strong>Capture GPS again</strong> outdoors.",
-      "l4": "<strong>Company position</strong> — the first precise visit records the company's position; it is never overwritten afterwards.",
-      "l5": "<strong>Off site</strong> — more than 150 m (<code>FIELD_OFFSITE_DISTANCE_M</code>) from that position, the inspection is flagged \"off site\" to the supervisor. It is not blocked.",
-      "l6": "<strong>Signature</strong> — the signature is stored as a file with its SHA-256 fingerprint; both are printed on the PDF report."
+      "l1": "<strong>Mandatory photo</strong>: at least one photo before completing a <em>non-compliant</em> inspection, issuing a formal notice or proposing a seal (rule <code>FIELD_PHOTO_REQUIRED_RESULTS</code>). Without a photo the button stays disabled and a notice takes you back to the inspection to take one.",
+      "l2": "<strong>Verified photos</strong>: only real images are accepted (JPEG, PNG, WebP, 5 MB max., 10 per inspection). The EXIF position and time are compared with the inspection GPS, then removed from the stored copy.",
+      "l3": "<strong>GPS</strong>: the accuracy is shown on the inspection. Above 50 m (<code>FIELD_GPS_MAX_ACCURACY_M</code>), tap <strong>Capture GPS again</strong> outdoors.",
+      "l4": "<strong>Company position</strong>: the first precise visit records the company's position; it is never overwritten afterwards.",
+      "l5": "<strong>Off site</strong>: more than 150 m (<code>FIELD_OFFSITE_DISTANCE_M</code>) from that position, the inspection is flagged \"off site\" to the supervisor. It is not blocked.",
+      "l6": "<strong>Signature</strong>: the signature is stored as a file with its SHA-256 fingerprint; both are printed on the PDF report."
     },
     "s8": {
       "title": "8. My itinerary: the companies planned for the mission",
       "intro": "When the supervisor approves the <strong>weekly plan</strong>, each mission carries the ordered list of companies the agent controls that day. On the <em>My mission</em> card of the home screen, tap <strong>See my itinerary</strong> (or open the assignment notification).",
-      "l1": "<strong>Order</strong> — neighbouring companies follow each other (city → zone → address); the next one to visit is highlighted.",
-      "l2": "<strong>Reasons</strong> — each company shows its risk level and why it was chosen (overdue debt, expired formal notice, never controlled, yearly control due…).",
-      "l3": "<strong>Control</strong> — tap the company: the inspection creation opens with the licence and the mission filled in. If the inspection exists, its record opens.",
-      "l4": "<strong>No network</strong> — the last copy of the itinerary stays stored (encrypted) on the device and remains visible offline.",
-      "l5": "<strong>Companies not visited</strong> — when the mission closes they become “Not visited” and are proposed again automatically the following week."
+      "l1": "<strong>Order</strong>: neighbouring companies follow each other (city → zone → address); the next one to visit is highlighted.",
+      "l2": "<strong>Reasons</strong>: each company shows its risk level and why it was chosen (overdue debt, expired formal notice, never controlled, yearly control due…).",
+      "l3": "<strong>Control</strong>, tap the company: the inspection creation opens with the licence and the mission filled in. If the inspection exists, its record opens.",
+      "l4": "<strong>No network</strong>: the last copy of the itinerary stays stored (encrypted) on the device and remains visible offline.",
+      "l5": "<strong>Companies not visited</strong>: when the mission closes they become “Not visited” and are proposed again automatically the following week."
     },
-    "html_title": "OMS field work — Facil Manual",
+    "html_title": "OMS field work | Facil Manual",
     "title": "OMS field work: bundle commercial inspection + payment collection + MED / sealing flow",
-    "description": "OMS agents carry out <strong>commercial</strong> inspections at establishments holding bundle licences. The goal is not health-related — it is to verify that the merchant is up to date with their bundle <strong>obligations</strong> (the 3 fee_types: <code>tesoro</code>, <code>municipal</code>, <code>chamber</code>) and, if applicable, to collect outstanding amounts directly in the field (cash; mobile money is paid online). For this field work the inspector agents use the <strong>native <code>@facil/inspector</code> app</strong> (Expo/React Native, package <code>packages/inspector/</code>) which is distinct from the citizen app <code>@facil/mobile</code>. The inspector app offers licence QR scan (<code>expo-camera</code>), commercial checklist, geo-tagged photo capture (EXIF GPS), MED form + sealing proposal, time-stamped SignaturePad with SHA-256 hash. The backend implementation of the field collection lives in <code>packages/backend/app/modules/inspections/services/collection_service.py</code>.",
+    "description": "OMS agents carry out <strong>commercial</strong> inspections at establishments holding bundle licences. The goal is not health-related, it is to verify that the merchant is up to date with their bundle <strong>obligations</strong> (the 3 fee_types: <code>tesoro</code>, <code>municipal</code>, <code>chamber</code>) and, if applicable, to collect outstanding amounts directly in the field (cash; mobile money is paid online). For this field work the inspector agents use the <strong>native <code>@facil/inspector</code> app</strong> (Expo/React Native, package <code>packages/inspector/</code>) which is distinct from the citizen app <code>@facil/mobile</code>. The inspector app offers licence QR scan (<code>expo-camera</code>), commercial checklist, geo-tagged photo capture (EXIF GPS), MED form + sealing proposal, time-stamped SignaturePad with SHA-256 hash. The backend implementation of the field collection lives in <code>packages/backend/app/modules/inspections/services/collection_service.py</code>.",
     "s1": {
-      "l5": "Open the <strong>My mission</strong> card on the home screen: zones, target, your own and the team's progress. Tap <strong>Start my day</strong> (the planned mission moves to <code>in_progress</code>); at the end, <strong>Finish my day</strong> — refused while one of your inspections is still open. Each new inspection is linked automatically to today's mission (pick one if there are several, or “No mission” for an ad-hoc control).",
+      "l5": "Open the <strong>My mission</strong> card on the home screen: zones, target, your own and the team's progress. Tap <strong>Start my day</strong> (the planned mission moves to <code>in_progress</code>); at the end, <strong>Finish my day</strong>: refused while one of your inspections is still open. Each new inspection is linked automatically to today's mission (pick one if there are several, or “No mission” for an ad-hoc control).",
       "title": "1. Day preparation (office, before leaving)",
       "body": "Before leaving, the agent prepares their day from the Web back-office (see <a href=\"66-agente-min-oms.html\">page 66</a>):",
       "l1": "Selects the establishments to visit (advance scheduling, day's route, or companies with overdue obligations flagged by the system)",
@@ -5174,16 +5174,16 @@ window.__I18N__.en = {
     },
     "s4": {
       "title": "4. Collecting obligations in the field",
-      "body": "If the inspection reveals unpaid bundle obligations, the agent can collect immediately on the spot. The app automatically computes the total to collect (sum of selected overdue obligations) and records the cash collection — the backend endpoint is <code>POST /inspections/{id}/collect-payment</code> with a <code>method</code> field:",
-      "l1": "<strong>Mobile Money: not in the field</strong> — field collection is <strong>cash only</strong> (<code>method=cash</code>). A merchant who wants to pay by mobile money is directed to online payment (citizen portal or app), where the gateway confirms the transaction. A <code>method=mobile_money</code> request is refused with the code <code>FIELD_METHOD_NOT_ALLOWED</code>.",
-      "l2": "<strong>Cash (<code>method=cash</code>)</strong> — the agent collects the cash and records the amount in the app. The payment is inserted in <code>service_payments</code> with <code>collection_type='field'</code> and <code>workflow_status='field_collected'</code>. <strong>Note:</strong> there is no on-site printing of a provisional receipt in the current version; the official receipt <code>REC-{year}-{6 digits}</code> is generated by the backend after supervisor validation (see §6 below and page 66 §6).",
+      "body": "If the inspection reveals unpaid bundle obligations, the agent can collect immediately on the spot. The app automatically computes the total to collect (sum of selected overdue obligations) and records the cash collection, the backend endpoint is <code>POST /inspections/{id}/collect-payment</code> with a <code>method</code> field:",
+      "l1": "<strong>Mobile Money: not in the field</strong>, field collection is <strong>cash only</strong> (<code>method=cash</code>). A merchant who wants to pay by mobile money is directed to online payment (citizen portal or app), where the gateway confirms the transaction. A <code>method=mobile_money</code> request is refused with the code <code>FIELD_METHOD_NOT_ALLOWED</code>.",
+      "l2": "<strong>Cash (<code>method=cash</code>)</strong>: the agent collects the cash and records the amount in the app. The payment is inserted in <code>service_payments</code> with <code>collection_type='field'</code> and <code>workflow_status='field_collected'</code>. <strong>Note:</strong> there is no on-site printing of a provisional receipt in the current version; the official receipt <code>REC-{year}-{6 digits}</code> is generated by the backend after supervisor validation (see §6 below and page 66 §6).",
       "warn": {
         "title": "Connection required for collection",
         "body": "The inspector app <strong>explicitly blocks collection when the network is down</strong> (<code>useNetwork().isConnected</code> in <code>payment.tsx</code>). There is no offline queue for field payments in the current version: the agent must wait for connectivity to come back before validating the collection. Reading the inspection form and ticking the checklist do work from cache (React Query <code>refetchOnReconnect=true</code> resynchronises when the network is restored)."
       },
       "lock": {
         "title": "Canonical lock ordering (CLAUDE.md)",
-        "body": "The backend field-collection transaction follows the canonical lock ordering to prevent deadlocks under load (100+ concurrent agents): <code>commercial_licenses</code> (<code>FOR UPDATE</code> — root lock) → <code>service_requests</code> (optimistic INSERT via partial UNIQUE index <code>idx_sr_commercial_license_unique</code>) → <code>service_payments</code> (INSERT with <code>collection_type='field'</code>) → <code>license_obligations</code> (batch UPDATE to <code>payment_pending</code>). Transaction-scoped timeouts: <code>SET LOCAL lock_timeout = '3s'</code>, <code>SET LOCAL statement_timeout = '5s'</code>. Implementation in <code>CollectionService.collect_field_payment</code> (<code>app/modules/inspections/services/collection_service.py</code>)."
+        "body": "The backend field-collection transaction follows the canonical lock ordering to prevent deadlocks under load (100+ concurrent agents): <code>commercial_licenses</code> (<code>FOR UPDATE</code>, root lock) → <code>service_requests</code> (optimistic INSERT via partial UNIQUE index <code>idx_sr_commercial_license_unique</code>) → <code>service_payments</code> (INSERT with <code>collection_type='field'</code>) → <code>license_obligations</code> (batch UPDATE to <code>payment_pending</code>). Transaction-scoped timeouts: <code>SET LOCAL lock_timeout = '3s'</code>, <code>SET LOCAL statement_timeout = '5s'</code>. Implementation in <code>CollectionService.collect_field_payment</code> (<code>app/modules/inspections/services/collection_service.py</code>)."
       },
       "fig": {
         "alt": "Mobile payment collection",
@@ -5206,7 +5206,7 @@ window.__I18N__.en = {
     },
     "s4c": {
       "title": "4 ter. If the MED expires without payment: propose sealing",
-      "body": "72h after the MED is issued, if the merchant still has not paid, the agent can <strong>propose sealing</strong> of the business (<code>POST /inspections/{id}/seal</code>, permission <code>inspection.seal_propose</code>). This action <strong>requires supervisor validation</strong> — the agent CANNOT seal on their own. The backend automatically verifies the \"MED expired\" condition before accepting the proposal (reason <code>non_paiement_apres_med</code>).",
+      "body": "72h after the MED is issued, if the merchant still has not paid, the agent can <strong>propose sealing</strong> of the business (<code>POST /inspections/{id}/seal</code>, permission <code>inspection.seal_propose</code>). This action <strong>requires supervisor validation</strong>: the agent CANNOT seal on their own. The backend automatically verifies the \"MED expired\" condition before accepting the proposal (reason <code>non_paiement_apres_med</code>).",
       "body2": "8 legal sealing reasons available (enum <code>SealReason</code>): <code>non_paiement_apres_med</code>, <code>activite_non_autorisee</code>, <code>fraude_fiscale</code>, <code>faux_documents</code>, <code>refus_controle</code>, <code>non_conformite_grave</code>, <code>decision_judiciaire</code>, <code>ordre_ministeriel</code>. Full detail and supervisor workflow on <a href=\"74-supervisor-inspecciones.html\">page 74 §2-§3</a>.",
       "fig": {
         "alt": "Propose mobile sealing",
@@ -5216,7 +5216,7 @@ window.__I18N__.en = {
     "s4d": {
       "m2": "The signature evidence (SHA-256 of the signature, the agent and the server time) is stored in a dedicated column (<code>signature_hash</code>, <code>signature_signed_at</code>), no longer inside the notes. If sending the signature fails, the app <strong>does not close</strong> the inspection and offers <strong>Retry the signature</strong>. The result (compliant / non-compliant) is <strong>recomputed at closing</strong> from the live state of your entity's obligations (an overdue instalment of a payment plan counts as unpaid). <br><strong>Cancelling an inspection</strong>: “Cancel the inspection” button on the record. The agent cancels it without a reason while it is in progress with no collection, no formal notice and no seal; after a formal notice only a supervisor can cancel it, with a reason. The (agent, company, day) slot is freed: you can create the inspection again the same day. An inspection left in progress more than 2 days (rule <code>FIELD_INSPECTION_STALE_DAYS</code>) is cancelled automatically each night when nothing is at stake; otherwise it is flagged to the supervisor.",
       "title": "4 quater. Finalise the form and sign (SignaturePad)",
-      "body": "Once all actions (checklist, collection or MED, optional sealing) are completed, the agent <strong>signs the form</strong> on screen with their finger and finalises it. Implementation: <code>signature-pad.tsx</code> component based on <code>react-native-signature-canvas</code> (<code>packages/inspector/src/modules/signature/</code>). The signature is captured as <strong>Base64 PNG</strong>, together with a <strong>SHA-256 hash</strong> (tamper-detection, OWASP A08) and an <strong>ISO-8601 timestamp</strong> generated at the moment of the stroke. It is not an X.509 cryptographic signature — it is a time-stamped visual capture with an integrity hash. Backend endpoint: <code>POST /inspections/{id}/complete</code>.",
+      "body": "Once all actions (checklist, collection or MED, optional sealing) are completed, the agent <strong>signs the form</strong> on screen with their finger and finalises it. Implementation: <code>signature-pad.tsx</code> component based on <code>react-native-signature-canvas</code> (<code>packages/inspector/src/modules/signature/</code>). The signature is captured as <strong>Base64 PNG</strong>, together with a <strong>SHA-256 hash</strong> (tamper-detection, OWASP A08) and an <strong>ISO-8601 timestamp</strong> generated at the moment of the stroke. It is not an X.509 cryptographic signature: it is a time-stamped visual capture with an integrity hash. Backend endpoint: <code>POST /inspections/{id}/complete</code>.",
       "fig": {
         "alt": "Finalise and sign mobile inspection form",
         "caption": "Finalise-and-sign screen: the agent draws their signature + validates."
@@ -5225,11 +5225,11 @@ window.__I18N__.en = {
     "s5": {
       "title": "5. Connectivity and offline behaviour",
       "body": "The inspector app does not implement an <strong>offline queue for field payment collection</strong> in the current version (the <code>payment.tsx</code> code contains a <em>hard block</em> when <code>!isConnected</code>). Operations that do work from cache or in degraded mode:",
-      "l1": "<strong>Reading a previously loaded inspection form</strong> — from the React Query cache (<code>staleTime</code> 60s)",
-      "l2": "<strong>Ticking the checklist + notes</strong> — written to local state, synchronised when the network returns",
-      "l3": "<strong>Taking photos</strong> — stored locally with EXIF GPS, uploaded to Firebase Storage when the network returns",
-      "l4": "<strong>Licence QR scan</strong> — works offline (the native camera decodes locally); database validation requires the network.",
-      "l5": "<strong>Automatic synchronisation</strong> — React Query with <code>refetchOnReconnect=true</code> resynchronises pending queries when the network returns",
+      "l1": "<strong>Reading a previously loaded inspection form</strong>: from the React Query cache (<code>staleTime</code> 60s)",
+      "l2": "<strong>Ticking the checklist + notes</strong>: written to local state, synchronised when the network returns",
+      "l3": "<strong>Taking photos</strong>: stored locally with EXIF GPS, uploaded to Firebase Storage when the network returns",
+      "l4": "<strong>Licence QR scan</strong>: works offline (the native camera decodes locally); database validation requires the network.",
+      "l5": "<strong>Automatic synchronisation</strong>: React Query with <code>refetchOnReconnect=true</code> resynchronises pending queries when the network returns",
       "body2": "<strong>Sensitive local storage</strong>: the inspector app uses <code>MMKV</code> with native encryption (not explicit AES-256) and a 32-character hexadecimal key generated randomly per device, stored in the OS hardware-backed keychain via <code>expo-secure-store</code> (see <code>packages/inspector/src/core/storage/mmkv.ts</code>). Authentication tokens are managed via <code>SecureStore</code> directly, not via MMKV."
     },
     "s6": {
@@ -5238,20 +5238,20 @@ window.__I18N__.en = {
     },
     "s7": {
       "title": "7. Field best practices",
-      "l1": "<strong>Arrive unannounced</strong> — so the establishment has no time to prepare. Pre-announced inspections lose effectiveness.",
-      "l2": "<strong>Work in pairs</strong> — one agent with another as a witness, especially when cash is collected, to avoid corruption accusations.",
-      "l3": "<strong>Send mobile money to online payment</strong> — if the merchant does not want to pay cash, point them to online payment (citizen portal or app): the gateway gives full traceability and the obligation is settled without handling cash.",
-      "l4": "<strong>Check connectivity before starting the collection</strong> — the app explicitly blocks collection when there is no network. If coverage is poor in the area, note down the obligations to collect and come back with an active network to validate.",
-      "l5": "<strong>Keep the device charged</strong> — inspection days are long. An external power bank avoids losing hours of work.",
-      "l6": "<strong>Confirm with the supervisor</strong> — when returning to the office, make sure every payment collected in the field (<code>field_collected</code>) has been validated by the supervisor before the day closes. Without that validation, the official receipt is not issued and the obligation stays in limbo."
+      "l1": "<strong>Arrive unannounced</strong>: so the establishment has no time to prepare. Pre-announced inspections lose effectiveness.",
+      "l2": "<strong>Work in pairs</strong>: one agent with another as a witness, especially when cash is collected, to avoid corruption accusations.",
+      "l3": "<strong>Send mobile money to online payment</strong>, if the merchant does not want to pay cash, point them to online payment (citizen portal or app): the gateway gives full traceability and the obligation is settled without handling cash.",
+      "l4": "<strong>Check connectivity before starting the collection</strong>: the app explicitly blocks collection when there is no network. If coverage is poor in the area, note down the obligations to collect and come back with an active network to validate.",
+      "l5": "<strong>Keep the device charged</strong>: inspection days are long. An external power bank avoids losing hours of work.",
+      "l6": "<strong>Confirm with the supervisor</strong>: when returning to the office, make sure every payment collected in the field (<code>field_collected</code>) has been validated by the supervisor before the day closes. Without that validation, the official receipt is not issued and the obligation stays in limbo."
     },
     "prev": "← Previous: Verify functions",
     "next": "Next: Agent AI assistant →"
   },
   "page71": {
-    "html_title": "Supervisor Role — Facil Manual",
+    "html_title": "Supervisor Role | Facil Manual",
     "title": "Supervisor Role: managing agents and validating escalations",
-    "description": "Supervisors are senior civil servants within each entity (Treasury, Town hall, Chamber of commerce, OMS, CNEDOGE, DGT, Immigration office). Their mission is threefold: manage agents (assignment, training, evaluation), handle escalations forwarded by agents (ambiguous cases, fraud, complex decisions), and monitor entity-level indicators (SLA, workload, compliance). This page describes the common role — the entity-specific screens for Treasury and Town hall + Chamber are on pages 72 and 73.",
+    "description": "Supervisors are senior civil servants within each entity (Treasury, Town hall, Chamber of commerce, OMS, CNEDOGE, DGT, Immigration office). Their mission is threefold: manage agents (assignment, training, evaluation), handle escalations forwarded by agents (ambiguous cases, fraud, complex decisions), and monitor entity-level indicators (SLA, workload, compliance). This page describes the common role: the entity-specific screens for Treasury and Town hall + Chamber are on pages 72 and 73.",
     "s1": {
       "title": "1. The 5 supervisor responsibilities",
       "t": {
@@ -5293,10 +5293,10 @@ window.__I18N__.en = {
     "s3": {
       "title": "3. Supervisor dashboard: the 4 key views",
       "intro": "The supervisor dashboard is divided into 4 sections covering the full scope of their operational responsibilities:",
-      "l1": "<strong>Escalations queue</strong> — requests in state <code>escalated_supervisor</code> awaiting their decision. Sorted by remaining SLA (descending, most urgent first).",
-      "l2": "<strong>Agent workload view</strong> — for each agent in the entity: name, number of queued requests, age of the oldest, saturation indicator (green &lt;15 / orange 15-30 / red &gt;30).",
-      "l3": "<strong>Current-week KPIs</strong> — SLA met %, validations count, rejections count, total amount processed. Comparison with previous week (delta %).",
-      "l4": "<strong>Alerts</strong> — abnormal events detected automatically: agent offline for X hours, request locked for more than 30 minutes, spike in rejections on the same reason, etc."
+      "l1": "<strong>Escalations queue</strong>: requests in state <code>escalated_supervisor</code> awaiting their decision. Sorted by remaining SLA (descending, most urgent first).",
+      "l2": "<strong>Agent workload view</strong>, for each agent in the entity: name, number of queued requests, age of the oldest, saturation indicator (green &lt;15 / orange 15-30 / red &gt;30).",
+      "l3": "<strong>Current-week KPIs</strong>: SLA met %, validations count, rejections count, total amount processed. Comparison with previous week (delta %).",
+      "l4": "<strong>Alerts</strong>, abnormal events detected automatically: agent offline for X hours, request locked for more than 30 minutes, spike in rejections on the same reason, etc."
     },
     "s4": {
       "title": "4. Manual reassignment of a request",
@@ -5324,14 +5324,14 @@ window.__I18N__.en = {
     "s12": {
       "title": "12. Collection accounts, payment providers and payments to review",
       "body": "<em>Treasury › Settings › Collection accounts</em> lists each entity's bank accounts (masked numbers). An account with the <strong>PLACEHOLDER</strong> badge (number <code>MOCK-…</code>) is temporary: it is never printed on a citizen document and is deactivated automatically in production. An alert flags entities with no real account. The <em>Who collects?</em> matrix decides, per entity and channel (counter, bank transfer, electronic), whether the Treasury collects (the default, with a later reversement) or the entity itself, which requires an active collection account. A licence is always paid once to the configured collector. The beneficiary account is frozen on each payment.",
-      "body2": "<em>Settings › Payment providers</em> shows which gateways are available in this environment and what each still needs (specification, enablement, secrets, notifications); secret values are never shown. Citizens only see the payment methods of an <em>Available</em> provider. <em>Payments to review</em> (also reachable from the dashboard and reconciliation, with the number of open cases) gathers the gateway events the system did not apply alone: different amount or currency, late payment, unknown reference. Decide — apply (late payment only), refund required (the credit becomes <em>Disputed</em>, a filter available in reconciliation) or link to a completed payment — always with a justification of at least 10 characters."
+      "body2": "<em>Settings › Payment providers</em> shows which gateways are available in this environment and what each still needs (specification, enablement, secrets, notifications); secret values are never shown. Citizens only see the payment methods of an <em>Available</em> provider. <em>Payments to review</em> (also reachable from the dashboard and reconciliation, with the number of open cases) gathers the gateway events the system did not apply alone: different amount or currency, late payment, unknown reference. Decide, apply (late payment only), refund required (the credit becomes <em>Disputed</em>, a filter available in reconciliation) or link to a completed payment, always with a justification of at least 10 characters."
     },
     "s11": {
       "title": "11. Cash remittances and cash reports",
       "body": "<em>Treasury › Remittances to count</em> lists the handed-over drawers (filters: status, counter/field, site). Scan or paste the hand-over QR and count with the billetage grid: the gap is shown live. With no gap (0 XAF tolerance) the drawer is booked; with a gap, recount or accept it with a justification given by someone other than the last counter. Nobody can count a drawer they collected. From the same screen you can temporarily lift an agent’s block (reason required) and download the cash count report.",
       "body2": "<em>Treasury › Cash reports</em> shows unremitted cash, cash handed over awaiting count, booked cash and checks, variances, the share of drawers without variance, the average hand-over delay, blocked agents, risks by agent, the split by beneficiary entity and by site, and a daily chart. The <em>Cash journal</em> button generates the <code>cash_journal</code> export (PDF, Excel, CSV or JSON), also available under Exports."
     },
-    "html_title": "Treasury Supervisor — Facil Manual",
+    "html_title": "Treasury Supervisor | Facil Manual",
     "title": "Treasury Supervisor: the densest back-office",
     "description": "The Treasury supervisor has the most complete back-office in Facil. Their role covers 7 main sections: executive dashboard, agent team management, BANGE bank reconciliation, reports and analytics (including a financial AI assistant), escalations, strategic view of companies by zone, and field inspection oversight. This page presents each section with its real screenshots.",
     "s1": {
@@ -5392,7 +5392,7 @@ window.__I18N__.en = {
     },
     "fig3": {
       "alt": "BANGE bank reconciliation",
-      "caption": "245,850 XAF to reconcile — list of pending payments."
+      "caption": "245,850 XAF to reconcile: list of pending payments."
     },
     "fig4": {
       "alt": "Processed transactions history",
@@ -5468,7 +5468,7 @@ window.__I18N__.en = {
     },
     "fig22": {
       "alt": "Tienda El Sol debt search",
-      "caption": "Debt search — example \"Tienda El Sol\" bundle."
+      "caption": "Debt search: example \"Tienda El Sol\" bundle."
     },
     "fig23": {
       "alt": "Debt detail debit paid timeline",
@@ -5490,7 +5490,7 @@ window.__I18N__.en = {
     "next": "Next: Town hall + Chamber Supervisor →"
   },
   "page73": {
-    "html_title": "Town hall + Chamber Supervisor — Facil Manual",
+    "html_title": "Town hall + Chamber Supervisor | Facil Manual",
     "title": "Town hall + Chamber Supervisor: local back-office",
     "description": "Municipal supervisors (Town hall) and Chamber of commerce supervisors share a common back-office with KPIs specific to their entity: managed commercial licenses, registered companies, obligations by type, local inspections. The view is simpler than the Treasury's because the geographic scope is local (one municipality) and volumes are lower.",
     "s1": {
@@ -5548,7 +5548,7 @@ window.__I18N__.en = {
     },
     "fig0": {
       "alt": "Town hall dashboard KPIs",
-      "caption": "Supervisor dashboard — summary view of the municipality."
+      "caption": "Supervisor dashboard: summary view of the municipality."
     },
     "fig1": {
       "alt": "Dashboard second view",
@@ -5593,36 +5593,36 @@ window.__I18N__.en = {
     "s10": {
       "title": "10. Field evidence and off-site inspections",
       "intro": "<em>Seals</em> tab → <strong>Off-site inspections</strong> button, and the <strong>Field evidence</strong> block on each inspection.",
-      "l1": "<strong>Evidence ledger</strong> — photos and signature file with SHA-256 fingerprint, server reception time, device time and EXIF distance. The ledger is append-only (enforced by the database) and the fingerprints are printed on the PDF report with the signature integrity check.",
-      "l2": "<strong>Off site</strong> — an inspection more than <code>FIELD_OFFSITE_DISTANCE_M</code> (150 m) from the company's recorded position is flagged, never blocked. Open it and click <strong>Justify</strong> (at least 10 characters): the action is audited.",
-      "l3": "<strong>Wrong position</strong> — if the company's recorded position is wrong, <strong>Reset position</strong> (mandatory reason, audited) clears it; the next precise visit captures it again. Only the entity and site whose inspection captured the position may reset it (otherwise an administrator). Nobody can justify their own off-site visit or clear a position tied to their own field work.",
-      "l4": "<strong>Assistant</strong> — the supervisor assistant can list your site's off-site inspections (<code>list_off_site_inspections</code>, read only)."
+      "l1": "<strong>Evidence ledger</strong>: photos and signature file with SHA-256 fingerprint, server reception time, device time and EXIF distance. The ledger is append-only (enforced by the database) and the fingerprints are printed on the PDF report with the signature integrity check.",
+      "l2": "<strong>Off site</strong>: an inspection more than <code>FIELD_OFFSITE_DISTANCE_M</code> (150 m) from the company's recorded position is flagged, never blocked. Open it and click <strong>Justify</strong> (at least 10 characters): the action is audited.",
+      "l3": "<strong>Wrong position</strong>: if the company's recorded position is wrong, <strong>Reset position</strong> (mandatory reason, audited) clears it; the next precise visit captures it again. Only the entity and site whose inspection captured the position may reset it (otherwise an administrator). Nobody can justify their own off-site visit or clear a position tied to their own field work.",
+      "l4": "<strong>Assistant</strong>: the supervisor assistant can list your site's off-site inspections (<code>list_off_site_inspections</code>, read only)."
     },
     "s11": {
       "title": "11. Field control statistics and mission report",
       "intro": "<em>Missions</em> tab → <strong>Statistics</strong>, and the <strong>Plan, evidence and cash</strong> block on each mission page.",
-      "l1": "<strong>Period and site</strong> — 7, 30, 90 or 365 days. A site supervisor only sees their own site (any other is refused); the main-office supervisor of a national entity sees every site and can filter one.",
-      "l2": "<strong>Indicators</strong> — controls by result, plan completion (planned vs visited companies; replanned ones count as not visited), off-site visits (red while some remain to be justified), photo coverage on the results that require it (<code>FIELD_PHOTO_REQUIRED_RESULTS</code>), settled formal notices, seals, field cash (cash only) with the average hand-over delay, and yearly coverage (<code>FIELD_COVERAGE_DAYS</code>).",
-      "l3": "<strong>By agent and by site</strong> — paginated table; the <strong>Export CSV</strong> button downloads the same figures with a TOTAL row equal to the summary. Text cells are neutralised against formula injection.",
-      "l4": "<strong>Mission PDF report</strong> — <strong>PDF report</strong> button on a completed mission. The QR code leads to the public verification page, which only shows the site, the number of controls and the outcomes (no agents, companies or amounts). The end-of-mission e-mail states the off-site visits and links to the mission.",
-      "l5": "<strong>Assistant</strong> — the supervisor assistant can summarise the period's statistics (<code>field_stats</code>, read only).",
-      "l6": "<strong>Language and authenticity</strong> — inspection, formal notice, seal and mission PDFs, as well as mission and weekly-plan e-mails, are produced in the recipient's preferred language (Spanish otherwise). The exported inspections PDF report no longer carries any reused handwritten signature: it names its issuer and is authenticated by its QR code."
+      "l1": "<strong>Period and site</strong>: 7, 30, 90 or 365 days. A site supervisor only sees their own site (any other is refused); the main-office supervisor of a national entity sees every site and can filter one.",
+      "l2": "<strong>Indicators</strong>: controls by result, plan completion (planned vs visited companies; replanned ones count as not visited), off-site visits (red while some remain to be justified), photo coverage on the results that require it (<code>FIELD_PHOTO_REQUIRED_RESULTS</code>), settled formal notices, seals, field cash (cash only) with the average hand-over delay, and yearly coverage (<code>FIELD_COVERAGE_DAYS</code>).",
+      "l3": "<strong>By agent and by site</strong>: paginated table; the <strong>Export CSV</strong> button downloads the same figures with a TOTAL row equal to the summary. Text cells are neutralised against formula injection.",
+      "l4": "<strong>Mission PDF report</strong>: <strong>PDF report</strong> button on a completed mission. The QR code leads to the public verification page, which only shows the site, the number of controls and the outcomes (no agents, companies or amounts). The end-of-mission e-mail states the off-site visits and links to the mission.",
+      "l5": "<strong>Assistant</strong>: the supervisor assistant can summarise the period's statistics (<code>field_stats</code>, read only).",
+      "l6": "<strong>Language and authenticity</strong>: inspection, formal notice, seal and mission PDFs, as well as mission and weekly-plan e-mails, are produced in the recipient's preferred language (Spanish otherwise). The exported inspections PDF report no longer carries any reused handwritten signature: it names its issuer and is authenticated by its QR code."
     },
     "s9": {
       "title": "9. Weekly control plan, coverage and absences",
       "intro": "Menu <em>Inspections → Missions</em>, <strong>Weekly plan</strong> tab. Every week (Thursday by default, rule <code>FIELD_PLAN_GENERATION_WEEKDAY</code>) the system <strong>proposes</strong> next week's plan for your site and notifies you. <strong>It is never approved on its own</strong>: you review, adjust and approve it.",
-      "l1": "<strong>Choice of companies</strong> — explained risk score: overdue debt owed to <em>your</em> entity, defaulted payment plan or overdue instalment, open or expired formal notice, recent seal, days since the last control against the yearly coverage (<code>FIELD_COVERAGE_DAYS</code>, 365 days). Paid licences are capped at low risk. The agents' conformity rate is no longer a criterion.",
-      "l2": "<strong>Distribution</strong> — neighbours grouped (city → zone → address) and load balanced across available agents: working days, absences, other missions and the <code>FIELD_MISSION_DEFAULT_TARGET</code> / <code>FIELD_MISSION_MAX_AGENTS</code> limits.",
-      "l3": "<strong>Adjust</strong> — tick several companies and move them to another agent or day; remove or restore a company. Companies without agent or day are listed on the right and must be placed before approval.",
-      "l4": "<strong>Approve</strong> — creates one mission per day with each agent's ordered companies and notifies the agents. Two simultaneous approvals of the same plan: only one takes effect.",
-      "l5": "<strong>Follow-up</strong> — when an inspection of the mission is done, the company becomes “Visited”; when the mission closes the others become “Not visited” and come back in the next proposal.",
-      "l6": "<strong>Coverage</strong> — tab showing the share of licences controlled within the yearly window, per city, and the riskiest uncontrolled ones.",
-      "l7": "<strong>Absences</strong> — record leave, sickness or training: the agent is left out of the proposal, the auto-assignment and the availability on those days.",
-      "l8": "<strong>Assistant</strong> — the supervisor assistant can explain the plan, propose or recompute the draft, move a company and list coverage gaps; approval stays yours."
+      "l1": "<strong>Choice of companies</strong>, explained risk score: overdue debt owed to <em>your</em> entity, defaulted payment plan or overdue instalment, open or expired formal notice, recent seal, days since the last control against the yearly coverage (<code>FIELD_COVERAGE_DAYS</code>, 365 days). Paid licences are capped at low risk. The agents' conformity rate is no longer a criterion.",
+      "l2": "<strong>Distribution</strong>, neighbours grouped (city → zone → address) and load balanced across available agents: working days, absences, other missions and the <code>FIELD_MISSION_DEFAULT_TARGET</code> / <code>FIELD_MISSION_MAX_AGENTS</code> limits.",
+      "l3": "<strong>Adjust</strong>: tick several companies and move them to another agent or day; remove or restore a company. Companies without agent or day are listed on the right and must be placed before approval.",
+      "l4": "<strong>Approve</strong>: creates one mission per day with each agent's ordered companies and notifies the agents. Two simultaneous approvals of the same plan: only one takes effect.",
+      "l5": "<strong>Follow-up</strong>: when an inspection of the mission is done, the company becomes “Visited”; when the mission closes the others become “Not visited” and come back in the next proposal.",
+      "l6": "<strong>Coverage</strong>: tab showing the share of licences controlled within the yearly window, per city, and the riskiest uncontrolled ones.",
+      "l7": "<strong>Absences</strong>, record leave, sickness or training: the agent is left out of the proposal, the auto-assignment and the availability on those days.",
+      "l8": "<strong>Assistant</strong>: the supervisor assistant can explain the plan, propose or recompute the draft, move a company and list coverage gaps; approval stays yours."
     },
-    "html_title": "Inspections Supervisor — Facil Manual",
+    "html_title": "Inspections Supervisor | Facil Manual",
     "title": "OMS Inspections Supervisor: MED, sealing and field payment validation",
-    "description": "The OMS Inspections Supervisor (Obligation Management System) oversees the agents who carry out <strong>commercial bundle inspections</strong> in the field (see <a href=\"69-trabajo-terreno-oms.html\">page 69</a>) and handles three critical workflows defined in the backend <code>app/modules/inspections/</code>: approving/rejecting <strong>sealing proposals</strong> raised by agents (<code>approve_seal</code>), validating <strong>reconciliations of payments</strong> collected in the field (<code>/reconcile/supervisor/{payment_id}/validate</code>), and monitoring the live status of agents on mission. <em>OMS is unrelated to health — it refers to the bundle obligation management system.</em>",
+    "description": "The OMS Inspections Supervisor (Obligation Management System) oversees the agents who carry out <strong>commercial bundle inspections</strong> in the field (see <a href=\"69-trabajo-terreno-oms.html\">page 69</a>) and handles three critical workflows defined in the backend <code>app/modules/inspections/</code>: approving/rejecting <strong>sealing proposals</strong> raised by agents (<code>approve_seal</code>), validating <strong>reconciliations of payments</strong> collected in the field (<code>/reconcile/supervisor/{payment_id}/validate</code>), and monitoring the live status of agents on mission. <em>OMS is unrelated to health: it refers to the bundle obligation management system.</em>",
     "s1": {
       "title": "1. Real inspection flow states (InspectionStatus)",
       "body": "The backend defines 7 states (<code>InspectionStatus</code> enum in <code>inspection.py</code>). The supervisor intervenes mainly on <code>seal_proposed</code> and <code>reconcile</code>.",
@@ -5727,20 +5727,20 @@ window.__I18N__.en = {
           "c2": "Withdrawn (410): field cash is counted per drawer, see section 6"
         },
         "r6": {
-          "c2": "Internal cron — escalates seal_proposed left undecided > 24h (main office + administrators), status unchanged",
+          "c2": "Internal cron: escalates seal_proposed left undecided > 24h (main office + administrators), status unchanged",
           "c3": "System (not human-callable)"
         }
       }
     },
     "s5": {
-      "l6": "<strong>Completing a mission</strong> — refused (409) while inspections are still in progress: the list is shown and you can open each one to close or cancel it, or <strong>force the completion</strong> with a reason (audited). Field cash not yet handed over <strong>blocks the completion</strong>, even forced (<code>MISSION_FIELD_CASH_UNREMITTED</code>): count the agent's remittance first (§ cash remittances). Every night a single job (advisory lock) cancels abandoned inspections with nothing at stake, flags the others, completes clean overdue missions (rule <code>FIELD_MISSION_STALE_GRACE_DAYS</code>) and e-mails you those that need your decision.",
-      "l5": "<strong>Lift the seal</strong> (after approval) — on the inspection record (web or app, seal review screen). No reason needed when the formal notice debt is settled; otherwise a justification is required (min. 10 characters). The licence gets back the status it had before the seal (unless another active seal keeps it suspended), the <code>license_reactivated</code> event is logged, the owner receives the <code>seal_lifted</code> e-mail and the public registry shows the seal as <em>closed</em>. Endpoint <code>POST /inspections/{id}/seal/lift</code> (permission <code>inspection.seal_approve</code>).",
+      "l6": "<strong>Completing a mission</strong>, refused (409) while inspections are still in progress: the list is shown and you can open each one to close or cancel it, or <strong>force the completion</strong> with a reason (audited). Field cash not yet handed over <strong>blocks the completion</strong>, even forced (<code>MISSION_FIELD_CASH_UNREMITTED</code>): count the agent's remittance first (§ cash remittances). Every night a single job (advisory lock) cancels abandoned inspections with nothing at stake, flags the others, completes clean overdue missions (rule <code>FIELD_MISSION_STALE_GRACE_DAYS</code>) and e-mails you those that need your decision.",
+      "l5": "<strong>Lift the seal</strong> (after approval): on the inspection record (web or app, seal review screen). No reason needed when the formal notice debt is settled; otherwise a justification is required (min. 10 characters). The licence gets back the status it had before the seal (unless another active seal keeps it suspended), the <code>license_reactivated</code> event is logged, the owner receives the <code>seal_lifted</code> e-mail and the public registry shows the seal as <em>closed</em>. Endpoint <code>POST /inspections/{id}/seal/lift</code> (permission <code>inspection.seal_approve</code>).",
       "title": "5. seal/approve decision: the supervisor's 4 alternatives",
       "intro": "When examining a <code>seal_proposed</code>, the supervisor has 4 concrete actions (implemented in <code>approve_seal</code>):",
-      "l1": "<strong>Approve (approved=true)</strong> — the sealing takes effect. The business is officially closed until lifting. Owner notified.",
-      "l2": "<strong>Reject (approved=false)</strong> — the supervisor considers the case does not justify sealing. Sends back to the agent with motivated notes. The inspection moves to <code>seal_rejected</code>; the agent can issue a new MED or close the case.",
-      "l3": "<strong>Do nothing</strong> — after 24h without a decision, the <code>escalate-seals</code> cron alerts the main office and the administrators. A seal is <strong>never</strong> approved automatically: a human decision is always required.",
-      "l4": "<strong>Escalate to the director</strong> (informal, off-backend) — for complex cases (court decision, ministerial order), the supervisor consults the director before approving. Traceability is done via the inspection notes."
+      "l1": "<strong>Approve (approved=true)</strong>: the sealing takes effect. The business is officially closed until lifting. Owner notified.",
+      "l2": "<strong>Reject (approved=false)</strong>: the supervisor considers the case does not justify sealing. Sends back to the agent with motivated notes. The inspection moves to <code>seal_rejected</code>; the agent can issue a new MED or close the case.",
+      "l3": "<strong>Do nothing</strong>: after 24h without a decision, the <code>escalate-seals</code> cron alerts the main office and the administrators. A seal is <strong>never</strong> approved automatically: a human decision is always required.",
+      "l4": "<strong>Escalate to the director</strong> (informal, off-backend): for complex cases (court decision, ministerial order), the supervisor consults the director before approving. Traceability is done via the inspection notes."
     },
     "s6": {
       "title": "6. Counting field cash drawers",
@@ -5757,14 +5757,14 @@ window.__I18N__.en = {
       "title": "8. Why no dedicated screenshots",
       "info": {
         "title": "Reuse of OMS agent screens",
-        "body": "The supervisor uses the same screens as OMS agents (page 66) with extended permissions. No distinct dedicated back-office — differentiation is by permission. The screens <em>«Supervisor validations»</em>, <em>«Approve seals»</em>, <em>«Reconcile pending»</em> only appear if the role contains the corresponding permission. The basic screens (dashboard, licenses, inspection detail) are visually identical to those on page 66 but with extended data and additional action buttons."
+        "body": "The supervisor uses the same screens as OMS agents (page 66) with extended permissions. No distinct dedicated back-office: differentiation is by permission. The screens <em>«Supervisor validations»</em>, <em>«Approve seals»</em>, <em>«Reconcile pending»</em> only appear if the role contains the corresponding permission. The basic screens (dashboard, licenses, inspection detail) are visually identical to those on page 66 but with extended data and additional action buttons."
       }
     },
     "prev": "← Previous: Town hall + Chamber Supervisor",
     "next": "Next: Admin Role →"
   },
   "page81": {
-    "html_title": "Admin Role — Facil Manual",
+    "html_title": "Admin Role | Facil Manual",
     "title": "Admin Role: global platform configuration",
     "description": "Administrators are responsible for the global technical and functional configuration of Facil. Unlike supervisors (who operate within an entity), admins operate at the platform level: global RBAC, fiscal services catalogue, communication providers, system configuration, workflows, translations. This page gives a panoramic view of the 9 admin sections available. Each section has its own dedicated page (82-89).",
     "s1": {
@@ -5809,7 +5809,7 @@ window.__I18N__.en = {
         },
         "r7": {
           "c1": "Translations",
-          "c2": "ES/FR/EN management — 5,000+ UI keys + 1,100+ entities, CSV import/export, 1h Redis cache",
+          "c2": "ES/FR/EN management: 5,000+ UI keys + 1,100+ entities, CSV import/export, 1h Redis cache",
           "c3": "Page 88"
         },
         "r8": {
@@ -5827,8 +5827,8 @@ window.__I18N__.en = {
     "s3": {
       "title": "3. Separation of powers: admin vs technical-admin",
       "body": "In large organisations (DGI ministry, Treasury), the Admin role is split into two sub-roles to respect the separation-of-powers principle:",
-      "l1": "<strong>Functional admin</strong> — manages users, services, translations, operational audit logs. Has no access to system config, workflows, or providers.",
-      "l2": "<strong>Technical admin</strong> — system config, workflows, providers, infrastructure monitoring. Cannot create/modify users nor review personal audit logs.",
+      "l1": "<strong>Functional admin</strong>: manages users, services, translations, operational audit logs. Has no access to system config, workflows, or providers.",
+      "l2": "<strong>Technical admin</strong>: system config, workflows, providers, infrastructure monitoring. Cannot create/modify users nor review personal audit logs.",
       "body2": "This separation prevents a single person from being able both to modify the technical configuration and erase the audit log that would prove the modification. The two functions are intentionally incompatible. Only the ministry director may assign/remove Admin roles."
     },
     "s4": {
@@ -5850,7 +5850,7 @@ window.__I18N__.en = {
     "next": "Next: Admin Users + Roles →"
   },
   "page82": {
-    "html_title": "Admin Users + RBAC — Facil Manual",
+    "html_title": "Admin Users + RBAC | Facil Manual",
     "title": "Admin Users + RBAC: roles and granular permissions",
     "description": "Facil's RBAC (Role-Based Access Control) has 50+ granular permissions organised into families (users, services, payments, communications, audit, etc.). The admin can create custom roles by combining permissions according to an entity's specific needs. Actions cover: create/modify/suspend users, assign roles (standard or custom), reset MFA, view per-user login history.",
     "s1": {
@@ -5897,14 +5897,14 @@ window.__I18N__.en = {
     "s3": {
       "title": "3. Permission families (50+ permissions)",
       "intro": "Permissions are grouped into 8 families to make assignment easier:",
-      "l1": "<strong>users.*</strong> — view, create, update, suspend, delete, view_own, view_team (7 permissions)",
-      "l2": "<strong>roles.*</strong> — view, create, update, delete, assign, view_audit (6 permissions)",
-      "l3": "<strong>service_requests.*</strong> — view_own, view_team, view_all, lock, approve, reject, escalate, request_documents, assign (9 permissions)",
-      "l4": "<strong>payments.*</strong> — view, validate, reconcile, refund, escalate (5 permissions)",
-      "l5": "<strong>companies.*</strong> — view, create, verify, suspend, merge_duplicates (5 permissions)",
-      "l6": "<strong>config.*</strong> — view, update_communications, update_workflow, update_system, update_translations (5 permissions)",
-      "l7": "<strong>audit.*</strong> — view_own, view_team, view_all, export (4 permissions)",
-      "l8": "<strong>special.*</strong> — verify_treasury, verify_biometric, ai_agent, field_collection (9 permissions)"
+      "l1": "<strong>users.*</strong>: view, create, update, suspend, delete, view_own, view_team (7 permissions)",
+      "l2": "<strong>roles.*</strong>: view, create, update, delete, assign, view_audit (6 permissions)",
+      "l3": "<strong>service_requests.*</strong>: view_own, view_team, view_all, lock, approve, reject, escalate, request_documents, assign (9 permissions)",
+      "l4": "<strong>payments.*</strong>: view, validate, reconcile, refund, escalate (5 permissions)",
+      "l5": "<strong>companies.*</strong>: view, create, verify, suspend, merge_duplicates (5 permissions)",
+      "l6": "<strong>config.*</strong>: view, update_communications, update_workflow, update_system, update_translations (5 permissions)",
+      "l7": "<strong>audit.*</strong>: view_own, view_team, view_all, export (4 permissions)",
+      "l8": "<strong>special.*</strong>: verify_treasury, verify_biometric, ai_agent, field_collection (9 permissions)"
     },
     "s4": {
       "title": "4. Critical administrative actions",
@@ -5961,7 +5961,7 @@ window.__I18N__.en = {
     "next": "Next: Admin Services →"
   },
   "page83": {
-    "html_title": "Admin Services — Facil Manual",
+    "html_title": "Admin Services | Facil Manual",
     "title": "Admin Services: catalogue of the 873 fiscal services",
     "description": "The fiscal services catalogue is the functional heart of Facil. 873 current services, organised in a Ministry → Sector → Category → Service hierarchy. Each service has its pricing, required documents, procedures, legal references. The admin manages the full lifecycle: creation (7-tab wizard), modification, document/procedure templates, AI enrichment for descriptions.",
     "s1": {
@@ -5972,25 +5972,25 @@ window.__I18N__.en = {
       "title": "2. Service creation wizard (7 tabs)",
       "intro": "Creating a new service requires completing 7 tabs. The wizard guides the admin step by step, with validation each time before moving on to the next.",
       "t1": {
-        "title": "Tab 1 — Basic information"
+        "title": "Tab 1: Basic information"
       },
       "t2": {
-        "title": "Tab 2 — Hierarchy"
+        "title": "Tab 2: Hierarchy"
       },
       "t3": {
-        "title": "Tab 3 — Calculation"
+        "title": "Tab 3: Calculation"
       },
       "t4": {
-        "title": "Tab 4 — Validity"
+        "title": "Tab 4: Validity"
       },
       "t5": {
-        "title": "Tab 5 — Legal"
+        "title": "Tab 5: Legal"
       },
       "t6": {
-        "title": "Tab 6 — Assignments"
+        "title": "Tab 6: Assignments"
       },
       "t7": {
-        "title": "Tab 7 — Advanced"
+        "title": "Tab 7: Advanced"
       }
     },
     "s3": {
@@ -6097,7 +6097,7 @@ window.__I18N__.en = {
     "next": "Next: Admin Communications →"
   },
   "page84": {
-    "html_title": "Admin Communications — Facil Manual",
+    "html_title": "Admin Communications | Facil Manual",
     "title": "Admin Communications: 5 multi-provider channels",
     "description": "Facil sends messages to its users through 5 channels: Email, SMS, Push (mobile/web), USSD (telephone operators), WhatsApp Business. For each channel, the admin manages the technical providers (Gmail SMTP, Infobip, FCM/APNs, Getesa/Muni, Meta WhatsApp) and ES/FR/EN message templates. Webhooks make it possible to integrate inbound responses (mainly WhatsApp).",
     "s1": {
@@ -6200,7 +6200,7 @@ window.__I18N__.en = {
     "next": "Next: Admin Companies →"
   },
   "page85": {
-    "html_title": "Admin Companies — Facil Manual",
+    "html_title": "Admin Companies | Facil Manual",
     "title": "Admin Companies: global registry management",
     "description": "The admin manages all companies registered in Facil: validation of new registrations (with legal supporting documents), merging of duplicates (same NIF declared several times), administrative suspension (court order or sanction), commercial registry management (in synergy with the Chamber of commerce).",
     "s1": {
@@ -6287,9 +6287,9 @@ window.__I18N__.en = {
     "next": "Next: Admin System Config →"
   },
   "page86": {
-    "html_title": "Admin System Config — Facil Manual",
+    "html_title": "Admin System Config | Facil Manual",
     "title": "Admin System Config: global technical configuration",
-    "description": "The System Config section gathers the technical configurations that touch the deep workings of Facil: AI agents (Gemini context + parameters), operations centre (infrastructure monitoring), system logs (debug, performance, errors), technical translations (non-UI keys), bank connections (BANK). Only the Technical Admin role has access to these screens (separation of powers — see page 81 §3).",
+    "description": "The System Config section gathers the technical configurations that touch the deep workings of Facil: AI agents (Gemini context + parameters), operations centre (infrastructure monitoring), system logs (debug, performance, errors), technical translations (non-UI keys), bank connections (BANK). Only the Technical Admin role has access to these screens (separation of powers: see page 81 §3).",
     "s1": {
       "title": "1. AI Agents configuration",
       "body": "Facil uses Gemini 2.0 Flash for several features: public AI assistant (page 55), AI for logged-in citizens (page 29), AI agent (page 60), service enrichment (page 83). The technical admin configures the parameters: active model, temperature, max tokens, system context per use, fallback in case of failure."
@@ -6308,7 +6308,7 @@ window.__I18N__.en = {
     },
     "s5": {
       "title": "5. Bank configuration (BANK)",
-      "body": "Connections with partner banks are configurable: BANGE (main — Mobile Money), Banco Nacional de Guinea Ecuatorial (transfers), BGFI (international transfers). The admin defines the API URL, secret key, TLS certificates, response webhooks."
+      "body": "Connections with partner banks are configurable: BANGE (main, Mobile Money), Banco Nacional de Guinea Ecuatorial (transfers), BGFI (international transfers). The admin defines the API URL, secret key, TLS certificates, response webhooks."
     },
     "s6": {
       "title": "6. Maintenance mode",
@@ -6353,7 +6353,7 @@ window.__I18N__.en = {
     "next": "Next: Audit Logs →"
   },
   "page87": {
-    "html_title": "Admin Audit Logs — Facil Manual",
+    "html_title": "Admin Audit Logs | Facil Manual",
     "title": "Audit Logs: full traceability and 7-year retention",
     "description": "Every sensitive action in Facil (login, agent decision, configuration change, access to personal data, payment validation) is recorded in a dedicated audit log. The legal retention is 7 years (administrative archive obligation in Equatorial Guinea) and integrity is guaranteed by an unalterable hash chain. Only the Admin role has full access to the log; supervisors see logs for their entity; agents see their own logs.",
     "s1": {
@@ -6393,12 +6393,12 @@ window.__I18N__.en = {
     "s3": {
       "title": "3. Search and filtering",
       "intro": "The admin interface offers a search screen with the following filters:",
-      "l1": "<strong>Period</strong> — today / this week / this month / custom (date range)",
-      "l2": "<strong>Actor</strong> — exact email or pattern (e.g. <code>*@dgi.gov.gq</code>)",
-      "l3": "<strong>Action</strong> — drop-down with all available actions",
-      "l4": "<strong>Entity type</strong> — service_request / user / payment / etc.",
-      "l5": "<strong>IP</strong> — exact address or CIDR subnet",
-      "l6": "<strong>Free search</strong> — full-text over <code>before</code>/<code>after</code> JSONB (uses PostgreSQL GIN index)"
+      "l1": "<strong>Period</strong>: today / this week / this month / custom (date range)",
+      "l2": "<strong>Actor</strong>: exact email or pattern (e.g. <code>*@dgi.gov.gq</code>)",
+      "l3": "<strong>Action</strong>: drop-down with all available actions",
+      "l4": "<strong>Entity type</strong>: service_request / user / payment / etc.",
+      "l5": "<strong>IP</strong>: exact address or CIDR subnet",
+      "l6": "<strong>Free search</strong>: full-text over <code>before</code>/<code>after</code> JSONB (uses PostgreSQL GIN index)"
     },
     "s4": {
       "title": "4. Configurable automatic alerts",
@@ -6446,7 +6446,7 @@ window.__I18N__.en = {
     "next": "Next: Admin Translations →"
   },
   "page88": {
-    "html_title": "Admin Translations — Facil Manual",
+    "html_title": "Admin Translations | Facil Manual",
     "title": "Admin Translations: trilingual ES / FR / EN",
     "description": "Facil is trilingual: Spanish (official language), French (second language), English (international). The admin manages all translations from a dedicated interface covering 4 domains: ENUMs (workflow states, payment types, roles), UI (app texts), Forms (form labels), System messages (error messages, notifications). A separate <code>entity_translations</code> table stores translations of entities (ministries, sectors, services) with a 40% storage saving thanks to a key-value structure.",
     "s1": {
@@ -6488,11 +6488,11 @@ window.__I18N__.en = {
       "title": "5. Best practices",
       "tip": {
         "title": "Recommendations",
-        "l1": "<strong>ES is the reference language</strong> — every new key originates in ES, other languages are translations of the ES. Never translate from FR/EN because it causes drift.",
-        "l2": "<strong>GE-specific terms</strong> — XAF, NIF, DIP, Tesoro Público, BANGE Mobile Money, etc. remain in the original language, not translated.",
-        "l3": "<strong>Spaces and punctuation</strong> — FR uses a non-breaking space before double signs (« : », « ; », « ! », « ? »). ES and EN do not. The system validates consistency automatically.",
-        "l4": "<strong>Interpolated variables</strong> — variables of the form <code>{{count}}</code> or <code>{name}</code> must appear in every language. The system detects missing variables.",
-        "l5": "<strong>Inline HTML</strong> — <code>data-i18n-html</code> keys can contain tags (<code>&lt;strong&gt;</code>, <code>&lt;em&gt;</code>, <code>&lt;a href=\"...\"&gt;</code>). The system validates that tags are properly closed in every language."
+        "l1": "<strong>ES is the reference language</strong>: every new key originates in ES, other languages are translations of the ES. Never translate from FR/EN because it causes drift.",
+        "l2": "<strong>GE-specific terms</strong>: XAF, NIF, DIP, Tesoro Público, BANGE Mobile Money, etc. remain in the original language, not translated.",
+        "l3": "<strong>Spaces and punctuation</strong>: FR uses a non-breaking space before double signs (« : », « ; », « ! », « ? »). ES and EN do not. The system validates consistency automatically.",
+        "l4": "<strong>Interpolated variables</strong>: variables of the form <code>{{count}}</code> or <code>{name}</code> must appear in every language. The system detects missing variables.",
+        "l5": "<strong>Inline HTML</strong>: <code>data-i18n-html</code> keys can contain tags (<code>&lt;strong&gt;</code>, <code>&lt;em&gt;</code>, <code>&lt;a href=\"...\"&gt;</code>). The system validates that tags are properly closed in every language."
       }
     },
     "s6": {
@@ -6503,9 +6503,9 @@ window.__I18N__.en = {
     "next": "Next: Workflow + Menu Config →"
   },
   "page89": {
-    "html_title": "Admin Workflows + Appointments + Entities — Facil Manual",
+    "html_title": "Admin Workflows + Appointments + Entities | Facil Manual",
     "title": "Workflows, Appointments, Entities and Menus configuration",
-    "description": "This section gathers the configuration around the operational flow of services. Important: workflows in Facil are <strong>predefined in code</strong> (no visual drag-and-drop designer) — <strong>37 workflow_codes</strong> cover all current cases (passports, residence, vehicles, contracts, bundle, field inspections, etc.), enumerated in the seed <code>034_valid_workflow_codes.sql</code>. The admin here configures the parameters: supplementary fees, appointments (schedules and rules), administrative entities, cities and locations, plus the dynamic menu per role.",
+    "description": "This section gathers the configuration around the operational flow of services. Important: workflows in Facil are <strong>predefined in code</strong> (no visual drag-and-drop designer), <strong>37 workflow_codes</strong> cover all current cases (passports, residence, vehicles, contracts, bundle, field inspections, etc.), enumerated in the seed <code>034_valid_workflow_codes.sql</code>. The admin here configures the parameters: supplementary fees, appointments (schedules and rules), administrative entities, cities and locations, plus the dynamic menu per role.",
     "s1": {
       "title": "1. Catalogue of the 37 predefined workflow_codes",
       "body": "Workflows are defined by the backend code (<code>workflows</code> module + <code>workflow_definitions</code> table, validated against the CHECK constraint generated by the seed <code>034_valid_workflow_codes.sql</code>) and represent the full lifecycle of each type of fiscal service. The admin views them read-only; modifications require a backend release.",
@@ -6540,7 +6540,7 @@ window.__I18N__.en = {
     },
     "s3": {
       "title": "3. Appointment management (slot configs + delay rules)",
-      "intro": "For services that require an in-person appointment (CNEDOGE biometric, DGT practical exam, Immigration card pickup), the admin configures office hours per entity + city (table <code>appointment_slot_configs</code>, <strong>15 configurations</strong> seeded: 5 days × 3 entities), blocked dates (national holidays), and waiting rules per priority (table <code>appointment_delay_rules</code>, <strong>15 rules</strong> with levels <code>URGENT</code> 1–2 days, <code>NORMAL</code> 2–5 days, <code>LOW</code> 4–7 days depending on the entity). Slots have a default duration of 30 minutes with 2 places/slot (1 place on Wednesdays)."
+      "intro": "For services that require an in-person appointment (CNEDOGE biometric, DGT practical exam, Immigration card pickup), the admin configures office hours per entity + city (table <code>appointment_slot_configs</code>, <strong>15 configurations</strong> seeded: 5 days × 3 entities), blocked dates (national holidays), and waiting rules per priority (table <code>appointment_delay_rules</code>, <strong>15 rules</strong> with levels <code>URGENT</code> 1 to 2 days, <code>NORMAL</code> 2 to 5 days, <code>LOW</code> 4 to 7 days depending on the entity). Slots have a default duration of 30 minutes with 2 places/slot (1 place on Wednesdays)."
     },
     "s4": {
       "title": "4. Administrative entities (20 entities)",
@@ -6639,7 +6639,7 @@ window.__I18N__.en = {
 
   // ---- page91 — Trilingual glossary ----
   "page91": {
-    "html_title": "Trilingual glossary — Facil Manual",
+    "html_title": "Trilingual glossary | Facil Manual",
     "title": "Trilingual glossary ES / FR / EN",
     "description": "This glossary defines the 36 key terms used in the Facil user manual, in its three official languages: Spanish (reference language), French and English. It is the single source of truth: any modification of a term here must propagate to the 3 translations (<code>messages/es.js</code>, <code>fr.js</code>, <code>en.js</code>) and to the technical documentation (<code>docs/documentation/</code>).",
     "s1": {
@@ -6685,7 +6685,7 @@ window.__I18N__.en = {
         "r33": { "def": "Alert sent to the user's mobile application. Requires system permission." },
         "r34": { "def": "Authentication by fingerprint or facial recognition. Mobile only." },
         "r35": { "def": "Local locking of the application with PIN or biometrics. Mobile only." },
-        "r36": { "def": "Features available without network. Mobile only — syncs upon reconnection." }
+        "r36": { "def": "Features available without network. Mobile only: syncs upon reconnection." }
       }
     },
     "s2": {
@@ -6704,7 +6704,7 @@ window.__I18N__.en = {
 
   // ---- page92 — FAQ ----
   "page92": {
-    "html_title": "Frequently asked questions — Facil Manual",
+    "html_title": "Frequently asked questions | Facil Manual",
     "title": "Frequently asked questions (FAQ)",
     "description": "This page collects the most frequent questions and clarifications extracted from the informational notes (« Information ») scattered throughout the manual. The answers are organized by user type: citizen, business/accountant, public agent, supervisor and administrator. For each question, a link refers to the detailed page of the manual.",
     "s1": {
@@ -6714,7 +6714,7 @@ window.__I18N__.en = {
         "a": "The onboarding is only shown on the first opening of the mobile application. Afterwards, the application opens directly on the standard welcome screen. To see the onboarding again, you must uninstall and reinstall the application. Details: <a href=\"01-bienvenida.html\">page 01</a>."
       },
       "q2": {
-        "q": "I manage several businesses — must I create several accounts?",
+        "q": "I manage several businesses: must I create several accounts?",
         "a": "No. Start by creating your personal account (Citizen type) and then add businesses via <a href=\"42-gestion-empresas.html\">Manage businesses</a>. This allows you to switch between your different roles from the same login. Details: <a href=\"11-crear-cuenta.html\">page 11</a>."
       },
       "q3": {
@@ -6723,7 +6723,7 @@ window.__I18N__.en = {
       },
       "q4": {
         "q": "Why is TOTP recommended over SMS for 2FA?",
-        "a": "Avoid SMS for 2FA — they are interceptable (SIM swap attacks). TOTP works offline, does not depend on the mobile network, and is much more secure. Details: <a href=\"14-2fa.html\">page 14</a>."
+        "a": "Avoid SMS for 2FA: they are interceptable (SIM swap attacks). TOTP works offline, does not depend on the mobile network, and is much more secure. Details: <a href=\"14-2fa.html\">page 14</a>."
       },
       "q5": {
         "q": "Can I disable all notifications?",
@@ -6731,15 +6731,15 @@ window.__I18N__.en = {
       },
       "q6": {
         "q": "If I lend my phone, can someone get into my account?",
-        "a": "If that person has their fingerprint or face registered on the device, yes they will be able to connect to your Facil account. Be careful with shared phones — disable biometrics in this case. Details: <a href=\"16-seguridad.html\">page 16</a>."
+        "a": "If that person has their fingerprint or face registered on the device, yes they will be able to connect to your Facil account. Be careful with shared phones: disable biometrics in this case. Details: <a href=\"16-seguridad.html\">page 16</a>."
       },
       "q7": {
         "q": "After deleting my account, are all my data immediately erased?",
-        "a": "No. The retention of certain data is <strong>mandatory by law</strong> — we cannot delete more, even at your explicit request. After 10 years, all remaining data are destroyed automatically. Details: <a href=\"17-eliminar-cuenta.html\">page 17</a>."
+        "a": "No. The retention of certain data is <strong>mandatory by law</strong>: we cannot delete more, even at your explicit request. After 10 years, all remaining data are destroyed automatically. Details: <a href=\"17-eliminar-cuenta.html\">page 17</a>."
       },
       "q8": {
         "q": "Does exporting my data have a cost or a limit?",
-        "a": "Export is <strong>free</strong> and possible <strong>without limit</strong> on frequency. Your data do not leave the platform — the export is for you only. For more GDPR details, see <a href=\"58-legal.html\">Legal</a>. Details: <a href=\"16-seguridad.html\">page 16</a>."
+        "a": "Export is <strong>free</strong> and possible <strong>without limit</strong> on frequency. Your data do not leave the platform: the export is for you only. For more GDPR details, see <a href=\"58-legal.html\">Legal</a>. Details: <a href=\"16-seguridad.html\">page 16</a>."
       }
     },
     "s2": {
@@ -6754,7 +6754,7 @@ window.__I18N__.en = {
       },
       "q3": {
         "q": "Does the calculator apply the 15% IVA to all products?",
-        "a": "Some products are <strong>exempt</strong> (basic food products, health, education). The calculator applies 15% by default — check with your accountant whether your product/service is exempt. Details: <a href=\"52-calculadora.html\">page 52</a>."
+        "a": "Some products are <strong>exempt</strong> (basic food products, health, education). The calculator applies 15% by default: check with your accountant whether your product/service is exempt. Details: <a href=\"52-calculadora.html\">page 52</a>."
       },
       "q4": {
         "q": "Can anyone see my company's turnover in the directory?",
@@ -6831,7 +6831,7 @@ window.__I18N__.en = {
       },
       "q3": {
         "q": "Does the inspection supervisor have a different interface from the agent?",
-        "a": "No. The supervisor uses the same screens as the OMS agents (page 66) with extended permissions. There is no distinct dedicated back-office — the differentiation is by permission. The « Supervisor validations », « Approve seals », « Reconcile pending » screens only appear if the role contains the corresponding permission. Details: <a href=\"74-supervisor-inspecciones.html\">page 74</a>."
+        "a": "No. The supervisor uses the same screens as the OMS agents (page 66) with extended permissions. There is no distinct dedicated back-office: the differentiation is by permission. The « Supervisor validations », « Approve seals », « Reconcile pending » screens only appear if the role contains the corresponding permission. Details: <a href=\"74-supervisor-inspecciones.html\">page 74</a>."
       }
     },
     "s6": {
@@ -6847,7 +6847,7 @@ window.__I18N__.en = {
 
   // ---- page93 — Troubleshooting ----
   "page93": {
-    "html_title": "Troubleshooting — Facil Manual",
+    "html_title": "Troubleshooting | Facil Manual",
     "title": "Troubleshooting",
     "description": "This page collects error scenarios and vigilance points extracted from the warnings (« Attention ») scattered in the manual. For each situation, we indicate the symptom observed, the probable cause and the recommended action. When an alert suggests that your account may be compromised, the corrective action must be performed immediately.",
     "s1": {
@@ -6864,7 +6864,7 @@ window.__I18N__.en = {
         "r2": {
           "c1": "Account locked after several failed attempts.",
           "c2": "5 failed attempts = 15 min lockout. 10 failures in 24 h = alert email + 1 h lockout.",
-          "c3": "Wait for the end of the lockout. If you receive the alert without having tried to connect, your account is being targeted by an attack — change your password immediately. Details: <a href=\"12-iniciar-sesion.html\">page 12</a>."
+          "c3": "Wait for the end of the lockout. If you receive the alert without having tried to connect, your account is being targeted by an attack: change your password immediately. Details: <a href=\"12-iniciar-sesion.html\">page 12</a>."
         },
         "r3": {
           "c1": "The password recovery link does not arrive.",
@@ -6873,7 +6873,7 @@ window.__I18N__.en = {
         },
         "r4": {
           "c1": "2FA deactivation confirmation email received without having acted.",
-          "c2": "Your account is compromised — someone has obtained sufficient access to disable 2FA.",
+          "c2": "Your account is compromised: someone has obtained sufficient access to disable 2FA.",
           "c3": "Change your password immediately and re-enable 2FA. Details: <a href=\"14-2fa.html\">page 14</a>."
         },
         "r5": {
@@ -6883,7 +6883,7 @@ window.__I18N__.en = {
         },
         "r6": {
           "c1": "Unknown session visible in « Active sessions » (strange device, distant city, suspicious date).",
-          "c2": "Your account is compromised — someone has access.",
+          "c2": "Your account is compromised: someone has access.",
           "c3": "Close this session immediately, change the password and enable 2FA if not already done. Details: <a href=\"16-seguridad.html\">page 16</a>."
         }
       }
@@ -6911,7 +6911,7 @@ window.__I18N__.en = {
         },
         "r4": {
           "c1": "Business invitation to a collaborator does not arrive.",
-          "c2": "Email with typo or incorrect domain — the invitation remains pending without alert until expiry (7 days).",
+          "c2": "Email with typo or incorrect domain: the invitation remains pending without alert until expiry (7 days).",
           "c3": "Verify the email before sending. Prefer the professional email linked to the business if the recipient has several. Details: <a href=\"42-gestion-empresas.html\">page 42</a>."
         },
         "r5": {
@@ -6959,8 +6959,8 @@ window.__I18N__.en = {
         },
         "r7": {
           "c1": "Black screen when trying to capture image or video in the inspector app.",
-          "c2": "The inspector app enables <code>FLAG_SECURE</code> globally — screen capture and video recording show a black screen. It is a deliberate security behavior, not a bug.",
-          "c3": "Do not attempt to capture the screen — expected behavior to prevent personal data leakage. Details: <a href=\"69-trabajo-terreno-oms.html\">page 69</a>, <a href=\"74-supervisor-inspecciones.html\">page 74</a>."
+          "c2": "The inspector app enables <code>FLAG_SECURE</code> globally: screen capture and video recording show a black screen. It is a deliberate security behavior, not a bug.",
+          "c3": "Do not attempt to capture the screen: expected behavior to prevent personal data leakage. Details: <a href=\"69-trabajo-terreno-oms.html\">page 69</a>, <a href=\"74-supervisor-inspecciones.html\">page 74</a>."
         }
       }
     },
@@ -6977,7 +6977,7 @@ window.__I18N__.en = {
         },
         "r2": {
           "c1": "User reports having received 2FA reset email + SMS they did not request.",
-          "c2": "MFA reset performed by an admin — the next connection will force 2FA reconfiguration. If the user does not recognize the reset, it is not legitimate.",
+          "c2": "MFA reset performed by an admin: the next connection will force 2FA reconfiguration. If the user does not recognize the reset, it is not legitimate.",
           "c3": "The user must contact support immediately. Details: <a href=\"82-admin-usuarios-roles.html\">page 82</a>."
         },
         "r3": {
@@ -6994,7 +6994,7 @@ window.__I18N__.en = {
     },
     "s5": {
       "title": "5. If none of the above works",
-      "body": "If your problem is not on this page or if the suggested steps do not resolve it, open a support ticket (page <a href=\"29-soporte-web.html\">29 Web</a> or <a href=\"38-soporte-mobile.html\">38 Mobile</a>) describing: (1) the exact symptom observed, (2) the steps to reproduce it, (3) the moment and screen concerned, (4) screenshots if possible. For a suspicious security alert (unknown session, unsolicited 2FA email), do not wait — act immediately as indicated in sections 1 and 4 of this page."
+      "body": "If your problem is not on this page or if the suggested steps do not resolve it, open a support ticket (page <a href=\"29-soporte-web.html\">29 Web</a> or <a href=\"38-soporte-mobile.html\">38 Mobile</a>) describing: (1) the exact symptom observed, (2) the steps to reproduce it, (3) the moment and screen concerned, (4) screenshots if possible. For a suspicious security alert (unknown session, unsolicited 2FA email), do not wait: act immediately as indicated in sections 1 and 4 of this page."
     },
     "prev": "← Previous: Frequently asked questions",
     "next": "Back to start →"
