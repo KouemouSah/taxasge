@@ -217,3 +217,34 @@ class TestParseTablesArg:
         assert "categories" in result
         assert "ministries" in result
         assert len(result) > len(es.TIER_0_TABLES)
+
+
+class TestArrayColumns:
+    """asyncpg returns text[]/uuid[] columns as lists: rendering them as JSONB
+    made seed 016 fail on a fresh database (regulatory_articles text[])."""
+
+    def test_typed_array_literal(self) -> None:
+        assert es.to_sql_literal(["a", "b"], "text[]") == "'{\"a\",\"b\"}'::text[]"
+
+    def test_empty_array(self) -> None:
+        assert es.to_sql_literal([], "text[]") == "'{}'::text[]"
+
+    def test_array_escaping(self) -> None:
+        out = es.to_sql_literal(['say "hi"', "back\\slash", "it's"], "text[]")
+        assert out == "'{\"say \\\"hi\\\"\",\"back\\\\slash\",\"it''s\"}'::text[]"
+
+    def test_null_and_nested_elements(self) -> None:
+        assert es.to_sql_literal([None, "x"], "text[]") == "'{NULL,\"x\"}'::text[]"
+        assert es.to_sql_literal([[1, 2], [3, 4]], "integer[]") == "'{{\"1\",\"2\"},{\"3\",\"4\"}}'::integer[]"
+
+    def test_list_without_array_type_stays_jsonb(self) -> None:
+        assert es.to_sql_literal([1, 2], None) == "'[1, 2]'::jsonb"
+
+    def test_render_uses_the_column_array_type(self) -> None:
+        info = es.TableInfo(
+            name="fiscal_services", columns=["id", "regulatory_articles", "meta"],
+            pk_columns=["id"], array_types={"regulatory_articles": "text[]"},
+        )
+        sql = es.render_seed_sql(info, [FakeRecord(id=1, regulatory_articles=["Art. 5"], meta=["m"])])
+        assert "'{\"Art. 5\"}'::text[]" in sql
+        assert "'[\"m\"]'::jsonb" in sql

@@ -234,6 +234,89 @@ async def acquire_lock(conn: asyncpg.Connection) -> bool:
     return False
 
 
+async def rollback_aborted_transaction(conn) -> None:
+    """Leave no aborted transaction behind a failed file.
+
+    A file with its own BEGIN that fails mid-way leaves the session in an
+    aborted transaction block: every later command (next step, lock release)
+    then fails with "current transaction is aborted".
+    """
+    in_tx = getattr(conn, "is_in_transaction", None)
+    if in_tx is None or not in_tx():
+        return
+    try:
+        await conn.execute("ROLLBACK")
+    except Exception as e:
+        log("WARN", f"  ROLLBACK after failure did not succeed: {e}")
+
+
+async def enter_seed_load_mode(conn) -> bool:
+    """Load seeds like a pg_dump data restore: triggers off for the session.
+
+    Seeds are full-column snapshots of reference data (derived columns such
+    as search_vector included). With triggers on, the audit triggers write
+    audit_logs rows attributed to the nil "system" user, which does not
+    exist on a fresh database (FK violation on the first seed).
+    """
+    try:
+        await conn.execute("SET session_replication_role = replica")
+        return True
+    except Exception as e:
+        log("ERROR",
+            f"Cannot load seeds: SET session_replication_role needs a role "
+            f"allowed to change it (superuser, or SET privilege): {e}")
+        await rollback_aborted_transaction(conn)
+        return False
+
+
+async def leave_seed_load_mode(conn) -> None:
+    await rollback_aborted_transaction(conn)
+    try:
+        await conn.execute("RESET session_replication_role")
+    except Exception as e:
+        log("WARN", f"Could not reset session_replication_role: {e}")
+
+
+SEQUENCE_COLUMNS_SQL = """
+    SELECT s.oid::regclass::text AS seq, ad.adrelid::regclass::text AS tbl, a.attname AS col
+    FROM pg_attrdef ad
+    JOIN pg_depend d ON d.classid = 'pg_attrdef'::regclass AND d.objid = ad.oid
+                    AND d.refclassid = 'pg_class'::regclass
+    JOIN pg_class s ON s.oid = d.refobjid AND s.relkind = 'S'
+    JOIN pg_attribute a ON a.attrelid = ad.adrelid AND a.attnum = ad.adnum
+    UNION
+    SELECT s.oid::regclass::text, d.refobjid::regclass::text, a.attname
+    FROM pg_class s
+    JOIN pg_depend d ON d.objid = s.oid AND d.deptype = 'i'
+    JOIN pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
+    WHERE s.relkind = 'S'
+"""
+
+
+async def sync_sequences(conn) -> int:
+    """Move every column-default / identity sequence past the largest value
+    already stored (what pg_dump does after a data load).
+
+    Seeds insert explicit ids; without this the next INSERT that relies on
+    the default collides with a seeded id (migration 348 on email_templates:
+    "duplicate key value ... Key (id)=(5) already exists"). Sequences are
+    only moved forward. Returns how many were moved.
+    """
+    by_seq: dict[str, int] = {}
+    for row in await conn.fetch(SEQUENCE_COLUMNS_SQL):
+        col = '"' + row["col"].replace('"', '""') + '"'
+        top = await conn.fetchval(f"SELECT max({col}) FROM {row['tbl']}")
+        if top is not None:
+            by_seq[row["seq"]] = max(by_seq.get(row["seq"], top), top)
+    moved = 0
+    for seq, top in sorted(by_seq.items()):
+        current = await conn.fetchval(f"SELECT last_value FROM {seq}")
+        if top > current:
+            await conn.execute("SELECT setval($1::regclass, $2, true)", seq, top)
+            moved += 1
+    return moved
+
+
 async def release_lock(conn: asyncpg.Connection) -> None:
     try:
         await conn.fetchval("SELECT pg_advisory_unlock($1)", ADVISORY_LOCK_ID)
@@ -241,18 +324,57 @@ async def release_lock(conn: asyncpg.Connection) -> None:
         log("WARN", f"Could not release advisory lock cleanly: {e}")
 
 
-def split_statements(sql: str) -> list[str]:
-    """Naive split on `;`. Identical to legacy workflow logic.
+_LEADING_COMMENTS = re.compile(r"\A(?:\s+|--[^\n]*(?:\n|\Z)|/\*.*?\*/)*", re.S)
+_DOLLAR_TAG = re.compile(r"\$[A-Za-z_][A-Za-z0-9_]*\$|\$\$")
 
-    Limitations: does NOT handle DO $$ ... $$ blocks containing ';' inside.
-    Only used by `legacy-compat` and as the `hybrid` "already exists"
-    fallback; the default path executes the whole file (apply_one_file).
+
+def split_statements(sql: str) -> list[str]:
+    """Split on top-level `;`, ignoring those inside quotes, comments and
+    dollar-quoted bodies.
+
+    Used by `legacy-compat` and as the `hybrid` "already exists" fallback;
+    the default path executes the whole file (apply_one_file). The former
+    naive `sql.split(";")` cut string literals and DO bodies (migration 348:
+    `style="...;max-width..."` became a syntax error) and dropped every
+    statement preceded by a `--` comment line.
     """
-    return [
-        s.strip()
-        for s in sql.split(";")
-        if s.strip() and not s.strip().startswith("--")
-    ]
+    statements: list[str] = []
+    start = i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch == "'" or ch == '"':
+            end = i + 1
+            while end < n:
+                if sql[end] == ch:
+                    if end + 1 < n and sql[end + 1] == ch:  # doubled quote
+                        end += 2
+                        continue
+                    break
+                end += 1
+            i = end + 1
+        elif sql.startswith("--", i):
+            nl = sql.find("\n", i)
+            i = n if nl == -1 else nl + 1
+        elif sql.startswith("/*", i):
+            close = sql.find("*/", i + 2)
+            i = n if close == -1 else close + 2
+        elif ch == "$" and (m := _DOLLAR_TAG.match(sql, i)):
+            close = sql.find(m.group(0), m.end())
+            i = n if close == -1 else close + len(m.group(0))
+        elif ch == ";":
+            statements.append(sql[start:i])
+            start = i = i + 1
+        else:
+            i += 1
+    statements.append(sql[start:])
+
+    out = []
+    for stmt in statements:
+        body = _LEADING_COMMENTS.sub("", stmt).strip()
+        if body:
+            out.append(body)
+    return out
 
 
 def is_already_exists_error(exc: Exception) -> bool:
@@ -405,6 +527,7 @@ async def apply_one_file(
             await apply_no_transaction_file(conn, sql, mig.filename)
         except Exception as e:
             log("ERROR", f"  {mig.filename} (no-transaction): {str(e)[:200]}")
+            await rollback_aborted_transaction(conn)
             result.failed += 1
             if mode == "strict":
                 raise
@@ -419,6 +542,7 @@ async def apply_one_file(
                 use_split = True
             else:
                 log("ERROR", f"  {mig.filename}: {str(e)[:200]}")
+                await rollback_aborted_transaction(conn)
                 result.failed += 1
                 if mode == "strict":
                     raise
@@ -434,6 +558,7 @@ async def apply_one_file(
                     legacy_fallback_used = True
                     continue
                 log("ERROR", f"  {mig.filename}: {str(e)[:200]}")
+                await rollback_aborted_transaction(conn)
                 result.failed += 1
                 if mode == "strict":
                     raise
@@ -548,6 +673,68 @@ async def has_active_admin(conn: asyncpg.Connection) -> bool:
 # Entry point
 # ---------------------------------------------------------------------------
 
+async def run_plan(
+    conn,
+    steps: list[str],
+    *,
+    mode: str,
+    applied_by: str,
+    applied_versions: dict[str, str],
+    result: ApplyResult,
+) -> Optional[int]:
+    """Run the planned steps in order. Returns an exit code to stop with
+    (4: fresh install needs an admin), or None to let main() summarise.
+
+    A failed step stops the run (except legacy-compat): seeds on a missing
+    schema, or migrations on missing seeds, only pile up misleading errors.
+    """
+    for step in steps:
+        if step == "migrations" and "baseline" in steps and not await has_active_admin(conn):
+            log("ERROR",
+                "Fresh install: baseline and seeds applied, but the "
+                "permission migrations need an active admin account to "
+                "attribute their audit trail to. Create one (role admin "
+                "or super_admin, status active), then re-run: the DB is "
+                "no longer empty, so only the migrations will be applied.")
+            return 4
+        if step == "baseline":
+            files = discover_files(BASELINE_DIR, filetype="baseline")
+            source = BASELINE_DIR
+        elif step == "migrations":
+            files = discover_files(MIGRATIONS_DIR, filetype="migration")
+            source = MIGRATIONS_DIR
+        else:
+            files = discover_files(SEEDS_DIR, filetype="seed")
+            source = SEEDS_DIR
+        if not files:
+            log("INFO", f"No {step} files in {source.relative_to(REPO_ROOT)} — skipping.")
+            continue
+        log("INFO", f"Applying {len(files)} {step} file(s) from "
+                    f"{source.relative_to(REPO_ROOT)}")
+        failed_before = result.failed
+        if step == "seeds" and not await enter_seed_load_mode(conn):
+            result.failed += 1
+            return None
+        try:
+            await apply_directory(
+                conn, files,
+                mode=mode,
+                applied_by=applied_by,
+                applied_versions=applied_versions,
+                result=result,
+            )
+        finally:
+            if step == "seeds":
+                await leave_seed_load_mode(conn)
+        if result.failed > failed_before and mode != "legacy-compat":
+            log("ERROR", f"Step '{step}' failed: later steps are not run.")
+            return None
+        if step == "seeds":
+            moved = await sync_sequences(conn)
+            log("INFO", f"Sequences moved past seeded ids: {moved}")
+    return None
+
+
 async def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
@@ -600,36 +787,15 @@ async def main(argv: Optional[list[str]] = None) -> int:
             steps = plan_steps(args.mode, db_empty=db_empty, has_baseline=has_baseline)
             log("INFO", f"Plan: {' -> '.join(steps) or 'nothing'}")
 
-            for step in steps:
-                if step == "migrations" and "baseline" in steps and not await has_active_admin(conn):
-                    log("ERROR",
-                        "Fresh install: baseline and seeds applied, but the "
-                        "permission migrations need an active admin account to "
-                        "attribute their audit trail to. Create one (role admin "
-                        "or super_admin, status active), then re-run: the DB is "
-                        "no longer empty, so only the migrations will be applied.")
-                    return 4
-                if step == "baseline":
-                    files = discover_files(BASELINE_DIR, filetype="baseline")
-                    source = BASELINE_DIR
-                elif step == "migrations":
-                    files = discover_files(MIGRATIONS_DIR, filetype="migration")
-                    source = MIGRATIONS_DIR
-                else:
-                    files = discover_files(SEEDS_DIR, filetype="seed")
-                    source = SEEDS_DIR
-                if not files:
-                    log("INFO", f"No {step} files in {source.relative_to(REPO_ROOT)} — skipping.")
-                    continue
-                log("INFO", f"Applying {len(files)} {step} file(s) from "
-                            f"{source.relative_to(REPO_ROOT)}")
-                await apply_directory(
-                    conn, files,
-                    mode=args.mode,
-                    applied_by=args.applied_by,
-                    applied_versions=applied_versions,
-                    result=result,
-                )
+            exit_code = await run_plan(
+                conn, steps,
+                mode=args.mode,
+                applied_by=args.applied_by,
+                applied_versions=applied_versions,
+                result=result,
+            )
+            if exit_code is not None:
+                return exit_code
 
             log("INFO",
                 f"Summary: applied={result.applied} skipped={result.skipped} "

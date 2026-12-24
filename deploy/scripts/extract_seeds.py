@@ -53,7 +53,7 @@ import asyncio
 import json
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -157,14 +157,40 @@ TIER_1_TABLES: list[str] = TIER_0_TABLES + [
 # SQL literal formatting
 # ---------------------------------------------------------------------------
 
-def to_sql_literal(value: Any) -> str:
+def _array_element(value: Any) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, (list, tuple)):
+        return "{" + ",".join(_array_element(v) for v in value) + "}"
+    if isinstance(value, bool):
+        text = "true" if value else "false"
+    else:
+        text = str(value)
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def to_array_literal(value: list, array_type: str) -> str:
+    """Postgres array literal, e.g. '{"a","b"}'::text[].
+
+    asyncpg returns array columns (text[], uuid[], ...) as Python lists; they
+    used to be rendered as JSONB, which a text[] column rejects ("column is
+    of type text[] but expression is of type jsonb").
+    """
+    inner = "{" + ",".join(_array_element(v) for v in value) + "}"
+    return "'" + inner.replace("'", "''") + "'::" + array_type
+
+
+def to_sql_literal(value: Any, array_type: str | None = None) -> str:
     """Render a Python value as an inline Postgres literal.
 
     Handles: None, bool, int/float/Decimal, str, bytes, datetime/date/time,
     UUID, dict/list (JSONB), set, asyncpg Range types passthrough.
+    `array_type` (e.g. "text[]") renders a list as a typed array literal.
     """
     if value is None:
         return "NULL"
+    if array_type and isinstance(value, (list, tuple)):
+        return to_array_literal(list(value), array_type)
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (int, float, Decimal)):
@@ -204,6 +230,7 @@ class TableInfo:
     name: str
     columns: list[str]
     pk_columns: list[str]  # empty = no PK, will use ON CONFLICT DO NOTHING
+    array_types: dict[str, str] = field(default_factory=dict)  # col -> "text[]"
 
     @property
     def has_pk(self) -> bool:
@@ -221,6 +248,21 @@ async def fetch_columns(conn: asyncpg.Connection, table: str) -> list[str]:
         table,
     )
     return [r["column_name"] for r in rows]
+
+
+async def fetch_array_types(conn: asyncpg.Connection, table: str) -> dict[str, str]:
+    rows = await conn.fetch(
+        """
+        SELECT a.attname AS column_name,
+               pg_catalog.format_type(a.atttypid, a.atttypmod) AS formatted
+        FROM pg_attribute a
+        JOIN pg_type t ON t.oid = a.atttypid
+        WHERE a.attrelid = $1::regclass AND a.attnum > 0
+          AND NOT a.attisdropped AND t.typcategory = 'A'
+        """,
+        f"public.{table}",
+    )
+    return {r["column_name"]: r["formatted"] for r in rows}
 
 
 async def fetch_pk_columns(conn: asyncpg.Connection, table: str) -> list[str]:
@@ -250,7 +292,8 @@ async def table_exists(conn: asyncpg.Connection, table: str) -> bool:
 async def fetch_table_info(conn: asyncpg.Connection, table: str) -> TableInfo:
     cols = await fetch_columns(conn, table)
     pk = await fetch_pk_columns(conn, table)
-    return TableInfo(name=table, columns=cols, pk_columns=pk)
+    arrays = await fetch_array_types(conn, table)
+    return TableInfo(name=table, columns=cols, pk_columns=pk, array_types=arrays)
 
 
 # ---------------------------------------------------------------------------
@@ -277,7 +320,9 @@ def render_seed_sql(info: TableInfo, rows: list[asyncpg.Record]) -> str:
     else:
         col_list = ", ".join(f'"{c}"' for c in info.columns)
         for row in rows:
-            values = ", ".join(to_sql_literal(row[c]) for c in info.columns)
+            values = ", ".join(
+                to_sql_literal(row[c], info.array_types.get(c)) for c in info.columns
+            )
             stmt = f'INSERT INTO public."{info.name}" ({col_list})\n  VALUES ({values})'
             if info.has_pk:
                 pk_list = ", ".join(f'"{c}"' for c in info.pk_columns)
