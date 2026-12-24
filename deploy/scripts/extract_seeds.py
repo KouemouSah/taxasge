@@ -341,12 +341,13 @@ LOCATION_VALUE_SHAPES = (
 # prefixes. Checked on the value because a name-based matcher only sees
 # what someone thought to call a secret.
 SECRET_VALUE = re.compile(
-    r"(^gAAAAA[\w-]{20,}"
+    r"((?<![\w-])gAAAAA[\w-]{20,}"
     r"|\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*"
     r"|-----BEGIN [A-Z ]*KEY"
-    r"|://[^/\s:@'\"]+:[^/\s@'\"]+@"
+    r"|://[^/\s?#'\"@{}]+@"
     r"|[?&](?:access_token|api_key|apikey|key|token|secret|password|sig|signature)=(?!\{\{)[^&\s'\"]+"
     r"|^\s*(?:bearer|basic)\s+[A-Za-z0-9+/=._~-]{16,}\s*$"
+    r"|authorization[\"']?\s*[:=]\s*[\"']?(?:bearer|basic)\s+[A-Za-z0-9+/=._~-]{16,}"
     r"|\b(?:sk_live_|rk_live_|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|xox[abp]-|ghp_|github_pat_|SG\.[\w-]{16,}\.))",
     re.IGNORECASE,
 )
@@ -405,14 +406,37 @@ def redact_json_secrets(value: Any) -> Any:
     return value
 
 
+def _holds_secret(value: Any) -> bool:
+    """Secret-shaped anywhere inside a value: strings, bytes, containers
+    (text[] columns), and text that is itself JSON (checked like a json
+    column: a secret-named key with a value counts)."""
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        value = bytes(value).decode("utf-8", errors="replace")
+    if isinstance(value, str):
+        if looks_like_secret_value(value):
+            return True
+        if value[:1] in "{[":
+            try:
+                decoded = json.loads(value)
+            except ValueError:
+                return False
+            return redact_json_secrets(decoded) != decoded
+        return False
+    if isinstance(value, dict):
+        return redact_json_secrets(value) != value or any(_holds_secret(v) for v in value.values())
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return any(_holds_secret(v) for v in value)
+    return False
+
+
 def refuse_secret_text(info: "TableInfo", rows) -> None:
-    """Text columns are not rewritten (nulling part of a template would
+    """Non-JSON columns are not rewritten (nulling part of a template would
     corrupt it): a secret-shaped value stops the extraction instead."""
     for row in rows:
         for c in info.columns:
             if c in info.detached_columns or c in info.json_columns:
                 continue
-            if looks_like_secret_value(row[c]):
+            if _holds_secret(row[c]):
                 raise ValueError(
                     f"{info.name}.{c} holds a secret-shaped value: clean the source "
                     f"row or add the column to the redacted set before extracting."

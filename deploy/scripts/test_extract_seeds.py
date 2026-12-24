@@ -402,17 +402,22 @@ class TestRedactionFailsClosed:
         assert es.redact_json_secrets(value) == value
 
 
+# Synthetic samples, assembled at run time so that no literal in this file
+# has the shape of a real credential (secret scanners would flag it).
+_SAMPLE_LEAKS = [
+    "gAAAAA" + "B" * 34,                                   # Fernet token
+    "eyJ" + "x" * 10 + ".eyJ" + "y" * 10 + ".sig",         # JWT
+    "-----BEGIN " + "PRIVATE KEY-----",                     # PEM
+    "https://user:" + "pw@api.example.com/v1",              # URL userinfo
+    "https://api.example.com/v1?api" + "_key=abc123",       # credential query
+    "Bearer " + "a" * 32,                                   # auth header
+    "AK" + "IA" + "Q" * 16,                                 # AWS key id shape
+    "sk" + "_live_" + "abc",                                # Stripe key prefix
+]
+
+
 class TestValueShapedSecrets:
-    @pytest.mark.parametrize("leak", [
-        "gAAAAABpSAIiA0_pcsF-JlLKW62xFwnqLP-MV5OB",
-        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.sig",
-        "-----BEGIN PRIVATE KEY-----",
-        "https://user:pw@api.example.com/v1",
-        "https://api.example.com/v1?api_key=abc123",
-        "Bearer abcdefghijklmnopqrstuvwxyz012345",
-        "AKIAABCDEFGHIJKLMNOP",
-        "sk_live_abc",
-    ])
+    @pytest.mark.parametrize("leak", _SAMPLE_LEAKS)
     def test_secret_shaped_values_are_detected(self, leak: str) -> None:
         assert es.looks_like_secret_value(leak)
         assert es.redact_json_secrets({"note": leak, "list": [leak]}) == {"note": None, "list": [None]}
@@ -465,3 +470,32 @@ def test_committed_seeds_hold_no_secret_shaped_value() -> None:
         if es.looks_like_secret_value(m.group(1).replace("''", "'"))
     ]
     assert flagged == []
+
+
+class TestSecretDetectionEdges:
+    @pytest.mark.parametrize("leak", [
+        "https://:" + "pw@host/x",                               # empty username
+        "https://tok" + "en123@host/x",                          # token-only userinfo
+        "config=" + "gAAAAA" + "C" * 30,                         # embedded Fernet
+        '{"Authori' + 'zation": "Bearer ' + "z" * 24 + '"}',      # header inside text
+    ])
+    def test_unanchored_and_userinfo_forms(self, leak: str) -> None:
+        assert es.looks_like_secret_value(leak)
+
+    def test_placeholder_userinfo_is_not_flagged(self) -> None:
+        assert not es.looks_like_secret_value("https://{{user}}@host/x")
+        assert not es.looks_like_secret_value("contact: soporte@facil.gq")
+
+    def test_text_array_with_a_secret_element_stops_extraction(self) -> None:
+        info = es.TableInfo(name="t", columns=["id", "notes"], pk_columns=["id"],
+                            array_types={"notes": "text[]"})
+        with pytest.raises(ValueError, match="t.notes"):
+            es.refuse_secret_text(info, [FakeRecord(id=1, notes=["ok", "Bearer " + "k" * 20])])
+
+    def test_bytes_and_json_text_are_inspected(self) -> None:
+        info = es.TableInfo(name="t", columns=["id", "blob", "meta"], pk_columns=["id"])
+        with pytest.raises(ValueError, match="t.blob"):
+            es.refuse_secret_text(info, [FakeRecord(id=1, blob=("-----BEGIN " + "RSA KEY").encode(), meta=None)])
+        with pytest.raises(ValueError, match="t.meta"):
+            es.refuse_secret_text(info, [FakeRecord(id=1, blob=None, meta='{"client_secret": "x"}')])
+        es.refuse_secret_text(info, [FakeRecord(id=1, blob=b"plain", meta='{"label": "x"}')])
