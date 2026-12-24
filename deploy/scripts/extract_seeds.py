@@ -241,6 +241,7 @@ class TableInfo:
     # (created_by -> users, ...: they would dangle on a fresh database) and
     # secret columns (SECRET_COLUMN).
     detached_columns: frozenset[str] = frozenset()
+    json_columns: frozenset[str] = frozenset()  # values pass redact_json_column
 
     @property
     def has_pk(self) -> bool:
@@ -273,6 +274,19 @@ async def fetch_array_types(conn: asyncpg.Connection, table: str) -> dict[str, s
         f"public.{table}",
     )
     return {r["column_name"]: r["formatted"] for r in rows}
+
+
+async def fetch_json_columns(conn: asyncpg.Connection, table: str) -> frozenset[str]:
+    rows = await conn.fetch(
+        """
+        SELECT a.attname AS column_name
+        FROM pg_attribute a
+        WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped
+          AND a.atttypid IN ('json'::regtype, 'jsonb'::regtype)
+        """,
+        f"public.{table}",
+    )
+    return frozenset(r["column_name"] for r in rows)
 
 
 async def fetch_pk_columns(conn: asyncpg.Connection, table: str) -> list[str]:
@@ -310,8 +324,46 @@ SECRET_COLUMN = re.compile(
 )
 
 
+# A secret-looking key that only names a location (token_endpoint,
+# auth_url...) is kept: it is configuration, not a credential.
+NOT_A_SECRET_KEY = re.compile(r"(_endpoint|_url|_uri|_path|_type|_header|_expiry|_ttl)$", re.IGNORECASE)
+
+
 def secret_columns(columns: list[str]) -> frozenset[str]:
     return frozenset(c for c in columns if SECRET_COLUMN.search(c))
+
+
+def is_secret_key(key: str) -> bool:
+    return bool(SECRET_COLUMN.search(key)) and not NOT_A_SECRET_KEY.search(key)
+
+
+def redact_json_secrets(value: Any) -> Any:
+    """Copy of a decoded JSON value with every secret-named key nulled.
+
+    Name-based column redaction misses credentials kept inside JSON
+    configuration (seed 009 shipped the WhatsApp webhook verify token in
+    communication_provider_settings.config).
+    """
+    if isinstance(value, dict):
+        return {
+            k: (None if is_secret_key(k) and not isinstance(v, (dict, list)) and v is not None
+                else redact_json_secrets(v))
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [redact_json_secrets(v) for v in value]
+    return value
+
+
+def redact_json_column(value: Any) -> Any:
+    """asyncpg returns json/jsonb as text: decode, redact, re-encode the
+    way Postgres prints jsonb (", " / ": " separators, key order kept)."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        redacted = redact_json_secrets(json.loads(value))
+        return json.dumps(redacted, ensure_ascii=False)
+    return redact_json_secrets(value)
 
 
 FK_COLUMNS_SQL = """
@@ -359,7 +411,8 @@ async def fetch_table_info(
     detached = await fetch_detached_columns(conn, table, seeded | {table})
     return TableInfo(name=table, columns=cols, pk_columns=pk,
                      array_types=arrays,
-                     detached_columns=detached | secret_columns(cols))
+                     detached_columns=detached | secret_columns(cols),
+                     json_columns=await fetch_json_columns(conn, table))
 
 
 # ---------------------------------------------------------------------------
@@ -388,6 +441,8 @@ def render_seed_sql(info: TableInfo, rows: list[asyncpg.Record]) -> str:
         for row in rows:
             values = ", ".join(
                 "NULL" if c in info.detached_columns
+                else to_sql_literal(redact_json_column(row[c]), info.array_types.get(c))
+                if c in info.json_columns
                 else to_sql_literal(row[c], info.array_types.get(c))
                 for c in info.columns
             )

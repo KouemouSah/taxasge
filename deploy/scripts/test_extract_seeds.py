@@ -322,3 +322,54 @@ class TestSecretsNeverSeeded:
             text = f.read_text(encoding="utf-8")
             assert "gAAAAA" not in text, f"Fernet token in {f.name}"
             assert "-----BEGIN" not in text, f"PEM material in {f.name}"
+
+
+class TestJsonSecretsRedacted:
+    """Credentials kept inside JSON configuration escape column-name
+    redaction (seed 009 shipped the WhatsApp webhook verify token)."""
+
+    def test_nested_secret_keys_are_nulled(self) -> None:
+        value = {"phone_number_id": "123", "webhook_verify_token": "x",
+                 "auth": {"client_secret": "y", "token_endpoint": "/oauth/token"},
+                 "items": [{"password": "z", "label": "ok"}], "api_key": None}
+        assert es.redact_json_secrets(value) == {
+            "phone_number_id": "123", "webhook_verify_token": None,
+            "auth": {"client_secret": None, "token_endpoint": "/oauth/token"},
+            "items": [{"password": None, "label": "ok"}], "api_key": None,
+        }
+
+    def test_text_json_is_reencoded_like_postgres_prints_jsonb(self) -> None:
+        raw = '{"sender": "Facil", "verify_token": "abc", "ñ": 1}'
+        assert es.redact_json_column(raw) == '{"sender": "Facil", "verify_token": null, "ñ": 1}'
+        assert es.redact_json_column(None) is None
+
+    def test_render_redacts_json_columns_only(self) -> None:
+        info = es.TableInfo(
+            name="communication_provider_settings", columns=["id", "config", "notes"],
+            pk_columns=["id"], json_columns=frozenset({"config"}),
+        )
+        sql = es.render_seed_sql(info, [FakeRecord(
+            id=4, config='{"webhook_verify_token": "abc", "send_endpoint": "/messages"}',
+            notes='{"token": "kept: not a json column"}',
+        )])
+        assert '"webhook_verify_token": null' in sql
+        assert '"send_endpoint": "/messages"' in sql
+        assert "kept: not a json column" in sql
+
+    def test_committed_seed_json_holds_no_secret_value(self) -> None:
+        import json as _json
+        import re as _re
+        seeds = Path(__file__).resolve().parents[2] / "packages" / "backend" / "database" / "seeds"
+        leaks = []
+        for f in sorted(seeds.glob("*.sql")):
+            for m in _re.finditer(r"'((?:[^']|'')*)'", f.read_text(encoding="utf-8")):
+                text = m.group(1).replace("''", "'")
+                if text[:1] not in "{[":
+                    continue
+                try:
+                    value = _json.loads(text)
+                except ValueError:
+                    continue
+                if es.redact_json_secrets(value) != value:
+                    leaks.append(f.name)
+        assert leaks == []
