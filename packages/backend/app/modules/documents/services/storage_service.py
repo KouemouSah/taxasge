@@ -125,20 +125,17 @@ class FirebaseStorageService:
             return False
 
     async def _test_bucket_access(self) -> None:
-        """Test bucket access and permissions"""
+        """Check the bucket is reachable (one metadata read, off the event loop).
+
+        It used to upload and delete _test/access_test.txt on every
+        initialisation: two writes per instance start (100+ instances), run
+        synchronously inside the event loop, and a real write from any test
+        or workstation holding credentials. A missing write permission now
+        surfaces on the first real upload, which already reports its error.
+        """
         try:
-            # Test basic bucket access
-            self.bucket.reload()
-
-            # Test write permission with temp file
-            test_blob = self.bucket.blob("_test/access_test.txt")
-            test_blob.upload_from_string("test", content_type="text/plain")
-
-            # Clean up test file
-            test_blob.delete()
-
+            await asyncio.to_thread(self.bucket.reload)
             logger.debug("Bucket access test successful")
-
         except Exception as e:
             raise Exception(f"Bucket access test failed: {e}")
 
