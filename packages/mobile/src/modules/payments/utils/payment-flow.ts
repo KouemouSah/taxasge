@@ -282,6 +282,12 @@ export function isRoutingErrorCode(code: unknown): code is PaymentRoutingErrorCo
  * `{code}` (bundle/licence) / `{code:'PAYMENT_FAILED', details:{payment_error}}` (wizard).
  */
 export function paymentRoutingErrorCode(errOrResult: unknown): PaymentRoutingErrorCode | null {
+  const found = paymentErrorCandidates(errOrResult).find(isRoutingErrorCode);
+  return found ?? null;
+}
+
+/** Every place a failed initiation may carry an error code. */
+function paymentErrorCandidates(errOrResult: unknown): unknown[] {
   const candidates: unknown[] = [];
   const asObj = errOrResult as Record<string, unknown> | null | undefined;
   if (asObj && typeof asObj === 'object') {
@@ -296,8 +302,45 @@ export function paymentRoutingErrorCode(errOrResult: unknown): PaymentRoutingErr
       if (details && typeof details === 'object') candidates.push(details.payment_error);
     }
   }
-  const found = candidates.find(isRoutingErrorCode);
+  return candidates;
+}
+
+/**
+ * Wizard payment refused because the session state changed under the client
+ * (backend `_revalidate_for_payment` / payment lock, HTTP 409 or 422).
+ * Refresh codes: the amount or the checks were recomputed server-side, so a
+ * fresh quote must be fetched and shown. Busy codes: a payment is running.
+ */
+export const WIZARD_QUOTE_REFRESH_CODES = [
+  'TARIFF_CHANGED',
+  'NOT_READY_FOR_PAYMENT',
+  'VALIDATION_ERRORS',
+] as const;
+export const WIZARD_PAYMENT_BUSY_CODES = ['SESSION_LOCKED', 'PAYMENT_IN_PROGRESS'] as const;
+export type WizardPaymentConflictCode =
+  | (typeof WIZARD_QUOTE_REFRESH_CODES)[number]
+  | (typeof WIZARD_PAYMENT_BUSY_CODES)[number];
+
+const WIZARD_CONFLICT_CODES: readonly string[] = [
+  ...WIZARD_QUOTE_REFRESH_CODES,
+  ...WIZARD_PAYMENT_BUSY_CODES,
+];
+
+export function wizardPaymentConflictCode(errOrResult: unknown): WizardPaymentConflictCode | null {
+  const found = paymentErrorCandidates(errOrResult).find(
+    (c): c is WizardPaymentConflictCode =>
+      typeof c === 'string' && WIZARD_CONFLICT_CODES.includes(c),
+  );
   return found ?? null;
+}
+
+export function needsQuoteRefresh(code: WizardPaymentConflictCode): boolean {
+  return (WIZARD_QUOTE_REFRESH_CODES as readonly string[]).includes(code);
+}
+
+/** i18n key of a wizard payment conflict (`payments.wizardConflict.<CODE>`). */
+export function wizardConflictKey(code: WizardPaymentConflictCode): string {
+  return `payments.wizardConflict.${code}`;
 }
 
 /** i18n key of a routing error (`payments.routingError.<CODE>`). */

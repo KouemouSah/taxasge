@@ -88,7 +88,11 @@ import { useWorkflowTranslations, stepTitleKey, optionLabelKey, optionDescKey, w
 import type { CitizenSummaryResponse } from '@/modules/service-requests/types'
 import { useLocationsByEntity } from '@/modules/entity-locations/hooks'
 import { WalletProviderFields } from '@/modules/payments/components/WalletProviderFields'
-import { isRoutingErrorCode } from '@/modules/payments/types/routing'
+import {
+  isPaymentBusyCode,
+  isQuoteConflictCode,
+  isRoutingErrorCode,
+} from '@/modules/payments/types/routing'
 import {
   canSubmitElectronic,
   phoneToSend,
@@ -494,6 +498,20 @@ export default function SessionWizardPage() {
           return
         }
 
+        // The server recomputed the amount or re-ran the checks and refused:
+        // show the fresh quote (or the blocking errors) instead of retrying.
+        if (isQuoteConflictCode(result?.errorCode)) {
+          const refreshed = await preparePayment()
+          if (refreshed) setPaymentResult(refreshed)
+          setPaymentError(tFlow(`errors.${result.errorCode}`))
+          return
+        }
+
+        if (isPaymentBusyCode(result?.errorCode)) {
+          setPaymentError(tFlow(`errors.${result.errorCode}`))
+          return
+        }
+
         const errorMsg = result?.error ||
           (locale === 'es'
             ? 'Error al procesar el pago. Intente de nuevo.'
@@ -601,6 +619,7 @@ export default function SessionWizardPage() {
     paymentPhone,
     paymentResult,
     initiatePayment,
+    preparePayment,
     tFlow,
     router,
     locale,

@@ -790,6 +790,13 @@
       "PROVIDER_REQUIRED": "Choisissez le portefeuille mobile avec lequel payer.",
       "PROVIDER_NOT_AVAILABLE": "Le portefeuille choisi n'est pas disponible pour le moment.",
       "PHONE_INVALID": "Numéro de téléphone invalide (+240 et 9 chiffres)."
+    },
+    "wizardConflict": {
+      "TARIFF_CHANGED": "Le montant de votre demande a changé. Vérifiez le nouveau montant et confirmez le paiement.",
+      "NOT_READY_FOR_PAYMENT": "Votre demande a changé depuis le calcul du montant. Vérifiez le nouveau montant et confirmez le paiement.",
+      "VALIDATION_ERRORS": "La demande ne remplit pas toutes les conditions. Corrigez les points indiqués avant de payer.",
+      "SESSION_LOCKED": "Le paiement de cette demande est déjà en cours.",
+      "PAYMENT_IN_PROGRESS": "Un paiement est déjà en cours pour cette demande. Patientez quelques secondes."
     }
   },
   "notifications": {

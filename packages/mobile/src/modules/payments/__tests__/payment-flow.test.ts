@@ -12,6 +12,7 @@ import {
   formatCountdown,
   isAwaitingSettled,
   needsProviderChoice,
+  needsQuoteRefresh,
   nextStepAfterInitiation,
   parseAwaitingFlow,
   parseIsoParam,
@@ -22,6 +23,8 @@ import {
   providerChoiceComplete,
   providerCodeToSend,
   secondsLeft,
+  wizardConflictKey,
+  wizardPaymentConflictCode,
 } from '../utils/payment-flow';
 import type { RoutedPaymentMethod } from '../types/payments.types';
 
@@ -175,6 +178,33 @@ describe('routing error codes', () => {
     expect(paymentRoutingErrorCode({ response: { data: { detail: { code: 'PLAN_ALREADY_ACTIVE' } } } })).toBeNull();
     expect(paymentRoutingErrorCode(new Error('boom'))).toBeNull();
     expect(paymentRoutingErrorCode(null)).toBeNull();
+  });
+});
+
+describe('wizard payment conflicts (server-side re-check)', () => {
+  const http = (code: string) => ({ response: { status: 409, data: { detail: { code, message: 'x' } } } });
+
+  it('asks for a fresh quote when the amount or the checks changed', () => {
+    for (const code of ['TARIFF_CHANGED', 'NOT_READY_FOR_PAYMENT', 'VALIDATION_ERRORS'] as const) {
+      expect(wizardPaymentConflictCode(http(code))).toBe(code);
+      expect(needsQuoteRefresh(code)).toBe(true);
+      expect(paymentRoutingErrorCode(http(code))).toBeNull();
+    }
+  });
+
+  it('only explains a busy session', () => {
+    for (const code of ['SESSION_LOCKED', 'PAYMENT_IN_PROGRESS'] as const) {
+      expect(wizardPaymentConflictCode(http(code))).toBe(code);
+      expect(needsQuoteRefresh(code)).toBe(false);
+    }
+    expect(wizardConflictKey('PAYMENT_IN_PROGRESS')).toBe('payments.wizardConflict.PAYMENT_IN_PROGRESS');
+  });
+
+  it('ignores unrelated failures', () => {
+    expect(wizardPaymentConflictCode(http('PAYMENT_FAILED'))).toBeNull();
+    expect(wizardPaymentConflictCode(http('PHONE_INVALID'))).toBeNull();
+    expect(wizardPaymentConflictCode(new Error('boom'))).toBeNull();
+    expect(wizardPaymentConflictCode(null)).toBeNull();
   });
 });
 

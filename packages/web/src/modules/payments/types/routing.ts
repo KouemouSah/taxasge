@@ -65,6 +65,30 @@ export function isRoutingErrorCode(value: unknown): value is RoutingErrorCode {
   return typeof value === 'string' && (ROUTING_ERROR_CODES as readonly string[]).includes(value)
 }
 
+/**
+ * Wizard payment refused because the server re-computed the amount or re-ran
+ * the blocking checks on the session (backend `_revalidate_for_payment`).
+ * The client must fetch a fresh quote and show it — never retry blindly.
+ */
+export const QUOTE_CONFLICT_CODES = [
+  'TARIFF_CHANGED',
+  'NOT_READY_FOR_PAYMENT',
+  'VALIDATION_ERRORS',
+] as const
+export type QuoteConflictCode = (typeof QUOTE_CONFLICT_CODES)[number]
+
+export function isQuoteConflictCode(value: unknown): value is QuoteConflictCode {
+  return typeof value === 'string' && (QUOTE_CONFLICT_CODES as readonly string[]).includes(value)
+}
+
+/** A persist / payment is already running for this wizard session. */
+export const PAYMENT_BUSY_CODES = ['SESSION_LOCKED', 'PAYMENT_IN_PROGRESS'] as const
+export type PaymentBusyCode = (typeof PAYMENT_BUSY_CODES)[number]
+
+export function isPaymentBusyCode(value: unknown): value is PaymentBusyCode {
+  return typeof value === 'string' && (PAYMENT_BUSY_CODES as readonly string[]).includes(value)
+}
+
 /** Status of the latest electronic payment (GET .../payment/status). */
 export type LastPaymentStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled'
 
