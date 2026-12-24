@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Patrón común de los agentes workflows simples (CNEDOGE pasaporte, DGT licencia de conducir, Extranjería residencia y visa): mismas acciones approve/reject/escalate/request_documents, misma UI, diferencia solo en el workflow Python concreto. Ejemplo detallado: licencia de conducir (DGT). Especificidades por entidad en mini-fichas.">
-  <title>Patrón agentes workflows simples — Manual Facil</title>
+  <title>Patrón agentes workflows simples | Manual Facil</title>
   <link rel="icon" type="image/png" href="_assets/icons/icon_facil.png">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -253,27 +253,27 @@
           <p data-i18n-html="page62.s3.classes.body">Definidas en el enum <code>LicenseClass</code>: <code>A</code> motos (18+), <code>B</code> vehículos ligeros &lt;3.5T (18+), <code>B+</code> ligeros + remolque (18+), <code>C</code> pesados &gt;3.5T (21+), <code>D</code> pasajeros &gt;9 plazas (21+), <code>E</code> articulados (21+), <code>F</code> especiales/agrícolas (18+). La clase AM (16+) está diferida a Phase 2. La clase COPIA_ADICIONAL no es gestionada por DGT (gestión Comisaría Policía).</p>
           <h3 data-i18n="page62.s3.steps.title">Steps del wizard (visibles también para el agente)</h3>
           <ol>
-            <li data-i18n-html="page62.s3.steps.l1"><strong>Step 0 selection</strong> — tipo de solicitud (NUEVO/CANJE/RENOVACION/DUPLICADO/EXTENSION) + applicant_type (CITIZEN_GQ con DIP o RESIDENT con NIE) + clases solicitadas.</li>
-            <li data-i18n-html="page62.s3.steps.l2"><strong>Step 1 upload_documents</strong> — documentos según el tipo: DIP/NIE, foto carnet, certificado médico, eventualmente licencia anterior (renovación/duplicado), certificado país origen (canje).</li>
-            <li data-i18n-html="page62.s3.steps.l3"><strong>Step 2 form_review_1</strong> — datos personales extraídos del DIP/NIE por OCR; el ciudadano verifica y corrige.</li>
-            <li data-i18n-html="page62.s3.steps.l4"><strong>Step 3 form_review_2</strong> — datos de la solicitud: tipo, clases, motivo (duplicado), país de origen (canje).</li>
-            <li data-i18n-html="page62.s3.steps.l5"><strong>Step 4 form_review_3</strong> — verificación de documentos justificativos (secciones condicionales). Cross-validation del nombre para canje (matching licencia extranjera ↔ DIP/NIE).</li>
-            <li data-i18n-html="page62.s3.steps.l6"><strong>Step 5 appointment</strong> — RDV para examen práctico (NUEVO) o retrait (otros).</li>
-            <li data-i18n-html="page62.s3.steps.l7"><strong>Step 6 payment</strong> — pago directo Mobile Money BANGE (no hay Nota de Ingreso intermedia para DGT). Tarifa según tipo + clases.</li>
-            <li data-i18n-html="page62.s3.steps.l8"><strong>Step 7 confirmation</strong> — resumen + agent_checklist. El agente revisa antes de aprobar.</li>
+            <li data-i18n-html="page62.s3.steps.l1"><strong>Step 0 selection</strong>: tipo de solicitud (NUEVO/CANJE/RENOVACION/DUPLICADO/EXTENSION) + applicant_type (CITIZEN_GQ con DIP o RESIDENT con NIE) + clases solicitadas.</li>
+            <li data-i18n-html="page62.s3.steps.l2"><strong>Step 1 upload_documents</strong>, documentos según el tipo: DIP/NIE, foto carnet, certificado médico, eventualmente licencia anterior (renovación/duplicado), certificado país origen (canje).</li>
+            <li data-i18n-html="page62.s3.steps.l3"><strong>Step 2 form_review_1</strong>: datos personales extraídos del DIP/NIE por OCR; el ciudadano verifica y corrige.</li>
+            <li data-i18n-html="page62.s3.steps.l4"><strong>Step 3 form_review_2</strong>, datos de la solicitud: tipo, clases, motivo (duplicado), país de origen (canje).</li>
+            <li data-i18n-html="page62.s3.steps.l5"><strong>Step 4 form_review_3</strong>: verificación de documentos justificativos (secciones condicionales). Cross-validation del nombre para canje (matching licencia extranjera ↔ DIP/NIE).</li>
+            <li data-i18n-html="page62.s3.steps.l6"><strong>Step 5 appointment</strong>: RDV para examen práctico (NUEVO) o retrait (otros).</li>
+            <li data-i18n-html="page62.s3.steps.l7"><strong>Step 6 payment</strong>: pago directo Mobile Money BANGE (no hay Nota de Ingreso intermedia para DGT). Tarifa según tipo + clases.</li>
+            <li data-i18n-html="page62.s3.steps.l8"><strong>Step 7 confirmation</strong>: resumen + agent_checklist. El agente revisa antes de aprobar.</li>
           </ol>
         </section>
 
         <section>
           <h2 data-i18n="page62.s4.title">4. Especificidades por entidad (mini-fichas)</h2>
 
-          <h3 data-i18n="page62.s4.cnedoge.title">4.1 CNEDOGE — pasaporte</h3>
-          <p data-i18n-html="page62.s4.cnedoge.body">Workflow class : <code>PasaporteWorkflow</code> (4 códigos : <code>PASAPORTE_EXPEDICION</code>, <code>PASAPORTE_RENOVACION</code>, <code>PASAPORTE_PERDIDA</code>, <code>PASAPORTE_DETERIORO</code>). Documentos típicos : DIP, foto carnet, certificado de nacimiento, eventualmente declaración policía (pérdida/robo). Especificidad clave : <code>requires_appointment=True</code> + <strong>cita biométrica presencial</strong> obligatoria en oficina CNEDOGE — el ciudadano se presenta físicamente para captura de huellas y foto biométricas (datos directos para producción del pasaporte). <strong>No hay matching facial automatizado por algoritmo</strong> — la verificación de identidad es visual y firmada por el agente. El PDF del pasaporte se genera tras el RDV. <code>requires_nota_ingreso=True</code> para algunos sub_types (validación OCR del Nota antes del pago principal).</p>
+          <h3 data-i18n="page62.s4.cnedoge.title">4.1 CNEDOGE: pasaporte</h3>
+          <p data-i18n-html="page62.s4.cnedoge.body">Workflow class : <code>PasaporteWorkflow</code> (4 códigos : <code>PASAPORTE_EXPEDICION</code>, <code>PASAPORTE_RENOVACION</code>, <code>PASAPORTE_PERDIDA</code>, <code>PASAPORTE_DETERIORO</code>). Documentos típicos : DIP, foto carnet, certificado de nacimiento, eventualmente declaración policía (pérdida/robo). Especificidad clave : <code>requires_appointment=True</code> + <strong>cita biométrica presencial</strong> obligatoria en oficina CNEDOGE, el ciudadano se presenta físicamente para captura de huellas y foto biométricas (datos directos para producción del pasaporte). <strong>No hay matching facial automatizado por algoritmo</strong>: la verificación de identidad es visual y firmada por el agente. El PDF del pasaporte se genera tras el RDV. <code>requires_nota_ingreso=True</code> para algunos sub_types (validación OCR del Nota antes del pago principal).</p>
 
-          <h3 data-i18n="page62.s4.dgt.title">4.2 DGT — licencia de conducir</h3>
+          <h3 data-i18n="page62.s4.dgt.title">4.2 DGT: licencia de conducir</h3>
           <p data-i18n-html="page62.s4.dgt.body">Cubierta en detalle en la sección 3 más arriba. Especificidad clave : <strong>examen práctico obligatorio</strong> para <code>CONDUCIR_NUEVO</code> (paso real fuera de la plataforma, programado vía el step appointment). 7 clases (A-F, sin AM/COPIA_ADICIONAL). Pago directo Mobile Money (sin Nota de Ingreso intermedia).</p>
 
-          <h3 data-i18n="page62.s4.extranjeria.title">4.3 Extranjería — residencia + visado</h3>
+          <h3 data-i18n="page62.s4.extranjeria.title">4.3 Extranjería: residencia + visado</h3>
           <p data-i18n-html="page62.s4.extranjeria.body">Detalle completo : <a href="67-agente-extranjeria.html">página 67</a>. Especificidad clave : <strong>dos workflows distintos</strong>. <code>ResidenciaWorkflow</code> (2 códigos : <code>RESIDENCIA_PRIMERA_VEZ</code> + <code>RESIDENCIA_RENOVACION</code>) en <strong>2 phases</strong> (Phase 1 dossier + stamps 2 500 XAF → Nota de Ingreso oficial papier → Phase 2 nota + pago 200K/100K + cita CNEDOGE para entrega física). <code>TramitesVisadoWorkflow</code> (4 sub_types : Prórroga 20K, Alternativo 20-600K tiered selon durée, Permanencia 50K/mes, Salida Vencido 30K/mes auto-calculado). Validation CEMAC (6 países sin visa) + 12 schemas OCR + 11 reglas validate_step.</p>
         </section>
 
@@ -281,11 +281,11 @@
           <h2 data-i18n="page62.s5.title">5. Permissions del rol agente</h2>
           <p data-i18n-html="page62.s5.intro">Las permissions del agente se rattachent au rôle (<code>agent_cnedoge_pasaporte</code>, <code>agent_dgt</code>, <code>agent_extranjeria</code>, etc.), no a la entidad directamente. Permisos comunes :</p>
           <ul>
-            <li data-i18n-html="page62.s5.l1"><code>service_request.view_assigned</code> — ver la cola de solicitudes asignadas</li>
-            <li data-i18n-html="page62.s5.l2"><code>service_request.lock</code> — lock_for_review</li>
-            <li data-i18n-html="page62.s5.l3"><code>service_request.approve</code> — decisión approve/reject/request_documents</li>
-            <li data-i18n-html="page62.s5.l4"><code>service_request.escalate</code> — escalada al supervisor</li>
-            <li data-i18n-html="page62.s5.l5"><code>service_request.verify_manually</code> — verificar identificadores (DIP, NIF) — usado por <a href="68-funciones-verify-agente.html">Verify identidad</a></li>
+            <li data-i18n-html="page62.s5.l1"><code>service_request.view_assigned</code>: ver la cola de solicitudes asignadas</li>
+            <li data-i18n-html="page62.s5.l2"><code>service_request.lock</code>: lock_for_review</li>
+            <li data-i18n-html="page62.s5.l3"><code>service_request.approve</code>: decisión approve/reject/request_documents</li>
+            <li data-i18n-html="page62.s5.l4"><code>service_request.escalate</code>: escalada al supervisor</li>
+            <li data-i18n-html="page62.s5.l5"><code>service_request.verify_manually</code>, verificar identificadores (DIP, NIF), usado por <a href="68-funciones-verify-agente.html">Verify identidad</a></li>
           </ul>
         </section>
 

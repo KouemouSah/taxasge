@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Admin Configuración Workflows, Citas, Entidades — 37 workflow_codes predefinidos (seeds/034), gestión citas (horarios, slots, reglas espera), 3 tarifas suplementarias + 31 workflow_tariffs, 20 entidades + 17 ciudades + 34 ubicaciones, menu config.">
-  <title>Admin Workflows + Citas + Entidades — Manual Facil</title>
+  <meta name="description" content="Admin Configuración Workflows, Citas, Entidades: 37 workflow_codes predefinidos (seeds/034), gestión citas (horarios, slots, reglas espera), 3 tarifas suplementarias + 31 workflow_tariffs, 20 entidades + 17 ciudades + 34 ubicaciones, menu config.">
+  <title>Admin Workflows + Citas + Entidades | Manual Facil</title>
   <link rel="icon" type="image/png" href="_assets/icons/icon_facil.png">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -143,7 +143,7 @@
 
       <div class="content-body">
         <h1 class="page-title" data-i18n="page89.title">Configuración Workflows, Citas, Entidades y Menús</h1>
-        <p class="page-description" data-i18n-html="page89.description">Esta sección agrupa la configuración alrededor del flujo operacional de los servicios. Importante : los workflows en Facil son <strong>predefinidos en el código</strong> (no hay designer visuel drag-drop) — <strong>37 workflow_codes</strong> cubren todos los casos actuales (pasaportes, residencia, vehículos, contratos, bundle, inspecciones terreno, etc.), enumerados en la seed <code>034_valid_workflow_codes.sql</code>. El admin configura aquí los parámetros : tarifas suplementarias, citas (horarios y reglas), entidades administrativas, ciudades y ubicaciones, además del menú dinámico por rol.</p>
+        <p class="page-description" data-i18n-html="page89.description">Esta sección agrupa la configuración alrededor del flujo operacional de los servicios. Importante : los workflows en Facil son <strong>predefinidos en el código</strong> (no hay designer visuel drag-drop), <strong>37 workflow_codes</strong> cubren todos los casos actuales (pasaportes, residencia, vehículos, contratos, bundle, inspecciones terreno, etc.), enumerados en la seed <code>034_valid_workflow_codes.sql</code>. El admin configura aquí los parámetros : tarifas suplementarias, citas (horarios y reglas), entidades administrativas, ciudades y ubicaciones, además del menú dinámico por rol.</p>
 
         <section>
           <h2 data-i18n="page89.s1.title">1. Catálogo de los 37 workflow_codes predefinidos</h2>
@@ -215,7 +215,7 @@
 
         <section>
           <h2 data-i18n="page89.s3.title">3. Gestión de las citas (slot configs + delay rules)</h2>
-          <p data-i18n-html="page89.s3.intro">Para los servicios que requieren una cita en persona (CNEDOGE biométrico, DGT examen práctico, Extranjería retiro de carnet), el admin configura los horarios de oficina por entidad + ciudad (tabla <code>appointment_slot_configs</code>, <strong>15 configuraciones</strong> seedeadas: 5 días × 3 entidades), las fechas bloqueadas (feriados nacionales) y las reglas de espera por prioridad (tabla <code>appointment_delay_rules</code>, <strong>15 reglas</strong> con niveles <code>URGENT</code> 1–2 días, <code>NORMAL</code> 2–5 días, <code>LOW</code> 4–7 días según entidad). Los slots tienen una duración por defecto de 30 minutos con 2 plazas/slot (1 plaza los miércoles).</p>
+          <p data-i18n-html="page89.s3.intro">Para los servicios que requieren una cita en persona (CNEDOGE biométrico, DGT examen práctico, Extranjería retiro de carnet), el admin configura los horarios de oficina por entidad + ciudad (tabla <code>appointment_slot_configs</code>, <strong>15 configuraciones</strong> seedeadas: 5 días × 3 entidades), las fechas bloqueadas (feriados nacionales) y las reglas de espera por prioridad (tabla <code>appointment_delay_rules</code>, <strong>15 reglas</strong> con niveles <code>URGENT</code> 1 a 2 días, <code>NORMAL</code> 2 a 5 días, <code>LOW</code> 4 a 7 días según entidad). Los slots tienen una duración por defecto de 30 minutos con 2 plazas/slot (1 plaza los miércoles).</p>
           <div class="figure-pair">
             <figure>
               <img src="_assets/screenshots/web/admin/Config/FLUJO_DE_TRABAJO/CITA1.png" alt="Configuración horarios entidad ciudad" data-i18n-attr-alt="page89.fig4.alt" loading="lazy">

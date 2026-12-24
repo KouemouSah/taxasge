@@ -48,7 +48,7 @@ window.__I18N__.es =
   },
 
   "modules": {
-    "html_title": "Catálogo de módulos - Documentación Facil",
+    "html_title": "Catálogo de módulos | Documentación Facil",
     "title": "Catálogo de módulos",
     "description": "Inventario completo de los 30 módulos backend y los 41+ módulos frontend, organizados por dominio. Cada módulo sigue una estructura interna estándar (API/servicios/repositorios para el backend; componentes/hooks/servicios/tipos para el frontend).",
     "toc": {
@@ -165,7 +165,7 @@ window.__I18N__.es =
   },
 
   "deployment": {
-    "html_title": "Despliegue & Operaciones - Documentación Facil",
+    "html_title": "Despliegue & Operaciones | Documentación Facil",
     "title": "Despliegue & Operaciones",
     "description": "CI/CD automatizado mediante GitHub Actions. El backend se despliega en Google Cloud Run (autoescalado de contenedores), el frontend en Firebase Hosting (CDN). Las apps móviles se compilan con Expo y se distribuyen por las tiendas.",
     "toc": {
@@ -225,7 +225,7 @@ window.__I18N__.es =
         "max": "Instancias máx.",
         "max_value": "Auto-escaladas",
         "memory": "Memoria",
-        "memory_value": "512 MB–1 GB por instancia",
+        "memory_value": "512 MB: 1 GB por instancia",
         "timeout": "Timeout",
         "timeout_value": "300 segundos",
         "concurrency": "Concurrencia",
@@ -305,7 +305,7 @@ window.__I18N__.es =
   },
 
   "security": {
-    "html_title": "Arquitectura de seguridad - Documentación Facil",
+    "html_title": "Arquitectura de seguridad | Documentación Facil",
     "title": "Arquitectura de seguridad",
     "description": "Seguridad multicapa que cubre autenticación (JWT + 2FA), autorización (RBAC con 47 roles y 335 permisos), protección de datos, conformidad OWASP y registro de auditoría completo.",
     "toc": {
@@ -470,7 +470,7 @@ window.__I18N__.es =
   },
 
   "payments": {
-    "html_title": "Sistemas de pago - Documentación Facil",
+    "html_title": "Sistemas de pago | Documentación Facil",
     "title": "Sistemas de pago & finanzas",
     "breadcrumb": "Sistemas de pago",
     "description": "Procesamiento de pagos para todos los servicios de Facil, incluyendo pagos de servicio mono-entidad y pagos agrupados multi-entidad para licencias comerciales. Integrado con el banco BANGE para mobile money, tarjetas y transferencias bancarias.",
@@ -599,24 +599,24 @@ window.__I18N__.es =
         "qr": "3. QR codificado", "qr_sub": "URL: https://app/verify/{ref}?t={token}<br>incrustado como PNG base64 en el PDF",
         "store": "4. Almacenado en bóveda", "store_sub": "URL firmada Firebase Storage + fila de auditoría + entrada en bóveda del usuario",
         "scan": "5. Cualquiera escanea el QR", "scan_sub": "el navegador abre<br>GET /api/v1/verify/{ref}?t=...<br>(sin autenticación)",
-        "verify": "6. El servidor recalcula el HMAC", "verify_sub": "hmac.compare_digest() — tiempo constante<br>match → 200 + datos del pago<br>mismatch → 404"
+        "verify": "6. El servidor recalcula el HMAC", "verify_sub": "hmac.compare_digest(): tiempo constante<br>match → 200 + datos del pago<br>mismatch → 404"
       },
       "tech_title": "Lo que hace al documento infalsificable",
       "col_control": "Control de seguridad", "col_impl": "Implementación", "col_why": "Por qué importa",
       "row": {
         "algo": "Algoritmo criptográfico",
-        "algo_why": "Digest autenticado estándar. Falsificar un token válido requiere el secreto del servidor — computacionalmente inviable sin él.",
+        "algo_why": "Digest autenticado estándar. Falsificar un token válido requiere el secreto del servidor: computacionalmente inviable sin él.",
         "secret": "Secreto de firma",
         "secret_why": "Secreto permanente cargado desde el entorno / Secret Manager. Nunca SECRET_KEY (que rotaría en cada arranque en frío de Cloud Run e invalidaría QRs antiguos).",
         "payload": "Mensaje firmado",
         "payload_why": "Liga el token al recibo exacto, importe exacto y día del pago. Editar cualquier campo del PDF → la firma se rompe → la verificación falla.",
         "compare": "Comparación",
-        "compare_why": "Comparación a tiempo constante — inmune a ataques de canal lateral temporal que de otro modo podrían filtrar el token byte por byte.",
+        "compare_why": "Comparación a tiempo constante: inmune a ataques de canal lateral temporal que de otro modo podrían filtrar el token byte por byte.",
         "token": "Formato del token",
         "token_val": "16 caracteres hex (los primeros 64 bits del HMAC)",
         "token_why": "Suficientemente compacto para un QR pequeño (ERROR_CORRECT_M sigue siendo escaneable en un teléfono), suficientemente grande para hacer la búsqueda por fuerza bruta inviable (2^64).",
         "endpoint": "Endpoints públicos",
-        "endpoint_why": "Sin autenticación requerida — cualquiera (tercero, cajero, agente aduanero) puede escanear y verificar en un toque. La privacidad se preserva: la respuesta solo confirma validez + datos mínimos.",
+        "endpoint_why": "Sin autenticación requerida: cualquiera (tercero, cajero, agente aduanero) puede escanear y verificar en un toque. La privacidad se preserva: la respuesta solo confirma validez + datos mínimos.",
         "vault": "Almacenamiento y bóveda",
         "vault_why": "PDF persistido en Firebase Storage con URL firmada y registrado en la bóveda ciudadana. El QR se verifica contra el estado BD en vivo, así un pago revocado / reembolsado puede señalarse al escanear."
       },
@@ -626,7 +626,7 @@ window.__I18N__.es =
         "replay": "<strong>Reutilizar un QR para otro recibo</strong> → el endpoint carga el recibo por su número, no por el token; un token robado no puede emparejarse con otro número de recibo.",
         "brute": "<strong>Fuerza bruta sobre un token</strong> → espacio de búsqueda 2<sup>64</sup>, endpoint público con rate-limit. Estadísticamente inviable.",
         "timing": "<strong>Canal lateral temporal</strong> → mitigado por <code>hmac.compare_digest()</code>.",
-        "secret": "<strong>Fuga del secreto</strong> → rotar <code>RECEIPT_VERIFICATION_SECRET</code> en Secret Manager — los recibos antiguos deben entonces resignarse si se requiere verificación continua (compromiso aceptable ante incidentes de seguridad)."
+        "secret": "<strong>Fuga del secreto</strong> → rotar <code>RECEIPT_VERIFICATION_SECRET</code> en Secret Manager: los recibos antiguos deben entonces resignarse si se requiere verificación continua (compromiso aceptable ante incidentes de seguridad)."
       }
     },
     "reporting": {
@@ -665,7 +665,7 @@ window.__I18N__.es =
   },
 
   "i18npage": {
-    "html_title": "Internacionalización - Documentación Facil",
+    "html_title": "Internacionalización | Documentación Facil",
     "title": "Guía de internacionalización",
     "description": "Facil es totalmente trilingüe: español (idioma principal), francés e inglés. El sistema i18n abarca el frontend (11.400+ claves por locale), el backend (traducciones de entidades + mensajes de error), las apps móviles y las plantillas de comunicación.",
     "toc": {
@@ -765,7 +765,7 @@ window.__I18N__.es =
   },
 
   "agents": {
-    "html_title": "IA & Inteligencia - Documentación Facil",
+    "html_title": "IA & Inteligencia | Documentación Facil",
     "description": "Facil integra IA en cuatro dominios: un chatbot RAG con 35 herramientas, inteligencia documental OCR con 40 esquemas, asignación inteligente de agentes y enriquecimiento de contenido. Todo impulsado por Google Vertex AI (Gemini 2.5 Flash) y embeddings pgvector.",
     "toc": {
       "rag": "Arquitectura del chatbot RAG",
@@ -954,7 +954,7 @@ window.__I18N__.es =
   },
 
   "database": {
-    "html_title": "Esquema de base de datos - Documentación Facil",
+    "html_title": "Esquema de base de datos | Documentación Facil",
     "title": "Referencia del esquema de base de datos",
     "description": "Base de datos PostgreSQL alojada en Supabase con 145 tablas organizadas en 10 dominios, 50 enums personalizados y la extensión pgvector para embeddings de IA. Todo el acceso vía asyncpg con consultas parametrizadas.",
     "toc": {
@@ -1106,7 +1106,7 @@ window.__I18N__.es =
   },
 
   "workflows": {
-    "html_title": "Motor de flujos - Documentación Facil",
+    "html_title": "Motor de flujos | Documentación Facil",
     "title": "Referencia del motor de flujos",
     "description": "El motor de flujos impulsa 36 flujos de solicitud de servicio a través de 8 dominios. Cada flujo define los pasos del wizard, los documentos requeridos, los cálculos de tasas, los esquemas OCR y las reglas de enrutamiento por entidad.",
     "yes": "Sí",
@@ -1145,14 +1145,14 @@ window.__I18N__.es =
       "amended": "Enmendada", "completed": "Completada"
     },
     "cat": {
-      "identity": "Identidad & Civil (CNEDOGE) — 1 flujo",
-      "immigration": "Inmigración (Extranjeria) — 2 flujos",
-      "traffic": "Tráfico (DGT) — 3 flujos",
-      "driving": "Conducción (Conducir) — 1 flujo",
-      "contracts": "Contratos (Contrato) — 1 flujo",
-      "civil": "Función pública (Funcion Publica) — 5 flujos",
-      "bundle": "Bundle / Comercial (multi-entidad) — 1 flujo",
-      "generic": "Genérico — 2 flujos",
+      "identity": "Identidad & Civil (CNEDOGE): 1 flujo",
+      "immigration": "Inmigración (Extranjeria): 2 flujos",
+      "traffic": "Tráfico (DGT): 3 flujos",
+      "driving": "Conducción (Conducir): 1 flujo",
+      "contracts": "Contratos (Contrato): 1 flujo",
+      "civil": "Función pública (Funcion Publica): 5 flujos",
+      "bundle": "Bundle / Comercial (multi-entidad): 1 flujo",
+      "generic": "Genérico: 2 flujos",
       "col_workflow": "Flujo", "col_file": "Archivo", "col_minor": "¿Menor?", "col_motivo": "¿Motivo?",
       "col_docs": "Docs", "col_forms": "Páginas de formulario", "col_rdv": "Cita", "col_subtypes": "Sub-tipos",
       "col_entities": "Entidades", "col_description": "Descripción",
@@ -1208,9 +1208,9 @@ window.__I18N__.es =
       "col_file": "Archivo de esquema",
       "col_doctype": "Tipo de documento",
       "doc": {
-        "dip": "Documento de identidad nacional (DIP) - Guinea Ecuatorial",
-        "pasaporte_gq": "Pasaporte - Guinea Ecuatorial",
-        "pasaporte_int": "Pasaporte - Internacional",
+        "dip": "Documento de identidad nacional (DIP): Guinea Ecuatorial",
+        "pasaporte_gq": "Pasaporte: Guinea Ecuatorial",
+        "pasaporte_int": "Pasaporte: Internacional",
         "nacimiento": "Certificado de nacimiento",
         "medico": "Certificado médico",
         "conducta": "Certificado de buena conducta",
@@ -1293,22 +1293,22 @@ window.__I18N__.es =
     },
     "docmap": {
       "title": "Mapa de la documentación",
-      "architecture": "— Estructura del monorepo, backend 3-tier, módulos frontend, caché, pipeline IA",
-      "api": "— 62 routers, autenticación, formatos solicitud/respuesta, rate limiting",
-      "database": "— 145 tablas en 10 dominios, 50 enums, convenciones de nombres, migraciones",
-      "workflows": "— 36 flujos, pasos del wizard, condition evaluator, cálculo de tasas, enrutamiento por entidad",
-      "modules": "— 30 módulos backend, 41+ módulos frontend, organizados por dominio",
-      "agents": "— Chatbot RAG, 5 agentes por rol, extracción OCR, asignación inteligente",
+      "architecture": "Estructura del monorepo, backend 3-tier, módulos frontend, caché, pipeline IA",
+      "api": "62 routers, autenticación, formatos solicitud/respuesta, rate limiting",
+      "database": "145 tablas en 10 dominios, 50 enums, convenciones de nombres, migraciones",
+      "workflows": "36 flujos, pasos del wizard, condition evaluator, cálculo de tasas, enrutamiento por entidad",
+      "modules": "30 módulos backend, 41+ módulos frontend, organizados por dominio",
+      "agents": "Chatbot RAG, 5 agentes por rol, extracción OCR, asignación inteligente",
       "payments_title": "Sistemas de pago",
-      "payments": "— Integración BANGE, pagos atómicos, flujos agrupados, informes financieros",
+      "payments": "Integración BANGE, pagos atómicos, flujos agrupados, informes financieros",
       "security_title": "Arquitectura de seguridad",
-      "security": "— JWT + 2FA, RBAC con 335 permisos, conformidad OWASP, registro de auditoría",
+      "security": "JWT + 2FA, RBAC con 335 permisos, conformidad OWASP, registro de auditoría",
       "deployment_title": "Despliegue & Operaciones",
-      "deployment": "— Pipeline CI/CD, Cloud Run, Firebase Hosting, monitorización",
-      "i18n": "— Soporte trilingüe (ES/FR/EN), 11.400+ claves, arquitectura de traducción",
-      "grafana": "— 10 paneles producción, ingeniería analítica, capa semántica de datos, KPIs orientados a decisión",
-      "logrocket": "— Reproducción de sesión (web + móvil + inspector), censura PII ante todo, bridge Sentry, flujos de uso diarios",
-      "mobile_publishing": "— Flujo completo de Play Store (EAS Cloud + GitHub Actions + Play Console), validación de desarrollador Android (token ADI), gestión de keystore, resolución de problemas"
+      "deployment": "Pipeline CI/CD, Cloud Run, Firebase Hosting, monitorización",
+      "i18n": "Soporte trilingüe (ES/FR/EN), 11.400+ claves, arquitectura de traducción",
+      "grafana": "10 paneles producción, ingeniería analítica, capa semántica de datos, KPIs orientados a decisión",
+      "logrocket": "Reproducción de sesión (web + móvil + inspector), censura PII ante todo, bridge Sentry, flujos de uso diarios",
+      "mobile_publishing": "Flujo completo de Play Store (EAS Cloud + GitHub Actions + Play Console), validación de desarrollador Android (token ADI), gestión de keystore, resolución de problemas"
     },
     "overview": {
       "title": "Resumen de la plataforma",
@@ -1400,7 +1400,7 @@ window.__I18N__.es =
   },
 
   "api": {
-    "html_title": "Referencia API - Documentación Facil",
+    "html_title": "Referencia API | Documentación Facil",
     "title": "Referencia API",
     "description": "El backend Facil expone 62 routers API vía FastAPI, todos montados bajo el prefijo <code>/api/v1</code>. Esta referencia cubre autenticación, convenciones de solicitud y endpoints clave por dominio.",
     "toc": {
@@ -1532,7 +1532,7 @@ window.__I18N__.es =
   },
 
   "arch": {
-    "html_title": "Arquitectura del sistema - Documentación Facil",
+    "html_title": "Arquitectura del sistema | Documentación Facil",
     "description": "Facil es una plataforma basada en monorepo con 4 paquetes: un backend Python/FastAPI, un frontend Next.js y dos aplicaciones móviles Expo React Native. Este documento detalla la arquitectura de cada capa.",
     "toc": {
       "overview": "Resumen del sistema",
@@ -1707,12 +1707,12 @@ window.__I18N__.es =
   },
 
   "lr": {
-    "html_title": "Observabilidad LogRocket - Documentación Facil",
-    "title": "LogRocket — Reproducción de sesión & observabilidad privacidad ante todo",
-    "description": "LogRocket está cableado en <strong>3 superficies</strong> (web, móvil, inspector) como la « CCTV » de la plataforma Facil. Mientras que Sentry captura los fallos cuando ocurren, LogRocket registra <em>lo que el usuario hizo</em> antes, durante y después — haciendo reproducibles los bugs reportados por ciudadanos y las fricciones UX sin pedir nunca al usuario que repita los pasos.",
+    "html_title": "Observabilidad LogRocket | Documentación Facil",
+    "title": "LogRocket: Reproducción de sesión & observabilidad privacidad ante todo",
+    "description": "LogRocket está cableado en <strong>3 superficies</strong> (web, móvil, inspector) como la « CCTV » de la plataforma Facil. Mientras que Sentry captura los fallos cuando ocurren, LogRocket registra <em>lo que el usuario hizo</em> antes, durante y después: haciendo reproducibles los bugs reportados por ciudadanos y las fricciones UX sin pedir nunca al usuario que repita los pasos.",
     "toc": {
       "why": "1. Por qué LogRocket (y no solo Sentry)",
-      "architecture": "2. Arquitectura — 3 superficies, 1 familia de SDK",
+      "architecture": "2. Arquitectura: 3 superficies, 1 familia de SDK",
       "privacy": "3. Diseño privacidad ante todo (censura PII)",
       "wiring": "4. Cableado del repositorio (archivo por archivo)",
       "secrets": "5. Topología de secretos",
@@ -1722,20 +1722,20 @@ window.__I18N__.es =
       "limits": "9. Límites, trampas, roadmap"
     },
     "why": {
-      "intro": "LogRocket y Sentry parecen similares al principio — ambos « capturan errores » — pero resuelven problemas distintos. Elegir el adecuado bajo presión es la mitad del arte de la guardia.",
+      "intro": "LogRocket y Sentry parecen similares al principio, ambos « capturan errores », pero resuelven problemas distintos. Elegir el adecuado bajo presión es la mitad del arte de la guardia.",
       "both_title": "Por qué usamos ambos",
       "both1": "<strong>La fuerza de Sentry es alerting + agrupamiento</strong>. Cuando la tasa de errores se dispara, Sentry avisa a la guardia y deduplica por fingerprint de stack-trace. Ligero, bajo volumen.",
       "both2": "<strong>La fuerza de LogRocket es el contexto</strong>. Cuando un ciudadano dice « la app falló cuando hice clic en enviar », reproduces esa sesión exacta y <em>ves</em> el bug, no solo el síntoma.",
       "both3": "<strong>Se complementan</strong>: Sentry detecta → LogRocket explica. El bridge (<code>bridgeLogRocketToSentry()</code>) adjunta la URL de sesión LogRocket a cada evento Sentry, así un Issue en Sentry enlaza directamente a su reproducción en un clic.",
       "pitfall_title": "Trampa común",
-      "pitfall_body": "« Tengo Sentry, no necesito LogRocket » — <strong>incorrecto</strong>. Los bugs UX (UI bloqueada, navegación errónea, formulario confuso) no dejan rastro en Sentry porque no se lanza ninguna excepción. LogRocket es la única herramienta que captura <em>sesiones sin error</em>, exactamente lo que necesitas para diagnosticar una queja ciudadana sobre el wizard."
+      "pitfall_body": "« Tengo Sentry, no necesito LogRocket »: <strong>incorrecto</strong>. Los bugs UX (UI bloqueada, navegación errónea, formulario confuso) no dejan rastro en Sentry porque no se lanza ninguna excepción. LogRocket es la única herramienta que captura <em>sesiones sin error</em>, exactamente lo que necesitas para diagnosticar una queja ciudadana sobre el wizard."
     },
     "compare": {
       "cadence": "Cadencia de captura", "cadence_sentry": "Solo en el momento del error", "cadence_lr": "<strong>Continuamente</strong>, como una CCTV",
-      "stored": "Lo que se almacena", "stored_sentry": "Stack trace + 60 s de breadcrumbs", "stored_lr": "<strong>Vídeo de sesión completo</strong> — clics, scrolls, red, consola, redux/zustand",
+      "stored": "Lo que se almacena", "stored_sentry": "Stack trace + 60 s de breadcrumbs", "stored_lr": "<strong>Vídeo de sesión completo</strong>: clics, scrolls, red, consola, redux/zustand",
       "pricing": "Modelo de precio", "pricing_sentry": "Por evento de error", "pricing_lr": "Por <strong>sesión</strong> (una visita de usuario = una sesión)",
       "tier": "Free tier", "tier_sentry": "5K errores / mes", "tier_lr": "1K sesiones / mes",
-      "best": "Ideal para", "best_sentry": "« ¿Por qué falló esto? » — root-cause", "best_lr": "« ¿Qué hizo el usuario antes de X? » — reproducir un recorrido",
+      "best": "Ideal para", "best_sentry": "« ¿Por qué falló esto? »: root-cause", "best_lr": "« ¿Qué hizo el usuario antes de X? »: reproducir un recorrido",
       "trigger": "Disparador", "trigger_sentry": "<code>captureException(err)</code> o auto-uncaught", "trigger_lr": "Init SDK al arranque → captura hasta el fin de la sesión",
       "ui": "UI principal", "ui_sentry": "Lista Issues / Errors", "ui_lr": "Lista de sesiones con vídeo de reproducción"
     },
@@ -1745,7 +1745,7 @@ window.__I18N__.es =
       "mobile": "App móvil ciudadano (Expo SDK 54)",
       "inspector": "App inspector (Expo SDK 54)",
       "single": "Proyecto LogRocket único",
-      "single_sub": "app.logrocket.com/0eqns2/facil — cuota compartida 1K sesiones/mes",
+      "single_sub": "app.logrocket.com/0eqns2/facil: cuota compartida 1K sesiones/mes",
       "pii": "Censura PII (defensa de 3 capas)",
       "pii_sub": "Opciones SDK + sanitizers + opt-in DOM/JSX",
       "bridge": "Bridge Sentry (web hoy)",
@@ -1758,47 +1758,47 @@ window.__I18N__.es =
         "insp": { "name": "<strong>Inspector</strong>", "init": "Igual que móvil", "default": "Igual que móvil (censura RN por defecto)" }
       },
       "opposite_title": "¿Por qué defaults opuestos (web vs móvil)?",
-      "opposite_body": "El web es escritorio, a menudo usado por agentes en máquinas compartidas — capturar es más útil para triage y el navegador desktop normalmente no contiene la misma intensidad de PII que un dispositivo personal. El móvil es un dispositivo personal con formularios sensibles (pasaporte, NIF, dirección) — censurar por defecto es más seguro. Coste del compromiso: las reproducciones son menos informativas en móvil hasta que auditas cada pantalla y envuelves las zonas no-PII con <code>&lt;LRAllow&gt;</code>."
+      "opposite_body": "El web es escritorio, a menudo usado por agentes en máquinas compartidas: capturar es más útil para triage y el navegador desktop normalmente no contiene la misma intensidad de PII que un dispositivo personal. El móvil es un dispositivo personal con formularios sensibles (pasaporte, NIF, dirección): censurar por defecto es más seguro. Coste del compromiso: las reproducciones son menos informativas en móvil hasta que auditas cada pantalla y envuelves las zonas no-PII con <code>&lt;LRAllow&gt;</code>."
     },
     "priv": {
       "intro": "Facil procesa pasaportes ciudadanos, NIFs, declaraciones, recibos de pago. La fuga de PII a un SaaS de terceros es un riesgo regulatorio. Los wrappers SDK aplican <strong>4 capas de defensa</strong>, cada una independientemente suficiente (defensa en profundidad):",
-      "l1": "<strong>L1 — Opciones SDK</strong>: <code>inputSanitizer: true</code> (web) / <code>textSanitizer: 'excluded'</code> (móvil) enmascara la entrada cruda del usuario antes de que abandone el dispositivo.",
-      "l2": "<strong>L2 — Sanitizers de red</strong>: cada solicitud elimina las cabeceras <code>Authorization</code> + <code>Cookie</code>; los cuerpos se eliminan en <code>/auth/login</code>, <code>/auth/register</code>, <code>/auth/password-reset</code>, <code>/auth/2fa</code>; los cuerpos de respuesta se eliminan en endpoints emisores de tokens (<code>/auth/login</code>, <code>/auth/refresh</code>, <code>/auth/2fa</code>).",
-      "l3": "<strong>L3 — Opt-in DOM / JSX</strong>: responsabilidad del equipo de la app — etiquetar campos PII explícitamente. <code>data-private=\"redact\"</code> en web; <code>&lt;LRAllow&gt;</code> envolviendo contenido no-PII en móvil (inverso: cualquier cosa no envuelta queda enmascarada).",
-      "l4": "<strong>L4 — Política de identificación</strong>: solo <code>id + role + locale</code> se envían vía <code>LogRocket.identify()</code>. <strong>Nunca</strong> email, teléfono, NIF, dirección. Aplicado vía la signatura TypeScript del wrapper.",
+      "l1": "<strong>L1, Opciones SDK</strong>: <code>inputSanitizer: true</code> (web) / <code>textSanitizer: 'excluded'</code> (móvil) enmascara la entrada cruda del usuario antes de que abandone el dispositivo.",
+      "l2": "<strong>L2, Sanitizers de red</strong>: cada solicitud elimina las cabeceras <code>Authorization</code> + <code>Cookie</code>; los cuerpos se eliminan en <code>/auth/login</code>, <code>/auth/register</code>, <code>/auth/password-reset</code>, <code>/auth/2fa</code>; los cuerpos de respuesta se eliminan en endpoints emisores de tokens (<code>/auth/login</code>, <code>/auth/refresh</code>, <code>/auth/2fa</code>).",
+      "l3": "<strong>L3, Opt-in DOM / JSX</strong>: responsabilidad del equipo de la app, etiquetar campos PII explícitamente. <code>data-private=\"redact\"</code> en web; <code>&lt;LRAllow&gt;</code> envolviendo contenido no-PII en móvil (inverso: cualquier cosa no envuelta queda enmascarada).",
+      "l4": "<strong>L4, Política de identificación</strong>: solo <code>id + role + locale</code> se envían vía <code>LogRocket.identify()</code>. <strong>Nunca</strong> email, teléfono, NIF, dirección. Aplicado vía la signatura TypeScript del wrapper.",
       "other_title": "Otros defaults relevantes para la privacidad",
       "other": {
-        "ip": "<code>shouldCaptureIP: false</code> (web) / <code>enableIPCapture: false</code> (móvil) — nunca geolocalizar usuarios.",
-        "console": "<code>console.isEnabled = { warn: true, error: true, log: false }</code> — eliminar logs de desarrollador que puedan llevar contexto sensible.",
-        "release": "<code>release: NEXT_PUBLIC_BUILD_VERSION</code> — atribución de sesión por build para la caza de regresiones."
+        "ip": "<code>shouldCaptureIP: false</code> (web) / <code>enableIPCapture: false</code> (móvil): nunca geolocalizar usuarios.",
+        "console": "<code>console.isEnabled = { warn: true, error: true, log: false }</code>: eliminar logs de desarrollador que puedan llevar contexto sensible.",
+        "release": "<code>release: NEXT_PUBLIC_BUILD_VERSION</code>: atribución de sesión por build para la caza de regresiones."
       }
     },
     "wiring": {
       "web_title": "Web (<code>packages/web/</code>)",
       "web": {
-        "wrapper": "<code>src/core/observability/logrocket.ts</code> — wrapper SDK (init, identify, track, capture, bridge sentry).",
-        "provider": "<code>src/components/observability/LogRocketProvider.tsx</code> — componente cliente montado en <code>Providers.tsx</code>.",
-        "storage": "<code>src/core/auth/storage.ts</code> — <code>identifyLogRocket</code> conectado en <code>setAuthData/clearAuthData</code>.",
-        "env": "<code>.env.example</code> — <code>NEXT_PUBLIC_LOGROCKET_APP_ID</code>, <code>NEXT_PUBLIC_BUILD_VERSION</code>.",
-        "docker": "<code>Dockerfile</code> — línea <code>ARG NEXT_PUBLIC_LOGROCKET_APP_ID</code> + <code>ENV</code>.",
-        "gha": "<code>.github/workflows/deploy-frontend-staging.yml</code> — pasa <code>_NEXT_PUBLIC_LOGROCKET_APP_ID=${{ secrets.LOGROCKET_APP_ID }}</code> a Cloud Build."
+        "wrapper": "<code>src/core/observability/logrocket.ts</code>: wrapper SDK (init, identify, track, capture, bridge sentry).",
+        "provider": "<code>src/components/observability/LogRocketProvider.tsx</code>: componente cliente montado en <code>Providers.tsx</code>.",
+        "storage": "<code>src/core/auth/storage.ts</code>: <code>identifyLogRocket</code> conectado en <code>setAuthData/clearAuthData</code>.",
+        "env": "<code>.env.example</code>: <code>NEXT_PUBLIC_LOGROCKET_APP_ID</code>, <code>NEXT_PUBLIC_BUILD_VERSION</code>.",
+        "docker": "<code>Dockerfile</code>: línea <code>ARG NEXT_PUBLIC_LOGROCKET_APP_ID</code> + <code>ENV</code>.",
+        "gha": "<code>.github/workflows/deploy-frontend-staging.yml</code>: pasa <code>_NEXT_PUBLIC_LOGROCKET_APP_ID=${{ secrets.LOGROCKET_APP_ID }}</code> a Cloud Build."
       },
       "mobile_title": "Móvil (<code>packages/mobile/</code>)",
       "mobile": {
-        "wrapper": "<code>src/core/observability/logrocket.ts</code> — wrapper LogRocket RN.",
-        "sentry": "<code>src/core/observability/sentry.ts</code> — wrapper Sentry RN compañero.",
-        "layout": "<code>src/app/_layout.tsx</code> — <code>initSentry()</code> + <code>initLogRocket()</code> dentro de <code>&lt;DeferredEffects&gt;</code>.",
-        "auth": "<code>src/core/auth/auth-provider.tsx</code> — <code>setSentryUser</code> + <code>identifyLogRocket</code> co-localizados.",
-        "appjson": "<code>app.json</code> — plugin <code>expo-build-properties</code>: <code>minSdkVersion: 25</code> + <code>extraMavenRepos</code> (informativo en modo non-CNG).",
-        "gradle": "<code>android/build.gradle</code> — <code>ext.minSdkVersion = 25</code> + entrada Maven repo (canónico en modo non-CNG — nativos commiteados).",
-        "eas": "<code>eas.json</code> — <code>EXPO_PUBLIC_LOGROCKET_APP_ID</code> en bloques env <code>preview</code> + <code>production</code>.",
-        "easignore": "<code>.easignore</code> — sobrescribe <code>.gitignore</code> para que <code>/android</code> se envíe a EAS (sin él: <code>ENOENT gradlew</code> en la fase FIX_GRADLEW)."
+        "wrapper": "<code>src/core/observability/logrocket.ts</code>: wrapper LogRocket RN.",
+        "sentry": "<code>src/core/observability/sentry.ts</code>: wrapper Sentry RN compañero.",
+        "layout": "<code>src/app/_layout.tsx</code>: <code>initSentry()</code> + <code>initLogRocket()</code> dentro de <code>&lt;DeferredEffects&gt;</code>.",
+        "auth": "<code>src/core/auth/auth-provider.tsx</code>: <code>setSentryUser</code> + <code>identifyLogRocket</code> co-localizados.",
+        "appjson": "<code>app.json</code>, plugin <code>expo-build-properties</code>: <code>minSdkVersion: 25</code> + <code>extraMavenRepos</code> (informativo en modo non-CNG).",
+        "gradle": "<code>android/build.gradle</code>, <code>ext.minSdkVersion = 25</code> + entrada Maven repo (canónico en modo non-CNG, nativos commiteados).",
+        "eas": "<code>eas.json</code>: <code>EXPO_PUBLIC_LOGROCKET_APP_ID</code> en bloques env <code>preview</code> + <code>production</code>.",
+        "easignore": "<code>.easignore</code>, sobrescribe <code>.gitignore</code> para que <code>/android</code> se envíe a EAS (sin él: <code>ENOENT gradlew</code> en la fase FIX_GRADLEW)."
       },
       "insp_title": "Inspector (<code>packages/inspector/</code>)",
-      "insp_body": "Mismos archivos que móvil. Sin Sentry RN aún — <code>bridgeLogRocketToSentry()</code> es un stub no-op a la espera de la integración Sentry inspector."
+      "insp_body": "Mismos archivos que móvil. Sin Sentry RN aún: <code>bridgeLogRocketToSentry()</code> es un stub no-op a la espera de la integración Sentry inspector."
     },
     "secrets": {
-      "intro": "Fuente de verdad: <strong>Google Cloud Secret Manager</strong> (proyecto <code>taxasge-dev</code>). El secreto <code>logrocket-app-id</code> se replica a los secretos de repositorio GitHub y a las variables de entorno EAS, almacenado como <strong>plaintext</strong> deliberadamente — el App ID está bakeado en el bundle del cliente y visible en las solicitudes de red de DevTools de todas formas. La replicación mantiene un punto único de rotación.",
+      "intro": "Fuente de verdad: <strong>Google Cloud Secret Manager</strong> (proyecto <code>taxasge-dev</code>). El secreto <code>logrocket-app-id</code> se replica a los secretos de repositorio GitHub y a las variables de entorno EAS, almacenado como <strong>plaintext</strong> deliberadamente: el App ID está bakeado en el bundle del cliente y visible en las solicitudes de red de DevTools de todas formas. La replicación mantiene un punto único de rotación.",
       "web_diagram": "Flujo del secreto (web)",
       "web_step1": "▼ replicado manualmente una vez",
       "gh_secrets": "Secretos de repositorio GitHub",
@@ -1815,17 +1815,17 @@ window.__I18N__.es =
       "full_topology": "Topología completa de secretos + migración multi-cloud (AWS / Azure / VPS): ver <code>.claude/plans/OBSERVABILITY_STACK.md §2 / §5</code>."
     },
     "flow1": {
-      "title": "Flujo 1 — Un usuario reporta un bug (« La app falló cuando hice clic en enviar »)",
+      "title": "Flujo 1: Un usuario reporta un bug (« La app falló cuando hice clic en enviar »)",
       "s1": "Abrir el panel LogRocket → <strong>Session Replay</strong>.",
-      "s2": "Filtrar por <code>user_id</code> (el valor enviado vía <code>LogRocket.identify()</code> — <strong>no email</strong>, por diseño, ya que el email es PII). Si solo tienes un email, busca el user_id en la UI admin del backend primero.",
+      "s2": "Filtrar por <code>user_id</code> (el valor enviado vía <code>LogRocket.identify()</code>: <strong>no email</strong>, por diseño, ya que el email es PII). Si solo tienes un email, busca el user_id en la UI admin del backend primero.",
       "s3": "Hacer clic en la sesión más reciente en la lista de resultados.",
       "s4": "El vídeo de reproducción muestra el recorrido exacto: clics, scrolls, el formulario que rellenaron, el momento del fallo.",
-      "s5": "El panel derecho refleja una vista DevTools, alineada temporalmente con el vídeo — errores de consola, solicitudes de red, estado redux/zustand.",
+      "s5": "El panel derecho refleja una vista DevTools, alineada temporalmente con el vídeo: errores de consola, solicitudes de red, estado redux/zustand.",
       "s6": "Hacer clic en la solicitud fallida en el panel de red → ver cuerpo de solicitud + respuesta → diagnosticar la causa sin reproducir nunca el bug.",
       "note": "<strong>Por qué no Sentry primero</strong>: Sentry solo se dispara si el bug lanza una excepción real. Los bugs UX (UI bloqueada, navegación errónea, formulario confuso) no dejan rastro en Sentry. LogRocket captura todo eso."
     },
     "flow2": {
-      "title": "Flujo 2 — Un pico de errores en producción",
+      "title": "Flujo 2: Un pico de errores en producción",
       "intro": "Alerta Sentry: « TypeError: Cannot read property 'name' of undefined — 12 ocurrencias en 5 minutos ».",
       "s1": "Sentry <strong>Issues</strong> → hacer clic en la alerta → ver stack trace + frecuencia en el tiempo + qué release la introdujo.",
       "s2": "Abrir una de las sesiones afectadas en LogRocket vía <code>event.extra.logrocketURL</code> (el enlace del bridge).",
@@ -1834,9 +1834,9 @@ window.__I18N__.es =
       "s5": "Rollback de la release backend O escribir un null-check defensivo en frontend."
     },
     "flow3": {
-      "title": "Flujo 3 — Optimizar un drop-off de embudo",
+      "title": "Flujo 3: Optimizar un drop-off de embudo",
       "intro": "« ¿Por qué el 80 % de los usuarios abandonan en el paso 3 del wizard? »",
-      "s1": "Encontrar un evento custom ya cableado vía <code>trackLogRocket()</code> — p. ej. <code>wizard_step_completed</code> con <code>{ step: number }</code>.",
+      "s1": "Encontrar un evento custom ya cableado vía <code>trackLogRocket()</code>: p. ej. <code>wizard_step_completed</code> con <code>{ step: number }</code>.",
       "s2": "LogRocket <strong>Dashboards</strong> → crear un embudo: <code>wizard_step_completed</code> (step:1) → step:2 → step:3 → <code>wizard_submitted</code>.",
       "s3": "El embudo muestra: 100 % → 95 % → 85 % → <strong>15 %</strong>. Caída masiva en el paso 3.",
       "s4": "Filtrar sesiones: las que llegaron a step:3 pero nunca <code>wizard_submitted</code>. Muestrear 10 reproducciones.",
@@ -1856,16 +1856,16 @@ window.__I18N__.es =
       }
     },
     "bridge": {
-      "intro": "Activado el 2026-04-30 una vez <code>@sentry/nextjs</code> fue cableado (lado web). El bridge adjunta la URL de sesión LogRocket a cada evento Sentry para que un Issue en Sentry enlace directamente a su reproducción en un clic — eliminando el coste de cambio de contexto entre las dos herramientas.",
+      "intro": "Activado el 2026-04-30 una vez <code>@sentry/nextjs</code> fue cableado (lado web). El bridge adjunta la URL de sesión LogRocket a cada evento Sentry para que un Issue en Sentry enlace directamente a su reproducción en un clic: eliminando el coste de cambio de contexto entre las dos herramientas.",
       "ordering": "<strong>Por qué este orden</strong>: <code>getSessionURL()</code> se dispara <em>después</em> del primer flush de red (~2-5 s en la sesión). Los eventos Sentry pueden capturarse inmediatamente al cargar la página. Inicializar LogRocket primero y registrar el bridge dentro de su <code>init()</code> significa: cuando el bridge se conecta, Sentry ya está escuchando; el sitio de llamada del bridge vive junto al init LogRocket del que depende; sin dependencia circular.",
       "mobile": "<strong>Bridge móvil</strong>: stub hoy. Se activa el día en que los eventos Sentry RN en móvil/inspector deban llevar una URL de sesión LogRocket. Misma edición de 4 líneas que el web una vez ambos SDKs estén confirmados en vivo."
     },
     "limits": {
       "title": "Límites conocidos (honestos)",
-      "tier": "<strong>Free tier 1K sesiones / mes</strong> — compartido entre web + móvil + inspector. A la escala actual (~20 usuarios staging) margen amplio; el escalado a producción requiere el plan Team.",
-      "sourcemap": "<strong>Subida de sourcemaps no cableada</strong> — los stack traces de LogRocket están minificados. Plan: reutilizar la subida de sourcemaps Sentry CLI (<code>@sentry/cli</code>) en build time. <em>Seguimiento: OBSERVABILITY_STACK.md §8</em>.",
-      "redact": "<strong>Censura por defecto en móvil</strong> — reproducciones informativas solo en pantallas auditadas y envueltas con <code>&lt;LRAllow&gt;</code>. Cadencia de auditoría: por feature lanzada.",
-      "onprem": "<strong>Sin free tier on-prem</strong> — los despliegues air-gapped deben desactivar LogRocket totalmente."
+      "tier": "<strong>Free tier 1K sesiones / mes</strong>: compartido entre web + móvil + inspector. A la escala actual (~20 usuarios staging) margen amplio; el escalado a producción requiere el plan Team.",
+      "sourcemap": "<strong>Subida de sourcemaps no cableada</strong>: los stack traces de LogRocket están minificados. Plan: reutilizar la subida de sourcemaps Sentry CLI (<code>@sentry/cli</code>) en build time. <em>Seguimiento: OBSERVABILITY_STACK.md §8</em>.",
+      "redact": "<strong>Censura por defecto en móvil</strong>: reproducciones informativas solo en pantallas auditadas y envueltas con <code>&lt;LRAllow&gt;</code>. Cadencia de auditoría: por feature lanzada.",
+      "onprem": "<strong>Sin free tier on-prem</strong>: los despliegues air-gapped deben desactivar LogRocket totalmente."
     },
     "traps": {
       "title": "Trampas conocidas",
@@ -1888,27 +1888,27 @@ window.__I18N__.es =
     },
     "roadmap": {
       "title": "Roadmap",
-      "s1": "<strong>Sentry RN en inspector</strong> — activar el cuerpo de <code>bridgeLogRocketToSentry()</code> en el wrapper inspector.",
-      "s2": "<strong>Subida de sourcemaps</strong> — vía reutilización de Sentry CLI en CI para web y móvil.",
-      "s3": "<strong>Cron de auto-rotación</strong> para <code>logrocket-app-id</code> (cadencia baja — público de todas formas).",
-      "s4": "<strong>Plantillas de embudo</strong> — embudos preconstruidos para los 4 recorridos de usuario críticos (signup, pago, wizard, subida de documento) con umbrales de conversión objetivo + alertas."
+      "s1": "<strong>Sentry RN en inspector</strong>: activar el cuerpo de <code>bridgeLogRocketToSentry()</code> en el wrapper inspector.",
+      "s2": "<strong>Subida de sourcemaps</strong>: vía reutilización de Sentry CLI en CI para web y móvil.",
+      "s3": "<strong>Cron de auto-rotación</strong> para <code>logrocket-app-id</code> (cadencia baja: público de todas formas).",
+      "s4": "<strong>Plantillas de embudo</strong>: embudos preconstruidos para los 4 recorridos de usuario críticos (signup, pago, wizard, subida de documento) con umbrales de conversión objetivo + alertas."
     },
     "agent": {
       "title": "Agente reutilizable para otros proyectos",
-      "body": "Destilado en <code>infra/observability/LOGROCKET_OBSERVABILITY_AGENT.md</code> — un agente reproducible de 7 fases invocable vía la slash-command <code>/logrocket-observability</code>. Funciona en cualquier proyecto web (Next.js / Vite / CRA), móvil (Expo / bare RN) o híbrido. Aplica 8 salvaguardas activas (censura PII, gating, política de identificación, topología de secretos, drift de sourcemap, etc.)."
+      "body": "Destilado en <code>infra/observability/LOGROCKET_OBSERVABILITY_AGENT.md</code>: un agente reproducible de 7 fases invocable vía la slash-command <code>/logrocket-observability</code>. Funciona en cualquier proyecto web (Next.js / Vite / CRA), móvil (Expo / bare RN) o híbrido. Aplica 8 salvaguardas activas (censura PII, gating, política de identificación, topología de secretos, drift de sourcemap, etc.)."
     },
     "related": {
       "title": "Documentación relacionada",
-      "stack": "<code>.claude/plans/OBSERVABILITY_STACK.md</code> — referencia completa (~750 líneas): topología de secretos, migración multi-cloud, catálogo de trampas.",
-      "quickstart": "<code>.claude/plans/OBSERVABILITY_QUICKSTART.md</code> — tutorial paso a paso para nuevos contribuidores.",
-      "dashboards": "<code>.claude/plans/OBSERVABILITY_DASHBOARDS_AND_SENTRY_BACKEND.md</code> — doc compañero del lado Sentry (8 dashboards, reglas de alerta).",
-      "grafana": "<a href=\"grafana-dashboards.html\">Paneles Grafana</a> — la capa analítica (KPIs orientados a decisión), complementaria a LogRocket (reproducción forense)."
+      "stack": "<code>.claude/plans/OBSERVABILITY_STACK.md</code>, referencia completa (~750 líneas): topología de secretos, migración multi-cloud, catálogo de trampas.",
+      "quickstart": "<code>.claude/plans/OBSERVABILITY_QUICKSTART.md</code>: tutorial paso a paso para nuevos contribuidores.",
+      "dashboards": "<code>.claude/plans/OBSERVABILITY_DASHBOARDS_AND_SENTRY_BACKEND.md</code>: doc compañero del lado Sentry (8 dashboards, reglas de alerta).",
+      "grafana": "<a href=\"grafana-dashboards.html\">Paneles Grafana</a>: la capa analítica (KPIs orientados a decisión), complementaria a LogRocket (reproducción forense)."
     }
   },
 
   "aio": {
-    "html_title": "Observabilidad IA - Documentación Facil",
-    "title": "Observabilidad IA — seguimiento de coste y latencia Gemini",
+    "html_title": "Observabilidad IA | Documentación Facil",
+    "title": "Observabilidad IA: seguimiento de coste y latencia Gemini",
     "description": "Telemetría por llamada en cada petición Gemini / Vertex AI hecha por el backend Facil. 18 puntos de llamada instrumentados en 16 funcionalidades (RAG chatbot, OCR, clasificación, enriquecimiento, enrutamiento, briefing, etc.). Salidas: 1 panel Grafana con 12 paneles + 3 reglas de alerta + traza persistida en BD (tabla <code>ai_call_metrics</code>, mig 325). Privacy by design: nunca se almacena contenido bruto de prompt, solo hashes SHA-256 truncados.",
     "toc": {
       "why": "1. Por qué & análisis de gap",
@@ -1920,7 +1920,7 @@ window.__I18N__.es =
       "alerts": "7. Alertas (3 reglas + runbooks)",
       "privacy": "8. Privacidad & seguridad",
       "cohabitation": "9. Convivencia con VertexAIManager",
-      "phaseb": "10. Phase B — APM Backend (instrumentación completa)"
+      "phaseb": "10. Phase B: APM Backend (instrumentación completa)"
     },
     "why": {
       "intro": "Antes de este trabajo, el backend hacía <strong>~17 puntos de llamada Gemini distintos</strong> con <strong>cero observabilidad</strong>. No podíamos responder a 4 preguntas operacionales críticas:",
@@ -1936,7 +1936,7 @@ window.__I18N__.es =
       "step3": "model.generate_content()", "step3_sub": "Vertex AI sync vía run_in_executor",
       "fanA": "A. Span OTEL", "fanA_sub": "→ Grafana Tempo (retención 14d)",
       "fanB": "B. asyncio.create_task INSERT", "fanB_sub": "→ ai_call_metrics (BD persistente)",
-      "why_double": "Tempo Free tier tiene retención de 14 días — insuficiente para informes mensuales de coste. La BD es la <strong>fuente de verdad a largo plazo</strong>; Tempo hace drill-down debug. Ambas escrituras son <strong>fire-and-forget</strong> vía <code>asyncio.create_task</code> — nunca bloquean la llamada del usuario."
+      "why_double": "Tempo Free tier tiene retención de 14 días: insuficiente para informes mensuales de coste. La BD es la <strong>fuente de verdad a largo plazo</strong>; Tempo hace drill-down debug. Ambas escrituras son <strong>fire-and-forget</strong> vía <code>asyncio.create_task</code>: nunca bloquean la llamada del usuario."
     },
     "schema": {
       "intro": "Tabla <code>ai_call_metrics</code> (20 columnas, 8 índices, 9 CHECK constraints):",
@@ -1948,7 +1948,7 @@ window.__I18N__.es =
       "row_tokens": "Contadores de uso; total_tokens auto-calculado",
       "row_cost": "Coste FCFA estimado (input × pricing.input + output × pricing.output)",
       "row_status": "ms end-start + enum 6 estados (success / error / rate_limited / timeout / content_blocked / json_parse_error)",
-      "row_hash": "SHA-256 truncado — identificador privacy-safe (sin mapping inverso)",
+      "row_hash": "SHA-256 truncado: identificador privacy-safe (sin mapping inverso)",
       "views": "Dos vistas de agregación alimentan los paneles: <code>v_ai_cost_daily</code> (90 días) y <code>v_ai_cost_hourly</code> (7 días). Ambas grant a <code>looker_readonly</code>."
     },
     "wrapper": {
@@ -1958,7 +1958,7 @@ window.__I18N__.es =
       "row_async": "<code>generate_content_async()</code> async si el SDK lo soporta",
       "row_emb_sync": "<code>model.get_embeddings()</code> sync",
       "row_emb_async": "Embeddings async",
-      "principles": "Principios: (1) <strong>import OTEL soft</strong> — el módulo carga sin opentelemetry-sdk; los spans se vuelven no-op; persist BD continúa. (2) <strong>persist BD nunca bloquea</strong> — <code>asyncio.create_task</code> + try/except. (3) <strong>privacy by construction</strong> — el contenido del prompt nunca se almacena, solo el hash 16-char SHA-256."
+      "principles": "Principios: (1) <strong>import OTEL soft</strong>, el módulo carga sin opentelemetry-sdk; los spans se vuelven no-op; persist BD continúa. (2) <strong>persist BD nunca bloquea</strong>: <code>asyncio.create_task</code> + try/except. (3) <strong>privacy by construction</strong>: el contenido del prompt nunca se almacena, solo el hash 16-char SHA-256."
     },
     "features": {
       "intro": "Cada punto de llamada se etiqueta con una string <code>feature</code> usada para la segmentación coste/latencia en el panel:",
@@ -1972,23 +1972,23 @@ window.__I18N__.es =
       "s3": "<strong>🚨 Errores</strong>: tasa de error 24h, errores por tipo bar chart, success-vs-error por hora (3 paneles)",
       "s4": "<strong>🔝 Top costes</strong>: top features por coste (7d), top prompt_hashes por coste (7d) (2 tablas)",
       "s5": "<strong>🤖 Breakdown modelos</strong> (colapsado): donut share de coste + tabla por-modelo (2 paneles)",
-      "screenshot_caption": "Captura en vivo: 5 llamadas hoy (3 chatbot_rag + 1 embeddings_rag + 1 intent_classification), 22,4K tokens de entrada, 0% tasa de error. El coste muestra «XAF0» porque volumen × pricing redondea por debajo de 1 XAF — ver nota Phase B abajo para corregir el truncamiento de model_name «publishers/google/models/g…»."
+      "screenshot_caption": "Captura en vivo: 5 llamadas hoy (3 chatbot_rag + 1 embeddings_rag + 1 intent_classification), 22,4K tokens de entrada, 0% tasa de error. El coste muestra «XAF0» porque volumen × pricing redondea por debajo de 1 XAF: ver nota Phase B abajo para corregir el truncamiento de model_name «publishers/google/models/g…»."
     },
     "alerts": {
       "col_threshold": "Umbral", "col_severity": "Severidad", "col_for": "Duración",
-      "runbook_cost": "Runbook — Pico de coste",
-      "runbook_error": "Runbook — Pico de tasa de error",
-      "runbook_latency": "Runbook — Degradación p95 latencia",
-      "cost_body": "1. Abrir el panel, drill en «Top features por coste (7d)». 2. Identificar la feature dominante. 3. Revisar «Top prompt hashes por coste (7d)» por prompts costosos duplicados (candidato a caching). 4. Si routing/briefing/enrichment cron es la causa, throttler la frecuencia. 5. Si chatbot_rag explota, sospechar un bot o agente en bucle — revisar audit_logs.",
+      "runbook_cost": "Runbook: Pico de coste",
+      "runbook_error": "Runbook: Pico de tasa de error",
+      "runbook_latency": "Runbook: Degradación p95 latencia",
+      "cost_body": "1. Abrir el panel, drill en «Top features por coste (7d)». 2. Identificar la feature dominante. 3. Revisar «Top prompt hashes por coste (7d)» por prompts costosos duplicados (candidato a caching). 4. Si routing/briefing/enrichment cron es la causa, throttler la frecuencia. 5. Si chatbot_rag explota, sospechar un bot o agente en bucle: revisar audit_logs.",
       "error_body": "1. Abrir «Errors by status type (7d)». 2. <strong>rate_limited</strong> → cuota Vertex AI alcanzada, aumentar via Google Cloud Console. 3. <strong>timeout</strong> → verificar el estado Gemini; considerar asyncio.wait_for más largo. 4. <strong>content_blocked</strong> → filtro SAFETY activado, revisar la plantilla del prompt. 5. <strong>json_parse_error</strong> → regla memoria #21: asegurar <code>response_mime_type=\"application/json\"</code> en GenerationConfig.",
       "latency_body": "1. Revisar el panel «p95 latency por feature». 2. Si <code>ocr</code> pica, sospechar de PDFs grandes. 3. Si <code>chatbot_rag</code> pica, revisar la latencia de búsqueda pgvector. 4. Si todas las features pican juntas, sospechar una degradación regional de Vertex AI."
     },
     "privacy": {
       "no_content": "<strong>Sin contenido bruto de prompt</strong> almacenado. Solo el hash SHA-256 truncado a 16 chars. Sin tabla de mapping inverso. RGPD-safe by design.",
       "token_hash": "<strong>Formato prompt_hash</strong> enforced por CHECK BD <code>chk_aim_prompt_hash_format</code>: <code>^[a-f0-9]{16}$</code>",
-      "user_fk": "<strong>user_id FK ON DELETE SET NULL</strong> — el borrado de un user limpia el enlace sin borrar la fila de auditoría",
-      "token_secret": "<strong>Token OTLP via Secret Manager</strong> (<code>grafana-otlp-token</code>) — CAP token scopeado a <code>traces:write</code>",
-      "iam": "<strong>RLS</strong>: dashboard <code>rls_mode='admin_only'</code> — los no-admins no ven datos de coste ni siquiera vía <code>/api/v1/dashboards/reports-config</code>"
+      "user_fk": "<strong>user_id FK ON DELETE SET NULL</strong>: el borrado de un user limpia el enlace sin borrar la fila de auditoría",
+      "token_secret": "<strong>Token OTLP via Secret Manager</strong> (<code>grafana-otlp-token</code>): CAP token scopeado a <code>traces:write</code>",
+      "iam": "<strong>RLS</strong>: dashboard <code>rls_mode='admin_only'</code>, los no-admins no ven datos de coste ni siquiera vía <code>/api/v1/dashboards/reports-config</code>"
     },
     "cohabitation": {
       "intro": "El singleton existente <code>app/modules/shared/services/vertex_ai_manager.py</code> está INTENCIONALMENTE preservado. Los dos sistemas son complementarios, no redundantes:",
@@ -2002,7 +2002,7 @@ window.__I18N__.es =
       "pattern": "Patrón de llamada: <code>await traced_generate_sync(...)</code> seguido de <code>VertexAIManager().track_usage(response, \"X\")</code> + <code>track_success()</code>. Ambos coexisten; ninguno bloquea al otro."
     },
     "phaseb": {
-      "intro": "La fase A instrumentó solo los 18 puntos de llamada Gemini. La fase B (2026-05-05) extiende la cobertura OTEL a <strong>todo el backend FastAPI</strong> vía auto-instrumentación — cada petición HTTP, cada query <code>asyncpg</code>, cada llamada <code>httpx</code> externa, cada op Redis se convierte en un span. Esto desbloquea la feature <strong>Application Observability</strong> de Grafana Cloud (RED metrics + service map auto-derivados de los spans Tempo).",
+      "intro": "La fase A instrumentó solo los 18 puntos de llamada Gemini. La fase B (2026-05-05) extiende la cobertura OTEL a <strong>todo el backend FastAPI</strong> vía auto-instrumentación: cada petición HTTP, cada query <code>asyncpg</code>, cada llamada <code>httpx</code> externa, cada op Redis se convierte en un span. Esto desbloquea la feature <strong>Application Observability</strong> de Grafana Cloud (RED metrics + service map auto-derivados de los spans Tempo).",
       "what": "Qué se instrumenta",
       "col_layer": "Capa", "col_pkg": "Paquete OTEL", "col_creates": "Spans creados",
       "row_fastapi": "Span padre por petición HTTP (método, path, status, duración). Excluye /healthz, /metrics, /static/* para mantener el volumen razonable.",
@@ -2010,7 +2010,7 @@ window.__I18N__.es =
       "row_httpx": "Span por llamada saliente a Vertex AI / BANGE / Firebase / Grafana API. URL + status + latencia.",
       "row_redis": "Span por op de caché (GET, SET, DEL, etc.). Identifica cold cache o hot keys.",
       "sampling": "Política de sampling: 100% (sin sampling)",
-      "sampling_body": "Decisión usuario 2026-05-05: <strong>sin sampling</strong> — instrumentar todo. Trade-off: visibilidad completa sobre 100+ trazas de agentes concurrentes y debug bundle workflow, a costa de mayor ingesta Tempo (50GB/mes free tier). Si la cuota se satura, bajar a 25% head-sampling sobre HTTP via <code>TraceIdRatioBased</code> en <code>main.py</code>.",
+      "sampling_body": "Decisión usuario 2026-05-05: <strong>sin sampling</strong>, instrumentar todo. Trade-off: visibilidad completa sobre 100+ trazas de agentes concurrentes y debug bundle workflow, a costa de mayor ingesta Tempo (50GB/mes free tier). Si la cuota se satura, bajar a 25% head-sampling sobre HTTP via <code>TraceIdRatioBased</code> en <code>main.py</code>.",
       "activate": "Activar Application Observability en Grafana",
       "activate_body": "Después de que el próximo deploy emita los primeros spans instrumentados (~5 min):",
       "act1": "Abrir <a href=\"https://kouemousah.grafana.net/a/grafana-app-observability-app/landing\" target=\"_blank\" rel=\"noopener\">grafana-app-observability-app/landing</a>",
@@ -2019,24 +2019,24 @@ window.__I18N__.es =
       "act4": "Esperar 5-10 min para que el pipeline de auto-derivación arranque. El service map aparece bajo Observability &gt; Application.",
       "expected": "Service map esperado",
       "benefits": "Beneficios concretos",
-      "b1": "<strong>Debug bundle workflow</strong> — trazar un solo <code>service_request_id</code> a través de web → backend → 5 locks de entidades → BANGE → email → bóveda, end-to-end en un clic",
-      "b2": "<strong>Lock contention BD</strong> — heatmap de queries asyncpg lentas expone deadlocks antes de que los usuarios lo noten",
-      "b3": "<strong>Regresión de despliegue</strong> — p95 latencia por endpoint pre/post deploy; decisión de revert en 30s",
-      "b4": "<strong>Detección de anomalías auto</strong> — el Knowledge Graph Grafana correlaciona pico + deploy + query lenta sin investigación manual",
-      "cap_services": "<strong>Figura 1 — Lista de servicios</strong> (<em>Observability → Application → Services</em>).<br><strong>Qué es:</strong> el catálogo de todos los servicios auto-descubiertos por Grafana a partir de los spans OTEL emitidos por la instrumentación Phase B. Sin registro manual — un servicio aparece en cuanto emite su primer span.<br><strong>Qué se lee aquí:</strong> 3 servicios encontrados — <code>facil-backend</code> (el proceso FastAPI), <code>postgres</code> (cada query asyncpg se convierte en span), <code>redis</code> (cada get/set del cache). Cada fila muestra <em>Duration p95</em> (95% de las requests servidas bajo esta latencia), <em>Errors</em> (% fallidas), y <em>Rate</em> (req/seg).<br><strong>Qué significan los números:</strong> <code>facil-backend</code> p95 = <strong>487,5 ms</strong> = latencia API global en el peor 5%. <code>postgres</code> p95 = <strong>725 ms</strong> a rate 0,12 r/s = pocas queries, algunas lentas (cron MV refresh). <code>redis</code> p95 = <strong>2,35 s</strong> = alto pero en operaciones raras (warmup en boot). 0% errores en todas partes = stack limpio.<br><strong>Cómo usarlo:</strong> punto de entrada de cualquier sesión de debug. Si un usuario reporta lentitud, empezamos aquí, ordenamos por p95, y hacemos drill en el servicio más lento.",
-      "cap_overview": "<strong>Figura 2 — Vista general facil-backend</strong>.<br><strong>Qué es:</strong> la vista RED Method (Rate / Errors / Duration) de un servicio específico, auto-derivada de los spans. El dashboard SRE estándar para cualquier servicio backend.<br><strong>Qué se lee aquí:</strong> <em>Fila superior</em> = las 3 métricas RED sobre la ventana temporal. Sub-panel <em>Operations</em> = desglose por ruta HTTP (aquí <code>GET /health</code> domina porque lo poll el health-check de Cloud Run). Sub-panel <em>Outbound &amp; databases</em> = las dependencias downstream que el servicio llama.<br><strong>Qué significan los números:</strong> p95 = <strong>487,5 ms</strong> en <code>GET /health</code> es inesperado — health-check debería ser 5-10 ms. Causa: en boot, Cloud Run lanza probes durante el cold-start mientras el pool asyncpg se inicializa. Solución: añadir un startup probe distinto del liveness probe. Redis p95 <strong>2,35 s</strong> + Postgres p95 <strong>487 ms</strong> visibles en <em>Outbound</em> = llamadas bloqueantes en el request path; investigar si están en el hot path.<br><strong>Cómo usarlo:</strong> tras la Figura 1, esta es la 2ª pantalla. Las 3 métricas RED dicen <em>de dónde</em> viene la lentitud (ruta o dependencia).",
-      "cap_servicemap": "<strong>Figura 3 — Service map</strong>.<br><strong>Qué es:</strong> el grafo de llamadas del servicio auto-construido desde los spans de los instrumenters (<code>asyncpg</code>, <code>redis</code>, <code>httpx</code>). Cada nodo = un servicio, cada arista = N requests/seg con latencia media.<br><strong>Qué se lee aquí:</strong> <code>facil-backend</code> llama a 2 dependencias — <code>postgres</code> (211,88 ms/req @ 0,92 r/s = el corazón del tráfico de negocio, todos los endpoints leen/escriben BD) y <code>redis</code> (129,76 ms/req @ 0,03 r/s = mucho más raro, sobre todo invalidaciones de cache). <em>¿Por qué no aparecen Vertex AI / Firebase / BANGE?</em> Son llamadas <code>httpx</code> que solo se disparan cuando un usuario lanza un chatbot, firma un documento o paga — frecuencia baja, sin tráfico durante la ventana capturada.<br><strong>Qué significan los números:</strong> 211,88 ms <em>por request Postgres</em> en promedio es alto (target &lt; 50 ms). Corrobora el hallazgo de la Figura 2. <em>r/sec</em> = throughput. <em>Avg / p50 / p95</em> en cada arista = mismo método RED aplicado a la relación entre 2 servicios.<br><strong>Cómo usarlo:</strong> mapear la arquitectura en 5 segundos. Para detectar un edge crítico ausente, comparar con el diagrama de arquitectura producción. Para detectar contención, mirar las aristas más gruesas (rate alto).",
-      "cap_traces": "<strong>Figura 4 — Pestaña Traces</strong> (filtro TraceQL <code>resource.service.name=\"facil-backend\"</code>).<br><strong>Qué es:</strong> la lista de <em>distributed traces</em> recientes (una trace = una request end-to-end atravesando N spans). Una trace = una request HTTP seguida a través de todos los hops internos.<br><strong>Qué se lee aquí:</strong> 20 trazas más recientes en la ventana capturada. Cada fila = <em>Trace ID</em> (clicable), <em>Trace name</em> (el span raíz = la operación que disparó todo), <em>Span count</em> (cuántos hops internos), <em>Duration</em> (total end-to-end). Principalmente queries <code>SELECT</code> (101–906 ms), un <code>INSERT</code> (981 ms), un <code>REFRESH MATERIALIZED VIEW</code> (599 ms — el cron <code>request-telemetry-cleanup</code> refrescando la MV en Phase C.2).<br><strong>Qué significan los números:</strong> <em>Span count</em> &gt; 5 = una request que disparó múltiples BD calls (señal potencial de N+1 query). <em>Duration</em> en el rango alto (981 ms INSERT) suele revelar una instrucción SQL lenta. El REFRESH puntual es normal — cron backend, corre cada 6h.<br><strong>Cómo usarlo:</strong> clic en un trace_id abre la vista flame graph = desglose completo ruta FastAPI → query asyncpg → resultado. Indispensable para diagnosticar bottlenecks complejos (ej: un workflow bundle 5-entidades tomando 4 s — la trace muestra exactamente qué entidad lockeó primero)."
+      "b1": "<strong>Debug bundle workflow</strong>: trazar un solo <code>service_request_id</code> a través de web → backend → 5 locks de entidades → BANGE → email → bóveda, end-to-end en un clic",
+      "b2": "<strong>Lock contention BD</strong>: heatmap de queries asyncpg lentas expone deadlocks antes de que los usuarios lo noten",
+      "b3": "<strong>Regresión de despliegue</strong>: p95 latencia por endpoint pre/post deploy; decisión de revert en 30s",
+      "b4": "<strong>Detección de anomalías auto</strong>: el Knowledge Graph Grafana correlaciona pico + deploy + query lenta sin investigación manual",
+      "cap_services": "<strong>Figura 1: Lista de servicios</strong> (<em>Observability → Application → Services</em>).<br><strong>Qué es:</strong> el catálogo de todos los servicios auto-descubiertos por Grafana a partir de los spans OTEL emitidos por la instrumentación Phase B. Sin registro manual: un servicio aparece en cuanto emite su primer span.<br><strong>Qué se lee aquí:</strong> 3 servicios encontrados, <code>facil-backend</code> (el proceso FastAPI), <code>postgres</code> (cada query asyncpg se convierte en span), <code>redis</code> (cada get/set del cache). Cada fila muestra <em>Duration p95</em> (95% de las requests servidas bajo esta latencia), <em>Errors</em> (% fallidas), y <em>Rate</em> (req/seg).<br><strong>Qué significan los números:</strong> <code>facil-backend</code> p95 = <strong>487,5 ms</strong> = latencia API global en el peor 5%. <code>postgres</code> p95 = <strong>725 ms</strong> a rate 0,12 r/s = pocas queries, algunas lentas (cron MV refresh). <code>redis</code> p95 = <strong>2,35 s</strong> = alto pero en operaciones raras (warmup en boot). 0% errores en todas partes = stack limpio.<br><strong>Cómo usarlo:</strong> punto de entrada de cualquier sesión de debug. Si un usuario reporta lentitud, empezamos aquí, ordenamos por p95, y hacemos drill en el servicio más lento.",
+      "cap_overview": "<strong>Figura 2: Vista general facil-backend</strong>.<br><strong>Qué es:</strong> la vista RED Method (Rate / Errors / Duration) de un servicio específico, auto-derivada de los spans. El dashboard SRE estándar para cualquier servicio backend.<br><strong>Qué se lee aquí:</strong> <em>Fila superior</em> = las 3 métricas RED sobre la ventana temporal. Sub-panel <em>Operations</em> = desglose por ruta HTTP (aquí <code>GET /health</code> domina porque lo poll el health-check de Cloud Run). Sub-panel <em>Outbound &amp; databases</em> = las dependencias downstream que el servicio llama.<br><strong>Qué significan los números:</strong> p95 = <strong>487,5 ms</strong> en <code>GET /health</code> es inesperado, health-check debería ser 5-10 ms. Causa: en boot, Cloud Run lanza probes durante el cold-start mientras el pool asyncpg se inicializa. Solución: añadir un startup probe distinto del liveness probe. Redis p95 <strong>2,35 s</strong> + Postgres p95 <strong>487 ms</strong> visibles en <em>Outbound</em> = llamadas bloqueantes en el request path; investigar si están en el hot path.<br><strong>Cómo usarlo:</strong> tras la Figura 1, esta es la 2ª pantalla. Las 3 métricas RED dicen <em>de dónde</em> viene la lentitud (ruta o dependencia).",
+      "cap_servicemap": "<strong>Figura 3: Service map</strong>.<br><strong>Qué es:</strong> el grafo de llamadas del servicio auto-construido desde los spans de los instrumenters (<code>asyncpg</code>, <code>redis</code>, <code>httpx</code>). Cada nodo = un servicio, cada arista = N requests/seg con latencia media.<br><strong>Qué se lee aquí:</strong> <code>facil-backend</code> llama a 2 dependencias, <code>postgres</code> (211,88 ms/req @ 0,92 r/s = el corazón del tráfico de negocio, todos los endpoints leen/escriben BD) y <code>redis</code> (129,76 ms/req @ 0,03 r/s = mucho más raro, sobre todo invalidaciones de cache). <em>¿Por qué no aparecen Vertex AI / Firebase / BANGE?</em> Son llamadas <code>httpx</code> que solo se disparan cuando un usuario lanza un chatbot, firma un documento o paga: frecuencia baja, sin tráfico durante la ventana capturada.<br><strong>Qué significan los números:</strong> 211,88 ms <em>por request Postgres</em> en promedio es alto (target &lt; 50 ms). Corrobora el hallazgo de la Figura 2. <em>r/sec</em> = throughput. <em>Avg / p50 / p95</em> en cada arista = mismo método RED aplicado a la relación entre 2 servicios.<br><strong>Cómo usarlo:</strong> mapear la arquitectura en 5 segundos. Para detectar un edge crítico ausente, comparar con el diagrama de arquitectura producción. Para detectar contención, mirar las aristas más gruesas (rate alto).",
+      "cap_traces": "<strong>Figura 4: Pestaña Traces</strong> (filtro TraceQL <code>resource.service.name=\"facil-backend\"</code>).<br><strong>Qué es:</strong> la lista de <em>distributed traces</em> recientes (una trace = una request end-to-end atravesando N spans). Una trace = una request HTTP seguida a través de todos los hops internos.<br><strong>Qué se lee aquí:</strong> 20 trazas más recientes en la ventana capturada. Cada fila = <em>Trace ID</em> (clicable), <em>Trace name</em> (el span raíz = la operación que disparó todo), <em>Span count</em> (cuántos hops internos), <em>Duration</em> (total end-to-end). Principalmente queries <code>SELECT</code> (101 a 906 ms), un <code>INSERT</code> (981 ms), un <code>REFRESH MATERIALIZED VIEW</code> (599 ms: el cron <code>request-telemetry-cleanup</code> refrescando la MV en Phase C.2).<br><strong>Qué significan los números:</strong> <em>Span count</em> &gt; 5 = una request que disparó múltiples BD calls (señal potencial de N+1 query). <em>Duration</em> en el rango alto (981 ms INSERT) suele revelar una instrucción SQL lenta. El REFRESH puntual es normal: cron backend, corre cada 6h.<br><strong>Cómo usarlo:</strong> clic en un trace_id abre la vista flame graph = desglose completo ruta FastAPI → query asyncpg → resultado. Indispensable para diagnosticar bottlenecks complejos (ej: un workflow bundle 5-entidades tomando 4 s, la trace muestra exactamente qué entidad lockeó primero)."
     }
   },
 
   "gr": {
-    "html_title": "Paneles Grafana - Documentación Facil",
-    "title": "Paneles Grafana — Ingeniería analítica",
+    "html_title": "Paneles Grafana | Documentación Facil",
+    "title": "Paneles Grafana: Ingeniería analítica",
     "description": "10 paneles Grafana production-grade construidos sobre una arquitectura de datos semántica de 4 capas, que permiten a los responsables de decisión gubernamentales (tesorería, agentes ministeriales, supervisores, inspectores) responder preguntas de negocio en menos de 30 segundos. Esta página documenta el <em>por qué</em>, el <em>cómo</em> y las <em>decisiones</em> impulsadas por cada panel.",
     "toc": {
       "why": "1. Por qué & contexto de negocio",
-      "ae": "2. Ingeniería analítica — la capa semántica",
+      "ae": "2. Ingeniería analítica: la capa semántica",
       "personas": "3. Personas & mapa de decisiones",
       "dashboards": "4. Los 10 paneles",
       "patterns": "5. Patrones de ingeniería",
@@ -2068,8 +2068,8 @@ window.__I18N__.es =
       "config_intro": "El endpoint de importación Grafana llama a la API HTTP de Grafana del lado del servidor; requiere dos variables de entorno en Cloud Run / Secret Manager:",
       "col_var": "Variable", "col_value": "Valor", "col_purpose": "Función",
       "row": {
-        "base": "URL base del workspace — usada para construir la URL del iframe <em>y</em> la llamada API discover. Variable de entorno simple (no sensible).",
-        "token_v": "<strong>Vinculación con Secret Manager</strong>: <code>grafana-sa-token:latest</code> — enlazada vía <code>--set-secrets=</code> en el workflow de despliegue, NO como variable de entorno simple.",
+        "base": "URL base del workspace: usada para construir la URL del iframe <em>y</em> la llamada API discover. Variable de entorno simple (no sensible).",
+        "token_v": "<strong>Vinculación con Secret Manager</strong>: <code>grafana-sa-token:latest</code>, enlazada vía <code>--set-secrets=</code> en el workflow de despliegue, NO como variable de entorno simple.",
         "token_p": "Autentica <code>/api/v1/dashboards/admin/grafana/discover</code> contra <code>/api/search</code> de Grafana. El token nunca aparece en el descriptor del servicio Cloud Run; la rotación = un solo <code>gcloud secrets versions add</code> sin editar el workflow."
       },
       "config_token_hint": "Para crear el token: Grafana &rarr; <em>Administration &rarr; Service Accounts &rarr; Add new</em> &rarr; rol <code>Viewer</code> (o scope más fino <code>dashboards:read</code>) &rarr; <em>Add token</em>. Luego aprovisionar en GCP:",
@@ -2077,8 +2077,8 @@ window.__I18N__.es =
       "api_title": "Endpoints del backend",
       "col_method": "Método", "col_path": "Ruta", "col_perm": "Permiso", "col_desc": "Descripción",
       "api": {
-        "list": "Listado público — el admin ve filas admin_only, los demás no (RLS).",
-        "adm_list": "Listado admin — todas las filas, activas e inactivas.",
+        "list": "Listado público: el admin ve filas admin_only, los demás no (RLS).",
+        "adm_list": "Listado admin: todas las filas, activas e inactivas.",
         "create": "Crear un nuevo panel desde cero (409 si conflicto de slug).",
         "put": "Actualizar provider/UID/estado activo.",
         "patch": "Actualización parcial de metadatos i18n + presentación.",
@@ -2098,7 +2098,7 @@ window.__I18N__.es =
     },
     "why": {
       "problem_title": "El problema",
-      "problem_body": "Antes de esta iniciativa, los responsables de decisión en las 20 entidades gubernamentales de Facil operaban sin una vista analítica unificada. Cada ministerio tenía informes aislados, la conciliación de tesorería se hacía manualmente en hojas de cálculo, el rendimiento de los agentes se evaluaba de forma anecdótica y los inspectores no tenían analítica de campo. La plataforma generaba <strong>3.342+ eventos de auditoría</strong>, procesaba pagos en XAF y asignaba solicitudes de servicio en <strong>5 ciudades</strong> — pero ninguno de estos datos era accionable en tiempo real.",
+      "problem_body": "Antes de esta iniciativa, los responsables de decisión en las 20 entidades gubernamentales de Facil operaban sin una vista analítica unificada. Cada ministerio tenía informes aislados, la conciliación de tesorería se hacía manualmente en hojas de cálculo, el rendimiento de los agentes se evaluaba de forma anecdótica y los inspectores no tenían analítica de campo. La plataforma generaba <strong>3.342+ eventos de auditoría</strong>, procesaba pagos en XAF y asignaba solicitudes de servicio en <strong>5 ciudades</strong>: pero ninguno de estos datos era accionable en tiempo real.",
       "need_title": "La necesidad",
       "need": {
         "treasury": "<strong>Tesorería</strong> necesita seguimiento diario de ingresos por ministerio, entidad, método de pago y sede, con el estado de conciliación visible de un vistazo.",
@@ -2129,23 +2129,23 @@ window.__I18N__.es =
     "ae": {
       "intro": "Nota terminológica: este trabajo es <strong>Ingeniería analítica</strong>, no análisis de datos de negocio. Un Business Data Analyst <em>consume</em> los paneles para encontrar insights; un Analytics Engineer <em>construye la capa semántica</em> que hace esos insights fiables, rápidos y consistentes entre los consumidores (Grafana, Looker, apps custom). El trabajo abajo es lo segundo.",
       "diagram_title": "Arquitectura de datos de 4 capas",
-      "l1": "Capa 1 — Agregaciones", "l1_sub": "Vistas materializadas (cron 15 min)",
-      "l2": "Capa 2 — Vistas enriquecidas", "l2_sub": "v_*_enriched (JOIN entidades + sedes + agentes + clasificadores)",
-      "l3": "Capa 3 — Wrappers automáticos", "l3_sub": "vw_* (sincronizados al arranque para visibilidad Looker JDBC)",
-      "l4": "Capa 4 — Consumidores", "l4_sub": "Grafana Cloud + Looker Studio + futuras herramientas BI",
-      "l1_title": "Capa 1 — Agregaciones (MVs)",
-      "l1_body": "Las vistas materializadas pre-calculan agregaciones pesadas (sum, count, group by) en un cron de 15 minutos. Son la fuente <em>backup</em> e <em>histórica</em>. <strong>Las consultas en vivo sobre vistas enriquecidas son el camino primario</strong> para los paneles que necesitan datos en tiempo real — las MVs se leen solo cuando se necesitan agregaciones históricas (cf. regla de memoria #22).",
-      "l2_title": "Capa 2 — Vistas enriquecidas (el corazón)",
-      "l2_intro": "Esta es la <strong>capa semántica</strong> — el lugar canónico donde vive la lógica de negocio:",
+      "l1": "Capa 1: Agregaciones", "l1_sub": "Vistas materializadas (cron 15 min)",
+      "l2": "Capa 2: Vistas enriquecidas", "l2_sub": "v_*_enriched (JOIN entidades + sedes + agentes + clasificadores)",
+      "l3": "Capa 3: Wrappers automáticos", "l3_sub": "vw_* (sincronizados al arranque para visibilidad Looker JDBC)",
+      "l4": "Capa 4: Consumidores", "l4_sub": "Grafana Cloud + Looker Studio + futuras herramientas BI",
+      "l1_title": "Capa 1: Agregaciones (MVs)",
+      "l1_body": "Las vistas materializadas pre-calculan agregaciones pesadas (sum, count, group by) en un cron de 15 minutos. Son la fuente <em>backup</em> e <em>histórica</em>. <strong>Las consultas en vivo sobre vistas enriquecidas son el camino primario</strong> para los paneles que necesitan datos en tiempo real: las MVs se leen solo cuando se necesitan agregaciones históricas (cf. regla de memoria #22).",
+      "l2_title": "Capa 2: Vistas enriquecidas (el corazón)",
+      "l2_intro": "Esta es la <strong>capa semántica</strong>, el lugar canónico donde vive la lógica de negocio:",
       "l2": {
         "joins": "<strong>JOINs resueltos una vez</strong>: entidades, sedes, agentes, ministerios se unen aquí para que los paneles nunca reinventen el JOIN.",
         "classifiers": "<strong>Clasificadores calculados</strong>: <code>is_oms = workflow_codes ? 'BUNDLE_PAYMENT'</code>, <code>is_supervisor = role_code ILIKE '%supervisor%'</code>, etc.",
         "multi": "<strong>Resolución multi-fuente</strong> (la funcionalidad killer): la sede canónica de un pago se resuelve como una cadena <code>COALESCE</code> de 4 pasos (inspección de campo → solicitud de servicio → agente recolector → agente validador), con una columna de auditoría <code>location_source</code> para que los consumidores puedan confiar en el dato.",
         "granted": "<strong>Concedido a <code>looker_readonly</code></strong>: un rol dedicado de solo lectura sin privilegios de escritura, aislando el acceso BI del acceso aplicativo."
       },
-      "l3_title": "Capa 3 — Wrappers automáticos",
+      "l3_title": "Capa 3: Wrappers automáticos",
       "l3_body": "El driver JDBC de Looker Studio oculta las vistas materializadas (<code>relkind='m'</code>). Para hacer las MVs visibles en el picker sin escribir wrappers manuales, el arranque del backend ejecuta <code>sync_looker_view_wrappers()</code> que crea automáticamente una vista <code>vw_*</code> de <code>relkind='v'</code> sobre cada MV concedida a <code>looker_readonly</code>. Grafana no necesita esta capa (su driver Postgres ve las MVs nativamente), así que los paneles referencian <code>v_*</code> y <code>mv_*</code> directamente.",
-      "l4_title": "Capa 4 — Consumidores (Grafana + Looker)",
+      "l4_title": "Capa 4: Consumidores (Grafana + Looker)",
       "l4_body": "Ambos providers consumen las mismas vistas de la Capa 2. La tabla <code>dashboard_registrations</code> almacena una columna <code>provider</code> (<code>'looker' | 'grafana'</code>) para que cada panel registrado sepa cómo embeberse."
     },
     "personas": {
@@ -2164,7 +2164,7 @@ window.__I18N__.es =
       "intro": "Cada panel abajo documenta: <strong>captura de pantalla</strong>, <strong>KPIs principales</strong> con su fórmula SQL, <strong>filtros</strong>, la <strong>vista fuente</strong> y las <strong>decisiones concretas</strong> que permite. Todos los paneles comparten una etiqueta (<code>facil</code>) y se enlazan entre sí vía el menú desplegable de navegación.",
       "col_kpi": "KPI", "col_formula": "Fórmula (simplificada)", "col_formula_short": "Fórmula", "col_source": "Fuente", "col_decision": "Decisión",
       "overview": {
-        "title": "00 — Overview",
+        "title": "00: Overview",
         "meta": "<strong>UID</strong>: <code>facil-overview</code> · <strong>Audiencia</strong>: Dirección · <strong>Filtros</strong>: solo período",
         "body": "El pulso de la plataforma. 4-7 stat cards arriba (ingresos, empresas activas, agentes en línea, eventos de auditoría), 1-2 timeseries mostrando tendencia, y un menú desplegable de navegación a los otros 9 paneles.",
         "kpi": {
@@ -2175,7 +2175,7 @@ window.__I18N__.es =
         }
       },
       "treasury": {
-        "title": "01 — Recaudación Fiscal",
+        "title": "01: Recaudación Fiscal",
         "meta": "<strong>UID</strong>: <code>facil-treasury</code> · <strong>Audiencia</strong>: Responsable de tesorería · <strong>Filtros</strong>: Ministerio, Entidad, Flujo, Método, <strong>Sede (multi-fuente)</strong>",
         "body": "El panel insignia. Resuelve los ingresos por <strong>sede física</strong> (ciudad) usando la cadena COALESCE de 4 pasos para que un pago recogido por un inspector en Bata se atribuya a Bata, no al agente validador en Malabo. El donut <code>location_source</code> muestra el desglose de la resolución.",
         "kpi": {
@@ -2187,7 +2187,7 @@ window.__I18N__.es =
         }
       },
       "agents": {
-        "title": "02 — Performance Agentes",
+        "title": "02: Performance Agentes",
         "meta": "<strong>UID</strong>: <code>facil-agents</code> · <strong>Audiencia</strong>: Agente + Supervisor ministerial · <strong>Filtros</strong>: toggle OMS, Entidad, Sede, Tipo de agente",
         "body": "El toggle OMS (variable custom) permite a los supervisores comparar los equipos bundle-payment (AYUNTAMIENTO, CAMARA_COMERCIO) vs los equipos ministeriales tradicionales. Drill: ministerio → entidad → sede → agente.",
         "kpi": {
@@ -2198,9 +2198,9 @@ window.__I18N__.es =
         }
       },
       "companies": {
-        "title": "03 — Empresas",
+        "title": "03: Empresas",
         "meta": "<strong>UID</strong>: <code>facil-companies</code> · <strong>Audiencia</strong>: Director de servicios al ciudadano · <strong>Filtros</strong>: Zona, <strong>Ciudad (drill JSONB)</strong>",
-        "body": "El filtro Ciudad usa drill JSONB en <code>mv_company_global_stats.by_city</code> — una columna analítica pre-agregada. Consulta JSONB single-row → múltiples filas expandidas vía <code>jsonb_array_elements()</code>.",
+        "body": "El filtro Ciudad usa drill JSONB en <code>mv_company_global_stats.by_city</code>: una columna analítica pre-agregada. Consulta JSONB single-row → múltiples filas expandidas vía <code>jsonb_array_elements()</code>.",
         "kpi": {
           "regis": "Empresas registradas", "regis_dec": "Penetración de mercado",
           "zone": "Por zona (12 zonas)", "zone_dec": "Outreach regional",
@@ -2209,7 +2209,7 @@ window.__I18N__.es =
         }
       },
       "oms": {
-        "title": "04 — OMS Modules",
+        "title": "04: OMS Modules",
         "meta": "<strong>UID</strong>: <code>facil-oms</code> · <strong>Audiencia</strong>: Supervisor OMS · <strong>Filtros</strong>: Ministerio, Fee_type, Zona, Sede",
         "body": "OMS = One-Stop-Shop. Sigue el despliegue del flujo bundle-payment: una entidad es OMS si su array JSONB <code>workflow_codes</code> contiene <code>'BUNDLE_PAYMENT'</code>. Este clasificador es <strong>gestionado por admin vía UI</strong> (sin redespliegue de código) y consumido vía el operador JSONB <code>?</code>.",
         "kpi": {
@@ -2220,9 +2220,9 @@ window.__I18N__.es =
         }
       },
       "payments": {
-        "title": "05 — Payments Operations",
+        "title": "05: Payments Operations",
         "meta": "<strong>UID</strong>: <code>facil-payments</code> · <strong>Audiencia</strong>: Operaciones de tesorería · <strong>Filtros</strong>: Estado, Entidad, Sede",
-        "note": "Captura no tomada en el momento de la redacción — estructura de datos idéntica a <code>v_treasury_payments_by_site</code>; visual idéntico al panel 01 con énfasis en el estado operativo.",
+        "note": "Captura no tomada en el momento de la redacción: estructura de datos idéntica a <code>v_treasury_payments_by_site</code>; visual idéntico al panel 01 con énfasis en el estado operativo.",
         "kpi": {
           "pending": "Validación pendiente", "pending_dec": "Alerta de backlog",
           "gap": "Brecha de conciliación", "gap_dec": "Seguimiento de auditoría",
@@ -2230,7 +2230,7 @@ window.__I18N__.es =
         }
       },
       "sr": {
-        "title": "06 — Service Requests",
+        "title": "06: Service Requests",
         "meta": "<strong>UID</strong>: <code>facil-service-requests</code> · <strong>Audiencia</strong>: Agente ministerial · <strong>Filtros</strong>: Flujo, Entidad, Sede",
         "body": "Solicitudes de servicio activas con <strong>buckets de edad</strong> (0-24h, 24-72h, 3-7d, 7d+) para seguimiento SLA. El desglose de estado muestra la etapa cuello de botella del flujo.",
         "kpi": {
@@ -2240,34 +2240,34 @@ window.__I18N__.es =
         }
       },
       "ua": {
-        "title": "07 — User Activity (Auditoría)",
+        "title": "07: User Activity (Auditoría)",
         "meta": "<strong>UID</strong>: <code>facil-user-activity</code> · <strong>Audiencia</strong>: Seguridad & Dirección · <strong>Filtros</strong>: Canal, Rol, Categoría de acción",
         "body": "Construido sobre <code>v_user_activity_audit</code> que canonicaliza 3.342+ eventos de audit_logs con detección de canal (móvil/web/inspector) vía regex de user-agent y mapeo de action_category."
       },
       "channel": {
-        "title": "08 — Móvil vs Web vs Inspector",
+        "title": "08: Móvil vs Web vs Inspector",
         "meta": "<strong>UID</strong>: <code>facil-channel</code> · <strong>Audiencia</strong>: Dirección & Producto · <strong>Filtros</strong>: Flujo, Entidad",
         "body": "Sigue la adopción de la app móvil ciudadano y la app inspector vs el acceso web tradicional. Clave para la estrategia de producto: dónde invertir el esfuerzo UX."
       },
       "insp": {
-        "title": "09 — Inspecciones (campo)",
+        "title": "09: Inspecciones (campo)",
         "meta": "<strong>UID</strong>: <code>facil-inspections</code> · <strong>Audiencia</strong>: Inspector jefe · <strong>Filtros</strong>: Entidad, Ciudad, Resultado",
         "body": "Actualmente muestra « No data » en la mayoría de tarjetas porque <code>field_inspections</code> está vacía en producción hasta que la app móvil inspector capture sus primeros informes. El esquema está listo, todos los KPIs y filtros están cableados, y <code>noValue: \"0\"</code> garantiza que no haya errores parásitos."
       }
     },
     "patterns": {
-      "A_title": "Patrón A — Resolución multi-fuente (COALESCE de 4 pasos)",
-      "A_body": "Cuando una dimensión puede derivarse de múltiples fuentes con prioridad, nunca elegir una arbitrariamente — fallback en orden de prioridad con pista de auditoría. Este patrón resolvió el problema « todos los agentes en Malabo » donde los ingresos de inspecciones de campo en Bata se atribuían erróneamente a la sede del agente validador.",
-      "B_title": "Patrón B — Clasificador JSONB (gestionado por admin, sin redespliegue)",
+      "A_title": "Patrón A: Resolución multi-fuente (COALESCE de 4 pasos)",
+      "A_body": "Cuando una dimensión puede derivarse de múltiples fuentes con prioridad, nunca elegir una arbitrariamente: fallback en orden de prioridad con pista de auditoría. Este patrón resolvió el problema « todos los agentes en Malabo » donde los ingresos de inspecciones de campo en Bata se atribuían erróneamente a la sede del agente validador.",
+      "B_title": "Patrón B: Clasificador JSONB (gestionado por admin, sin redespliegue)",
       "B_body": "El clasificador OMS (<code>workflow_codes ? 'BUNDLE_PAYMENT'</code>) vive en la tabla <code>entities</code> como un array JSONB. Los admins toggle el estado OMS desde la UI; los paneles recalculan instantáneamente. Sin cambio de código, sin migración. Fuente única de verdad.",
-      "C_title": "Patrón C — Variables de plantilla encadenadas",
-      "C_body": "Los filtros se encadenan vía <code>refresh: 1</code> en cada variable: ministerio → entidad → sede las consultas de población dependen de la selección upstream. La <strong>consulta de población</strong> para el filtro Sede debe ser el catálogo (<code>v_entity_locations_browse</code>), no la tabla de hechos — de lo contrario las sedes sin datos se vuelven invisibles.",
-      "D_title": "Patrón D — Primitivas Grafana engine-agnostic",
+      "C_title": "Patrón C: Variables de plantilla encadenadas",
+      "C_body": "Los filtros se encadenan vía <code>refresh: 1</code> en cada variable: ministerio → entidad → sede las consultas de población dependen de la selección upstream. La <strong>consulta de población</strong> para el filtro Sede debe ser el catálogo (<code>v_entity_locations_browse</code>), no la tabla de hechos: de lo contrario las sedes sin datos se vuelven invisibles.",
+      "D_title": "Patrón D: Primitivas Grafana engine-agnostic",
       "D_body": "Tres primitivas del lado Grafana aparecen en los 10 paneles y funcionarían en MySQL / BigQuery / Snowflake / SQL Server sin cambios (verificado en nuestro <code>GRAFANA_DASHBOARDS_AGENT.md</code> v1.1 reutilizable):",
       "D": {
-        "sqlstring": "<code>${var:sqlstring}</code> — la <em>única</em> forma de manejar multi-select « All ». Nunca <code>'$var' = 'All' OR ...</code>.",
-        "currency": "<code>\"unit\": \"currency:XAF\"</code> — el prefijo <code>currency:</code> dispara la visualización ISO. Sin él, obtienes un literal « currencyXAF ».",
-        "novalue": "<code>\"noValue\": \"0\"</code> — en paneles stat, NULL se vuelve « No data ». Esto fuerza un 0 limpio."
+        "sqlstring": "<code>${var:sqlstring}</code>: la <em>única</em> forma de manejar multi-select « All ». Nunca <code>'$var' = 'All' OR ...</code>.",
+        "currency": "<code>\"unit\": \"currency:XAF\"</code>: el prefijo <code>currency:</code> dispara la visualización ISO. Sin él, obtienes un literal « currencyXAF ».",
+        "novalue": "<code>\"noValue\": \"0\"</code>: en paneles stat, NULL se vuelve « No data ». Esto fuerza un 0 limpio."
       }
     },
     "stack": {
@@ -2283,15 +2283,15 @@ window.__I18N__.es =
         "token": "Rotación de token", "token_val": "Expiración de 7 días en la cuenta de servicio <code>facil-deployer</code>"
       },
       "agent_title": "Agente reutilizable",
-      "agent_body": "El trabajo se destiló en <code>infra/grafana/GRAFANA_DASHBOARDS_AGENT.md</code> — un agente reproducible de 8 fases invocable vía la slash-command <code>/grafana-dashboards</code>. La v1.1 añadió un adapter multi-engine (Postgres / MySQL / BigQuery / Snowflake / SQL Server) para que el mismo agente funcione en cualquier proyecto. 10 salvaguardas activas neutralizan las debilidades conocidas (trampa del pooler IPv4, formato de moneda, variables de plantilla, fuga de token, rollback faltante, etc.)."
+      "agent_body": "El trabajo se destiló en <code>infra/grafana/GRAFANA_DASHBOARDS_AGENT.md</code>: un agente reproducible de 8 fases invocable vía la slash-command <code>/grafana-dashboards</code>. La v1.1 añadió un adapter multi-engine (Postgres / MySQL / BigQuery / Snowflake / SQL Server) para que el mismo agente funcione en cualquier proyecto. 10 salvaguardas activas neutralizan las debilidades conocidas (trampa del pooler IPv4, formato de moneda, variables de plantilla, fuga de token, rollback faltante, etc.)."
     },
     "limits": {
       "title": "Límites conocidos (honestos)",
-      "rls": "<strong>Sin seguridad a nivel de fila (RLS) en Grafana</strong> — cualquiera con la URL embed puede ver el panel. Mitigación: gate de permiso en la capa wrapper aplicativo (<code>dashboards.view_business</code>). Para RLS real, conector comunitario OAUTH2 planificado (Fase B.2).",
-      "seed": "<strong>Los datos seed tienen todos los agentes en Malabo</strong> — la distribución por sede depende de los perfiles de agentes en producción poblando <code>entity_location_id</code>.",
-      "empty": "<strong>Panel Inspecciones vacío</strong> — legítimamente, hasta que la app móvil inspector capture informes de campo.",
-      "token": "<strong>Rotación de token</strong> — manual cada 7 días. Automatizar vía Cloud Scheduler + API service account.",
-      "screenshot": "<strong>Captura 05 Payments faltante</strong> al momento de redactar este doc — el panel está en vivo; captura pendiente."
+      "rls": "<strong>Sin seguridad a nivel de fila (RLS) en Grafana</strong>: cualquiera con la URL embed puede ver el panel. Mitigación: gate de permiso en la capa wrapper aplicativo (<code>dashboards.view_business</code>). Para RLS real, conector comunitario OAUTH2 planificado (Fase B.2).",
+      "seed": "<strong>Los datos seed tienen todos los agentes en Malabo</strong>: la distribución por sede depende de los perfiles de agentes en producción poblando <code>entity_location_id</code>.",
+      "empty": "<strong>Panel Inspecciones vacío</strong>: legítimamente, hasta que la app móvil inspector capture informes de campo.",
+      "token": "<strong>Rotación de token</strong>: manual cada 7 días. Automatizar vía Cloud Scheduler + API service account.",
+      "screenshot": "<strong>Captura 05 Payments faltante</strong> al momento de redactar este doc: el panel está en vivo; captura pendiente."
     },
     "lineage": {
       "title": "Linaje de datos (audit-ready)",
@@ -2306,10 +2306,10 @@ window.__I18N__.es =
     },
     "related": {
       "title": "Documentación relacionada",
-      "arch": "<a href=\"architecture.html\">Arquitectura del sistema</a> — visión general backend / capa de datos",
-      "db": "<a href=\"database.html\">Esquema de base de datos</a> — referencia completa de tablas (145 tablas)",
-      "readme": "<code>infra/grafana/README.md</code> — referencia provisioning + script de push",
-      "agent": "<code>infra/grafana/GRAFANA_DASHBOARDS_AGENT.md</code> — agente reutilizable de 8 fases"
+      "arch": "<a href=\"architecture.html\">Arquitectura del sistema</a>: visión general backend / capa de datos",
+      "db": "<a href=\"database.html\">Esquema de base de datos</a>: referencia completa de tablas (145 tablas)",
+      "readme": "<code>infra/grafana/README.md</code>: referencia provisioning + script de push",
+      "agent": "<code>infra/grafana/GRAFANA_DASHBOARDS_AGENT.md</code>: agente reutilizable de 8 fases"
     }
   }
 }

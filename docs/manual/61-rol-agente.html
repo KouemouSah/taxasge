@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Rol Agente público en Facil — concepto común a todos los agentes (CNEDOGE, DGT, Ayuntamiento, Cámara, Tesoro, OMS, Extranjería). Workflow lock_for_review, estados, acciones, escalación supervisor.">
-  <title>Rol Agente — Manual Facil</title>
+  <meta name="description" content="Rol Agente público en Facil: concepto común a todos los agentes (CNEDOGE, DGT, Ayuntamiento, Cámara, Tesoro, OMS, Extranjería). Workflow lock_for_review, estados, acciones, escalación supervisor.">
+  <title>Rol Agente | Manual Facil</title>
   <link rel="icon" type="image/png" href="_assets/icons/icon_facil.png">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -143,7 +143,7 @@
 
       <div class="content-body">
         <h1 class="page-title" data-i18n="page61.title">Rol Agente: concepto común a todos los agentes públicos</h1>
-        <p class="page-description" data-i18n="page61.description">Los agentes públicos son los funcionarios autorizados que tratan las solicitudes de los ciudadanos y empresas en Facil. Aunque cada entidad (CNEDOGE, DGT, Ayuntamiento, Cámara, Tesoro Público, OMS — Obligation Management System, Extranjería) tiene su workflow específico, todos comparten un mismo modelo de trabajo: una cola de tareas, un mecanismo de bloqueo pesimista (lock_for_review) que evita que dos agentes traten la misma solicitud, y un conjunto fijo de acciones (validar, rechazar, pedir documentos, escalar). Esta página describe ese tronco común. Las pantallas y los detalles propios de cada entidad están en las páginas 62 a 67.</p>
+        <p class="page-description" data-i18n="page61.description">Los agentes públicos son los funcionarios autorizados que tratan las solicitudes de los ciudadanos y empresas en Facil. Aunque cada entidad (CNEDOGE, DGT, Ayuntamiento, Cámara, Tesoro Público, OMS, Obligation Management System, Extranjería) tiene su workflow específico, todos comparten un mismo modelo de trabajo: una cola de tareas, un mecanismo de bloqueo pesimista (lock_for_review) que evita que dos agentes traten la misma solicitud, y un conjunto fijo de acciones (validar, rechazar, pedir documentos, escalar). Esta página describe ese tronco común. Las pantallas y los detalles propios de cada entidad están en las páginas 62 a 67.</p>
 
         <section>
           <h2 data-i18n="page61.s1.title">1. Las 7 entidades de tratamiento</h2>
@@ -185,7 +185,7 @@
                   <td><a href="65-agente-tesoro.html" data-i18n="page61.s1.t.r4.c4">Página 65</a></td>
                 </tr>
                 <tr>
-                  <td data-i18n="page61.s1.t.r5.c1">OMS — Obligation Management System</td>
+                  <td data-i18n="page61.s1.t.r5.c1">OMS: Obligation Management System</td>
                   <td><span class="badge badge-yellow">OMS</span></td>
                   <td data-i18n="page61.s1.t.r5.c3">Procesamiento post-pago de obligaciones bundle (licencias comerciales): distribución de obligaciones tesoro/municipal/chamber en Modo A (per-line por ministerio) o Modo B (consolidado polivalente)</td>
                   <td><a href="66-agente-min-oms.html" data-i18n="page61.s1.t.r5.c4">Página 66</a></td>
@@ -197,7 +197,7 @@
                   <td><a href="67-agente-extranjeria.html" data-i18n="page61.s1.t.r6.c4">Página 67</a></td>
                 </tr>
                 <tr>
-                  <td data-i18n="page61.s1.t.r7.c1">DGI — Dirección General de Impuestos</td>
+                  <td data-i18n="page61.s1.t.r7.c1">DGI: Dirección General de Impuestos</td>
                   <td><span class="badge badge-blue">DGI</span></td>
                   <td data-i18n="page61.s1.t.r7.c3">Declaraciones fiscales (IVA, IRPF, IS, retenciones)</td>
                   <td data-i18n="page61.s1.t.r7.c4">Cubierto en agentes Tesoro + supervisores DGI</td>
@@ -212,9 +212,9 @@
           <p data-i18n="page61.s2.body">El primer pantalla de cualquier agente es su cola de trabajo: la lista de solicitudes asignadas a su entidad, ordenadas por una prioridad calculada automáticamente. La fórmula combina tres factores:</p>
 
           <ul>
-            <li data-i18n-html="page61.s2.l1"><strong>SLA restante</strong> — cuánto tiempo queda antes de que la solicitud incumpla el plazo legal. Cuanto menos tiempo, mayor prioridad.</li>
-            <li data-i18n-html="page61.s2.l2"><strong>Importe</strong> — los pagos elevados (más de 1 millón XAF) suben en la cola para reducir el riesgo financiero.</li>
-            <li data-i18n-html="page61.s2.l3"><strong>Complejidad</strong> — las solicitudes con muchas piezas justificativas o flagged por la IA (anomalías documentales, mismatch nombre, etc.) tienen un score más alto.</li>
+            <li data-i18n-html="page61.s2.l1"><strong>SLA restante</strong>: cuánto tiempo queda antes de que la solicitud incumpla el plazo legal. Cuanto menos tiempo, mayor prioridad.</li>
+            <li data-i18n-html="page61.s2.l2"><strong>Importe</strong>: los pagos elevados (más de 1 millón XAF) suben en la cola para reducir el riesgo financiero.</li>
+            <li data-i18n-html="page61.s2.l3"><strong>Complejidad</strong>: las solicitudes con muchas piezas justificativas o flagged por la IA (anomalías documentales, mismatch nombre, etc.) tienen un score más alto.</li>
           </ul>
 
           <p data-i18n-html="page61.s2.body2">El agente no puede saltar manualmente una entrada de la cola; debe tratar las solicitudes en el orden propuesto. Si una solicitud necesita un especialista (por ejemplo un caso médico complejo en OMS), la opción <em>«asignar a un colega»</em> permite transferirla con un mensaje justificativo (ver sección 4).</p>
@@ -305,7 +305,7 @@
 
         <section>
           <h2 data-i18n="page61.s5.title">5. Audit log: cada acción es trazada</h2>
-          <p data-i18n-html="page61.s5.body">Toda acción del agente queda registrada en un log de auditoría con: <em>quién</em> (email del agente), <em>cuándo</em> (timestamp UTC), <em>qué</em> (acción), <em>antes/después</em> (estado anterior y nuevo), <em>motivo</em> (campo obligatorio en rechazo y escalación), <em>IP + user-agent</em>. Este log está visible para el supervisor de la entidad y para el administrador. Se conserva 7 años (obligación legal de archivo administrativo). El ciudadano puede solicitar una copia del log de su solicitud en virtud del derecho de acceso (página 58 — Legal).</p>
+          <p data-i18n-html="page61.s5.body">Toda acción del agente queda registrada en un log de auditoría con: <em>quién</em> (email del agente), <em>cuándo</em> (timestamp UTC), <em>qué</em> (acción), <em>antes/después</em> (estado anterior y nuevo), <em>motivo</em> (campo obligatorio en rechazo y escalación), <em>IP + user-agent</em>. Este log está visible para el supervisor de la entidad y para el administrador. Se conserva 7 años (obligación legal de archivo administrativo). El ciudadano puede solicitar una copia del log de su solicitud en virtud del derecho de acceso (página 58: Legal).</p>
         </section>
 
         <section>
@@ -322,21 +322,21 @@
                 </tr>
               </thead>
               <tbody>
-                <tr><td><code>submitted</code></td><td data-i18n="page61.s6.t.r1.c2">Solicitud depositada por el ciudadano</td><td>—</td></tr>
-                <tr><td><code>auto_processing</code></td><td data-i18n="page61.s6.t.r2.c2">El sistema verifica datos automáticamente</td><td>—</td></tr>
-                <tr><td><code>auto_approved</code></td><td data-i18n="page61.s6.t.r3.c2">Validación 100% automática (caso simple)</td><td>—</td></tr>
+                <tr><td><code>submitted</code></td><td data-i18n="page61.s6.t.r1.c2">Solicitud depositada por el ciudadano</td><td>N/A</td></tr>
+                <tr><td><code>auto_processing</code></td><td data-i18n="page61.s6.t.r2.c2">El sistema verifica datos automáticamente</td><td>N/A</td></tr>
+                <tr><td><code>auto_approved</code></td><td data-i18n="page61.s6.t.r3.c2">Validación 100% automática (caso simple)</td><td>N/A</td></tr>
                 <tr><td><code>pending_agent_review</code></td><td data-i18n="page61.s6.t.r4.c2">En cola del agente</td><td>★</td></tr>
                 <tr><td><code>locked_by_agent</code></td><td data-i18n="page61.s6.t.r5.c2">Bloqueada por un agente para tratamiento</td><td>★</td></tr>
                 <tr><td><code>requires_documents</code></td><td data-i18n="page61.s6.t.r6.c2">Esperando docs adicionales del ciudadano</td><td>★ (espera)</td></tr>
                 <tr><td><code>docs_resubmitted</code></td><td data-i18n="page61.s6.t.r7.c2">El ciudadano ha enviado los nuevos docs</td><td>★ (revaluar)</td></tr>
                 <tr><td><code>approved_by_agent</code></td><td data-i18n="page61.s6.t.r8.c2">Validada por el agente, decisión final</td><td>★</td></tr>
                 <tr><td><code>rejected_by_agent</code></td><td data-i18n="page61.s6.t.r9.c2">Rechazada por el agente</td><td>★</td></tr>
-                <tr><td><code>escalated_supervisor</code></td><td data-i18n="page61.s6.t.r10.c2">Escalada al supervisor de la entidad</td><td>—</td></tr>
-                <tr><td><code>supervisor_reviewing</code></td><td data-i18n="page61.s6.t.r11.c2">Bloqueada por el supervisor</td><td>—</td></tr>
-                <tr><td><code>completed</code></td><td data-i18n="page61.s6.t.r12.c2">Documento oficial generado y entregado</td><td>—</td></tr>
-                <tr><td><code>cancelled_by_user</code></td><td data-i18n="page61.s6.t.r13.c2">Cancelada por el ciudadano</td><td>—</td></tr>
+                <tr><td><code>escalated_supervisor</code></td><td data-i18n="page61.s6.t.r10.c2">Escalada al supervisor de la entidad</td><td>N/A</td></tr>
+                <tr><td><code>supervisor_reviewing</code></td><td data-i18n="page61.s6.t.r11.c2">Bloqueada por el supervisor</td><td>N/A</td></tr>
+                <tr><td><code>completed</code></td><td data-i18n="page61.s6.t.r12.c2">Documento oficial generado y entregado</td><td>N/A</td></tr>
+                <tr><td><code>cancelled_by_user</code></td><td data-i18n="page61.s6.t.r13.c2">Cancelada por el ciudadano</td><td>N/A</td></tr>
                 <tr><td><code>cancelled_by_agent</code></td><td data-i18n="page61.s6.t.r14.c2">Cancelada por el agente (caso administrativo)</td><td>★</td></tr>
-                <tr><td><code>expired</code></td><td data-i18n="page61.s6.t.r15.c2">Plazo de aporte de documentos vencido</td><td>—</td></tr>
+                <tr><td><code>expired</code></td><td data-i18n="page61.s6.t.r15.c2">Plazo de aporte de documentos vencido</td><td>N/A</td></tr>
               </tbody>
             </table>
           </div>

@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Facil Grafana Dashboards — Analytics Engineering for government decision-making">
+  <meta name="description" content="Facil Grafana Dashboards: Analytics Engineering for government decision-making">
   <meta name="author" content="Facil Engineering Team">
-  <title>Grafana Dashboards - Facil Documentation</title>
+  <title>Grafana Dashboards | Facil Documentation</title>
   <link rel="icon" type="image/png" href="../assets/icon_facil.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -166,21 +166,21 @@
         <div class="diagram">
           <div class="diagram-title" data-i18n="gr.ae.diagram_title">4-Layer Data Architecture</div>
           <div class="diagram-row">
-            <div class="diagram-box primary"><span data-i18n="gr.ae.l1">Layer 1 — Aggregations</span><span class="diagram-box-subtitle" data-i18n="gr.ae.l1_sub">Materialized Views (cron 15 min)</span></div>
+            <div class="diagram-box primary"><span data-i18n="gr.ae.l1">Layer 1: Aggregations</span><span class="diagram-box-subtitle" data-i18n="gr.ae.l1_sub">Materialized Views (cron 15 min)</span></div>
           </div>
           <div class="diagram-connector">mv_treasury_daily_kpis · mv_company_global_stats · mv_obligation_stats_by_ministry · mv_agent_daily_workload</div>
           <div class="diagram-arrow">&#9660;</div>
           <div class="diagram-row">
-            <div class="diagram-box green filled"><span data-i18n="gr.ae.l2">Layer 2 — Enriched Views</span><span class="diagram-box-subtitle" data-i18n="gr.ae.l2_sub">v_*_enriched (JOIN entities + locations + agents + classifiers)</span></div>
+            <div class="diagram-box green filled"><span data-i18n="gr.ae.l2">Layer 2: Enriched Views</span><span class="diagram-box-subtitle" data-i18n="gr.ae.l2_sub">v_*_enriched (JOIN entities + locations + agents + classifiers)</span></div>
           </div>
           <div class="diagram-connector">v_agent_workload_enriched · v_treasury_payments_by_site · v_field_inspections_enriched · v_user_activity_audit · …</div>
           <div class="diagram-arrow">&#9660;</div>
           <div class="diagram-row">
-            <div class="diagram-box yellow"><span data-i18n="gr.ae.l3">Layer 3 — Auto-Wrappers</span><span class="diagram-box-subtitle" data-i18n="gr.ae.l3_sub">vw_* (boot-synced for Looker JDBC visibility)</span></div>
+            <div class="diagram-box yellow"><span data-i18n="gr.ae.l3">Layer 3: Auto-Wrappers</span><span class="diagram-box-subtitle" data-i18n="gr.ae.l3_sub">vw_* (boot-synced for Looker JDBC visibility)</span></div>
           </div>
           <div class="diagram-arrow">&#9660;</div>
           <div class="diagram-row">
-            <div class="diagram-box" style="border-color:var(--ge-blue);background:var(--ge-blue);color:#fff;"><span data-i18n="gr.ae.l4">Layer 4 — Consumers</span><span class="diagram-box-subtitle" data-i18n="gr.ae.l4_sub">Grafana Cloud + Looker Studio + Future BI tools</span></div>
+            <div class="diagram-box" style="border-color:var(--ge-blue);background:var(--ge-blue);color:#fff;"><span data-i18n="gr.ae.l4">Layer 4: Consumers</span><span class="diagram-box-subtitle" data-i18n="gr.ae.l4_sub">Grafana Cloud + Looker Studio + Future BI tools</span></div>
           </div>
         </div>
 

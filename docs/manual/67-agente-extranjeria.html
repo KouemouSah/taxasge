@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Agente Extranjería — workflows reales ResidenciaWorkflow (2 fases: dossier + stamps, luego nota de ingreso + cita CNEDOGE) y TramitesVisadoWorkflow (4 sub_types: Prórroga, Alternativo, Permanencia, Salida Vencido), basados en Orden Ministerial 01/2021 Art. 3 Sección A y B.">
-  <title>Agente Extranjería — Manual Facil</title>
+  <meta name="description" content="Agente Extranjería, workflows reales ResidenciaWorkflow (2 fases: dossier + stamps, luego nota de ingreso + cita CNEDOGE) y TramitesVisadoWorkflow (4 sub_types: Prórroga, Alternativo, Permanencia, Salida Vencido), basados en Orden Ministerial 01/2021 Art. 3 Sección A y B.">
+  <title>Agente Extranjería | Manual Facil</title>
   <link rel="icon" type="image/png" href="_assets/icons/icon_facil.png">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -232,7 +232,7 @@
 
         <section>
           <h2 data-i18n="page67.s3.title">3. Reglas CEMAC + validaciones del workflow</h2>
-          <p data-i18n-html="page67.s3.intro">La constante <code>CEMAC_COUNTRY_CODES</code> contiene 6 países : Camerún (CMR), República Centroafricana (CAF), Congo Brazzaville (COG), Gabón (GAB), Guinea Ecuatorial (GNQ — excluido por <code>nacionalidad_extranjero</code>) y Chad (TCD). Sus nacionales <strong>no necesitan visado</strong> pero su entrada debe ser inferior a 90 días. Los no-CEMAC <strong>deben aportar un visado válido</strong> (<code>VISADO_GQ_V1</code>) para EXPEDICION.</p>
+          <p data-i18n-html="page67.s3.intro">La constante <code>CEMAC_COUNTRY_CODES</code> contiene 6 países : Camerún (CMR), República Centroafricana (CAF), Congo Brazzaville (COG), Gabón (GAB), Guinea Ecuatorial (GNQ, excluido por <code>nacionalidad_extranjero</code>) y Chad (TCD). Sus nacionales <strong>no necesitan visado</strong> pero su entrada debe ser inferior a 90 días. Los no-CEMAC <strong>deben aportar un visado válido</strong> (<code>VISADO_GQ_V1</code>) para EXPEDICION.</p>
           <div class="callout callout-info">
             <h3 class="callout-title" data-i18n="page67.s3.info.title">11 validaciones reales</h3>
             <p data-i18n-html="page67.s3.info.body"><code>entrada_legal_fecha</code>, <code>cemac_90_dias</code>, <code>visado_requerido</code> (no-CEMAC), <code>nacionalidad_extranjero</code>, <code>residencia_renovable</code>, <code>nombres_coherentes</code> (Levenshtein), <code>solvencia_resultado</code>, <code>buena_conducta_resultado</code>, <code>antecedentes_resultado</code> (error si POSITIVO), <code>nota_amount_coherent</code> (Fase 2), <code>nota_expired</code>.</p>

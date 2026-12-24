@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Configure la seguridad de su cuenta Facil: contraseña, 2FA, biometría móvil, sesiones activas, app lock, exportación RGPD.">
-  <title>Seguridad — Manual Facil</title>
+  <title>Seguridad | Manual Facil</title>
   <link rel="icon" type="image/png" href="_assets/icons/icon_facil.png">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -162,7 +162,7 @@
             <li><a href="#contrasena" data-i18n="page16.toc.s1">1. Cambiar la contraseña</a></li>
             <li><a href="#2fa" data-i18n="page16.toc.s2">2. Autenticación 2FA</a></li>
             <li><a href="#biometria" data-i18n="page16.toc.s3">3. Biometría (solo móvil)</a></li>
-            <li><a href="#applock" data-i18n="page16.toc.s4">4. App lock — bloqueo local (solo móvil)</a></li>
+            <li><a href="#applock" data-i18n="page16.toc.s4">4. App lock: bloqueo local (solo móvil)</a></li>
             <li><a href="#sesiones" data-i18n="page16.toc.s5">5. Sesiones activas</a></li>
             <li><a href="#export" data-i18n="page16.toc.s6">6. Exportar mis datos (RGPD)</a></li>
           </ul>
@@ -175,12 +175,12 @@
             <li data-i18n-html="page16.s1.step1"><strong>Contraseña actual</strong> (requisito de seguridad)</li>
             <li data-i18n-html="page16.s1.step2"><strong>Nueva contraseña</strong> (mismas reglas que en creación: 8+ chars, mayúscula, cifra)</li>
             <li data-i18n-html="page16.s1.step3"><strong>Confirmación de la nueva contraseña</strong></li>
-            <li data-i18n-html="page16.s1.step4">Pulse <strong>«Cambiar la contraseña»</strong>. Todas sus sesiones activas (web + móvil) se cierran automáticamente — deberá conectarse de nuevo en cada dispositivo.</li>
+            <li data-i18n-html="page16.s1.step4">Pulse <strong>«Cambiar la contraseña»</strong>. Todas sus sesiones activas (web + móvil) se cierran automáticamente: deberá conectarse de nuevo en cada dispositivo.</li>
           </ol>
 
           <figure>
             <img src="_assets/screenshots/web/citizen/4.png" alt="Página Configuración Seguridad" data-i18n-attr-alt="page16.s1.fig1.alt">
-            <figcaption data-i18n="page16.s1.fig1.caption">Página «Configuración Seguridad» — 2 tarjetas principales: Contraseña (3 campos + botón «Cambiar la contraseña») y Autenticación 2FA (conmutador OFF/ON).</figcaption>
+            <figcaption data-i18n="page16.s1.fig1.caption">Página «Configuración Seguridad», 2 tarjetas principales: Contraseña (3 campos + botón «Cambiar la contraseña») y Autenticación 2FA (conmutador OFF/ON).</figcaption>
           </figure>
         </section>
 
@@ -201,25 +201,25 @@
           <p data-i18n-html="page16.s3.intro">En la aplicación móvil, puede activar el desbloqueo por <strong>huella digital</strong> (Touch ID, fingerprint Android) o <strong>reconocimiento facial</strong> (Face ID, reconocimiento Android). Tras la activación:</p>
           <ul>
             <li data-i18n-html="page16.s3.f1">Las próximas conexiones se hacen con un simple gesto biométrico (sin email + contraseña + 2FA)</li>
-            <li data-i18n-html="page16.s3.f2">Los datos biométricos <strong>nunca salen de su teléfono</strong> — usan los chips seguros iOS Secure Enclave / Android StrongBox</li>
+            <li data-i18n-html="page16.s3.f2">Los datos biométricos <strong>nunca salen de su teléfono</strong>: usan los chips seguros iOS Secure Enclave / Android StrongBox</li>
             <li data-i18n-html="page16.s3.f3">En caso de fallo (huella sucia, gafas que perturban Face ID), siempre puede volver al inicio de sesión clásico</li>
             <li data-i18n-html="page16.s3.f4">Después de <strong>5 fallos consecutivos</strong>, la biometría se desactiva temporalmente y se pide la contraseña</li>
           </ul>
 
           <aside class="callout callout-info">
             <div class="callout-title" data-i18n="common.callout.info">Información</div>
-            <p data-i18n-html="page16.s3.info">Si presta su teléfono a alguien que tiene su huella digital o cara registrada en el aparato, esa persona podrá conectarse a su cuenta Facil. Tenga cuidado con los teléfonos compartidos — desactive la biometría en este caso.</p>
+            <p data-i18n-html="page16.s3.info">Si presta su teléfono a alguien que tiene su huella digital o cara registrada en el aparato, esa persona podrá conectarse a su cuenta Facil. Tenga cuidado con los teléfonos compartidos: desactive la biometría en este caso.</p>
           </aside>
         </section>
 
         <section>
-          <h2 id="applock" data-i18n="page16.s4.title">4. App lock — bloqueo local (solo móvil)</h2>
+          <h2 id="applock" data-i18n="page16.s4.title">4. App lock: bloqueo local (solo móvil)</h2>
           <p data-i18n-html="page16.s4.intro">El App Lock añade una capa adicional <strong>al abrir la aplicación móvil</strong> (incluso sin cerrar sesión). Útil si presta su teléfono o lo deja desbloqueado.</p>
           <ul>
             <li data-i18n-html="page16.s4.f1"><strong>PIN local de 4-6 cifras</strong> a introducir al abrir la aplicación</li>
             <li data-i18n-html="page16.s4.f2"><strong>O biometría</strong> si está activa (más rápido)</li>
             <li data-i18n-html="page16.s4.f3"><strong>Tiempo de espera configurable</strong> : aplicar el bloqueo después de 0 segundos / 30 segundos / 1 minuto / 5 minutos / al apagar la pantalla</li>
-            <li data-i18n-html="page16.s4.f4">El App Lock <strong>no reemplaza el login Facil</strong> — es solamente local al teléfono</li>
+            <li data-i18n-html="page16.s4.f4">El App Lock <strong>no reemplaza el login Facil</strong>: es solamente local al teléfono</li>
           </ul>
         </section>
 
@@ -231,12 +231,12 @@
             <li data-i18n-html="page16.s5.f2"><strong>Localización aproximada</strong> (ciudad, basada en la IP)</li>
             <li data-i18n-html="page16.s5.f3"><strong>Última actividad</strong> (hace 5 min, hace 2 horas, hace 3 días, etc.)</li>
             <li data-i18n-html="page16.s5.f4"><strong>Botón «Cerrar esta sesión»</strong> para desconectar este dispositivo a distancia</li>
-            <li data-i18n-html="page16.s5.f5"><strong>Botón «Cerrar todas las sesiones»</strong> útil si pierde su teléfono — desconecta todo, incluida su sesión actual</li>
+            <li data-i18n-html="page16.s5.f5"><strong>Botón «Cerrar todas las sesiones»</strong> útil si pierde su teléfono: desconecta todo, incluida su sesión actual</li>
           </ul>
 
           <aside class="callout callout-warning">
             <div class="callout-title" data-i18n="common.callout.warning">Atención</div>
-            <p data-i18n-html="page16.s5.warning">Si ve una sesión <strong>desconocida</strong> (tipo de dispositivo extraño, ciudad lejana, fecha sospechosa) — su cuenta está comprometida. Cierre esta sesión inmediatamente, cambie su contraseña, y active el 2FA si aún no está hecho.</p>
+            <p data-i18n-html="page16.s5.warning">Si ve una sesión <strong>desconocida</strong> (tipo de dispositivo extraño, ciudad lejana, fecha sospechosa): su cuenta está comprometida. Cierre esta sesión inmediatamente, cambie su contraseña, y active el 2FA si aún no está hecho.</p>
           </aside>
         </section>
 
@@ -244,15 +244,15 @@
           <h2 id="export" data-i18n="page16.s6.title">6. Exportar mis datos (RGPD)</h2>
           <p data-i18n-html="page16.s6.intro">Conforme al RGPD, puede exportar todos sus datos personales en cualquier momento. Pulse <strong>«Exportar mis datos»</strong> y elija el formato:</p>
           <ul>
-            <li data-i18n-html="page16.s6.f1"><strong>JSON</strong> — formato técnico, completo, importable en otras herramientas</li>
-            <li data-i18n-html="page16.s6.f2"><strong>PDF</strong> — formato legible por humanos, presentable como prueba</li>
+            <li data-i18n-html="page16.s6.f1"><strong>JSON</strong>: formato técnico, completo, importable en otras herramientas</li>
+            <li data-i18n-html="page16.s6.f2"><strong>PDF</strong>: formato legible por humanos, presentable como prueba</li>
           </ul>
 
           <p data-i18n-html="page16.s6.body">El archivo se genera en algunos minutos y se descarga directamente. Contiene: datos personales, lista de solicitudes, lista de pagos, documentos subidos, audit log de las acciones, preferencias.</p>
 
           <aside class="callout callout-info">
             <div class="callout-title" data-i18n="common.callout.info">Información</div>
-            <p data-i18n-html="page16.s6.info">La exportación es <strong>gratuita</strong> y posible <strong>sin límite</strong> de frecuencia. Sus datos no salen de la plataforma — la exportación es para usted solamente. Para más detalles RGPD, consulte la página <a href="58-legal.html">Legal</a>.</p>
+            <p data-i18n-html="page16.s6.info">La exportación es <strong>gratuita</strong> y posible <strong>sin límite</strong> de frecuencia. Sus datos no salen de la plataforma: la exportación es para usted solamente. Para más detalles RGPD, consulte la página <a href="58-legal.html">Legal</a>.</p>
           </aside>
 
           <aside class="callout callout-success">
