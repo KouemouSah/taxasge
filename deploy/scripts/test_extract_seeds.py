@@ -373,3 +373,30 @@ class TestJsonSecretsRedacted:
                 if es.redact_json_secrets(value) != value:
                     leaks.append(f.name)
         assert leaks == []
+
+
+class TestRedactionFailsClosed:
+    def test_secret_key_loses_nested_object_and_list_values(self) -> None:
+        value = {"credentials": {"user": "u", "pass": "p"}, "api_keys": ["k1", "k2"],
+                 "auth": {"tokens": [{"v": "t"}]}}
+        assert es.redact_json_secrets(value) == {
+            "credentials": None, "api_keys": None, "auth": {"tokens": None},
+        }
+
+    @pytest.mark.parametrize("key", ["apiKey", "API-KEY", "api_key", "apikey",
+                                     "privateKey", "accessKey", "Authorization",
+                                     "bearer", "clientSecret", "signing_key"])
+    def test_key_spellings_are_normalised(self, key: str) -> None:
+        assert es.redact_json_secrets({key: "v"}) == {key: None}
+        assert key in es.secret_columns([key, "label"])
+
+    def test_location_key_keeps_only_a_plain_location(self) -> None:
+        assert es.redact_json_secrets({"token_endpoint": "/oauth/token"}) == {"token_endpoint": "/oauth/token"}
+        for leaky in ["https://user:pw@host/token", "/token?client_secret=x",
+                      "Bearer abc", "basic dXNlcjpwdw=="]:
+            assert es.redact_json_secrets({"token_endpoint": leaky}) == {"token_endpoint": None}
+        assert es.redact_json_secrets({"token_header": {"k": "v"}}) == {"token_header": None}
+
+    def test_ordinary_keys_are_untouched(self) -> None:
+        value = {"sender_id": "Facil", "phone_number_id": "123", "keywords": ["a"]}
+        assert es.redact_json_secrets(value) == value

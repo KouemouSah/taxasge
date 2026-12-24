@@ -239,7 +239,7 @@ class TableInfo:
     array_types: dict[str, str] = field(default_factory=dict)  # col -> "text[]"
     # Rendered as NULL: nullable FK columns whose target table is not seeded
     # (created_by -> users, ...: they would dangle on a fresh database) and
-    # secret columns (SECRET_COLUMN).
+    # secret columns (is_secret_name).
     detached_columns: frozenset[str] = frozenset()
     json_columns: frozenset[str] = frozenset()  # values pass redact_json_column
 
@@ -318,23 +318,38 @@ async def table_exists(conn: asyncpg.Connection, table: str) -> bool:
 # anyone remembering to list it. Until 2026-12-24 seed 009 shipped the
 # Infobip API key ciphertext, encrypted with a key derived from the JWT
 # secret stolen on 2026-12-14 (or from a constant published in the repo).
-SECRET_COLUMN = re.compile(
-    r"(secret|password|passwd|token|encrypted|api_key|private_key|credential)",
-    re.IGNORECASE,
+# Matched on the name with case, "_" and "-" removed (api_key, apiKey,
+# API-KEY, apikey are the same key).
+SECRET_WORDS = re.compile(
+    r"(secret|password|passwd|token|encrypted|apikey|privatekey|accesskey|"
+    r"authkey|authorization|bearer|credential|signingkey|clientkey)"
 )
-
-
 # A secret-looking key that only names a location (token_endpoint,
-# auth_url...) is kept: it is configuration, not a credential.
-NOT_A_SECRET_KEY = re.compile(r"(_endpoint|_url|_uri|_path|_type|_header|_expiry|_ttl)$", re.IGNORECASE)
+# auth_url...) keeps its value, but only if that value is a plain location:
+# no userinfo, no query string, no scheme-prefixed credential.
+LOCATION_KEY_SUFFIX = re.compile(r"(endpoint|url|uri|path|type|header|expiry|ttl)$")
+NOT_A_PLAIN_LOCATION = re.compile(r"(@|\?|^\s*(bearer|basic)\s)", re.IGNORECASE)
+
+
+def _normalized(name: str) -> str:
+    return re.sub(r"[_\-\s]", "", name).lower()
+
+
+def is_secret_name(name: str) -> bool:
+    return bool(SECRET_WORDS.search(_normalized(name)))
 
 
 def secret_columns(columns: list[str]) -> frozenset[str]:
-    return frozenset(c for c in columns if SECRET_COLUMN.search(c))
+    return frozenset(c for c in columns if is_secret_name(c))
 
 
-def is_secret_key(key: str) -> bool:
-    return bool(SECRET_COLUMN.search(key)) and not NOT_A_SECRET_KEY.search(key)
+def _keeps_value(key: str, value: Any) -> bool:
+    """A secret-named JSON key keeps its value only when it is a location."""
+    return (
+        bool(LOCATION_KEY_SUFFIX.search(_normalized(key)))
+        and isinstance(value, str)
+        and not NOT_A_PLAIN_LOCATION.search(value)
+    )
 
 
 def redact_json_secrets(value: Any) -> Any:
@@ -342,14 +357,17 @@ def redact_json_secrets(value: Any) -> Any:
 
     Name-based column redaction misses credentials kept inside JSON
     configuration (seed 009 shipped the WhatsApp webhook verify token in
-    communication_provider_settings.config).
+    communication_provider_settings.config). Fail-closed: a secret-named
+    key loses its whole value, nested objects and lists included.
     """
     if isinstance(value, dict):
-        return {
-            k: (None if is_secret_key(k) and not isinstance(v, (dict, list)) and v is not None
-                else redact_json_secrets(v))
-            for k, v in value.items()
-        }
+        out = {}
+        for k, v in value.items():
+            if is_secret_name(k) and not _keeps_value(k, v):
+                out[k] = None
+            else:
+                out[k] = redact_json_secrets(v)
+        return out
     if isinstance(value, list):
         return [redact_json_secrets(v) for v in value]
     return value
