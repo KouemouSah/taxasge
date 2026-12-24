@@ -524,3 +524,10 @@ class TestUserinfoAndNestedJson:
     def test_json_string_nested_in_json_is_redacted(self) -> None:
         value = {"payload": '{"api_key": "x"}', "label": '{"name": "ok"}'}
         assert es.redact_json_secrets(value) == {"payload": None, "label": '{"name": "ok"}'}
+
+
+def test_malformed_json_text_with_a_secret_key_stops_extraction() -> None:
+    info = es.TableInfo(name="t", columns=["id", "meta"], pk_columns=["id"])
+    with pytest.raises(ValueError, match="t.meta"):
+        es.refuse_secret_text(info, [FakeRecord(id=1, meta="{client_secret: abc, label: x")])
+    es.refuse_secret_text(info, [FakeRecord(id=1, meta="{label: x, broken")])

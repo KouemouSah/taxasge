@@ -428,6 +428,9 @@ def redact_json_secrets(value: Any) -> Any:
     return value
 
 
+_KEY_WITH_VALUE = re.compile(r"[\"']?([A-Za-z][\w-]*)[\"']?\s*[:=]\s*[\"']?[^\s\"',}\]]")
+
+
 def _holds_secret(value: Any) -> bool:
     """Secret-shaped anywhere inside a value: strings, bytes, containers
     (text[] columns), and text that is itself JSON (checked like a json
@@ -438,7 +441,13 @@ def _holds_secret(value: Any) -> bool:
         if looks_like_secret_value(value):
             return True
         decoded = _as_json(value)
-        return decoded is not _NOT_JSON and redact_json_secrets(decoded) != decoded
+        if decoded is not _NOT_JSON:
+            return redact_json_secrets(decoded) != decoded
+        if value.lstrip("\ufeff \t\r\n")[:1] in ("{", "["):
+            # Looks like JSON but does not parse: fail closed on any
+            # secret-named key that carries a value.
+            return any(is_secret_name(m.group(1)) for m in _KEY_WITH_VALUE.finditer(value))
+        return False
     if isinstance(value, dict):
         return redact_json_secrets(value) != value or any(_holds_secret(v) for v in value.values())
     if isinstance(value, (list, tuple, set, frozenset)):
