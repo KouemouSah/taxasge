@@ -81,6 +81,7 @@ class LockedRequest:
     batch_id: Optional[UUID]
     cita_date: Any
     form_data: Any
+    solicitud_type: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -107,7 +108,7 @@ async def lock_request(conn: asyncpg.Connection, request_id: UUID) -> LockedRequ
         SELECT id, reference, status::text AS status, workflow_code, entity_code,
                entity_location_id, user_id, assigned_to,
                COALESCE(escalated, false) AS escalated, escalated_by,
-               batch_id, cita_date, form_data
+               batch_id, cita_date, form_data, solicitud_type
         FROM service_requests
         WHERE id = $1
         FOR UPDATE
@@ -374,6 +375,32 @@ async def is_settled(conn: asyncpg.Connection, request_id: UUID) -> bool:
     ))
 
 
+async def zero_fixed_tariff(conn: asyncpg.Connection, workflow_code: str, solicitud_type: str) -> bool:
+    """Positive signal that a DB-configured (generic) workflow is free: its
+    effective tariff row is FIXED with amount 0 AND the total with supplements
+    is 0. Fail-closed: no row, another tariff type (a PERCENTAGE at 0 is
+    computed later from the file) or any non-zero total means paid; errors
+    propagate. Never inferred from tariff_service.calculate, which returns 0
+    for a missing tariff or a calculation error."""
+    row = await conn.fetchrow(
+        """
+        SELECT tariff_type, amount FROM workflow_tariffs
+        WHERE workflow_code = $1 AND solicitud_type = $2 AND is_active = TRUE
+          AND effective_from <= CURRENT_DATE
+          AND (effective_to IS NULL OR effective_to > CURRENT_DATE)
+        ORDER BY effective_from DESC
+        LIMIT 1
+        """,
+        workflow_code, solicitud_type,
+    )
+    if not row or row["tariff_type"] != "FIXED" or row["amount"] is None or row["amount"] != 0:
+        return False
+    total = await conn.fetchrow(
+        "SELECT total_amount FROM get_workflow_tariff_total($1, $2)", workflow_code, solicitud_type
+    )
+    return bool(total) and total["total_amount"] is not None and total["total_amount"] == 0
+
+
 # ── transitions ──────────────────────────────────────────────────────────────
 
 async def compute_approve_status(conn: asyncpg.Connection, sr: LockedRequest) -> str:
@@ -392,15 +419,16 @@ async def submit_for_review(
     request_id: UUID,
     *,
     citizen_user_id: UUID,
-    amounts: Optional[Dict[str, Any]] = None,
 ) -> DecisionResult:
     """The citizen hands the file to review.
 
     * From DOCUMENTS_REQUIRED (documents supplied again): back to the agent who
       asked for them (queue 'assigned' to them, their assignment never closed);
       a file nobody holds any more (released while waiting) is dispatched.
-    * From DRAFT: only a free request (``amounts['total_amount'] == 0``). A
-      paid one enters review through its payment (PAID -> outbox), never here:
+    * From DRAFT: only a free request, checked here under the row lock with a
+      positive, fail-closed signal (free_of_charge.is_free_of_charge: a tariff
+      explicitly configured at 0, never a computed total of 0). A paid request
+      enters review through its payment (PAID -> outbox), never here:
       approving an unpaid file would let it complete without paying.
     """
     async with conn.transaction():
@@ -410,8 +438,9 @@ async def submit_for_review(
         _require_status(sr, ("DRAFT", "DOCUMENTS_REQUIRED"))
         previous = sr.status
         if previous == "DRAFT":
-            total = (amounts or {}).get("total_amount")
-            if total is None or float(total) > 0:
+            from .free_of_charge import is_free_of_charge
+
+            if not await is_free_of_charge(conn, sr.workflow_code, sr.solicitud_type):
                 raise TransitionError(
                     "payment_required",
                     "This request must be paid before review (prepare-payment, then pay).",
@@ -420,12 +449,11 @@ async def submit_for_review(
             await conn.execute(
                 """
                 UPDATE service_requests
-                SET base_amount = $2, supplements_amount = $3, penalties_amount = $4,
-                    total_amount = $5, payment_status = 'not_required', updated_at = NOW()
+                SET base_amount = 0, supplements_amount = 0, penalties_amount = 0,
+                    total_amount = 0, payment_status = 'not_required', updated_at = NOW()
                 WHERE id = $1
                 """,
-                request_id, amounts.get("base_amount") or 0, amounts.get("supplements_total") or 0,
-                amounts.get("penalties_amount") or 0, total,
+                request_id,
             )
         await conn.execute(
             """

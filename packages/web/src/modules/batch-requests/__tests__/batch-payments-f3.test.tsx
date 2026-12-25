@@ -86,6 +86,7 @@ describe('F3 contracts', () => {
       expect(m.batch.status.PAYMENT_FAILED).toBeTruthy()
       expect(Object.keys(m.batch.paymentStatus).sort()).toEqual(Object.keys(fr.batch.paymentStatus).sort())
       expect(m.batch.payment.freeSubmitted).toBeTruthy()
+      expect(m.batch.payment.tariffNotConfigured).toBeTruthy()
     }
   })
 })
@@ -174,6 +175,16 @@ describe('BatchPayment (F3)', () => {
     expect(onSuccess).not.toHaveBeenCalled()
     // no "switch to cash" for a batch that has nothing to pay
     expect(screen.queryByRole('button', { name: new RegExp(fr.batch.payment.switchToCash) })).toBeNull()
+  })
+
+  it('free batch whose tariff is not configured shows the translated refusal', async () => {
+    submitBatch.mockResolvedValue({ ok: false, message: 'La tarifa de este trámite…', code: 'TARIFF_NOT_CONFIGURED' })
+    renderStep(free())
+    await act(async () => {
+      fireEvent.click(sendButton())
+    })
+    expect(screen.getByText(fr.batch.payment.tariffNotConfigured)).toBeTruthy()
+    expect(onSuccess).not.toHaveBeenCalled()
   })
 
   it('wallet submit goes to the batch page with only the masked phone stored', async () => {

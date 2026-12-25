@@ -4946,6 +4946,7 @@
       "switchToCash": "Payer en espèces",
       "sessionExpired": "La session a expiré. Veuillez créer un nouveau lot.",
       "freeSubmitted": "Demandes envoyées : ce lot ne nécessite aucun paiement.",
+      "tariffNotConfigured": "Le tarif de cette démarche n'est pas configuré : elle ne peut pas être envoyée sans paiement. Contactez l'administration.",
       "submitError": "Le lot n'a pas pu être envoyé. Réessayez."
     },
     "itemStatus": {

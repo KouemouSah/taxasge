@@ -1068,6 +1068,11 @@ class ServiceRequestService:
                 # Normalize to lowercase for database
                 if isinstance(solicitud_type_value, str):
                     solicitud_type_value = solicitud_type_value.lower()
+                if solicitud_type_value not in {t.value for t in SolicitudType}:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Invalid solicitud_type: {solicitud_type_value}",
+                    )
                 update_fields.append(f"solicitud_type = ${len(update_values) + 1}")
                 update_values.append(solicitud_type_value)
 
@@ -1091,10 +1096,15 @@ class ServiceRequestService:
         query = f"""
             UPDATE service_requests
             SET {', '.join(update_fields)}
-            WHERE id = ${len(update_values)}
+            WHERE id = ${len(update_values)} AND status = 'DRAFT'
             RETURNING *
         """
         updated = await db.fetchrow(query, *update_values)
+        if updated is None:  # submitted (or paid) between the check and the write
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Request is no longer a draft",
+            )
 
         logger.info(f"Updated service request: {request['reference']}")
 
@@ -1212,26 +1222,14 @@ class ServiceRequestService:
                 detail=f"Missing required documents: {', '.join(missing)}"
             )
 
-        # Tariff: only a DRAFT needs it, to check it enters review without a
-        # payment (free workflow). A file back from DOCUMENTS_REQUIRED keeps
-        # its amounts (it may already be paid).
-        amounts = None
-        if request["status"] == ServiceRequestStatus.DRAFT.value:
-            amounts = await tariff_service.calculate(
-                db=db,
-                workflow_code=request["workflow_code"],
-                solicitud_type=request["solicitud_type"]
-            )
-
         # Status, queue and dispatch in one transaction under the request row
         # lock (request_transitions): back to the agent who asked for the
         # documents, or through the assignment outbox (the single dispatch
-        # path, with retries) for a request nobody holds.
+        # path, with retries) for a request nobody holds. A DRAFT enters only
+        # if free (explicit zero tariff, checked under the lock), else 402.
         from . import request_transitions as transitions
         try:
-            await transitions.submit_for_review(
-                db, request_id, citizen_user_id=user_id, amounts=amounts
-            )
+            await transitions.submit_for_review(db, request_id, citizen_user_id=user_id)
         except transitions.TransitionError as exc:
             raise transitions.http_error(exc)
 

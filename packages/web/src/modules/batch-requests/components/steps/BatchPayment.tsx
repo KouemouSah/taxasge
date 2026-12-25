@@ -107,7 +107,13 @@ export function BatchPayment({ hook, onSuccess }: BatchPaymentProps) {
       toast.success(t('payment.freeSubmitted'))
       onSuccess(outcome.result.batchId)
     } else {
-      setSubmitError(outcome.message || t('payment.submitError'))
+      // A total of 0 without a tariff explicitly configured at 0 is refused
+      // by the backend (it may be a missing tariff, never sent unpaid).
+      setSubmitError(
+        outcome.code === 'TARIFF_NOT_CONFIGURED'
+          ? t('payment.tariffNotConfigured')
+          : outcome.message || t('payment.submitError'),
+      )
     }
   }
 

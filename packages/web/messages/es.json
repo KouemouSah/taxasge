@@ -4946,6 +4946,7 @@
       "switchToCash": "Pagar en efectivo",
       "sessionExpired": "La sesión ha expirado. Por favor inicie un nuevo lote.",
       "freeSubmitted": "Solicitudes enviadas: este lote no requiere pago.",
+      "tariffNotConfigured": "La tarifa de este trámite no está configurada: no puede enviarse sin pago. Contacte con la administración.",
       "submitError": "No se pudo enviar el lote. Inténtelo de nuevo."
     },
     "itemStatus": {

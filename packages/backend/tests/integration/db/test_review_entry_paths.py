@@ -28,11 +28,12 @@ sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.modules.service_requests.services import request_transitions as rt  # noqa: E402
 from tests.integration.db.review_world import (  # noqa: E402
-    ENTITY, _race, _run, _state,
+    ENTITY, WORKFLOW, _race, _run, _state,
 )
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.requires_db]
 
+FREE_WORKFLOW = "FP_VERIFICACION_FUNCIONARIO"  # predefined, EXPEDICION at 0
 NO_APPOINTMENT_WORKFLOW = "CONTRATO_OBRA"   # workflows.requires_appointment = false
 BATCH_WORKFLOW = "RESIDENCIA_PRIMERA_VEZ"   # in entities.workflow_codes of CNEDOGE
 
@@ -51,6 +52,13 @@ async def _unassign(w, *, status: str, payment_status, sr=None) -> None:
                 sr, status, payment_status,
             )
     await _run(w, go)
+
+
+async def _make_free(w, *, solicitud="expedicion") -> None:
+    """The world's request becomes a free one (verification of a civil servant)."""
+    await _run(w, lambda c: c.execute(
+        "UPDATE service_requests SET workflow_code = $2, solicitud_type = $3 WHERE id = $1",
+        w.sr, FREE_WORKFLOW, solicitud))
 
 
 async def _extra_request(w, *, status="SUBMITTED", assigned_to=None, workflow=NO_APPOINTMENT_WORKFLOW,
@@ -108,9 +116,8 @@ async def test_free_draft_enters_review_and_the_outbox_assigns_it(world, monkeyp
     from app.modules.service_requests.services.assignment_outbox_service import assignment_outbox_service
 
     await _unassign(world, status="DRAFT", payment_status=None)
-    result = await _run(world, lambda c: rt.submit_for_review(
-        c, world.sr, citizen_user_id=world.citizen,
-        amounts={"base_amount": 0, "supplements_total": 0, "penalties_amount": 0, "total_amount": 0}))
+    await _make_free(world)
+    result = await _run(world, lambda c: rt.submit_for_review(c, world.sr, citizen_user_id=world.citizen))
     assert (result.previous_status, result.new_status) == ("DRAFT", "SUBMITTED")
     s = await _state(world)
     assert (s["sr"]["status"], s["sr"]["payment_status"]) == ("SUBMITTED", "not_required")
@@ -148,17 +155,41 @@ async def test_a_paid_draft_cannot_enter_review_without_paying(world):
     await _unassign(world, status="DRAFT", payment_status=None)
     with pytest.raises(rt.TransitionError) as exc:
         await _run(world, lambda c: rt.submit_for_review(
-            c, world.sr, citizen_user_id=world.citizen, amounts={"total_amount": 15000}))
+            c, world.sr, citizen_user_id=world.citizen))
     assert (exc.value.code, exc.value.http_status) == ("payment_required", 402)
     s = await _state(world)
     assert s["sr"]["status"] == "DRAFT" and s["queue"] is None and s["outbox"] == []
+
+
+@pytest.mark.parametrize("workflow, solicitud, free", [
+    (FREE_WORKFLOW, "expedicion", True),        # predefined, EXPEDICION explicitly 0
+    (FREE_WORKFLOW, "renovacion", False),       # not configured: get_amount would price it 0
+    (WORKFLOW, "expedicion", False),            # predefined, paid
+    ("BUNDLE_PAYMENT", "expedicion", True),     # DB-only code: FIXED row at 0
+    ("CONTRATO_OBRA", "expedicion", False),     # PERCENTAGE row at 0: priced from the contract
+    ("P82_NO_SUCH_WORKFLOW", "expedicion", False),
+])
+async def test_free_means_a_tariff_explicitly_configured_at_zero(world, workflow, solicitud, free):
+    from app.modules.service_requests.services.free_of_charge import is_free_of_charge
+
+    assert await _run(world, lambda c: is_free_of_charge(c, workflow, solicitud)) is free
+
+
+async def test_the_free_check_reads_the_locked_row(world):
+    """The tariff inputs are read under the row lock: a draft switched to a
+    paid solicitud type cannot slip through on an earlier free price."""
+    await _unassign(world, status="DRAFT", payment_status=None)
+    await _make_free(world, solicitud="renovacion")
+    with pytest.raises(rt.TransitionError) as exc:
+        await _run(world, lambda c: rt.submit_for_review(c, world.sr, citizen_user_id=world.citizen))
+    assert exc.value.code == "payment_required"
 
 
 async def test_only_the_owner_can_submit(world):
     await _unassign(world, status="DRAFT", payment_status=None)
     with pytest.raises(rt.TransitionError) as exc:
         await _run(world, lambda c: rt.submit_for_review(
-            c, world.sr, citizen_user_id=world.u1, amounts={"total_amount": 0}))
+            c, world.sr, citizen_user_id=world.u1))
     assert (exc.value.code, exc.value.http_status) == ("forbidden", 403)
 
 

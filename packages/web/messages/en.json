@@ -4946,6 +4946,7 @@
       "switchToCash": "Pay with cash",
       "sessionExpired": "Session has expired. Please start a new batch.",
       "freeSubmitted": "Requests sent: this batch requires no payment.",
+      "tariffNotConfigured": "This procedure's fee is not configured: it cannot be sent without payment. Please contact the administration.",
       "submitError": "The batch could not be sent. Please try again."
     },
     "itemStatus": {

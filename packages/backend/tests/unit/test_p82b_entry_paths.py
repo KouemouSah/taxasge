@@ -4,8 +4,10 @@ The database behaviour is covered by tests/integration/db/test_review_entry_path
 here the callers are run with their collaborators mocked, to pin:
   * the PAYMENT_COMPLETED handler only enqueues into the assignment outbox
     (single dispatch path), and only for a completed payment;
-  * POST /submit computes the tariff for a DRAFT only, hands it to
-    submit_for_review, and a refusal keeps its status (402 payment required);
+  * POST /submit leaves the free check to submit_for_review (under the row
+    lock) and a refusal keeps its status (402 payment required);
+  * "free" is a positive signal (tariff explicitly at 0), never a missing
+    tariff or a computed total of 0; a draft update writes only a draft;
   * the appointment completion surfaces the guard's refusals;
   * booking an appointment after approval completes the file only when
     nothing is left to pay;
@@ -87,8 +89,7 @@ async def _submit(status, submit_side_effect=None):
     request = {"id": request_id, "user_id": user_id, "status": status, "workflow_code": "LICENCIA_X",
                "solicitud_type": "expedicion", "reference": "SR-1"}
     svc = srs_mod.service_request_service
-    tariff = AsyncMock(return_value={"base_amount": 0, "supplements_total": 0, "penalties_amount": 0,
-                                     "total_amount": 0})
+    tariff = AsyncMock(return_value={"total_amount": 0})
     submit = AsyncMock(side_effect=submit_side_effect)
     with patch.object(srs_mod.service_request_repository, "find_by_id", AsyncMock(return_value=request)), \
          patch.object(srs_mod.document_repository, "find_by_request", AsyncMock(return_value=[])), \
@@ -101,18 +102,14 @@ async def _submit(status, submit_side_effect=None):
     return out, tariff, submit, request
 
 
-async def test_submit_of_a_draft_hands_the_tariff_to_the_transition():
-    out, tariff, submit, request = await _submit("DRAFT")
+@pytest.mark.parametrize("status", ["DRAFT", "DOCUMENTS_REQUIRED"])
+async def test_submit_leaves_the_free_check_to_the_transition(status):
+    """No computed total is handed over: the free check (explicit zero
+    tariff) runs inside submit_for_review, under the row lock."""
+    out, tariff, submit, request = await _submit(status)
     assert out == "response"
-    tariff.assert_awaited_once()
-    assert submit.await_args.kwargs["amounts"]["total_amount"] == 0
-    assert submit.await_args.kwargs["citizen_user_id"] == request["user_id"]
-
-
-async def test_resubmission_keeps_the_amounts():
-    _, tariff, submit, _ = await _submit("DOCUMENTS_REQUIRED")
     tariff.assert_not_awaited()
-    assert submit.await_args.kwargs["amounts"] is None
+    assert submit.await_args.kwargs == {"citizen_user_id": request["user_id"]}
 
 
 async def test_submit_of_a_paid_draft_is_refused_with_402():
@@ -120,6 +117,97 @@ async def test_submit_of_a_paid_draft_is_refused_with_402():
         await _submit("DRAFT", rt.TransitionError("payment_required", "pay first", 402))
     assert exc.value.status_code == 402
     assert exc.value.error_code == ErrorCode.PAYMENT_REQUIRED
+
+
+# ─── free of charge: positive, fail-closed signal ────────────────────────────
+
+def _predefined(fixed_amounts, *, tariff_type=None, supplements=(), override=None):
+    from app.modules.service_requests.models.enums import TariffType
+    from app.modules.service_requests.workflows.workflow_interface import (
+        PredefinedWorkflow, SupplementDefinition, TariffConfig,
+    )
+
+    attrs = {} if override is None else {override: lambda self, *a, **k: 0}
+    cls = type("FakeWorkflow", (PredefinedWorkflow,), attrs)
+    cls.__abstractmethods__ = frozenset()  # only the tariff part is exercised
+    wf = cls.__new__(cls)
+    wf._tariff_config = None if fixed_amounts is None else TariffConfig(
+        tariff_type=tariff_type or TariffType.FIXED, fixed_amounts=fixed_amounts,
+        supplements=[SupplementDefinition(code=c, name_es=c, unit_price=1000) for c in supplements],
+    )
+    return wf
+
+
+def _free(wf, solicitud="expedicion"):
+    from app.modules.service_requests.models.enums import SolicitudType
+    from app.modules.service_requests.services.free_of_charge import _predefined_is_free
+    return _predefined_is_free(wf, SolicitudType(solicitud))
+
+
+def test_an_explicit_zero_tariff_is_free():
+    assert _free(_predefined({"EXPEDICION": 0})) is True
+
+
+@pytest.mark.parametrize("wf, solicitud", [
+    (_predefined(None), "expedicion"),                              # no tariff configured
+    (_predefined({}), "expedicion"),                                # key missing (get_amount -> 0)
+    (_predefined({"EXPEDICION": 0}), "duplicado"),                  # other solicitud type
+    (_predefined({"EXPEDICION": 5000}), "expedicion"),
+    (_predefined({"EXPEDICION": 0}, supplements=("TIMBRE",)), "expedicion"),
+    (_predefined({"RENOVACION": 0, "PERDIDA": 9000}), "renovacion"),  # motive-priced renewal
+    (_predefined({"EXPEDICION": 0}, override="get_tariff"), "expedicion"),
+    (_predefined({"EXPEDICION": 0}, override="get_tariff_breakdown"), "expedicion"),
+])
+def test_anything_short_of_an_explicit_zero_is_paid(wf, solicitud):
+    assert _free(wf, solicitud) is False
+
+
+def test_a_non_fixed_tariff_at_zero_is_paid():
+    from app.modules.service_requests.models.enums import TariffType
+    assert _free(_predefined({"EXPEDICION": 0}, tariff_type=TariffType.PERCENTAGE)) is False
+
+
+async def test_an_unknown_solicitud_type_or_workflow_is_paid():
+    from app.modules.service_requests.services.free_of_charge import is_free_of_charge
+    conn = MagicMock()
+    assert await is_free_of_charge(conn, "FP_VERIFICACION_FUNCIONARIO", "bogus") is False
+    assert await is_free_of_charge(conn, None, "expedicion") is False
+
+
+# ─── update_request ──────────────────────────────────────────────────────────
+
+async def _update(form_data, updated_row):
+    request_id, user_id = uuid4(), uuid4()
+    request = {"id": request_id, "user_id": user_id, "status": "DRAFT", "reference": "SR-1"}
+    db = MagicMock()
+    db.fetchrow = AsyncMock(return_value=updated_row)
+    svc = srs_mod.service_request_service
+    with patch.object(srs_mod.service_request_repository, "find_by_id", AsyncMock(return_value=request)), \
+         patch.object(svc, "_get_required_documents", AsyncMock(return_value=[])), \
+         patch.object(svc, "_extract_workflow_params", MagicMock(return_value={})), \
+         patch.object(svc, "_build_response", AsyncMock(return_value="response")):
+        out = await svc.update_request(db, request_id, user_id, form_data=form_data)
+    return out, db
+
+
+async def test_update_refuses_an_unknown_solicitud_type():
+    with pytest.raises(HTTPException) as exc:
+        await _update({"solicitud_type": "gratis"}, None)
+    assert exc.value.status_code == 400
+
+
+async def test_update_writes_only_a_draft():
+    """Submitted between the check and the write: nothing written, 409."""
+    with pytest.raises(HTTPException) as exc:
+        await _update({"solicitud_type": "EXPEDICION"}, None)
+    assert exc.value.status_code == 409
+
+
+async def test_update_of_a_draft_goes_through():
+    out, db = await _update({"solicitud_type": "EXPEDICION"}, {"id": uuid4(), "workflow_code": "X"})
+    assert out == "response"
+    sql, *args = db.fetchrow.await_args.args
+    assert "AND status = 'DRAFT'" in sql and "expedicion" in args
 
 
 # ─── appointment completion ──────────────────────────────────────────────────

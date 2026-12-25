@@ -1144,7 +1144,7 @@ _PAYMENT_RATE_LIMIT = dict(user_max=10, user_window=600, ip_max=30, ip_window=60
 # Business refusals of submit / retry → HTTP status (detail = {message, code, details}).
 _PERSIST_422 = {
     "PAYMENT_FAILED", "INVALID_PAYMENT_METHOD", "PHONE_REQUIRED",
-    "NO_READY_ITEMS", "NOT_READY", "NO_TARIFF",
+    "NO_READY_ITEMS", "NOT_READY", "NO_TARIFF", "TARIFF_NOT_CONFIGURED",
     "PHONE_INVALID", "PROVIDER_REQUIRED", "PAYMENT_METHOD_REQUIRED",
 }
 _PERSIST_409 = {
