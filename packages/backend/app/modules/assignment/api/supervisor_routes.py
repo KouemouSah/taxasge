@@ -759,6 +759,7 @@ async def list_agents(
             max_workload_pct=max_capacity,
             entity_ids=sup.entity_ids,
             entity_location_id=UUID(effective_location) if effective_location else None,
+            include_unsited=not sup.location_id,
         )
 
         # Build response - agents_workloads is List[AgentWorkload]
@@ -952,6 +953,7 @@ async def get_workload_balance(
             max_workload_pct=100.0,
             entity_ids=sup.entity_ids,
             entity_location_id=UUID(effective_location) if effective_location else None,
+            include_unsited=not sup.location_id,
         )
 
         # Build response - agents_workloads is List[AgentWorkload]

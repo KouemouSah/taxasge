@@ -480,3 +480,24 @@ async def test_city_supervisor_without_a_site_gets_nothing(scene):
     with pytest.raises(HTTPException) as exc:
         await _reject(scene, "sup_city", "city")
     assert exc.value.status_code == 404
+
+
+async def test_site_supervisor_lists_only_agents_of_the_site(scene):
+    """DGT is a root entity: dispatch still sees its unsited agent at a site,
+    but a supervisor held to that site does not list it (its workload spans
+    every site), consistently with get_agent_assignments (404)."""
+    second = await scene.site("DGT", False)
+    await scene.person("sup_dgt_site", entity="DGT", supervisor=True, location=second)
+    await scene.person("agent_dgt_site", entity="DGT", location=second)
+    repo = get_workload_repository(scene.conn)
+    dispatch = await repo.get_available_agents(scene.conn, max_workload_pct=100,
+                                               entity_ids=[await scene.entity("DGT")], entity_location_id=second)
+    assert scene.profiles["agent_dgt"] in {a.agent_profile_id for a in dispatch}
+    for listed in (
+        await routes.list_agents(include_unavailable=True, entity_location_id=None,
+                                 current_user=scene.users["sup_dgt_site"], db=scene.conn, _=None),
+        (await routes.get_workload_balance(current_user=scene.users["sup_dgt_site"], db=scene.conn, _=None)).agents,
+    ):
+        ids = {a.agent_profile_id for a in listed}
+        assert scene.profiles["agent_dgt_site"] in ids
+        assert scene.profiles["agent_dgt"] not in ids

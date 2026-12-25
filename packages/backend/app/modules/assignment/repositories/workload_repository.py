@@ -81,6 +81,7 @@ class WorkloadRepository:
         entity_code: Optional[str] = None,
         entity_location_id: Optional[UUID] = None,
         entity_ids: Optional[List[UUID]] = None,
+        include_unsited: bool = True,
     ) -> List[AgentWorkload]:
         """Get available agents for assignment
 
@@ -98,6 +99,9 @@ class WorkloadRepository:
             entity_location_id: Filter agents by specific site (NULL agents = supervisors, included)
             entity_ids: Supervisor scope: only agents of these entities (empty list = none;
                 None = no scope filter)
+            include_unsited: with entity_location_id, also the root-entity agents without
+                a site (dispatch). False for a supervisor held to a site: their
+                workload spans every site, it is not readable from one.
 
         Returns:
             List of available agents, filtered by entity and optionally location
@@ -135,7 +139,7 @@ class WorkloadRepository:
                 f"AND (ap.entity_location_id = ${len(params) + 1}"
                 f" OR (ap.entity_location_id IS NULL"
                 f"     AND EXISTS (SELECT 1 FROM entities e2 WHERE e2.id = ap.entity_id AND e2.parent_entity_id IS NULL)))"
-            )
+            ) if include_unsited else f"AND ap.entity_location_id = ${len(params) + 1}"
             params.append(entity_location_id)
             logger.info(f"Filtering agents by entity_location_id: {entity_location_id}")
 
@@ -201,7 +205,7 @@ class WorkloadRepository:
                 f"AND (ap.entity_location_id = ${len(fallback_params) + 1}"
                 f" OR (ap.entity_location_id IS NULL"
                 f"     AND EXISTS (SELECT 1 FROM entities e2 WHERE e2.id = ap.entity_id AND e2.parent_entity_id IS NULL)))"
-            )
+            ) if include_unsited else f"AND ap.entity_location_id = ${len(fallback_params) + 1}"
             fallback_params.append(entity_location_id)
             fallback_query = f"""
                 SELECT
