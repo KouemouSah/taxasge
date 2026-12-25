@@ -10608,6 +10608,8 @@
       "bulkApprove": "Approve selected",
       "bulkReject": "Reject selected",
       "bulkAssign": "Assign selected",
+      "ownEscalation": "Escalated by you",
+      "ownEscalationHint": "You escalated this request: another supervisor must handle it",
       "bulkConfirm": "Confirm bulk action",
       "bulkConfirmDescription": "This action will be applied to {count} selected escalations. Continue?",
       "bulkSuccess": "{count} escalations processed successfully",

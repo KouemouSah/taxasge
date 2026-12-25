@@ -80,6 +80,7 @@ class WorkloadRepository:
         workflow_code: Optional[str] = None,
         entity_code: Optional[str] = None,
         entity_location_id: Optional[UUID] = None,
+        entity_ids: Optional[List[UUID]] = None,
     ) -> List[AgentWorkload]:
         """Get available agents for assignment
 
@@ -95,6 +96,8 @@ class WorkloadRepository:
             workflow_code: Alternative: find entity by workflow_code and filter agents
             entity_code: Alternative: find entity by code (e.g., 'TESORO') and filter agents
             entity_location_id: Filter agents by specific site (NULL agents = supervisors, included)
+            entity_ids: Supervisor scope: only agents of these entities (empty list = none;
+                None = no scope filter)
 
         Returns:
             List of available agents, filtered by entity and optionally location
@@ -120,6 +123,9 @@ class WorkloadRepository:
             entity_filter = f"AND ap.entity_id = ${len(params) + 1}"
             params.append(entity_id)
             logger.info(f"Filtering agents by entity_id: {entity_id}")
+        if entity_ids is not None:
+            entity_filter += f" AND ap.entity_id = ANY(${len(params) + 1}::uuid[])"
+            params.append(list(entity_ids))
 
         if entity_location_id:
             # Match agents at this specific site
@@ -188,6 +194,9 @@ class WorkloadRepository:
             if entity_id:
                 fallback_entity_filter = f"AND ap.entity_id = ${len(fallback_params) + 1}"
                 fallback_params.append(entity_id)
+            if entity_ids is not None:
+                fallback_entity_filter += f" AND ap.entity_id = ANY(${len(fallback_params) + 1}::uuid[])"
+                fallback_params.append(list(entity_ids))
             fallback_location_filter = (
                 f"AND (ap.entity_location_id = ${len(fallback_params) + 1}"
                 f" OR (ap.entity_location_id IS NULL"
@@ -312,22 +321,23 @@ class WorkloadRepository:
     async def get_workload_balance_report(
         self,
         db,
-        entity_id: Optional[UUID] = None,
+        entity_ids: Optional[List[UUID]] = None,
     ) -> WorkloadBalanceReport:
         """Compute workload balance report for a team (entity-scoped or global).
 
         Args:
             db: Database connection
-            entity_id: Optional entity_id to scope the report. None = all agents.
+            entity_ids: Entities of the supervisor's scope (empty list = no agent).
+                None = all agents (admin).
 
         Returns:
             WorkloadBalanceReport with team-wide metrics and balance score.
         """
         params: list = []
         entity_filter = ""
-        if entity_id:
-            entity_filter = f"AND ap.entity_id = ${len(params) + 1}"
-            params.append(entity_id)
+        if entity_ids is not None:
+            entity_filter = f"AND ap.entity_id = ANY(${len(params) + 1}::uuid[])"
+            params.append(list(entity_ids))
 
         query = f"""
             SELECT

@@ -42,6 +42,13 @@ def _scope():
     return SimpleNamespace(require_request=AsyncMock())
 
 
+def _supervision():
+    """A CNEDOGE supervisor (scope of app/core/agent_scope)."""
+    from app.core.agent_scope import AgentScope
+    scope = AgentScope(uuid4(), False, frozenset({"CNEDOGE"}), frozenset({"PASAPORTE_NUEVO"}))
+    return supervisor_routes.Supervision(scope, {"is_supervisor": True}, [uuid4()])
+
+
 # ─── agent decision ──────────────────────────────────────────────────────────
 
 async def test_decision_refusal_keeps_its_http_status():
@@ -161,7 +168,6 @@ async def test_supervisor_reject_of_a_non_escalated_request_is_409():
 async def test_bulk_action_reports_refused_requests_and_keeps_going():
     ok_id, refused_id, out_of_scope = uuid4(), uuid4(), uuid4()
     db = SimpleNamespace(
-        fetchrow=AsyncMock(return_value={"id": uuid4(), "workflow_codes": ["PASAPORTE_NUEVO"]}),
         fetch=AsyncMock(return_value=[{"id": ok_id, "reference": "A", "status": "SUBMITTED"},
                                       {"id": refused_id, "reference": "B", "status": "SUBMITTED"}]),
     )
@@ -172,7 +178,8 @@ async def test_bulk_action_reports_refused_requests_and_keeps_going():
         return SimpleNamespace(user_id=uuid4())
 
     with patch.object(rt, "return_to_escalator", AsyncMock(side_effect=resolve)) as back, \
-         patch.object(rt, "agent_for_user", AsyncMock(return_value=None)):
+         patch.object(rt, "agent_for_user", AsyncMock(return_value=None)), \
+         patch.object(supervisor_routes, "resolve_supervision", AsyncMock(return_value=_supervision())):
         out = await supervisor_routes.bulk_escalation_action(
             body=supervisor_routes.BulkEscalationAction(
                 request_ids=[ok_id, refused_id, out_of_scope], action="resolve",
@@ -186,13 +193,16 @@ async def test_bulk_action_reports_refused_requests_and_keeps_going():
 async def test_takeover_goes_through_the_transition_service():
     target = rt.AgentRef(profile_id=uuid4(), user_id=uuid4(), name="Bea")
     assignment_id = uuid4()
+    db = SimpleNamespace(fetchrow=AsyncMock(return_value={"entity_code": "CNEDOGE"}))
     with patch.object(rt, "resolve_agent", AsyncMock(return_value=target)), \
          patch.object(rt, "agent_for_user", AsyncMock(return_value=None)), \
+         patch.object(supervisor_routes, "require_target_handles", AsyncMock()) as handles, \
          patch.object(rt, "assign", AsyncMock(return_value=assignment_id)) as assign:
         out = await supervisor_routes.reassign_request(
             request_id=uuid4(),
             body=supervisor_routes.ReassignRequestBody(target_agent_id=target.profile_id, reason="sick"),
-            current_user=_user("admin"), db=MagicMock(), _=None)
+            current_user=_user("admin"), db=db, _=None)
+    assert handles.await_args.args[1] is target
     assert out == {"success": True, "assignment_id": str(assignment_id), "target_agent_name": "Bea"}
     assert assign.await_args.kwargs["target"] is target
     assert assign.await_args.kwargs["escalated"] is False

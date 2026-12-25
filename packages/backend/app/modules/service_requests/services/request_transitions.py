@@ -120,6 +120,17 @@ async def lock_request(conn: asyncpg.Connection, request_id: UUID) -> LockedRequ
     return LockedRequest(**dict(row))
 
 
+def _forbid_own_escalation(sr: LockedRequest, actor_user_id: Optional[UUID]) -> None:
+    """Four-eyes: whoever escalated a request never handles that escalation
+    (decide, assign, resolve), even as a supervisor or admin: they would
+    otherwise approve the file they could not decide alone, or hand it to
+    an agent of their choice."""
+    if actor_user_id is not None and sr.escalated_by is not None \
+            and str(sr.escalated_by) == str(actor_user_id):
+        raise TransitionError("own_escalation",
+                              "You escalated this request: another supervisor must handle it", 403)
+
+
 def _require_status(sr: LockedRequest, allowed: Sequence[str]) -> None:
     if sr.status not in allowed:
         raise TransitionError(
@@ -552,8 +563,8 @@ async def decide(
     """approve / reject / request_documents.
 
     Agent: must hold the request (queue assigned to them) and it must not be
-    escalated. Supervisor: the request must be escalated (P8-3 adds the
-    four-eyes rule on who may decide it).
+    escalated. Supervisor: the request must be escalated, and not by the
+    supervisor themself (four-eyes, checked under the row lock).
     """
     if decision not in ("approve", "reject", "request_documents"):
         raise TransitionError("bad_decision", f"Unknown decision '{decision}'", 400)
@@ -566,6 +577,7 @@ async def decide(
         if as_supervisor:
             if not sr.escalated:
                 raise TransitionError("not_escalated", "Service request is not escalated")
+            _forbid_own_escalation(sr, actor_user_id)
         else:
             if sr.escalated:
                 raise TransitionError("escalated", "Cannot process escalated request. Awaiting supervisor decision.")
@@ -665,6 +677,8 @@ async def assign(
             raise TransitionError("not_escalated", "Service request is not escalated")
         if escalated is False and sr.escalated:
             raise TransitionError("escalated", "Escalated request: assign it from the escalations view")
+        if sr.escalated:
+            _forbid_own_escalation(sr, actor_user_id)
 
         waiting = sr.status == "DOCUMENTS_REQUIRED"
         await _close_assignments(conn, request_id, "reassigned",
@@ -902,6 +916,7 @@ _TRANSLATED = {
     "decision_pending": "DECISION_PENDING",
     "payment_pending": "PAYMENT_PENDING",
     "already_completed": "ALREADY_PROCESSED",
+    "own_escalation": "OWN_ESCALATION",
 }
 
 

@@ -71,6 +71,8 @@ class ErrorCode(str, Enum):
     ALREADY_PROCESSED = "ERR_ALREADY_PROCESSED"
     NOT_ASSIGNED = "ERR_NOT_ASSIGNED"
     SUPERVISOR_REQUIRED = "ERR_SUPERVISOR_REQUIRED"
+    OWN_ESCALATION = "ERR_OWN_ESCALATION"
+    TARGET_AGENT_OUT_OF_SCOPE = "ERR_TARGET_AGENT_OUT_OF_SCOPE"
     ADMIN_REQUIRED = "ERR_ADMIN_REQUIRED"
     PERMISSION_DENIED = "ERR_PERMISSION_DENIED"
     PDF_FAILED = "ERR_PDF_FAILED"
@@ -297,6 +299,16 @@ ERROR_CATALOG: dict[ErrorCode, _T] = {
         "fr": "Accès superviseur requis",
         "en": "Supervisor access required",
     },
+    ErrorCode.OWN_ESCALATION: {
+        "es": "Usted escaló esta solicitud: otro supervisor debe tratarla",
+        "fr": "Vous avez escaladé cette demande : un autre superviseur doit la traiter",
+        "en": "You escalated this request: another supervisor must handle it",
+    },
+    ErrorCode.TARGET_AGENT_OUT_OF_SCOPE: {
+        "es": "El agente elegido no puede tratar las solicitudes de esta entidad",
+        "fr": "L'agent choisi ne peut pas traiter les demandes de cette entité",
+        "en": "The chosen agent cannot handle requests of this entity",
+    },
     ErrorCode.ADMIN_REQUIRED: {
         "es": "Acceso de administrador requerido",
         "fr": "Accès administrateur requis",
@@ -476,6 +488,8 @@ _CODE_TO_STATUS: dict[ErrorCode, int] = {
     ErrorCode.ALREADY_PROCESSED: 409,
     ErrorCode.NOT_ASSIGNED: 403,
     ErrorCode.SUPERVISOR_REQUIRED: 403,
+    ErrorCode.OWN_ESCALATION: 403,
+    ErrorCode.TARGET_AGENT_OUT_OF_SCOPE: 409,
     ErrorCode.ADMIN_REQUIRED: 403,
     ErrorCode.PERMISSION_DENIED: 403,
     ErrorCode.PDF_FAILED: 500,

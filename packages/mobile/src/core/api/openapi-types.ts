@@ -34351,6 +34351,11 @@ export interface components {
             created_at: string;
             /** Assigned To Name */
             assigned_to_name?: string | null;
+            /**
+             * Escalated By Me
+             * @default false
+             */
+            escalated_by_me: boolean;
         };
         /**
          * EscalationRequest

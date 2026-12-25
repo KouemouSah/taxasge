@@ -1,0 +1,352 @@
+# -*- coding: utf-8 -*-
+"""Supervisor authorization and scope against Postgres (P8-3).
+
+BOLA matrix per route on the seeded entity tree, everything in the rolled-back
+transaction of the ``conn`` fixture:
+
+    CNEDOGE (parent) ── CNEDOGE_PASAPORTE (PASAPORTE_*) ── CNEDOGE_RESIDENCIA
+    DGT (CONDUCIR_*)          TESORO + MIN_HACIENDA (ministry 91)
+
+Actors: supervisors of CNEDOGE_PASAPORTE, CNEDOGE (parent), DGT, a ministry-91
+supervisor without entity, plain agents, a supervisor who escalated a file.
+"""
+
+from types import SimpleNamespace
+from uuid import UUID, uuid4
+
+import pytest
+import pytest_asyncio
+from fastapi import BackgroundTasks, HTTPException
+
+from app.core.errors import ErrorCode
+from app.modules.assignment.api import supervisor_routes as routes
+from app.modules.assignment.repositories.workload_repository import get_workload_repository
+
+pytestmark = pytest.mark.asyncio
+
+
+class Scene:
+    """Users, profiles and escalated requests of one test (ids are fresh)."""
+
+    def __init__(self, conn):
+        self.conn = conn
+        self.tag = uuid4().hex[:8]
+        self.users = {}
+        self.profiles = {}
+        self.requests = {}
+
+    async def entity(self, code: str) -> UUID:
+        eid = await self.conn.fetchval("SELECT id FROM entities WHERE code = $1", code)
+        assert eid, f"entity {code} missing from the seeded catalogue"
+        return eid
+
+    async def person(self, name: str, *, entity: str = None, ministry: int = None,
+                     supervisor: bool = False, profile: bool = True, role: str = "agent"):
+        uid = uuid4()
+        role_id = await self.conn.fetchval("SELECT id FROM roles WHERE code = 'citizen'")
+        await self.conn.execute(
+            """INSERT INTO users (id, email, password_hash, first_name, last_name, role, role_id, status)
+               VALUES ($1, $2, '!no-login', $3, 'P83', $4::user_role_enum, $5, 'active')""",
+            uid, f"p83-{self.tag}-{name}@fixture.invalid", name, role, role_id,
+        )
+        if profile:
+            pid = await self.conn.fetchval(
+                """INSERT INTO agent_profiles (user_id, agent_type, entity_id, ministry_id, is_supervisor, is_active)
+                   VALUES ($1, $2, $3, $4, $5, true) RETURNING id""",
+                uid, "ministry_agent" if ministry else "entity_agent",
+                await self.entity(entity) if entity else None, ministry, supervisor,
+            )
+            await self.conn.execute(
+                "INSERT INTO agent_workloads (agent_profile_id, agent_id) VALUES ($1, $2)", pid, uid)
+            self.profiles[name] = pid
+        self.users[name] = SimpleNamespace(id=str(uid), role=role, email=f"{name}@fixture.invalid")
+        return self.users[name]
+
+    async def escalated(self, name: str, workflow: str, entity: str, by: str):
+        rid = uuid4()
+        citizen = await self.person(f"cit-{name}", profile=False, role="citizen")
+        await self.conn.execute(
+            """INSERT INTO service_requests (id, user_id, workflow_code, entity_code, status, payment_status,
+                                             escalated, escalated_at, escalated_by, escalation_reason)
+               VALUES ($1, $2, $3, $4, 'UNDER_REVIEW', 'completed', true, NOW(), $5, 'needs a second look')""",
+            rid, UUID(citizen.id), workflow, entity, UUID(self.users[by].id),
+        )
+        await self.conn.execute(
+            """INSERT INTO agent_work_queue (item_type, item_id, entity_code, declaration_type, priority_score,
+                                             sla_deadline, status, escalated, escalated_by)
+               VALUES ('service_request', $1, $2, $3, 0, NOW() + INTERVAL '2 days', 'escalated', true, $4)""",
+            rid, entity, workflow, UUID(self.users[by].id),
+        )
+        self.requests[name] = rid
+        return rid
+
+
+@pytest_asyncio.fixture
+async def scene(conn):
+    s = Scene(conn)
+    await s.person("sup_pas", entity="CNEDOGE_PASAPORTE", supervisor=True)
+    await s.person("sup_parent", entity="CNEDOGE", supervisor=True)
+    await s.person("sup_dgt", entity="DGT", supervisor=True)
+    await s.person("sup_min91", ministry=91, supervisor=True)
+    await s.person("agent_pas", entity="CNEDOGE_PASAPORTE")
+    await s.person("agent_pas2", entity="CNEDOGE_PASAPORTE")
+    await s.person("agent_res", entity="CNEDOGE_RESIDENCIA")
+    await s.person("agent_dgt", entity="DGT")
+    await s.person("no_profile", profile=False)
+    await s.escalated("pas", "PASAPORTE_NUEVO", "CNEDOGE_PASAPORTE", by="agent_pas")
+    await s.escalated("dgt", "CONDUCIR_NUEVO", "DGT", by="agent_dgt")
+    # BUNDLE_PAYMENT needs a commercial license (bundle integrity check): a
+    # TESORO request on another workflow is in ministry 91's scope by entity
+    await s.escalated("tesoro", "CONTRATO_OBRA", "TESORO", by="agent_dgt")
+    await s.escalated("own", "PASAPORTE_RENOVACION", "CNEDOGE_PASAPORTE", by="sup_pas")
+    return s
+
+
+async def _listed(scene, who) -> set:
+    items = await routes.list_escalations(status_filter=None, include_resolved=False, page=1, page_size=100,
+                                          current_user=scene.users[who], db=scene.conn, _=None)
+    return {i.id for i in items} & set(scene.requests.values())
+
+
+async def test_escalation_list_follows_the_entity_tree(scene):
+    r = scene.requests
+    assert await _listed(scene, "sup_pas") == {r["pas"], r["own"]}
+    assert await _listed(scene, "sup_parent") == {r["pas"], r["own"]}      # child entity
+    assert await _listed(scene, "sup_dgt") == {r["dgt"]}
+    # ministry supervisor without entity: TESORO + MIN_HACIENDA only (was: everything)
+    assert await _listed(scene, "sup_min91") == {r["tesoro"]}
+
+
+@pytest.mark.parametrize("who", ["agent_pas", "no_profile"])
+async def test_escalation_views_need_a_supervisor(scene, who):
+    with pytest.raises(HTTPException) as exc:
+        await _listed(scene, who)
+    assert exc.value.status_code == 403
+    out = await routes.get_escalation_count(current_user=scene.users[who], db=scene.conn, _=None)
+    assert out == {"count": 0}
+
+
+async def test_count_and_stats_run_scoped(scene):
+    count = (await routes.get_escalation_count(current_user=scene.users["sup_dgt"], db=scene.conn, _=None))["count"]
+    stats = await routes.get_escalation_stats(current_user=scene.users["sup_dgt"], db=scene.conn, _=None)
+    assert count >= 1 and stats.total == count and stats.pending >= 1
+    pas = await routes.get_escalation_stats(current_user=scene.users["sup_pas"], db=scene.conn, _=None)
+    assert pas.total >= 2
+
+
+async def _reject(scene, who, key):
+    return await routes.supervisor_reject(
+        queue_id=scene.requests[key],
+        request_data=routes.SupervisorRejectRequest(rejection_reason="documents forged"),
+        background_tasks=BackgroundTasks(), current_user=scene.users[who], db=scene.conn, _=None)
+
+
+async def _status(scene, key) -> str:
+    return await scene.conn.fetchval("SELECT status::text FROM service_requests WHERE id = $1",
+                                     scene.requests[key])
+
+
+async def test_supervisor_of_another_entity_gets_404(scene):
+    with pytest.raises(HTTPException) as exc:
+        await _reject(scene, "sup_dgt", "pas")
+    assert exc.value.status_code == 404
+    assert await _status(scene, "pas") == "UNDER_REVIEW"
+
+
+async def test_plain_agent_cannot_decide_even_in_scope(scene):
+    with pytest.raises(HTTPException) as exc:
+        await _reject(scene, "agent_pas2", "pas")
+    assert exc.value.status_code == 403 and exc.value.error_code is ErrorCode.SUPERVISOR_REQUIRED
+    assert await _status(scene, "pas") == "UNDER_REVIEW"
+
+
+async def test_parent_entity_supervisor_decides_child_escalation(scene):
+    out = await _reject(scene, "sup_parent", "pas")
+    assert out["new_status"] == "REJECTED"
+
+
+async def test_four_eyes_on_own_escalation(scene):
+    """sup_pas escalated 'own': every handling path is refused under the row
+    lock, nothing changes; another supervisor of the scope can decide."""
+    me = scene.users["sup_pas"]
+    rid = scene.requests["own"]
+    calls = [
+        lambda: _reject(scene, "sup_pas", "own"),
+        lambda: routes.supervisor_approve(queue_id=rid, request_data=routes.SupervisorApproveRequest(notes="ok"),
+                                          background_tasks=BackgroundTasks(), current_user=me,
+                                          db=scene.conn, _=None),
+        lambda: routes.resolve_escalation(queue_id=rid,
+                                          request_data=routes.ResolveEscalationRequest(resolution_notes="go ahead"),
+                                          current_user=me, db=scene.conn, _=None),
+        lambda: routes.assign_escalation(queue_id=rid, agent_id=scene.profiles["agent_pas2"],
+                                         current_user=me, db=scene.conn, _=None),
+    ]
+    for call in calls:
+        with pytest.raises(HTTPException) as exc:
+            await call()
+        assert exc.value.status_code == 403 and exc.value.error_code is ErrorCode.OWN_ESCALATION
+    row = await scene.conn.fetchrow(
+        "SELECT status::text AS status, escalated, assigned_to FROM service_requests WHERE id = $1", rid)
+    assert (row["status"], row["escalated"], row["assigned_to"]) == ("UNDER_REVIEW", True, None)
+    bulk = await routes.bulk_escalation_action(
+        body=routes.BulkEscalationAction(request_ids=[rid], action="reject", rejection_reason="documents forged"),
+        background_tasks=BackgroundTasks(), current_user=me, db=scene.conn, _=None)
+    assert bulk["processed"] == 0 and bulk["failed"] == [str(rid)]
+
+    assert (await _reject(scene, "sup_parent", "own"))["new_status"] == "REJECTED"
+
+
+async def test_assign_targets(scene):
+    rid = scene.requests["pas"]
+    sup = scene.users["sup_parent"]
+    # agent of another entity: not found for this supervisor
+    with pytest.raises(HTTPException) as exc:
+        await routes.assign_escalation(queue_id=rid, agent_id=scene.profiles["agent_dgt"],
+                                       current_user=sup, db=scene.conn, _=None)
+    assert exc.value.status_code == 404 and exc.value.error_code is ErrorCode.AGENT_NOT_FOUND
+    # sibling child entity: in the supervisor's scope, but cannot open a passport file
+    with pytest.raises(HTTPException) as exc:
+        await routes.assign_escalation(queue_id=rid, agent_id=scene.profiles["agent_res"],
+                                       current_user=sup, db=scene.conn, _=None)
+    assert exc.value.status_code == 409 and exc.value.error_code is ErrorCode.TARGET_AGENT_OUT_OF_SCOPE
+    out = await routes.assign_escalation(queue_id=rid, agent_id=scene.profiles["agent_pas2"],
+                                         current_user=sup, db=scene.conn, _=None)
+    assert out["assigned_to"] == scene.users["agent_pas2"].id
+
+
+async def test_bulk_action_mixes_scopes(scene):
+    r = scene.requests
+    out = await routes.bulk_escalation_action(
+        body=routes.BulkEscalationAction(request_ids=[r["pas"], r["dgt"]], action="reject",
+                                         rejection_reason="documents forged"),
+        background_tasks=BackgroundTasks(), current_user=scene.users["sup_pas"], db=scene.conn, _=None)
+    assert out["processed"] == 1 and out["failed"] == [str(r["dgt"])]
+    assert await _status(scene, "dgt") == "UNDER_REVIEW"
+
+
+async def test_takeover_checks_request_and_target(scene):
+    """Single reassign of a non-escalated request held by agent_pas."""
+    rid = uuid4()
+    citizen = await scene.person("cit-takeover", profile=False, role="citizen")
+    await scene.conn.execute(
+        """INSERT INTO service_requests (id, user_id, workflow_code, entity_code, status, payment_status,
+                                         assigned_to, assigned_at)
+           VALUES ($1, $2, 'PASAPORTE_NUEVO', 'CNEDOGE_PASAPORTE', 'UNDER_REVIEW', 'completed', $3, NOW())""",
+        rid, UUID(citizen.id), UUID(scene.users["agent_pas"].id))
+    body = routes.ReassignRequestBody(target_agent_id=scene.profiles["agent_res"], reason="sick")
+    with pytest.raises(HTTPException) as exc:
+        await routes.reassign_request(request_id=rid, body=body, current_user=scene.users["sup_parent"],
+                                      db=scene.conn, _=None)
+    assert exc.value.status_code == 409
+    with pytest.raises(HTTPException) as exc:
+        await routes.reassign_request(request_id=rid, body=body, current_user=scene.users["sup_dgt"],
+                                      db=scene.conn, _=None)
+    assert exc.value.status_code == 404
+    out = await routes.reassign_request(
+        request_id=rid, body=routes.ReassignRequestBody(target_agent_id=scene.profiles["agent_pas2"]),
+        current_user=scene.users["sup_parent"], db=scene.conn, _=None)
+    assert out["success"] is True
+
+
+async def test_agent_routes_and_lists_are_scoped(scene):
+    with pytest.raises(HTTPException) as exc:
+        await routes.get_agent_assignments(agent_profile_id=scene.profiles["agent_dgt"],
+                                           current_user=scene.users["sup_pas"], db=scene.conn, _=None)
+    assert exc.value.status_code == 404
+    assert await routes.get_agent_assignments(agent_profile_id=scene.profiles["agent_pas"],
+                                              current_user=scene.users["sup_parent"], db=scene.conn,
+                                              _=None) == []
+
+    agents = await routes.list_agents(include_unavailable=True, entity_location_id=None,
+                                      current_user=scene.users["sup_parent"], db=scene.conn, _=None)
+    ids = {a.agent_profile_id for a in agents}
+    assert {scene.profiles["agent_pas"], scene.profiles["agent_res"]} <= ids     # child entities
+    assert scene.profiles["agent_dgt"] not in ids
+    nobody = await routes.list_agents(include_unavailable=True, entity_location_id=None,
+                                      current_user=scene.users["no_profile"], db=scene.conn, _=None)
+    assert nobody == []                                                           # was: every agent
+
+
+async def test_workload_repository_entity_ids_filter(scene):
+    repo = get_workload_repository(scene.conn)
+    assert await repo.get_available_agents(scene.conn, max_workload_pct=100, entity_ids=[]) == []
+    only_dgt = await repo.get_available_agents(scene.conn, max_workload_pct=100,
+                                               entity_ids=[await scene.entity("DGT")])
+    assert scene.profiles["agent_dgt"] in {a.agent_profile_id for a in only_dgt}
+    assert scene.profiles["agent_pas"] not in {a.agent_profile_id for a in only_dgt}
+    empty = await repo.get_workload_balance_report(scene.conn, entity_ids=[])
+    assert empty.total_agents == 0
+
+
+async def test_dead_letters_list_and_retry_are_scoped(scene):
+    ids = {}
+    for key, wf, ent in (("pas", "PASAPORTE_NUEVO", "CNEDOGE_PASAPORTE"), ("dgt", "CONDUCIR_NUEVO", "DGT")):
+        ids[key] = await scene.conn.fetchval(
+            """INSERT INTO assignment_outbox (service_request_id, workflow_code, entity_code, status, retry_count)
+               VALUES ($1, $2, $3, 'dead_letter', 5) RETURNING id""",
+            scene.requests[key], wf, ent)
+    listed = {r["id"] for r in await routes.get_dead_letters(current_user=scene.users["sup_pas"],
+                                                             db=scene.conn, _=None)}
+    assert ids["pas"] in listed and ids["dgt"] not in listed
+    with pytest.raises(HTTPException) as exc:
+        await routes.retry_dead_letter(item_id=ids["dgt"], current_user=scene.users["sup_pas"],
+                                       db=scene.conn, _=None)
+    assert exc.value.status_code == 404
+    out = await routes.retry_dead_letter(item_id=ids["pas"], current_user=scene.users["sup_pas"],
+                                         db=scene.conn, _=None)
+    assert out["id"] == str(ids["pas"])
+    statuses = dict(await scene.conn.fetch(
+        "SELECT id, status FROM assignment_outbox WHERE id = ANY($1::uuid[])", list(ids.values())))
+    assert statuses == {ids["pas"]: "pending", ids["dgt"]: "dead_letter"}
+
+
+async def test_skills_gap_counts_demand_by_workflow(scene):
+    """agent_work_queue.item_type is 'service_request': demand now comes from
+    the request's workflow (the old query grouped by item_type)."""
+    rows = await routes.get_skills_gap(current_user=scene.users["sup_pas"], db=scene.conn, _=None)
+    by_wf = {r["workflow_code"]: r for r in rows}
+    assert "service_request" not in by_wf
+    # escalated queue rows are not pending demand; add one pending item
+    await scene.conn.execute(
+        "UPDATE agent_work_queue SET status = 'pending' WHERE item_type = 'service_request' AND item_id = $1",
+        scene.requests["pas"])
+    rows = await routes.get_skills_gap(current_user=scene.users["sup_pas"], db=scene.conn, _=None)
+    assert {r["workflow_code"] for r in rows} >= {"PASAPORTE_NUEVO"}
+    assert "CONDUCIR_NUEVO" not in {r["workflow_code"] for r in rows}
+
+
+async def test_proficiency_and_export_run_scoped(scene):
+    page = await routes.get_proficiency_overview(page=1, page_size=20, current_user=scene.users["sup_min91"],
+                                                 db=scene.conn, _=None)
+    assert page.total >= 0
+    resp = await routes.export_assignments(format="csv", period_days=30, agent_id=None, current_user=scene.users["sup_dgt"],
+                                           db=scene.conn, _=None)
+    assert resp.status_code == 200
+
+
+async def test_rebalance_never_moves_a_file_to_an_agent_who_cannot_open_it(scene):
+    """sup_parent supervises CNEDOGE and its children: agent_pas (4 passport
+    files) is overloaded, agent_res (residence desk, 0 files) is the only
+    underloaded agent. Moving a passport file to agent_res would leave it with
+    someone who cannot open it: the move is skipped."""
+    held = []
+    for holder, n in (("agent_pas", 4), ("agent_pas2", 3)):
+        for _ in range(n):
+            rid = uuid4()
+            citizen = await scene.person(f"cit-rb-{uuid4().hex[:6]}", profile=False, role="citizen")
+            await scene.conn.execute(
+                """INSERT INTO service_requests (id, user_id, workflow_code, entity_code, status, payment_status,
+                                                 assigned_to, assigned_at)
+                   VALUES ($1, $2, 'PASAPORTE_NUEVO', 'CNEDOGE_PASAPORTE', 'UNDER_REVIEW', 'completed', $3, NOW())""",
+                rid, UUID(citizen.id), UUID(scene.users[holder].id))
+            await scene.conn.execute(
+                """INSERT INTO assignments (item_id, item_type, agent_profile_id, assignment_method, status)
+                   VALUES ($1, 'service_request', $2, 'auto', 'assigned')""",
+                rid, scene.profiles[holder])
+            if holder == "agent_pas":
+                held.append(rid)
+    out = await routes.rebalance_workload(current_user=scene.users["sup_parent"], db=scene.conn, _=None)
+    assert out.reassignments_made == 0
+    holders = {r["assigned_to"] for r in await scene.conn.fetch(
+        "SELECT assigned_to FROM service_requests WHERE id = ANY($1::uuid[])", held)}
+    assert holders == {UUID(scene.users["agent_pas"].id)}

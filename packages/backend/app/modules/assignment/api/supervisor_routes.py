@@ -7,6 +7,8 @@ Date: 2025-11-16
 Version: 1.0 - Initial implementation
 """
 
+import hashlib
+from dataclasses import dataclass
 from typing import List, Literal, Optional, Dict, Any
 from uuid import UUID
 from datetime import datetime, timedelta
@@ -43,6 +45,7 @@ from app.modules.assignment.repositories.rules_repository import (
     RulesRepository,
     get_rules_repository
 )
+from app.core.agent_scope import AgentScope, resolve_agent_scope, resolve_agent_scope_by_user_id
 from app.core.database import get_db_connection
 from app.core.cache import get_cache
 
@@ -51,7 +54,6 @@ from app.modules.assignment.services.assignment_scope import require_assignment_
 from app.modules.permissions.middleware import permission_required
 from app.core.errors import TranslatedException, ErrorCode
 
-import json
 import logging
 from app.config import get_settings
 from app.modules.service_requests.services import request_transitions as transitions
@@ -153,79 +155,120 @@ def _get_effective_location_id(agent_ctx: Dict[str, Any], explicit_location_id: 
     return explicit_location_id or None
 
 
-async def _verify_entity_ownership(
-    db, agent_ctx: Dict[str, Any], *,
-    agent_profile_id: Optional[str] = None,
-    service_request_id: Optional[str] = None,
-    queue_item_id: Optional[str] = None,
-) -> None:
-    """
-    Verify a resource belongs to the supervisor's entity. Raises 403 if not.
+_ADMIN_CTX: Dict[str, Any] = {
+    "is_supervisor": True, "agent_type": None, "ministry_id": None, "entity_id": None,
+    "entity_type": None, "ministry_code": None, "entity_location_id": None,
+    "is_main_office": False, "entity_code": "",
+}
 
-    Checks (in order of specificity):
-    - agent_profile_id → agent_profiles.entity_id must match
-    - service_request_id → via assignment or direct entity_code check
-    - queue_item_id → via agent_work_queue.entity_code check
-    """
-    entity_id = agent_ctx.get("entity_id")
-    if not entity_id:
-        raise HTTPException(status_code=403, detail="No entity context")
 
-    if agent_profile_id:
+@dataclass(frozen=True)
+class Supervision:
+    """What the caller supervises (P8-3).
+
+    The entity scope is app/core/agent_scope's: own entity and its child
+    entities, every entity of the ministry for a ministry agent, unrestricted
+    for an admin, EMPTY without an active agent profile (fail closed). Before,
+    each route compared agent_profiles.entity_id for equality: child entities
+    were refused, and a caller without entity_id (ministry agent, profile-less
+    account holding the permission) got the data of every entity.
+    """
+
+    scope: AgentScope
+    ctx: Dict[str, Any]
+    entity_ids: Optional[List[UUID]]  # entities of the scope; None = admin (no filter)
+
+    @property
+    def is_admin(self) -> bool:
+        return self.scope.is_admin
+
+    @property
+    def is_supervisor(self) -> bool:
+        return self.is_admin or bool(self.ctx.get("is_supervisor"))
+
+    def require_supervisor(self) -> None:
+        if not self.is_supervisor:
+            raise TranslatedException(ErrorCode.SUPERVISOR_REQUIRED)
+
+    @property
+    def workflow_codes(self) -> Optional[List[str]]:
+        """Workflows of the scope (None = admin), for queries keyed by workflow only."""
+        return None if self.is_admin else sorted(self.scope.workflow_codes)
+
+    @property
+    def cache_key(self) -> str:
+        """Cache partition: one per distinct scope (a shared 'global' key served
+        an admin's figures to ministry supervisors and the reverse)."""
+        if self.is_admin:
+            return "admin"
+        digest = hashlib.sha256(",".join(sorted(self.scope.entity_codes)).encode()).hexdigest()
+        return f"scope-{digest[:16]}"
+
+    def request_condition(self, alias: str, params: list) -> str:
+        """SQL condition "request in scope" (entity OR workflow, the agent_scope
+        rule); appends its two parameters to ``params``."""
+        if self.is_admin:
+            return "TRUE"
+        params.append(sorted(self.scope.entity_codes))
+        params.append(sorted(self.scope.workflow_codes))
+        n = len(params)
+        return f"({alias}.entity_code = ANY(${n - 1}::text[]) OR {alias}.workflow_code = ANY(${n}::text[]))"
+
+    def agent_condition(self, alias: str, params: list) -> str:
+        """SQL condition "agent profile in scope"; appends its parameter."""
+        if self.entity_ids is None:
+            return "TRUE"
+        params.append(self.entity_ids)
+        return f"{alias}.entity_id = ANY(${len(params)}::uuid[])"
+
+    async def require_request(self, db, request_id) -> None:
+        """404 unless the service request is in scope (an admin is left to the
+        transition, which answers 404 for an unknown id)."""
+        if not self.is_admin:
+            await self.scope.require_request(db, request_id)
+
+    async def require_agent(self, db, agent_profile_id) -> None:
+        """AGENT_NOT_FOUND unless the active agent profile is in scope (an
+        out-of-scope agent answers the same, so ids cannot be probed)."""
         row = await db.fetchrow(
-            "SELECT entity_id FROM agent_profiles WHERE id = $1 AND is_active = true",
-            agent_profile_id if isinstance(agent_profile_id, UUID) else UUID(str(agent_profile_id))
+            """
+            SELECT e.code AS entity_code FROM agent_profiles ap
+            LEFT JOIN entities e ON e.id = ap.entity_id
+            WHERE ap.id = $1::uuid AND ap.is_active = true
+            """,
+            str(agent_profile_id),
         )
-        if not row:
+        if not row or not self.scope.allows_entity(row["entity_code"]):
             raise TranslatedException(ErrorCode.AGENT_NOT_FOUND)
-        if row["entity_id"] != entity_id:
-            raise HTTPException(status_code=403, detail="Agent belongs to another entity")
-
-    if service_request_id:
-        # Check via entity_code on service_request or assignment
-        row = await db.fetchrow("""
-            SELECT sr.entity_code, e.id as entity_id
-            FROM service_requests sr
-            LEFT JOIN entities e ON e.code = sr.entity_code
-            WHERE sr.id = $1
-        """, UUID(str(service_request_id)))
-        if not row:
-            raise TranslatedException(ErrorCode.REQUEST_NOT_FOUND)
-        if row["entity_id"] and row["entity_id"] != entity_id:
-            raise HTTPException(status_code=403, detail="Request belongs to another entity")
-
-    if queue_item_id:
-        row = await db.fetchrow("""
-            SELECT aq.entity_code, e.id as entity_id
-            FROM agent_work_queue aq
-            LEFT JOIN entities e ON e.code = aq.entity_code
-            WHERE aq.id = $1
-        """, UUID(str(queue_item_id)))
-        if not row:
-            raise HTTPException(status_code=404, detail="Queue item not found")
-        if row["entity_id"] and row["entity_id"] != entity_id:
-            raise HTTPException(status_code=403, detail="Queue item belongs to another entity")
 
 
-async def _get_supervisor_workflow_scope(agent_ctx: Dict[str, Any], db) -> Optional[list]:
-    """
-    Returns the list of workflow_codes this supervisor can see, or None for admin (no filter).
-    Used to scope ALL supervisor queries to their entity.
-    """
-    entity_id = agent_ctx.get("entity_id")
-    if not entity_id:
-        return None  # Admin or no entity → see everything
-
-    entity = await db.fetchrow(
-        "SELECT workflow_codes FROM entities WHERE id = $1", entity_id
+async def resolve_supervision(db, current_user) -> Supervision:
+    scope = await resolve_agent_scope(db, current_user)
+    if scope.is_admin:
+        return Supervision(scope, dict(_ADMIN_CTX), None)
+    ctx = await get_agent_context(current_user.id, db)
+    rows = await db.fetch(
+        "SELECT id FROM entities WHERE code = ANY($1::text[])", sorted(scope.entity_codes)
     )
-    if not entity or not entity['workflow_codes']:
-        return []  # Entity without workflows → see nothing
+    return Supervision(scope, ctx, [r["id"] for r in rows])
 
-    wf_codes = entity['workflow_codes']
-    if isinstance(wf_codes, str):
-        wf_codes = json.loads(wf_codes)
-    return [str(c) for c in wf_codes]
+
+async def target_handles_request(db, target: "transitions.AgentRef", request_id) -> bool:
+    """Whether the target agent's own scope covers the request: assigned a file
+    outside it, they could not open it (agent routes answer 404 outside their
+    scope) and it would sit with them until the SLA expires."""
+    row = await db.fetchrow(
+        "SELECT entity_code, workflow_code FROM service_requests WHERE id = $1::uuid", str(request_id)
+    )
+    if not row:
+        return False
+    target_scope = await resolve_agent_scope_by_user_id(db, target.user_id)
+    return target_scope.allows_request(row["entity_code"], row["workflow_code"])
+
+
+async def require_target_handles(db, target: "transitions.AgentRef", request_id) -> None:
+    if not await target_handles_request(db, target, request_id):
+        raise TranslatedException(ErrorCode.TARGET_AGENT_OUT_OF_SCOPE)
 
 
 # ============================================================================
@@ -350,23 +393,19 @@ async def get_dashboard(
     Migration 048: Uses agent_profiles for context instead of deprecated roles
     """
 
-    # Resolve scope: which workflow_codes this supervisor manages
-    if current_user.role == "admin":
-        agent_ctx = {"entity_type": None, "entity_id": None, "is_supervisor": True}
-    else:
-        agent_ctx = await get_agent_context(current_user.id, db)
-
-    wf_scope = await _get_supervisor_workflow_scope(agent_ctx, db)
-    # wf_scope = None → admin (no filter) | [] → empty entity | [...] → scoped
+    # Resolve scope: which entities / workflow_codes this supervisor manages
+    sup = await resolve_supervision(db, current_user)
+    agent_ctx = sup.ctx
+    wf_scope = sup.workflow_codes
+    # wf_scope = None → admin (no filter) | [] → empty scope | [...] → scoped
 
     # Site-scoping for non-main-office supervisors
     effective_location = _get_effective_location_id(agent_ctx)
 
-    # --- Cache lookup (30s TTL per entity+location) ---
+    # --- Cache lookup (30s TTL per scope+location) ---
     cache = get_cache()
-    entity_key = str(agent_ctx.get("entity_id") or "global")
     loc_key = effective_location or "all"
-    cache_key = f"supervisor:dashboard:{entity_key}:{loc_key}"
+    cache_key = f"supervisor:dashboard:{sup.cache_key}:{loc_key}"
     cached = await cache.get(cache_key)
     if cached:
         return DashboardResponse(**cached)
@@ -376,37 +415,21 @@ async def get_dashboard(
     period_interval = f"{settings.REPORT_PERIOD_DAYS} days"
 
     try:
-        # --- Team stats (scoped to entity + site) ---
-        if wf_scope is not None and agent_ctx.get("entity_id"):
-            if effective_location:
-                team_row = await db.fetchrow("""
-                    SELECT
-                        COUNT(*) FILTER (WHERE ap.is_active = true) as total_agents,
-                        COUNT(*) FILTER (WHERE ap.is_active = true AND COALESCE(aw.workload_status, 'available') = 'available') as active_agents,
-                        COALESCE(AVG(COALESCE(aw.capacity_percentage, 0)) FILTER (WHERE ap.is_active = true), 0) as avg_capacity
-                    FROM agent_profiles ap
-                    LEFT JOIN agent_workloads aw ON aw.agent_profile_id = ap.id
-                    WHERE ap.entity_id = $1 AND ap.entity_location_id = $2::uuid
-                """, agent_ctx["entity_id"], effective_location)
-            else:
-                team_row = await db.fetchrow("""
-                    SELECT
-                        COUNT(*) FILTER (WHERE ap.is_active = true) as total_agents,
-                        COUNT(*) FILTER (WHERE ap.is_active = true AND COALESCE(aw.workload_status, 'available') = 'available') as active_agents,
-                        COALESCE(AVG(COALESCE(aw.capacity_percentage, 0)) FILTER (WHERE ap.is_active = true), 0) as avg_capacity
-                    FROM agent_profiles ap
-                    LEFT JOIN agent_workloads aw ON aw.agent_profile_id = ap.id
-                    WHERE ap.entity_id = $1
-                """, agent_ctx["entity_id"])
-        else:
-            team_row = await db.fetchrow("""
-                SELECT
-                    COUNT(*) FILTER (WHERE ap.is_active = true) as total_agents,
-                    COUNT(*) FILTER (WHERE ap.is_active = true AND COALESCE(aw.workload_status, 'available') = 'available') as active_agents,
-                    COALESCE(AVG(COALESCE(aw.capacity_percentage, 0)) FILTER (WHERE ap.is_active = true), 0) as avg_capacity
-                FROM agent_profiles ap
-                LEFT JOIN agent_workloads aw ON aw.agent_profile_id = ap.id
-            """)
+        # --- Team stats (scoped to the supervised entities + site) ---
+        team_params: list = []
+        team_where = sup.agent_condition("ap", team_params)
+        if effective_location:
+            team_params.append(effective_location)
+            team_where += f" AND ap.entity_location_id = ${len(team_params)}::uuid"
+        team_row = await db.fetchrow(f"""
+            SELECT
+                COUNT(*) FILTER (WHERE ap.is_active = true) as total_agents,
+                COUNT(*) FILTER (WHERE ap.is_active = true AND COALESCE(aw.workload_status, 'available') = 'available') as active_agents,
+                COALESCE(AVG(COALESCE(aw.capacity_percentage, 0)) FILTER (WHERE ap.is_active = true), 0) as avg_capacity
+            FROM agent_profiles ap
+            LEFT JOIN agent_workloads aw ON aw.agent_profile_id = ap.id
+            WHERE {team_where}
+        """, *team_params)
 
         # --- Escalation stats (scoped to entity's workflow_codes + site) ---
         # Site-scoping: non-main-office supervisors only see escalations from their site's agents
@@ -595,31 +618,18 @@ async def get_escalation_count(
     db=Depends(get_db_connection),
     _: None = Depends(permission_required("queue.view")),
 ):
-    """Lightweight endpoint to get pending escalation count for sidebar badge."""
-    if current_user.role == "admin":
-        count = await db.fetchval(
-            "SELECT COUNT(*) FROM service_requests WHERE escalated = true"
-        )
-    else:
-        agent_ctx = await get_agent_context(current_user.id, db)
-        entity_id = agent_ctx.get("entity_id") if agent_ctx else None
-        if entity_id:
-            # Get entity's workflow_codes for scoping
-            wf_codes = await db.fetchval(
-                "SELECT workflow_codes FROM entities WHERE id = $1", entity_id
-            )
-            if wf_codes:
-                if isinstance(wf_codes, str):
-                    wf_codes = json.loads(wf_codes)
-                count = await db.fetchval(
-                    "SELECT COUNT(*) FROM service_requests WHERE escalated = true AND workflow_code = ANY($1)",
-                    wf_codes
-                )
-            else:
-                count = 0
-        else:
-            count = 0
+    """Lightweight endpoint to get pending escalation count for sidebar badge.
 
+    Escalations are decided by supervisors only: anyone else gets 0 (the
+    sidebar asks for every agent context)."""
+    sup = await resolve_supervision(db, current_user)
+    if not sup.is_supervisor:
+        return {"count": 0}
+    params: list = []
+    in_scope = sup.request_condition("sr", params)
+    count = await db.fetchval(
+        f"SELECT COUNT(*) FROM service_requests sr WHERE sr.escalated = true AND {in_scope}", *params
+    )
     return {"count": count or 0}
 
 
@@ -628,13 +638,12 @@ async def _actor_agent(db, current_user) -> Optional["transitions.AgentRef"]:
     return await transitions.agent_for_user(db, UUID(str(current_user.id)))
 
 
-async def _assignable_target(db, current_user, agent_profile_id: Optional[UUID]) -> "transitions.AgentRef":
-    """Target agent of an assignment: the given profile (same entity as the
-    supervisor unless admin) or, when omitted, the supervisor themself."""
+async def _assignable_target(db, sup: Supervision, current_user,
+                             agent_profile_id: Optional[UUID]) -> "transitions.AgentRef":
+    """Target agent of an assignment: the given profile (in the supervisor's
+    scope) or, when omitted, the supervisor themself."""
     if agent_profile_id:
-        if current_user.role != "admin":
-            agent_ctx = await get_agent_context(current_user.id, db)
-            await _verify_entity_ownership(db, agent_ctx, agent_profile_id=agent_profile_id)
+        await sup.require_agent(db, agent_profile_id)
         try:
             return await transitions.resolve_agent(db, agent_profile_id)
         except transitions.TransitionError:
@@ -674,24 +683,21 @@ async def list_agents(
 
     Migration 048: Uses unified 'agent' role with agent_profiles for filtering
     """
-    # Get agent context from agent_profiles
-    # Admin sees all (no filtering by ministry/entity)
-    if current_user.role == "admin":
-        agent_ctx = {"entity_type": None, "ministry_id": None, "entity_id": None, "is_supervisor": True}
-    else:
-        agent_ctx = await get_agent_context(current_user.id, db)
+    # Admin sees all; anyone else the agents of the supervised entities
+    sup = await resolve_supervision(db, current_user)
+    agent_ctx = sup.ctx
+    entity_id = agent_ctx.get("entity_id")
 
     workload_repo = get_workload_repository(db)
 
     try:
-        # Get agents - scoped by entity_id + site for entity supervisors
+        # Get agents - scoped by supervised entities + site
         max_capacity = 100.0 if include_unavailable else 80.0
-        entity_id = agent_ctx.get("entity_id")
         effective_location = _get_effective_location_id(agent_ctx, explicit_location_id=entity_location_id)
         agents_workloads = await workload_repo.get_available_agents(
             db=db,
             max_workload_pct=max_capacity,
-            entity_id=entity_id,
+            entity_ids=sup.entity_ids,
             entity_location_id=UUID(effective_location) if effective_location else None,
         )
 
@@ -753,10 +759,9 @@ async def get_agent_stats(
 
     Migration 054: Uses agent_profile_id instead of agent_id
     """
-    # IDOR check: verify agent belongs to supervisor's entity
-    if current_user.role != "admin":
-        agent_ctx = await get_agent_context(current_user.id, db)
-        await _verify_entity_ownership(db, agent_ctx, agent_profile_id=agent_profile_id)
+    # IDOR check: the agent must be in the supervisor's entity scope
+    sup = await resolve_supervision(db, current_user)
+    await sup.require_agent(db, agent_profile_id)
 
     assignment_repo = get_assignment_repository(db)
 
@@ -804,10 +809,9 @@ async def get_agent_forecast(
 
     Migration 054: Uses agent_profile_id instead of agent_id
     """
-    # IDOR check: verify agent belongs to supervisor's entity
-    if current_user.role != "admin":
-        agent_ctx = await get_agent_context(current_user.id, db)
-        await _verify_entity_ownership(db, agent_ctx, agent_profile_id=agent_profile_id)
+    # IDOR check: the agent must be in the supervisor's entity scope
+    sup = await resolve_supervision(db, current_user)
+    await sup.require_agent(db, agent_profile_id)
 
     workload_repo = get_workload_repository(db)
 
@@ -867,29 +871,25 @@ async def get_workload_balance(
 
     Migration 048: Uses unified 'agent' role with agent_profiles for filtering
     """
-    # Get agent context from agent_profiles
-    # Admin sees all (no filtering by ministry/entity)
-    if current_user.role == "admin":
-        agent_ctx = {"entity_type": None, "ministry_id": None, "entity_id": None, "is_supervisor": True}
-    else:
-        agent_ctx = await get_agent_context(current_user.id, db)
-
+    # Admin sees all; anyone else the agents of the supervised entities
+    sup = await resolve_supervision(db, current_user)
+    agent_ctx = sup.ctx
     entity_id = agent_ctx.get("entity_id")
     effective_location = _get_effective_location_id(agent_ctx)
     workload_repo = get_workload_repository(db)
 
     try:
-        # Get balance report - scoped by entity_id for entity supervisors
+        # Get balance report - scoped by supervised entities
         report = await workload_repo.get_workload_balance_report(
             db=db,
-            entity_id=entity_id,
+            entity_ids=sup.entity_ids,
         )
 
-        # Get agent list - scoped by entity_id + site for entity supervisors
+        # Get agent list - scoped by supervised entities + site
         agents_workloads = await workload_repo.get_available_agents(
             db=db,
             max_workload_pct=100.0,
-            entity_id=entity_id,
+            entity_ids=sup.entity_ids,
             entity_location_id=UUID(effective_location) if effective_location else None,
         )
 
@@ -1281,6 +1281,8 @@ class EscalationListItem(BaseModel):
     escalated_at: datetime
     created_at: datetime
     assigned_to_name: Optional[str] = None
+    # Four-eyes (P8-3): the caller escalated it, so another supervisor decides
+    escalated_by_me: bool = False
 
 
 class EscalationStatsResponse(BaseModel):
@@ -1305,13 +1307,10 @@ async def list_escalations(
     **List all escalated service requests for supervisor review**
 
     Reads from service_requests WHERE escalated = true.
-    Scoped to supervisor's entity workflow_codes.
+    Supervisors only, scoped to their entities (agent_scope: entity or workflow).
     """
-    # Get agent context for scoping
-    if current_user.role == "admin":
-        agent_ctx = {"ministry_id": None, "entity_id": None}
-    else:
-        agent_ctx = await get_agent_context(str(current_user.id), db)
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
 
     offset = (page - 1) * page_size
     settings = get_settings()
@@ -1336,19 +1335,9 @@ async def list_escalations(
             AND h.performed_at > NOW() - INTERVAL '{settings.REPORT_ESCALATION_RECENT_DAYS} days'
         )""")
 
-    # Scope to entity's workflow_codes
-    if agent_ctx.get("entity_id"):
-        entity = await db.fetchrow(
-            "SELECT workflow_codes FROM entities WHERE id = $1",
-            agent_ctx["entity_id"]
-        )
-        if entity and entity['workflow_codes']:
-            wf_codes = entity['workflow_codes']
-            if isinstance(wf_codes, str):
-                wf_codes = json.loads(wf_codes)
-            conditions.append(f"sr.workflow_code = ANY(${param_idx})")
-            params.append([str(c) for c in wf_codes])
-            param_idx += 1
+    # Scope: requests of the supervised entities (fail closed when empty)
+    conditions.append(sup.request_condition("sr", params))
+    param_idx = len(params) + 1
 
     where_clause = " AND ".join(conditions)
     params.extend([page_size, offset])
@@ -1400,7 +1389,8 @@ async def list_escalations(
             escalated_by_email=row['esc_email'] or '',
             escalated_at=row['escalated_at'] or row['created_at'],
             created_at=row['created_at'],
-            assigned_to_name=(f"{row['asgn_first'] or ''} {row['asgn_last'] or ''}".strip() or None) if row['assigned_to'] else None
+            assigned_to_name=(f"{row['asgn_first'] or ''} {row['asgn_last'] or ''}".strip() or None) if row['assigned_to'] else None,
+            escalated_by_me=row['escalated_by'] is not None and str(row['escalated_by']) == str(current_user.id),
         )
         for row in rows
     ]
@@ -1417,42 +1407,27 @@ async def get_escalation_stats(
 
     Returns counts of escalations by status.
     """
-    # Scope to entity
-    if current_user.role == "admin":
-        agent_ctx = {"entity_id": None}
-    else:
-        agent_ctx = await get_agent_context(str(current_user.id), db)
-
-    wf_scope = await _get_supervisor_workflow_scope(agent_ctx, db)
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
     settings = get_settings()
     today_interval = f"{settings.REPORT_TODAY_LOOKBACK_HOURS} hours"
 
-    if wf_scope is not None:
-        row = await db.fetchrow(f"""
-            SELECT
-                COUNT(*) FILTER (WHERE escalated = true AND assigned_to IS NULL) as pending,
-                COUNT(*) FILTER (WHERE escalated = true AND assigned_to IS NOT NULL) as in_review,
-                (SELECT COUNT(*) FROM service_request_history h
-                 JOIN service_requests sr2 ON sr2.id = h.service_request_id
-                 WHERE h.action = 'escalation_resolved'
-                 AND h.performed_at > NOW() - INTERVAL '{today_interval}'
-                 AND sr2.workflow_code = ANY($1)) as resolved_today,
-                COUNT(*) FILTER (WHERE escalated = true) as total
-            FROM service_requests
-            WHERE escalated = true AND workflow_code = ANY($1)
-        """, wf_scope)
-    else:
-        row = await db.fetchrow(f"""
-            SELECT
-                COUNT(*) FILTER (WHERE escalated = true AND assigned_to IS NULL) as pending,
-                COUNT(*) FILTER (WHERE escalated = true AND assigned_to IS NOT NULL) as in_review,
-                (SELECT COUNT(*) FROM service_request_history
-                 WHERE action = 'escalation_resolved'
-                 AND performed_at > NOW() - INTERVAL '{today_interval}') as resolved_today,
-                COUNT(*) FILTER (WHERE escalated = true) as total
-            FROM service_requests
-            WHERE escalated = true
-        """)
+    params: list = []
+    in_scope = sup.request_condition("sr", params)
+    in_scope_resolved = in_scope.replace("sr.", "sr2.")
+    row = await db.fetchrow(f"""
+        SELECT
+            COUNT(*) FILTER (WHERE sr.assigned_to IS NULL) as pending,
+            COUNT(*) FILTER (WHERE sr.assigned_to IS NOT NULL) as in_review,
+            (SELECT COUNT(*) FROM service_request_history h
+             JOIN service_requests sr2 ON sr2.id = h.service_request_id
+             WHERE h.action = 'escalation_resolved'
+             AND h.performed_at > NOW() - INTERVAL '{today_interval}'
+             AND {in_scope_resolved}) as resolved_today,
+            COUNT(*) as total
+        FROM service_requests sr
+        WHERE sr.escalated = true AND {in_scope}
+    """, *params)
 
     return EscalationStatsResponse(
         pending=row['pending'] or 0,
@@ -1476,12 +1451,13 @@ async def assign_escalation(
     queue_id is actually the service_request.id (frontend compatibility).
     agent_id is an agent_profile_id; omitted = the supervisor takes it.
     """
-    # IDOR check: verify request belongs to supervisor's entity
-    if current_user.role != "admin":
-        agent_ctx = await get_agent_context(current_user.id, db)
-        await _verify_entity_ownership(db, agent_ctx, service_request_id=queue_id)
+    # Supervisor of the request's entity; the target must be able to open it
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
+    await sup.require_request(db, queue_id)
 
-    target = await _assignable_target(db, current_user, agent_id)
+    target = await _assignable_target(db, sup, current_user, agent_id)
+    await require_target_handles(db, target, queue_id)
     actor = await _actor_agent(db, current_user)
     try:
         await transitions.assign(
@@ -1519,10 +1495,10 @@ async def resolve_escalation(
     Hands the request back to the agent who escalated it, with the
     resolution notes in history (409 if that agent is no longer active).
     """
-    # IDOR check: verify request belongs to supervisor's entity
-    if current_user.role != "admin":
-        agent_ctx = await get_agent_context(current_user.id, db)
-        await _verify_entity_ownership(db, agent_ctx, service_request_id=queue_id)
+    # Supervisors of the request's entity only (four-eyes checked under the lock)
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
+    await sup.require_request(db, queue_id)
 
     actor = await _actor_agent(db, current_user)
     try:
@@ -1593,10 +1569,10 @@ async def supervisor_approve(
     is pending, else DOSSIER_VALIDE), escalation cleared, queue and
     assignment closed, citizen notified with the validation certificate.
     """
-    # IDOR check
-    if current_user.role != "admin":
-        agent_ctx = await get_agent_context(current_user.id, db)
-        await _verify_entity_ownership(db, agent_ctx, service_request_id=queue_id)
+    # Supervisors of the request's entity only (four-eyes checked under the lock)
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
+    await sup.require_request(db, queue_id)
 
     try:
         new_status = await _supervisor_decide(db, queue_id, current_user, background_tasks,
@@ -1627,10 +1603,10 @@ async def supervisor_reject(
     status → REJECTED, escalation cleared, queue and assignment closed,
     citizen notified.
     """
-    # IDOR check
-    if current_user.role != "admin":
-        agent_ctx = await get_agent_context(current_user.id, db)
-        await _verify_entity_ownership(db, agent_ctx, service_request_id=queue_id)
+    # Supervisors of the request's entity only (four-eyes checked under the lock)
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
+    await sup.require_request(db, queue_id)
 
     try:
         new_status = await _supervisor_decide(db, queue_id, current_user, background_tasks,
@@ -1686,27 +1662,19 @@ async def bulk_escalation_action(
     if body.action == 'reject' and (not body.rejection_reason or len(body.rejection_reason.strip()) < 5):
         raise HTTPException(status_code=422, detail="rejection_reason required (min 5 chars) for reject action")
 
-    # Get supervisor's entity scope (workflow_codes they manage)
-    supervisor_entity = await db.fetchrow("""
-        SELECT e.id, e.workflow_codes
-        FROM agent_profiles ap
-        JOIN entities e ON e.id = ap.entity_id
-        WHERE ap.user_id = $1
-    """, UUID(current_user.id))
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
 
-    if not supervisor_entity or not supervisor_entity['workflow_codes']:
-        raise HTTPException(status_code=403, detail="No entity scope found for supervisor")
-
-    workflow_codes = supervisor_entity['workflow_codes']
-
-    # Verify all IDs are escalated and in scope
-    valid_rows = await db.fetch("""
-        SELECT id, reference, status
-        FROM service_requests
-        WHERE id = ANY($1::uuid[])
-          AND escalated = true
-          AND workflow_code = ANY($2::text[])
-    """, body.request_ids, workflow_codes)
+    # Verify all IDs are escalated and in the supervisor's scope
+    params: list = [body.request_ids]
+    in_scope = sup.request_condition("sr", params)
+    valid_rows = await db.fetch(f"""
+        SELECT sr.id, sr.reference, sr.status
+        FROM service_requests sr
+        WHERE sr.id = ANY($1::uuid[])
+          AND sr.escalated = true
+          AND {in_scope}
+    """, *params)
 
     valid_ids = {row['id'] for row in valid_rows}
     failed = [str(rid) for rid in body.request_ids if rid not in valid_ids]
@@ -1720,7 +1688,7 @@ async def bulk_escalation_action(
     actor_id = UUID(str(current_user.id))
     target = None
     if body.action == 'assign':
-        target = await _assignable_target(db, current_user, body.agent_id)
+        target = await _assignable_target(db, sup, current_user, body.agent_id)
 
     processed = 0
     for rid in body.request_ids:
@@ -1734,6 +1702,10 @@ async def bulk_escalation_action(
                     notes=body.resolution_notes,
                 )
             elif body.action == 'assign':
+                if not await target_handles_request(db, target, rid):
+                    logger.info(f"Bulk escalation assign skipped {rid}: target outside the request's entity")
+                    failed.append(str(rid))
+                    continue
                 await transitions.assign(
                     db, rid, target=target, actor_user_id=actor_id,
                     actor_profile_id=actor.profile_id if actor else None,
@@ -1861,15 +1833,11 @@ async def rebalance_workload(
 ):
     """
     Automatically rebalance workload by moving assignments from
-    overloaded agents to underloaded agents.
+    overloaded agents to underloaded agents of the supervised entities. A
+    request only moves to an agent whose own scope covers it.
     """
-    if current_user.role == "admin":
-        agent_ctx = {"entity_type": None, "ministry_id": None, "entity_id": None, "is_supervisor": True}
-    else:
-        agent_ctx = await get_agent_context(current_user.id, db)
-
-    if not agent_ctx.get("is_supervisor") and current_user.role != "admin":
-        raise TranslatedException(ErrorCode.SUPERVISOR_REQUIRED)
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
 
     try:
         # Get current workload distribution
@@ -1889,11 +1857,8 @@ async def rebalance_workload(
                 AND ap.is_supervisor = false
                 AND COALESCE(aw.availability::text, 'available') = 'available'
         """
-        params = []
-        entity_id = agent_ctx.get("entity_id")
-        if entity_id:
-            query += " AND ap.entity_id = $1"
-            params.append(entity_id)
+        params: list = []
+        query += f" AND {sup.agent_condition('ap', params)}"
 
         query += " GROUP BY ap.id, ap.user_id, u.full_name ORDER BY active_count DESC"
         agents = await db.fetch(query, *params)
@@ -1975,6 +1940,9 @@ async def rebalance_workload(
         for (_asgn_id, item_id, target_profile_id, from_name, to_name, wf_code) in reassignment_plan:
             try:
                 target_ref = await transitions.resolve_agent(db, target_profile_id)
+                if not await target_handles_request(db, target_ref, item_id):
+                    logger.info(f"Rebalance skipped {item_id}: {to_name} cannot handle its entity")
+                    continue
                 await transitions.assign(
                     db, item_id, target=target_ref, actor_user_id=performer,
                     actor_profile_id=actor.profile_id if actor else None,
@@ -2043,17 +2011,10 @@ async def get_agent_trends(
     """
     Get agent performance trends over time with configurable granularity.
     """
-    if current_user.role == "admin":
-        agent_ctx = {"is_supervisor": True}
-    else:
-        agent_ctx = await get_agent_context(current_user.id, db)
-
-    if not agent_ctx.get("is_supervisor") and current_user.role != "admin":
-        raise TranslatedException(ErrorCode.SUPERVISOR_REQUIRED)
-
-    # IDOR check: verify agent belongs to supervisor's entity
-    if current_user.role != "admin":
-        await _verify_entity_ownership(db, agent_ctx, agent_profile_id=agent_profile_id)
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
+    # IDOR check: the agent must be in the supervisor's entity scope
+    await sup.require_agent(db, agent_profile_id)
 
     try:
         # Get agent name
@@ -2168,17 +2129,10 @@ async def get_agent_assignments(
     """
     Get active assignments for a specific agent (for reassign modal).
     """
-    if current_user.role == "admin":
-        agent_ctx = {"entity_type": None, "entity_id": None, "is_supervisor": True}
-    else:
-        agent_ctx = await get_agent_context(current_user.id, db)
-
-    if not agent_ctx.get("is_supervisor") and current_user.role != "admin":
-        raise TranslatedException(ErrorCode.SUPERVISOR_REQUIRED)
-
-    # IDOR check: verify agent belongs to supervisor's entity
-    if current_user.role != "admin":
-        await _verify_entity_ownership(db, agent_ctx, agent_profile_id=agent_profile_id)
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
+    # IDOR check: the agent must be in the supervisor's entity scope
+    await sup.require_agent(db, agent_profile_id)
 
     rows = await db.fetch("""
         SELECT
@@ -2203,20 +2157,16 @@ async def bulk_reassign(
     body: BulkReassignRequest,
     current_user: UserResponse = Depends(get_current_user),
     db=Depends(get_db_connection),
-    _: None = Depends(permission_required("agent.view_workload"))
+    # a write: the workload-management permission, not the read one (P8-3)
+    _: None = Depends(permission_required("agent.manage_workload"))
 ):
     """
     Bulk reassign assignments from one agent to another.
     """
     logger = logging.getLogger(__name__)
 
-    if current_user.role == "admin":
-        agent_ctx = {"entity_type": None, "entity_id": None, "is_supervisor": True}
-    else:
-        agent_ctx = await get_agent_context(current_user.id, db)
-
-    if not agent_ctx.get("is_supervisor") and current_user.role != "admin":
-        raise TranslatedException(ErrorCode.SUPERVISOR_REQUIRED)
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
 
     # BOLA 4b-2: every assignment and the target agent in the caller's entity scope
     await require_assignment_scope(db, current_user, body.assignment_ids, body.target_agent_id)
@@ -2245,6 +2195,9 @@ async def bulk_reassign(
             continue
         try:
             if row['item_type'] == transitions.ITEM_TYPE:
+                if not await target_handles_request(db, target, row['item_id']):
+                    details.append({"assignment_id": str(aid), "status": "target_out_of_scope"})
+                    continue
                 await transitions.assign(
                     db, row['item_id'], target=target, actor_user_id=performer_id,
                     actor_profile_id=actor.profile_id if actor else None,
@@ -2297,23 +2250,13 @@ async def reassign_request(
     Reassign a single service request to another agent.
     Used by supervisors for takeover or manual reassignment.
     """
-    if current_user.role == "admin":
-        agent_ctx = {"is_supervisor": True}
-    else:
-        agent_ctx = await get_agent_context(current_user.id, db)
-    if not agent_ctx or not agent_ctx.get("is_supervisor"):
-        raise TranslatedException(ErrorCode.SUPERVISOR_REQUIRED)
-
-    # IDOR check: verify request + target agent belong to supervisor's entity
-    if current_user.role != "admin":
-        await _verify_entity_ownership(db, agent_ctx, service_request_id=request_id)
-        await _verify_entity_ownership(db, agent_ctx, agent_profile_id=body.target_agent_id)
-
-    # target_agent_id is an agent_profile_id
-    try:
-        target = await transitions.resolve_agent(db, body.target_agent_id)
-    except transitions.TransitionError:
-        raise TranslatedException(ErrorCode.AGENT_NOT_FOUND)
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
+    # IDOR check: request and target agent in the supervisor's scope, and the
+    # target able to open the request
+    await sup.require_request(db, request_id)
+    target = await _assignable_target(db, sup, current_user, body.target_agent_id)
+    await require_target_handles(db, target, request_id)
 
     actor = await _actor_agent(db, current_user)
     reason_comment = body.reason or "supervisor_reassign"
@@ -2353,13 +2296,8 @@ async def export_assignments(
     import csv
     import io
 
-    if current_user.role == "admin":
-        agent_ctx = {"entity_type": None, "entity_id": None, "is_supervisor": True}
-    else:
-        agent_ctx = await get_agent_context(current_user.id, db)
-
-    if not agent_ctx.get("is_supervisor") and current_user.role != "admin":
-        raise TranslatedException(ErrorCode.SUPERVISOR_REQUIRED)
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
 
     try:
         query = """
@@ -2380,13 +2318,8 @@ async def export_assignments(
             WHERE a.assigned_at >= NOW() - MAKE_INTERVAL(days => $1)
         """
         params: list = [period_days]
-        idx = 2
-
-        entity_id = agent_ctx.get("entity_id")
-        if entity_id:
-            query += f" AND ap.entity_id = ${idx}"
-            params.append(entity_id)
-            idx += 1
+        query += f" AND {sup.agent_condition('ap', params)}"
+        idx = len(params) + 1
 
         if agent_id:
             query += f" AND a.agent_profile_id = ${idx}"
@@ -2450,23 +2383,21 @@ async def get_proficiency_overview(
     Per-agent, per-workflow proficiency for all agents in supervisor scope (paginated).
 
     Uses agent_workflow_proficiency table (populated by feedback loop on completion/escalation).
-    Scoped to supervisor's entity via workflow_codes.
+    Scoped to the supervised entities (workflows and agents).
     """
-    if current_user.role == "admin":
-        agent_ctx = {"entity_type": None, "ministry_id": None, "entity_id": None, "is_supervisor": True}
-    else:
-        agent_ctx = await get_agent_context(current_user.id, db)
-
-    wf_scope = await _get_supervisor_workflow_scope(agent_ctx, db)
+    sup = await resolve_supervision(db, current_user)
+    wf_scope = sup.workflow_codes
     offset = (page - 1) * page_size
 
+    # agents of the supervised entities only (a workflow can be shared)
     total = await db.fetchval("""
         SELECT COUNT(*)
         FROM agent_workflow_proficiency awp
         JOIN agent_profiles ap ON ap.id = awp.agent_profile_id
         WHERE ($1::text[] IS NULL OR awp.workflow_code = ANY($1))
+          AND ($2::uuid[] IS NULL OR ap.entity_id = ANY($2))
           AND ap.is_active = true
-    """, wf_scope)
+    """, wf_scope, sup.entity_ids)
 
     rows = await db.fetch("""
         SELECT
@@ -2484,10 +2415,11 @@ async def get_proficiency_overview(
         JOIN agent_profiles ap ON ap.id = awp.agent_profile_id
         JOIN users u ON u.id = ap.user_id
         WHERE ($1::text[] IS NULL OR awp.workflow_code = ANY($1))
+          AND ($4::uuid[] IS NULL OR ap.entity_id = ANY($4))
           AND ap.is_active = true
         ORDER BY u.full_name, awp.workflow_code
         LIMIT $2 OFFSET $3
-    """, wf_scope, page_size, offset)
+    """, wf_scope, page_size, offset, sup.entity_ids)
 
     logger.info(
         f"Proficiency overview loaded: {len(rows)}/{total} entries "
@@ -2542,30 +2474,37 @@ async def get_skills_gap(
     - warning: only 1 specialist (single point of failure)
     - ok: 2+ specialists
     """
-    if current_user.role == "admin":
-        agent_ctx = {"entity_type": None, "ministry_id": None, "entity_id": None, "is_supervisor": True}
-    else:
-        agent_ctx = await get_agent_context(current_user.id, db)
-
-    wf_scope = await _get_supervisor_workflow_scope(agent_ctx, db)
+    sup = await resolve_supervision(db, current_user)
     settings = get_settings()
 
-    rows = await db.fetch("""
+    # Demand = open queue items of in-scope requests, by the request's workflow
+    # (agent_work_queue.item_type is 'service_request', never a workflow code:
+    # grouping by it reported a single 'service_request' row, or nothing once
+    # scoped). Specialists = agents of the supervised entities.
+    params: list = [settings.SPECIALIST_MIN_COMPLETIONS, settings.SPECIALIST_MIN_SUCCESS_RATE]
+    in_scope = sup.request_condition("sr", params)
+    params.append(sup.entity_ids)
+    agents_param = len(params)
+    rows = await db.fetch(f"""
         WITH workflow_demand AS (
-            SELECT item_type AS workflow_code, COUNT(*) AS pending_count
-            FROM agent_work_queue
-            WHERE status IN ('pending', 'assigned')
-              AND ($1::text[] IS NULL OR item_type = ANY($1))
-            GROUP BY item_type
+            SELECT sr.workflow_code, COUNT(*) AS pending_count
+            FROM agent_work_queue q
+            JOIN service_requests sr ON sr.id = q.item_id
+            WHERE q.item_type = 'service_request'
+              AND q.status IN ('pending', 'assigned')
+              AND {in_scope}
+            GROUP BY sr.workflow_code
         ),
         workflow_specialists AS (
-            SELECT workflow_code,
-                   COUNT(DISTINCT agent_profile_id) AS specialist_count,
-                   ROUND(AVG(success_rate)::numeric, 1) AS avg_success
-            FROM agent_workflow_proficiency
-            WHERE completions_total >= $2 AND success_rate >= $3
-              AND ($1::text[] IS NULL OR workflow_code = ANY($1))
-            GROUP BY workflow_code
+            SELECT awp.workflow_code,
+                   COUNT(DISTINCT awp.agent_profile_id) AS specialist_count,
+                   ROUND(AVG(awp.success_rate)::numeric, 1) AS avg_success
+            FROM agent_workflow_proficiency awp
+            JOIN agent_profiles ap ON ap.id = awp.agent_profile_id
+            WHERE awp.completions_total >= $1 AND awp.success_rate >= $2
+              AND ap.is_active = true
+              AND (${agents_param}::uuid[] IS NULL OR ap.entity_id = ANY(${agents_param}))
+            GROUP BY awp.workflow_code
         )
         SELECT
             wd.workflow_code,
@@ -2580,7 +2519,7 @@ async def get_skills_gap(
         FROM workflow_demand wd
         LEFT JOIN workflow_specialists ws ON ws.workflow_code = wd.workflow_code
         ORDER BY COALESCE(ws.specialist_count, 0) ASC, wd.pending_count DESC
-    """, wf_scope, settings.SPECIALIST_MIN_COMPLETIONS, settings.SPECIALIST_MIN_SUCCESS_RATE)
+    """, *params)
 
     logger.info(
         f"Skills gap analysis: {len(rows)} workflows analyzed "
@@ -2605,9 +2544,12 @@ async def get_dead_letters(
     Get dead-letter outbox items for supervisor visibility.
 
     Dead-letter items have exhausted all retry attempts and need manual
-    investigation or retry by a supervisor.
+    investigation or retry by a supervisor. Scoped to the supervised entities.
     """
-    rows = await db.fetch("""
+    sup = await resolve_supervision(db, current_user)
+    params: list = []
+    in_scope = sup.request_condition("ao", params)
+    rows = await db.fetch(f"""
         SELECT
             ao.id, ao.service_request_id, ao.workflow_code, ao.entity_code,
             ao.retry_count, ao.max_retries, ao.last_error,
@@ -2615,10 +2557,10 @@ async def get_dead_letters(
             sr.reference AS request_reference
         FROM assignment_outbox ao
         LEFT JOIN service_requests sr ON sr.id = ao.service_request_id
-        WHERE ao.status = 'dead_letter'
+        WHERE ao.status = 'dead_letter' AND {in_scope}
         ORDER BY ao.updated_at DESC
         LIMIT 50
-    """)
+    """, *params)
 
     logger.info(
         f"Dead letters fetched: {len(rows)} items "
@@ -2641,10 +2583,14 @@ async def retry_dead_letter(
     Resets retry_count to 0 and clears last_error so the outbox
     processor will pick it up on the next cycle.
     """
-    # IDOR check: verify dead-letter belongs to supervisor's entity
-    if current_user.role != "admin":
-        agent_ctx = await get_agent_context(current_user.id, db)
-        await _verify_entity_ownership(db, agent_ctx, queue_item_id=item_id)
+    # IDOR check: the outbox row must be in the supervisor's scope (the old
+    # check looked the outbox id up in agent_work_queue: always 404)
+    sup = await resolve_supervision(db, current_user)
+    if not sup.is_admin:
+        await sup.scope.require_request_of(
+            db, "SELECT entity_code, workflow_code FROM assignment_outbox WHERE id = $1::uuid",
+            item_id, not_found="Dead letter item not found or already retried",
+        )
 
     result = await db.execute("""
         UPDATE assignment_outbox
