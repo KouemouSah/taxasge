@@ -38,8 +38,6 @@ from .tariff_calculator import tariff_calculator
 from .schema_loader import schema_loader
 from .gemini_document_processor import gemini_document_processor
 from .workflow_engine import workflow_engine
-from .agent_queue_service import agent_queue_service
-from app.modules.assignment.services.auto_assignment_service import AutoAssignmentService
 
 logger = logging.getLogger(__name__)
 
@@ -1214,128 +1212,28 @@ class ServiceRequestService:
                 detail=f"Missing required documents: {', '.join(missing)}"
             )
 
-        # Calculate tariff
-        tariff = await tariff_service.calculate(
-            db=db,
-            workflow_code=request["workflow_code"],
-            solicitud_type=request["solicitud_type"]
-        )
-
-        await service_request_repository.update_amounts(
-            db=db,
-            request_id=request_id,
-            base_amount=tariff["base_amount"],
-            supplements_amount=tariff["supplements_total"],
-            penalties_amount=tariff["penalties_amount"],
-            total_amount=tariff["total_amount"]
-        )
-
-        # Update status to SUBMITTED
-        await service_request_repository.update_status(
-            db=db,
-            request_id=request_id,
-            new_status=ServiceRequestStatus.SUBMITTED.value,
-            performed_by=user_id,
-            comment="User submitted request"
-        )
-
-        # === AUTO-ASSIGNMENT TRIGGER ===
-        # Add to agent work queue for visibility and SLA tracking
-        workflow_code = request["workflow_code"]
-        entity_code = request.get("entity_code")
-
-        if workflow_code and entity_code:
-            try:
-                # 1. Add to agent work queue (for queue management and SLA)
-                queue_item = await agent_queue_service.add_to_queue(
-                    db=db,
-                    service_request_id=request_id,
-                    workflow_code=workflow_code,
-                    entity_code=entity_code,
-                    priority_boost=0
-                )
-                logger.info(
-                    f"Service request {request['reference']} added to agent queue. "
-                    f"Queue ID: {queue_item.get('id')}, Priority: {queue_item.get('priority_score')}"
-                )
-
-                # 2. Auto-assignment (only if not already assigned — re-submission
-                # after DOCUMENTS_REQUIRED keeps the same agent)
-                existing_assigned = request.get("assigned_to")
-                if existing_assigned:
-                    logger.info(
-                        f"Service request {request['reference']} already assigned to "
-                        f"{existing_assigned} (re-submission). Skipping auto-assign."
-                    )
-                else:
-                    # First-time submission: auto-assign to best agent
-                    auto_assignment_service = AutoAssignmentService()
-                    sr_location_id = request.get("entity_location_id")
-                    if sr_location_id and not isinstance(sr_location_id, UUID):
-                        try:
-                            sr_location_id = UUID(str(sr_location_id))
-                        except (ValueError, TypeError):
-                            sr_location_id = None
-                    assignment = await auto_assignment_service.auto_assign_item(
-                        db=db,
-                        item_id=request_id,
-                        item_type="service_request",
-                        item_data={
-                            "workflow_code": workflow_code,
-                            "entity_code": entity_code,
-                            "solicitud_type": request.get("solicitud_type", "expedicion"),
-                            "priority": request.get("priority", "NORMAL"),
-                        },
-                        entity_type="entity",
-                        entity_id=None,
-                        priority_level=5,
-                        entity_code=entity_code,
-                        workflow_code=workflow_code,
-                        entity_location_id=sr_location_id,
-                    )
-
-                    if assignment:
-                        agent_user_id = await db.fetchval(
-                            "SELECT user_id FROM agent_profiles WHERE id = $1",
-                            assignment.agent_profile_id
-                        )
-                        if agent_user_id:
-                            await db.execute("""
-                                UPDATE service_requests
-                                SET assigned_to = $1, assigned_at = NOW(), updated_at = NOW()
-                                WHERE id = $2
-                            """, agent_user_id, request_id)
-                            # Sync agent_work_queue.assigned_to
-                            await db.execute("""
-                                UPDATE agent_work_queue
-                                SET assigned_to = $1, assigned_at = NOW(),
-                                    status = 'assigned', updated_at = NOW()
-                                WHERE item_id = $2
-                                  AND item_type = 'service_request'
-                                  AND assigned_to IS NULL
-                            """, agent_user_id, request_id)
-
-                        logger.info(
-                            f"Service request {request['reference']} auto-assigned to agent "
-                            f"{assignment.agent_profile_id} (user {agent_user_id})"
-                        )
-                    else:
-                        logger.warning(
-                            f"Service request {request['reference']} could not be auto-assigned. "
-                            "No agent available or no matching rules."
-                        )
-
-            except Exception as e:
-                # Log error but don't fail the submission
-                logger.error(
-                    f"Auto-assignment failed for {request['reference']}: {e}",
-                    exc_info=True
-                )
-        else:
-            logger.warning(
-                f"Service request {request['reference']} missing workflow_code or entity_code. "
-                f"Skipping auto-assignment. workflow_code={workflow_code}, entity_code={entity_code}"
+        # Tariff: only a DRAFT needs it, to check it enters review without a
+        # payment (free workflow). A file back from DOCUMENTS_REQUIRED keeps
+        # its amounts (it may already be paid).
+        amounts = None
+        if request["status"] == ServiceRequestStatus.DRAFT.value:
+            amounts = await tariff_service.calculate(
+                db=db,
+                workflow_code=request["workflow_code"],
+                solicitud_type=request["solicitud_type"]
             )
+
+        # Status, queue and dispatch in one transaction under the request row
+        # lock (request_transitions): back to the agent who asked for the
+        # documents, or through the assignment outbox (the single dispatch
+        # path, with retries) for a request nobody holds.
+        from . import request_transitions as transitions
+        try:
+            await transitions.submit_for_review(
+                db, request_id, citizen_user_id=user_id, amounts=amounts
+            )
+        except transitions.TransitionError as exc:
+            raise transitions.http_error(exc)
 
         # Refresh request data
         updated = await service_request_repository.find_by_id(db, request_id)

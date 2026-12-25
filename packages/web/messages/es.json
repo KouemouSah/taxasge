@@ -9757,6 +9757,7 @@
       "confirmBulkReject": "¿Rechazar las {count} solicitudes pendientes de este lote?",
       "bulkProcessing": "Procesando...",
       "bulkResult": "{processed} procesadas, {failed} fallidas",
+      "bulkNotAssigned": "{count} solicitudes de este lote están asignadas a otro agente: no se han tratado",
       "srReference": "Referencia solicitud",
       "srStatus": "Estado solicitud",
       "viewRequest": "Ver solicitud",

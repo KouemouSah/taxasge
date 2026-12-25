@@ -9757,6 +9757,7 @@
       "confirmBulkReject": "Rejeter les {count} demandes en attente de ce lot ?",
       "bulkProcessing": "Traitement...",
       "bulkResult": "{processed} traitées, {failed} échouées",
+      "bulkNotAssigned": "{count} demandes de ce lot sont assignées à un autre agent : elles n'ont pas été traitées",
       "srReference": "Référence demande",
       "srStatus": "Statut demande",
       "viewRequest": "Voir demande",

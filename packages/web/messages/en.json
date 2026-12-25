@@ -9757,6 +9757,7 @@
       "confirmBulkReject": "Reject all {count} pending requests in this batch?",
       "bulkProcessing": "Processing...",
       "bulkResult": "{processed} processed, {failed} failed",
+      "bulkNotAssigned": "{count} requests of this batch are assigned to another agent: they were not processed",
       "srReference": "Request reference",
       "srStatus": "Request status",
       "viewRequest": "View request",

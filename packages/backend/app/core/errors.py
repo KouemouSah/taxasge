@@ -77,6 +77,9 @@ class ErrorCode(str, Enum):
     UPLOAD_FAILED = "ERR_UPLOAD_FAILED"
     NOT_MEMBER = "ERR_NOT_MEMBER"
     PROVIDER_NOT_CONFIGURED = "ERR_PROVIDER_NOT_CONFIGURED"
+    PAYMENT_REQUIRED = "ERR_PAYMENT_REQUIRED"
+    DECISION_PENDING = "ERR_DECISION_PENDING"
+    PAYMENT_PENDING = "ERR_PAYMENT_PENDING"
 
     # --- Database (asyncpg mapping, Phase 4) ---
     DB_UNIQUE_VIOLATION = "ERR_DB_UNIQUE_VIOLATION"
@@ -324,6 +327,21 @@ ERROR_CATALOG: dict[ErrorCode, _T] = {
         "fr": "Fournisseur non configuré",
         "en": "Provider not configured",
     },
+    ErrorCode.PAYMENT_REQUIRED: {
+        "es": "Esta solicitud debe pagarse antes de su revisión",
+        "fr": "Cette demande doit être payée avant son examen",
+        "en": "This request must be paid before review",
+    },
+    ErrorCode.DECISION_PENDING: {
+        "es": "La solicitud debe aprobarse antes de completar la cita",
+        "fr": "La demande doit être approuvée avant de terminer le rendez-vous",
+        "en": "The request must be approved before the appointment is completed",
+    },
+    ErrorCode.PAYMENT_PENDING: {
+        "es": "Solicitud aprobada pero aún no pagada",
+        "fr": "Demande approuvée mais pas encore payée",
+        "en": "Request approved but not paid yet",
+    },
 
     # Database (Phase 4) — generic messages that NEVER leak table/constraint names
     ErrorCode.DB_UNIQUE_VIOLATION: {
@@ -464,6 +482,9 @@ _CODE_TO_STATUS: dict[ErrorCode, int] = {
     ErrorCode.UPLOAD_FAILED: 500,
     ErrorCode.NOT_MEMBER: 403,
     ErrorCode.PROVIDER_NOT_CONFIGURED: 503,
+    ErrorCode.PAYMENT_REQUIRED: 402,
+    ErrorCode.DECISION_PENDING: 409,
+    ErrorCode.PAYMENT_PENDING: 409,
 }
 
 

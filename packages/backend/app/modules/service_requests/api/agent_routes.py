@@ -5692,52 +5692,18 @@ async def complete_appointment_by_reservation(
     # Find the reservation
     # BOLA 4b: entity scope (app/core/agent_scope.py)
     await scope.require_request_of(db, "SELECT sr.entity_code, sr.workflow_code FROM appointment_reservations ar JOIN service_requests sr ON sr.id = ar.service_request_id WHERE ar.id = $1::uuid", reservation_id, not_found="Reservation not found")
-    reservation = await db.fetchrow("""
-        SELECT ar.id, ar.service_request_id, ar.status,
-               sr.status::text as sr_status
-        FROM appointment_reservations ar
-        JOIN service_requests sr ON ar.service_request_id = sr.id
-        WHERE ar.id = $1
-    """, reservation_id)
+    # Reservation and request locked together; the file is closed only if it
+    # was approved and nothing is left to pay (request_transitions).
+    try:
+        result = await transitions.complete_appointment(
+            db, reservation_id, actor_user_id=current_user.id, notes=notes
+        )
+    except transitions.TransitionError as exc:
+        if exc.code == "not_found":
+            raise TranslatedException(ErrorCode.NOT_FOUND)
+        raise transitions.http_error(exc)
 
-    if not reservation:
-        raise TranslatedException(ErrorCode.NOT_FOUND)
-
-    if reservation['status'] == 'completed':
-        raise HTTPException(status_code=409, detail="Appointment already completed")
-
-    if reservation['status'] == 'cancelled':
-        raise HTTPException(status_code=409, detail="Cannot complete a cancelled appointment")
-
-    # Mark as completed
-    await db.execute("""
-        UPDATE appointment_reservations
-        SET status = 'completed',
-            completed_at = NOW(),
-            completed_by = $2,
-            completion_notes = $3,
-            updated_at = NOW()
-        WHERE id = $1
-    """, reservation_id, current_user.id, notes)
-
-    # Update service request status — advance non-terminal statuses to COMPLETED
-    sr_status = reservation['sr_status']
-    if sr_status not in ('COMPLETED', 'REJECTED', 'CANCELLED', 'EXPIRED'):
-        await db.execute("""
-            UPDATE service_requests
-            SET status = 'COMPLETED', updated_at = NOW()
-            WHERE id = $1
-        """, reservation['service_request_id'])
-
-    # Record in history
-    await db.execute("""
-        INSERT INTO service_request_history
-        (service_request_id, action, previous_status, new_status, performed_by, comment)
-        VALUES ($1, 'appointment_completed', $2, 'COMPLETED', $3, $4)
-    """, reservation['service_request_id'], sr_status, current_user.id,
-        notes or "Appointment completed")
-
-    return {"message": "Appointment completed"}
+    return {"message": "Appointment completed", "new_status": result["new_status"]}
 
 
 # ═══════════════════════════════════════════════════════════════

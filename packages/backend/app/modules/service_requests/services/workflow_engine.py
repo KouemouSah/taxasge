@@ -43,7 +43,6 @@ from ..repositories.service_request_repository import ServiceRequestRepository
 
 # Repository instance for audit logging
 _service_request_repo = ServiceRequestRepository()
-from app.core.events import EventBus, EventType
 
 logger = logging.getLogger(__name__)
 
@@ -1028,125 +1027,6 @@ class WorkflowEngine:
             "success": True,
             "selected_classes": selected_classes,
             "can_continue": True
-        }
-
-    # === Status Transitions ===
-
-    async def transition_status(
-        self,
-        db: asyncpg.Connection,
-        context: WorkflowContext,
-        new_status: ServiceRequestStatus,
-        reason: Optional[str] = None
-    ) -> Dict[str, Any]:
-        """
-        Transition service request to a new status.
-
-        Args:
-            db: Database connection
-            context: Current workflow context
-            new_status: Target status
-            reason: Optional reason for transition (e.g., rejection reason)
-
-        Returns:
-            Result of transition including success status
-        """
-        workflow = self.get_workflow(context.workflow_code)
-        if not workflow:
-            return {"error": f"Unknown workflow: {context.workflow_code}"}
-
-        if not workflow.can_transition_to(context.status, new_status):
-            return {
-                "success": False,
-                "error": f"Cannot transition from {context.status.value} to {new_status.value}"
-            }
-
-        old_status = context.status
-        context.status = new_status
-        context.updated_at = datetime.now(timezone.utc)
-
-        # Record in history
-        history_query = """
-            INSERT INTO service_request_history
-            (service_request_id, previous_status, new_status, notes, created_at)
-            VALUES ($1, $2, $3, $4, NOW())
-        """
-        await db.execute(
-            history_query,
-            context.service_request_id,
-            old_status.value,
-            new_status.value,
-            reason
-        )
-
-        # Update service_requests table
-        update_query = """
-            UPDATE service_requests
-            SET status = $2, updated_at = NOW()
-            WHERE id = $1
-        """
-
-        # Special handling for certain statuses
-        if new_status == ServiceRequestStatus.REJECTED:
-            update_query = """
-                UPDATE service_requests
-                SET status = $2, rejection_reason = $3, updated_at = NOW()
-                WHERE id = $1
-            """
-            await db.execute(update_query, context.service_request_id, new_status.value, reason)
-        elif new_status == ServiceRequestStatus.SUBMITTED:
-            update_query = """
-                UPDATE service_requests
-                SET status = $2, submitted_at = NOW(), updated_at = NOW()
-                WHERE id = $1
-            """
-            await db.execute(update_query, context.service_request_id, new_status.value)
-        elif new_status == ServiceRequestStatus.COMPLETED:
-            update_query = """
-                UPDATE service_requests
-                SET status = $2, completed_at = NOW(), updated_at = NOW()
-                WHERE id = $1
-            """
-            await db.execute(update_query, context.service_request_id, new_status.value)
-
-            # Publish REQUEST_COMPLETED event for notifications
-            try:
-                # Get user data for notification
-                user_data = await db.fetchrow(
-                    """SELECT u.id, u.email, u.phone_number as phone, u.first_name, u.last_name, u.preferred_language,
-                              sr.workflow_code, sr.reference
-                       FROM users u
-                       JOIN service_requests sr ON sr.user_id = u.id
-                       WHERE sr.id = $1""",
-                    context.service_request_id
-                )
-                if user_data:
-                    EventBus.publish_nowait(EventType.REQUEST_COMPLETED, {
-                        "request_id": str(context.service_request_id),
-                        "user_id": str(user_data["id"]),
-                        "user_email": user_data["email"],
-                        "user_phone": user_data["phone"],
-                        "user_name": f"{user_data['first_name'] or ''} {user_data['last_name'] or ''}".strip(),
-                        "preferred_language": user_data.get("preferred_language", "es"),
-                        "workflow_code": user_data["workflow_code"],
-                        "reference": user_data["reference"],
-                    })
-                    logger.info(f"REQUEST_COMPLETED event published for request {context.service_request_id}")
-            except Exception as e:
-                logger.error(f"Failed to publish REQUEST_COMPLETED event: {e}")
-        else:
-            await db.execute(update_query, context.service_request_id, new_status.value)
-
-        logger.info(
-            f"Transitioned service request {context.service_request_id} "
-            f"from {old_status.value} to {new_status.value}"
-        )
-
-        return {
-            "success": True,
-            "previous_status": old_status.value,
-            "new_status": new_status.value,
-            "next_status": workflow.get_next_status(new_status).value if workflow.get_next_status(new_status) else None
         }
 
     # === Workflow Info ===

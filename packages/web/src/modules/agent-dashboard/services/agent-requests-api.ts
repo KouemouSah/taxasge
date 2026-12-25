@@ -979,7 +979,8 @@ export interface AgentBatchItem {
 export interface BulkDecisionResult {
   processed: number;
   failed: number;
-  errors: Array<{ item_id: string; beneficiary: string; error: string }>;
+  /** code: the refused transition (not_assigned, status_changed, escalated, ...). */
+  errors: Array<{ item_id: string; beneficiary: string; code?: string; error: string }>;
   batch_completed: boolean;
 }
 

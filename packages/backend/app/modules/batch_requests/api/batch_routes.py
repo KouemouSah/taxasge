@@ -4,7 +4,7 @@ Batch Requests API Routes — Phase 1 CRUD + Phase 2 Sessions.
 Endpoints for creating and managing batch service requests
 (N identical requests for N beneficiaries).
 """
-from fastapi import APIRouter, Depends, HTTPException, Query, Path, UploadFile, File, Form, Body, status as http_status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Path, UploadFile, File, Form, Body, status as http_status
 from typing import Optional, List, Dict, Any
 from uuid import UUID
 import json
@@ -12,8 +12,6 @@ import json
 import asyncpg
 from loguru import logger
 
-from app.core.events.event_bus import EventBus
-from app.core.events.event_types import EventType
 from app.database.connection import get_database
 from app.modules.auth.dependencies import get_current_user
 from app.modules.permissions.middleware.permission_middleware import permission_required
@@ -1426,6 +1424,7 @@ async def agent_get_batch_detail(
     summary="[Agent] Bulk approve/reject items in a batch",
 )
 async def agent_bulk_decision(
+    background_tasks: BackgroundTasks,
     entity_code: str = Path(...),
     batch_id: UUID = Path(...),
     body: BulkDecisionRequest = Body(...),
@@ -1434,9 +1433,21 @@ async def agent_bulk_decision(
     current_user=Depends(get_current_user), _=Depends(permission_required("service_request.process")),
 ):
     """
-    Bulk approve or reject service requests in a batch.
-    If item_ids is None, applies to all pending items.
+    Bulk approve or reject the requests of a batch.
+    If item_ids is None, applies to every request of the batch under review.
+
+    Each request goes through the same transition as a single decision
+    (request_transitions.decide: row lock, status re-check, only the agent
+    holding it, queue / assignment closed, history) and the same effects
+    (appointment, certificate PDF, citizen notification). A request the
+    caller does not hold, or that changed meanwhile, is reported in
+    ``errors`` with its code; the others are still decided.
     """
+    from app.modules.service_requests.services import request_transitions as transitions
+    from app.modules.service_requests.services.decision_effects import (
+        DecisionEffects, _publish_batch_completed_event,
+    )
+
     # BOLA 4b-2: entity scope (app/core/agent_scope.py)
     scope.require_entity(entity_code)
     entity_workflows = await _get_entity_workflows(db, entity_code)
@@ -1450,126 +1461,66 @@ async def agent_bulk_decision(
     if body.decision == "reject" and not body.rejection_reason:
         raise HTTPException(status_code=400, detail="Motivo de rechazo obligatorio")
 
-    # Get eligible service_request_ids from batch items
     if body.item_ids:
         items = await db.fetch("""
             SELECT bi.id, bi.service_request_id, bi.beneficiary_name
             FROM batch_request_items bi
             WHERE bi.batch_id = $1 AND bi.id = ANY($2::uuid[])
             AND bi.service_request_id IS NOT NULL
+            ORDER BY bi.item_order
         """, batch_id, body.item_ids)
     else:
-        # All pending items (SR status = submitted/pending_review)
         items = await db.fetch("""
             SELECT bi.id, bi.service_request_id, bi.beneficiary_name
             FROM batch_request_items bi
             JOIN service_requests sr ON sr.id = bi.service_request_id
             WHERE bi.batch_id = $1
-            AND bi.service_request_id IS NOT NULL
-            AND sr.status::text IN ('submitted', 'pending_review', 'SUBMITTED', 'PENDING_REVIEW')
-        """, batch_id)
+            AND sr.status::text = ANY($2::text[])
+            ORDER BY bi.item_order
+        """, batch_id, list(transitions.REVIEW_STATUSES))
 
     processed = 0
     failed = 0
     errors = []
+    details = {"batch_id": str(batch_id), "batch_reference": batch.get("reference"), "bulk": True}
 
     for item in items:
-        sr_id = item["service_request_id"]
         try:
-            if body.decision == "approve":
-                await db.execute("""
-                    UPDATE service_requests
-                    SET status = 'DOSSIER_VALIDE',
-                        agent_decision = 'approved',
-                        agent_comments = $2,
-                        validated_by = $3,
-                        validated_at = NOW(),
-                        updated_at = NOW()
-                    WHERE id = $1
-                """, sr_id, body.comments, str(current_user.id))
-            else:
-                await db.execute("""
-                    UPDATE service_requests
-                    SET status = 'REJECTED',
-                        agent_decision = 'rejected',
-                        rejection_reason = $2,
-                        agent_comments = $3,
-                        validated_by = $4,
-                        validated_at = NOW(),
-                        updated_at = NOW()
-                    WHERE id = $1
-                """, sr_id, body.rejection_reason, body.comments, str(current_user.id))
-
-            # Insert history entry for audit trail (B-011 fix)
-            await db.execute("""
-                INSERT INTO service_request_history
-                (service_request_id, action, performed_by, details)
-                VALUES ($1, $2, $3, $4::jsonb)
-            """,
-                sr_id,
-                "batch_" + body.decision,
-                current_user.id,
-                json.dumps({
-                    "batch_id": str(batch_id),
-                    "batch_reference": batch.get("reference"),
-                    "decision": body.decision,
-                    "comments": body.comments,
-                    "rejection_reason": body.rejection_reason,
-                }),
+            result = await transitions.decide(
+                db, item["service_request_id"],
+                actor_user_id=current_user.id,
+                decision=body.decision,
+                as_supervisor=False,
+                comment=body.comments,
+                rejection_reason=body.rejection_reason,
+                details=details,
             )
-
-            # Complete agent_work_queue item if exists
-            await db.execute("""
-                UPDATE agent_work_queue
-                SET status = 'completed',
-                    result_status = $2,
-                    completed_at = NOW(),
-                    updated_at = NOW()
-                WHERE item_id = $1::text
-                AND item_type = 'service_request'
-                AND status IN ('assigned', 'pending')
-            """, str(sr_id), "approved" if body.decision == "approve" else "rejected")
-
-            processed += 1
-        except Exception as e:
+        except transitions.TransitionError as exc:
             failed += 1
             errors.append({
                 "item_id": str(item["id"]),
                 "beneficiary": item["beneficiary_name"],
-                "error": str(e),
+                "code": exc.code,
+                "error": exc.detail,
             })
+            continue
 
-    # Check if batch is now complete
+        effects = DecisionEffects.from_result(result, actor=current_user)
+        if body.decision == "approve":
+            _, appointment_info = await effects.after_approve(db)
+            effects.schedule_approve(background_tasks, appointment_info)
+        else:
+            effects.schedule_reject(background_tasks, body.rejection_reason)
+        processed += 1
+
+    # Synchronous so the response can say it; the effects' own check then
+    # finds the batch already COMPLETED and does not publish a second event.
     batch_completed = False
     if processed > 0:
         batch_completed = await batch_repository.check_and_complete_batch(db, batch_id)
         if batch_completed:
             logger.info(f"Batch {batch.get('reference')} auto-completed after bulk decision")
-            # Publish BATCH_COMPLETED event for notification email
-            try:
-                batch_detail = await db.fetchrow("""
-                    SELECT br.reference, br.workflow_code, br.total_items,
-                           br.total_amount, br.currency, br.submitted_by,
-                           u.email, u.full_name
-                    FROM batch_requests br
-                    LEFT JOIN users u ON u.id = br.submitted_by
-                    WHERE br.id = $1
-                """, batch_id)
-                if batch_detail:
-                    EventBus.publish_nowait(EventType.BATCH_COMPLETED, {
-                        "batch_id": str(batch_id),
-                        "batch_reference": batch_detail["reference"],
-                        "user_id": str(batch_detail["submitted_by"]),
-                        "user_email": batch_detail["email"],
-                        "user_name": batch_detail["full_name"] or "",
-                        "workflow_code": batch_detail["workflow_code"],
-                        "total_items": batch_detail["total_items"],
-                        "amount": float(batch_detail["total_amount"] or 0),
-                        "currency": batch_detail["currency"] or "XAF",
-                        "preferred_language": "es",
-                    })
-            except Exception as e:
-                logger.error(f"Failed to publish BATCH_COMPLETED for bulk-decision {batch_id}: {e}")
+            await _publish_batch_completed_event(db, batch_id)
 
     logger.info(
         f"[AgentBatch] bulk-decision: batch={batch.get('reference')}, "
