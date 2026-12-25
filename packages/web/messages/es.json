@@ -4946,6 +4946,7 @@
       "switchToCash": "Pagar en efectivo",
       "sessionExpired": "La sesión ha expirado. Por favor inicie un nuevo lote.",
       "freeSubmitted": "Solicitudes enviadas: este lote no requiere pago.",
+      "tariffNotConfigured": "La tarifa de este trámite no está configurada: no puede enviarse sin pago. Contacte con la administración.",
       "submitError": "No se pudo enviar el lote. Inténtelo de nuevo."
     },
     "itemStatus": {
@@ -9757,6 +9758,7 @@
       "confirmBulkReject": "¿Rechazar las {count} solicitudes pendientes de este lote?",
       "bulkProcessing": "Procesando...",
       "bulkResult": "{processed} procesadas, {failed} fallidas",
+      "bulkNotAssigned": "{count} solicitudes de este lote están asignadas a otro agente: no se han tratado",
       "srReference": "Referencia solicitud",
       "srStatus": "Estado solicitud",
       "viewRequest": "Ver solicitud",

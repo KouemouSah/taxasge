@@ -46,6 +46,11 @@ REVIEW_STATUSES: tuple = ("SUBMITTED", "UNDER_REVIEW")
 REASSIGNABLE_STATUSES: tuple = REVIEW_STATUSES + ("DOCUMENTS_REQUIRED",)
 OPEN_ASSIGNMENT_STATUSES: tuple = ("assigned", "in_progress", "pending_review")
 MAX_PRIORITY_BOOST = 50
+# payment_status values meaning nothing is left to pay (free = not_required).
+SETTLED_PAYMENT_STATUSES: tuple = ("completed", "not_required")
+# Statuses after an approval, from which an attended appointment closes the file.
+APPROVED_STATUSES: tuple = ("DOSSIER_VALIDE", "CITA_SCHEDULED", "IN_PROGRESS")
+TERMINAL_STATUSES: tuple = ("COMPLETED", "REJECTED", "CANCELLED", "EXPIRED")
 
 _LOCK_TIMEOUT = "5s"
 _STATEMENT_TIMEOUT = "20s"
@@ -76,6 +81,7 @@ class LockedRequest:
     batch_id: Optional[UUID]
     cita_date: Any
     form_data: Any
+    solicitud_type: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -102,7 +108,7 @@ async def lock_request(conn: asyncpg.Connection, request_id: UUID) -> LockedRequ
         SELECT id, reference, status::text AS status, workflow_code, entity_code,
                entity_location_id, user_id, assigned_to,
                COALESCE(escalated, false) AS escalated, escalated_by,
-               batch_id, cita_date, form_data
+               batch_id, cita_date, form_data, solicitud_type
         FROM service_requests
         WHERE id = $1
         FOR UPDATE
@@ -313,7 +319,8 @@ async def _record_feedback(conn: asyncpg.Connection, kind: str, agent_user_id: U
         logger.warning(f"Feedback recording failed (non-blocking): {e}")
 
 
-async def request_dispatch(conn: asyncpg.Connection, sr: LockedRequest) -> None:
+async def request_dispatch(conn: asyncpg.Connection, sr: LockedRequest, *,
+                           event_type: str = "REDISPATCH") -> None:
     """Ask the outbox to find an agent for an unassigned request.
 
     The outbox keeps one active row per request (pending/processing/completed):
@@ -322,54 +329,213 @@ async def request_dispatch(conn: asyncpg.Connection, sr: LockedRequest) -> None:
     still 'processing' is reopened too (the processor only marks a row
     completed if it is still 'processing'), so a release landing mid-run is
     not lost; a duplicate run is harmless (auto_assign re-checks under lock).
+    ``event_type`` labels the row: SUBMITTED for a request entering review
+    without a payment (free workflow), REDISPATCH otherwise.
     """
     reopened = await conn.fetchval(
         """
         UPDATE assignment_outbox
-        SET status = 'pending', event_type = 'REDISPATCH', retry_count = 0,
+        SET status = 'pending', event_type = $2, retry_count = 0,
             next_retry_at = NOW(), processed_at = NULL, locked_at = NULL,
             last_error = NULL, updated_at = NOW()
         WHERE service_request_id = $1 AND status IN ('completed', 'processing')
         RETURNING id
         """,
-        sr.id,
+        sr.id, event_type,
     )
     if reopened:
         return
     if not sr.workflow_code or not sr.entity_code:
-        logger.error(f"Cannot re-dispatch SR {sr.id}: missing workflow_code/entity_code")
+        logger.error(f"Cannot dispatch SR {sr.id}: missing workflow_code/entity_code")
         return
     await conn.execute(
         """
         INSERT INTO assignment_outbox (event_type, service_request_id, workflow_code,
                                        entity_code, entity_location_id, status)
-        VALUES ('REDISPATCH', $1, $2, $3, $4, 'pending')
+        VALUES ($5, $1, $2, $3, $4, 'pending')
         ON CONFLICT (service_request_id) WHERE status IN ('pending', 'processing', 'completed')
         DO NOTHING
         """,
-        sr.id, sr.workflow_code, sr.entity_code, sr.entity_location_id,
+        sr.id, sr.workflow_code, sr.entity_code, sr.entity_location_id, event_type,
     )
+
+
+async def is_settled(conn: asyncpg.Connection, request_id: UUID) -> bool:
+    """Nothing left to pay: paid (the request, or one of its payments completed
+    or approved at the counter) or free (``payment_status = 'not_required'``)."""
+    return bool(await conn.fetchval(
+        """
+        SELECT COALESCE(sr.payment_status = ANY($2::text[]), false)
+               OR EXISTS(SELECT 1 FROM service_payments sp
+                         WHERE sp.service_request_id = sr.id
+                           AND sp.workflow_status IN ('completed', 'approved_by_agent'))
+        FROM service_requests sr WHERE sr.id = $1
+        """,
+        request_id, list(SETTLED_PAYMENT_STATUSES),
+    ))
+
+
+async def zero_fixed_tariff(conn: asyncpg.Connection, workflow_code: str, solicitud_type: str) -> bool:
+    """Positive signal that a DB-configured (generic) workflow is free: its
+    effective tariff row is FIXED with amount 0 AND the total with supplements
+    is 0. Fail-closed: no row, another tariff type (a PERCENTAGE at 0 is
+    computed later from the file) or any non-zero total means paid; errors
+    propagate. Never inferred from tariff_service.calculate, which returns 0
+    for a missing tariff or a calculation error."""
+    row = await conn.fetchrow(
+        """
+        SELECT tariff_type, amount FROM workflow_tariffs
+        WHERE workflow_code = $1 AND solicitud_type = $2 AND is_active = TRUE
+          AND effective_from <= CURRENT_DATE
+          AND (effective_to IS NULL OR effective_to > CURRENT_DATE)
+        ORDER BY effective_from DESC
+        LIMIT 1
+        """,
+        workflow_code, solicitud_type,
+    )
+    if not row or row["tariff_type"] != "FIXED" or row["amount"] is None or row["amount"] != 0:
+        return False
+    total = await conn.fetchrow(
+        "SELECT total_amount FROM get_workflow_tariff_total($1, $2)", workflow_code, solicitud_type
+    )
+    return bool(total) and total["total_amount"] is not None and total["total_amount"] == 0
 
 
 # ── transitions ──────────────────────────────────────────────────────────────
 
 async def compute_approve_status(conn: asyncpg.Connection, sr: LockedRequest) -> str:
-    """COMPLETED when paid and (appointment booked or none required), else
-    DOSSIER_VALIDE (an appointment is still to be booked)."""
+    """COMPLETED when settled and (appointment booked or none required), else
+    DOSSIER_VALIDE (an appointment is still to be booked, or a payment due)."""
     wf_needs_cita = bool(await conn.fetchval(
         "SELECT requires_appointment FROM workflows WHERE code = $1", sr.workflow_code
     ))
-    has_payment = await conn.fetchval(
-        """
-        SELECT EXISTS(SELECT 1 FROM service_payments
-                      WHERE service_request_id = $1
-                        AND workflow_status IN ('completed', 'approved_by_agent'))
-        """,
-        sr.id,
-    )
-    if has_payment and (sr.cita_date or not wf_needs_cita):
+    if await is_settled(conn, sr.id) and (sr.cita_date or not wf_needs_cita):
         return "COMPLETED"
     return "DOSSIER_VALIDE"
+
+
+async def submit_for_review(
+    conn: asyncpg.Connection,
+    request_id: UUID,
+    *,
+    citizen_user_id: UUID,
+) -> DecisionResult:
+    """The citizen hands the file to review.
+
+    * From DOCUMENTS_REQUIRED (documents supplied again): back to the agent who
+      asked for them (queue 'assigned' to them, their assignment never closed);
+      a file nobody holds any more (released while waiting) is dispatched.
+    * From DRAFT: only a free request, checked here under the row lock with a
+      positive, fail-closed signal (free_of_charge.is_free_of_charge: a tariff
+      explicitly configured at 0, never a computed total of 0). A paid request
+      enters review through its payment (PAID -> outbox), never here:
+      approving an unpaid file would let it complete without paying.
+    """
+    async with conn.transaction():
+        sr = await lock_request(conn, request_id)
+        if str(sr.user_id) != str(citizen_user_id):
+            raise TransitionError("forbidden", "Access denied", 403)
+        _require_status(sr, ("DRAFT", "DOCUMENTS_REQUIRED"))
+        previous = sr.status
+        if previous == "DRAFT":
+            from .free_of_charge import is_free_of_charge
+
+            if not await is_free_of_charge(conn, sr.workflow_code, sr.solicitud_type):
+                raise TransitionError(
+                    "payment_required",
+                    "This request must be paid before review (prepare-payment, then pay).",
+                    402,
+                )
+            await conn.execute(
+                """
+                UPDATE service_requests
+                SET base_amount = 0, supplements_amount = 0, penalties_amount = 0,
+                    total_amount = 0, payment_status = 'not_required', updated_at = NOW()
+                WHERE id = $1
+                """,
+                request_id,
+            )
+        await conn.execute(
+            """
+            UPDATE service_requests
+            SET status = 'SUBMITTED', submitted_at = COALESCE(submitted_at, NOW()), updated_at = NOW()
+            WHERE id = $1
+            """,
+            request_id,
+        )
+        action = "documents_resubmitted" if previous == "DOCUMENTS_REQUIRED" else "submitted"
+        await _history(conn, request_id, action, previous, "SUBMITTED", citizen_user_id,
+                       "User submitted request")
+        holder = await agent_for_user(conn, sr.assigned_to) if sr.assigned_to else None
+        if holder:
+            await _set_queue(conn, sr, status="assigned", assigned_to=holder.user_id)
+        else:
+            if sr.assigned_to:  # holder deactivated meanwhile: the file goes back to the pool
+                await _close_assignments(conn, request_id, "cancelled", note="holder inactive")
+                await conn.execute(
+                    "UPDATE service_requests SET assigned_to = NULL, assigned_at = NULL WHERE id = $1",
+                    request_id,
+                )
+            await _set_queue(conn, sr, status="pending", assigned_to=None)
+            await request_dispatch(conn, sr, event_type="SUBMITTED")
+        return DecisionResult(sr, previous, "SUBMITTED")
+
+
+async def complete_appointment(
+    conn: asyncpg.Connection,
+    reservation_id: UUID,
+    *,
+    actor_user_id: UUID,
+    notes: Optional[str] = None,
+) -> Dict[str, Any]:
+    """The citizen was attended. The appointment is a fact, closing the file
+    is a decision: the file is closed only if it was approved and nothing is
+    left to pay. A file still under review must be decided first (otherwise
+    the appointment would complete it without any decision, its queue row and
+    assignment left open); a file approved but unpaid must be paid first."""
+    request_id = await conn.fetchval(
+        "SELECT service_request_id FROM appointment_reservations WHERE id = $1", reservation_id
+    )
+    if not request_id:
+        raise TransitionError("not_found", "Reservation not found", 404)
+    async with conn.transaction():
+        # Same lock order as every transition: the request row first.
+        sr = await lock_request(conn, request_id)
+        res = await conn.fetchrow(
+            "SELECT status FROM appointment_reservations WHERE id = $1 FOR UPDATE", reservation_id
+        )
+        if res["status"] == "completed":
+            raise TransitionError("already_completed", "Appointment already completed")
+        if res["status"] == "cancelled":
+            raise TransitionError("cancelled", "Cannot complete a cancelled appointment")
+        closes_file = sr.status in APPROVED_STATUSES
+        if sr.status not in TERMINAL_STATUSES and not closes_file:
+            raise TransitionError(
+                "decision_pending",
+                f"Request is '{sr.status}': it must be approved before its appointment is completed.",
+            )
+        if closes_file and not await is_settled(conn, sr.id):
+            raise TransitionError("payment_pending", "Request approved but not paid yet.")
+        await conn.execute(
+            """
+            UPDATE appointment_reservations
+            SET status = 'completed', completed_at = NOW(), completed_by = $2,
+                completion_notes = $3, updated_at = NOW()
+            WHERE id = $1
+            """,
+            reservation_id, actor_user_id, notes,
+        )
+        new_status = sr.status
+        if closes_file:
+            new_status = "COMPLETED"
+            await conn.execute(
+                "UPDATE service_requests SET status = 'COMPLETED', completed_at = COALESCE(completed_at, NOW()), "
+                "updated_at = NOW() WHERE id = $1",
+                sr.id,
+            )
+        await _history(conn, sr.id, "appointment_completed", sr.status, new_status, actor_user_id,
+                       notes or "Appointment completed")
+        return {"service_request_id": sr.id, "previous_status": sr.status, "new_status": new_status}
 
 
 async def decide(
@@ -455,7 +621,8 @@ async def decide(
             history_comment = comment
             if decision == "reject":
                 history_comment = rejection_reason if not comment else f"{rejection_reason}\n---\n{comment}"
-        await _history(conn, request_id, action, previous, new_status, actor_user_id, history_comment)
+        await _history(conn, request_id, action, previous, new_status, actor_user_id, history_comment,
+                       details)
 
         processing_hours = await conn.fetchval(
             """
@@ -659,6 +826,26 @@ async def excluded_profiles(conn: asyncpg.Connection, request_id: UUID) -> List[
     return [r["agent_profile_id"] for r in rows]
 
 
+async def batch_holders(conn: asyncpg.Connection, request_id: UUID, batch_id: UUID) -> List[UUID]:
+    """Agents already handling other requests of the same batch, most recent
+    first. A batch is one submitter's file: keeping it with one agent lets
+    that agent decide it in one go (batch bulk decision acts only on the
+    requests the agent holds). Only a preference: select_agent still applies
+    eligibility, site, capacity and exclusions."""
+    rows = await conn.fetch(
+        """
+        SELECT ap.id, MAX(o.assigned_at) AS last_at
+        FROM service_requests o
+        JOIN agent_profiles ap ON ap.user_id = o.assigned_to AND ap.is_active = true
+        WHERE o.batch_id = $1 AND o.id <> $2 AND o.assigned_to IS NOT NULL
+        GROUP BY ap.id
+        ORDER BY last_at DESC NULLS LAST
+        """,
+        batch_id, request_id,
+    )
+    return [r["id"] for r in rows]
+
+
 async def auto_assign(conn: asyncpg.Connection, request_id: UUID, *,
                       complexity_score: Optional[int] = None) -> Optional[AgentRef]:
     """Pick the best agent OUTSIDE any transaction (scoring may call an LLM),
@@ -666,12 +853,13 @@ async def auto_assign(conn: asyncpg.Connection, request_id: UUID, *,
     from app.modules.assignment.services.auto_assignment_service import AutoAssignmentService
 
     sr_row = await conn.fetchrow(
-        "SELECT workflow_code, entity_code, entity_location_id FROM service_requests WHERE id = $1",
+        "SELECT workflow_code, entity_code, entity_location_id, batch_id FROM service_requests WHERE id = $1",
         request_id,
     )
     if not sr_row:
         return None
     exclude = await excluded_profiles(conn, request_id)
+    preferred = await batch_holders(conn, request_id, sr_row["batch_id"]) if sr_row["batch_id"] else []
     profile_id = await AutoAssignmentService().select_agent(
         conn,
         item_id=request_id,
@@ -683,6 +871,7 @@ async def auto_assign(conn: asyncpg.Connection, request_id: UUID, *,
         entity_location_id=sr_row["entity_location_id"],
         complexity_score=complexity_score,
         exclude_profile_ids=exclude,
+        preferred_profile_ids=preferred,
     )
     if not profile_id:
         return None
@@ -708,6 +897,11 @@ _TRANSLATED = {
     "not_assigned": "NOT_ASSIGNED",
     "not_found": "REQUEST_NOT_FOUND",
     "agent_not_found": "AGENT_NOT_FOUND",
+    "forbidden": "ACCESS_DENIED",
+    "payment_required": "PAYMENT_REQUIRED",
+    "decision_pending": "DECISION_PENDING",
+    "payment_pending": "PAYMENT_PENDING",
+    "already_completed": "ALREADY_PROCESSED",
 }
 
 
@@ -727,7 +921,9 @@ def http_error(exc: TransitionError):
 
 __all__: Iterable[str] = (
     "AgentRef", "DecisionResult", "LockedRequest", "TransitionError",
-    "agent_for_user", "assign", "auto_assign", "close_work", "compute_approve_status",
-    "decide", "escalate", "excluded_profiles", "expire_escalation", "http_error",
+    "agent_for_user", "assign", "auto_assign", "batch_holders", "close_work",
+    "complete_appointment", "compute_approve_status", "decide", "escalate",
+    "excluded_profiles", "expire_escalation", "http_error", "is_settled",
     "release", "request_dispatch", "resolve_agent", "return_to_escalator",
+    "submit_for_review",
 )

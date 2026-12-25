@@ -4946,6 +4946,7 @@
       "switchToCash": "Payer en espèces",
       "sessionExpired": "La session a expiré. Veuillez créer un nouveau lot.",
       "freeSubmitted": "Demandes envoyées : ce lot ne nécessite aucun paiement.",
+      "tariffNotConfigured": "Le tarif de cette démarche n'est pas configuré : elle ne peut pas être envoyée sans paiement. Contactez l'administration.",
       "submitError": "Le lot n'a pas pu être envoyé. Réessayez."
     },
     "itemStatus": {
@@ -9757,6 +9758,7 @@
       "confirmBulkReject": "Rejeter les {count} demandes en attente de ce lot ?",
       "bulkProcessing": "Traitement...",
       "bulkResult": "{processed} traitées, {failed} échouées",
+      "bulkNotAssigned": "{count} demandes de ce lot sont assignées à un autre agent : elles n'ont pas été traitées",
       "srReference": "Référence demande",
       "srStatus": "Statut demande",
       "viewRequest": "Voir demande",

@@ -49,3 +49,20 @@ async def conn():
     finally:
         await tr.rollback()
         await c.close()
+
+
+@pytest_asyncio.fixture(scope="function")
+async def world():
+    """Committed review world (citizen, two CNEDOGE agents, one request held by
+    the first), deleted afterwards: see review_world.py."""
+    from tests.integration.db.review_world import World, _cleanup, _setup
+
+    w = World(_require_throwaway_url())
+    c = await w.connect()
+    try:
+        async with c.transaction():
+            await _setup(c, w)
+        yield w
+    finally:
+        await _cleanup(c, w)
+        await c.close()

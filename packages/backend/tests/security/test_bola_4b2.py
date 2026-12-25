@@ -127,7 +127,7 @@ async def test_batch_owner_is_not_refused_by_uuid_vs_str(monkeypatch):
 @pytest.mark.parametrize("name, extra", [
     ("agent_list_entity_batches", {}),
     ("agent_get_batch_detail", {"batch_id": uuid4()}),
-    ("agent_bulk_decision", {"batch_id": uuid4(), "body": None}),
+    ("agent_bulk_decision", {"batch_id": uuid4(), "body": None, "background_tasks": None}),
 ])
 async def test_agent_batch_routes_refuse_another_entity(name, extra):
     from app.modules.batch_requests.api import batch_routes as br

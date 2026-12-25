@@ -890,12 +890,13 @@ async def delete_service_request(
 
     **Requirements:**
     - All required documents must be uploaded
-    - Request must be in DRAFT or DOCUMENTS_REQUIRED status
+    - DOCUMENTS_REQUIRED: documents supplied again (back to the same agent)
+    - DRAFT: free workflows only; a paid request enters review through its
+      payment (prepare-payment, then pay), otherwise 402
 
     **Effects:**
-    - Calculates tariff based on workflow
     - Changes status to SUBMITTED
-    - Request enters the processing queue
+    - Request enters the processing queue (assignment outbox)
     """
 )
 async def submit_service_request(

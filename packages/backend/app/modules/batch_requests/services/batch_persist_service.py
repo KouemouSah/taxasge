@@ -312,6 +312,19 @@ class BatchPersistService:
         # Free batch (F3): nothing to pay — no method, no payment rows.
         is_free = total_amount <= 0
         if is_free:
+            # A total of 0 is not proof: a missing tariff or a calculation
+            # error also prices at 0. Free requests skip the payment and are
+            # reviewed (and completed) as such, so require the tariff to be
+            # explicitly configured at 0.
+            from app.modules.service_requests.services.free_of_charge import is_free_of_charge
+
+            if not await is_free_of_charge(
+                db, resolve_workflow_code(session), session.get("solicitud_type", "expedicion")
+            ):
+                raise BatchPersistError(
+                    "La tarifa de este trámite no está configurada: no se puede enviar sin pago.",
+                    "TARIFF_NOT_CONFIGURED",
+                )
             if payment_method:
                 raise BatchPersistError(
                     "Este lote no requiere pago: envíelo sin método de pago.",

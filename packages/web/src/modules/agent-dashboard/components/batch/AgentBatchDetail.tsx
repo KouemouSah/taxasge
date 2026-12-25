@@ -57,15 +57,16 @@ import {
   agentRequestsApi,
   type AgentBatchDetail as AgentBatchDetailType,
 } from '../../services/agent-requests-api'
+import {
+  BATCH_DONE_STATUSES,
+  BATCH_PENDING_STATUSES,
+  summarizeBulkDecision,
+} from './bulk-decision-summary'
 
 const SR_STATUS_COLORS: Record<string, string> = {
-  submitted: 'bg-cyan-100 text-cyan-800',
   SUBMITTED: 'bg-cyan-100 text-cyan-800',
-  pending_review: 'bg-teal-100 text-teal-800',
-  PENDING_REVIEW: 'bg-teal-100 text-teal-800',
   UNDER_REVIEW: 'bg-teal-100 text-teal-800',
   DOSSIER_VALIDE: 'bg-indigo-100 text-indigo-800',
-  APPROVED: 'bg-green-100 text-green-800',
   REJECTED: 'bg-red-100 text-red-800',
   COMPLETED: 'bg-green-200 text-green-900',
   EXPIRED: 'bg-gray-200 text-gray-600',
@@ -113,11 +114,11 @@ export function AgentBatchDetail({ entityCode, batchId, basePath }: AgentBatchDe
   useEffect(() => { fetchDetail() }, [fetchDetail])
 
   const pendingCount = batch?.items?.filter(
-    (i) => i.sr_status && ['SUBMITTED', 'PENDING_REVIEW'].includes(i.sr_status)
+    (i) => i.sr_status && BATCH_PENDING_STATUSES.includes(i.sr_status)
   ).length ?? 0
 
   const completedCount = batch?.items?.filter(
-    (i) => i.sr_status && ['DOSSIER_VALIDE', 'APPROVED', 'REJECTED', 'COMPLETED', 'EXPIRED'].includes(i.sr_status)
+    (i) => i.sr_status && BATCH_DONE_STATUSES.includes(i.sr_status)
   ).length ?? 0
 
   const handleBulkDecision = async (decision: 'approve' | 'reject') => {
@@ -129,9 +130,13 @@ export function AgentBatchDetail({ entityCode, batchId, basePath }: AgentBatchDe
         comments: bulkComments || undefined,
         rejectionReason: decision === 'reject' ? rejectionReason : undefined,
       })
+      const summary = summarizeBulkDecision(result)
       toast.success(
-        t('batch.bulkResult', { processed: result.processed, failed: result.failed })
+        t('batch.bulkResult', { processed: summary.processed, failed: summary.failed })
       )
+      if (summary.notAssigned > 0) {
+        toast.warning(t('batch.bulkNotAssigned', { count: summary.notAssigned }))
+      }
       if (result.batch_completed) {
         toast.info(t('batch.batchAutoCompleted'))
       }

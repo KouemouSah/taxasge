@@ -123,10 +123,14 @@ class DecisionEffects:
                     "time": reservation.appointment_time.isoformat(),
                     "location": reservation.appointment_location
                 }
-                if self.new_status == "DOSSIER_VALIDE":
+                # Booking the appointment completes the file only if nothing
+                # is left to pay; an unpaid approved file stays DOSSIER_VALIDE.
+                if self.new_status == "DOSSIER_VALIDE" and await transitions.is_settled(db, self.request_id):
                     async with db.transaction():
                         advanced = await db.fetchval("""
-                            UPDATE service_requests SET status = 'COMPLETED', updated_at = NOW()
+                            UPDATE service_requests
+                            SET status = 'COMPLETED', completed_at = COALESCE(completed_at, NOW()),
+                                updated_at = NOW()
                             WHERE id = $1 AND status::text = 'DOSSIER_VALIDE'
                             RETURNING id
                         """, self.request_id)

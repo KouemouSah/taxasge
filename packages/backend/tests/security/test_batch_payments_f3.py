@@ -726,7 +726,7 @@ class TestCashBatchDrawer:
 @pytest.fixture
 def submit_env(monkeypatch):
     we_mod = importlib.import_module("app.modules.service_requests.services.workflow_engine")
-    state = {"total": 0, "status": [], "enqueued": [], "events": []}
+    state = {"total": 0, "free": True, "status": [], "enqueued": [], "events": [], "free_checks": []}
     ben = {"id": "b1", "name": "Ana", "status": "READY"}
 
     async def get_session(sid, uid):
@@ -759,6 +759,12 @@ def submit_env(monkeypatch):
             @staticmethod
             async def _get_client():
                 raise RuntimeError("no redis in tests")
+    async def is_free(db, workflow_code, solicitud_type):
+        state["free_checks"].append((workflow_code, solicitud_type))
+        return state["free"]
+
+    foc_mod = importlib.import_module("app.modules.service_requests.services.free_of_charge")
+    monkeypatch.setattr(foc_mod, "is_free_of_charge", is_free)
     monkeypatch.setattr(bss_mod.batch_session_service, "get_session", get_session)
     monkeypatch.setattr(bss_mod.batch_session_service, "update_session_fields", noop)
     monkeypatch.setattr(bss_mod.batch_session_service, "delete_session", noop)
@@ -790,6 +796,17 @@ class TestFreeBatch:
         assert submit_env["enqueued"] == [BATCH_ID] and submit_env["status"] == ["PAID"]
         assert out["action_type"] == "none" and out["requires_action"] is False
         assert submit_env["events"][0]["payment_method"] == "not_required"
+        assert submit_env["free_checks"] == [("PASAPORTE", "expedicion")]
+
+    def test_a_zero_total_without_an_explicit_zero_tariff_is_refused(self, submit_env):
+        # A missing tariff or a calculation error also prices at 0: it must
+        # not let the batch skip the payment.
+        submit_env["free"] = False
+        with pytest.raises(BatchPersistError) as e:
+            self._submit()
+        assert e.value.code == "TARIFF_NOT_CONFIGURED"
+        assert br._persist_http_error(e.value).status_code == 422
+        assert submit_env["status"] == [] and submit_env["enqueued"] == []
 
     def test_free_batch_with_a_method_is_409(self, submit_env):
         with pytest.raises(BatchPersistError) as e:

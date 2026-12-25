@@ -237,11 +237,12 @@ class AssignmentOutboxService:
         item: dict,
     ) -> None:
         """
-        Process a single outbox item (PAYMENT_COMPLETED or REDISPATCH after a
-        release / escalation expiry). Errors propagate so the item is retried.
+        Process a single outbox item (PAYMENT_COMPLETED; SUBMITTED for a free
+        request; REDISPATCH after a release / escalation expiry / health
+        check). Errors propagate so the item is retried.
 
         1. Early exits (idempotency): already assigned past PAID, escalated,
-           payment not completed.
+           not in review, PAID without a completed payment.
         2. Short transaction under the request row lock: queue row ensured,
            PAID → SUBMITTED (visible to supervisors even if no agent is free).
         3. request_transitions.auto_assign: the agent is chosen OUTSIDE any
@@ -279,15 +280,18 @@ class AssignmentOutboxService:
             logger.info(f"Outbox: SR {sr['reference']} is escalated (supervisor queue). Marking completed.")
             return
 
-        if sr["payment_status"] != "completed":
-            logger.warning(
-                f"Outbox: SR {sr['reference']} payment_status='{sr['payment_status']}', "
-                f"expected 'completed'. Marking completed (not retryable)."
-            )
-            return
-
         if sr["status"] not in transitions.REVIEW_STATUSES + ("PAID",):
             logger.info(f"Outbox: SR {sr['reference']} is {sr['status']}: nothing to dispatch.")
+            return
+
+        # A request under review got there through its payment or as a free
+        # request (submit_for_review, payment_status 'not_required'); only the
+        # PAID -> SUBMITTED step still needs the payment to be completed.
+        if sr["status"] == "PAID" and sr["payment_status"] != "completed":
+            logger.warning(
+                f"Outbox: SR {sr['reference']} is PAID with payment_status="
+                f"'{sr['payment_status']}'. Marking completed (not retryable)."
+            )
             return
 
         async with db.transaction():
@@ -335,15 +339,23 @@ class AssignmentOutboxService:
         Called by cron every 5 minutes.
 
         Detects:
-        1. PAID requests >ORPHAN_THRESHOLD_MINUTES without assignment AND not in outbox
+        1. Unassigned requests waiting for an agent (PAID with a completed
+           payment, or SUBMITTED / UNDER_REVIEW, not escalated) older than
+           ORPHAN_THRESHOLD_MINUTES with no outbox row in flight and none
+           completed within the threshold: never enqueued, or no agent was
+           free when their row was processed.
         2. Dead letter outbox items
         3. Stale 'processing' items (crashed instance)
 
         Actions:
-        - Orphans: re-enqueue into outbox
+        - Orphans: dispatched again (request_dispatch reopens their outbox row,
+          so a completed row is retried, at most once per threshold)
         - Stale processing: reset to pending
-        - Dead letters: log for supervisor
+        - Dead letters: log for supervisor (their requests are not retried
+          here: the error needs a fix, not a loop)
         """
+        from app.modules.service_requests.services import request_transitions as transitions
+
         results: Dict[str, Any] = {
             "orphans_found": 0,
             "orphans_requeued": 0,
@@ -351,29 +363,23 @@ class AssignmentOutboxService:
             "stale_processing_reset": 0,
         }
 
-        # 1. Find orphaned PAID requests not in outbox
+        # 1. Requests waiting for an agent that the outbox is not handling
         orphans = await db.fetch(
             """
             SELECT sr.id, sr.reference, sr.workflow_code, sr.entity_code,
-                   sr.entity_location_id, sr.payment_status,
-                   sp.id AS payment_id, sp.payment_method
+                   sr.entity_location_id
             FROM service_requests sr
-            JOIN service_payments sp ON sp.service_request_id = sr.id
-                AND sp.status = 'completed'
-            WHERE sr.status = 'PAID'
-              AND sr.payment_status = 'completed'
+            WHERE sr.status IN ('PAID', 'SUBMITTED', 'UNDER_REVIEW')
+              AND (sr.status <> 'PAID' OR sr.payment_status = 'completed')
               AND sr.assigned_to IS NULL
+              AND NOT COALESCE(sr.escalated, false)
               AND sr.created_at < NOW() - ($1 * interval '1 minute')
               AND NOT EXISTS (
                   SELECT 1 FROM assignment_outbox ao
                   WHERE ao.service_request_id = sr.id
-                    AND ao.status IN ('pending', 'processing')
-              )
-              AND NOT EXISTS (
-                  SELECT 1 FROM agent_work_queue awq
-                  WHERE awq.item_id = sr.id
-                    AND awq.item_type = 'service_request'
-                    AND awq.status NOT IN ('completed', 'cancelled')
+                    AND (ao.status IN ('pending', 'processing', 'dead_letter')
+                         OR (ao.status = 'completed'
+                             AND ao.updated_at > NOW() - ($1 * interval '1 minute')))
               )
             ORDER BY sr.created_at ASC
             LIMIT 100
@@ -412,29 +418,26 @@ class AssignmentOutboxService:
                     )
                     continue
 
-                # Persist entity_code if it was NULL
-                if not orphan["entity_code"]:
-                    await db.execute(
-                        "UPDATE service_requests SET entity_code = $1, "
-                        "updated_at = NOW() WHERE id = $2",
-                        entity_code,
-                        orphan["id"],
-                    )
+                dispatched = False
+                async with db.transaction():
+                    locked = await transitions.lock_request(db, orphan["id"])
+                    # Re-checked under the lock: assigned / escalated meanwhile.
+                    if locked.assigned_to is None and not locked.escalated:
+                        if not locked.entity_code:
+                            await db.execute(
+                                "UPDATE service_requests SET entity_code = $1, "
+                                "updated_at = NOW() WHERE id = $2",
+                                entity_code,
+                                orphan["id"],
+                            )
+                            locked = await transitions.lock_request(db, orphan["id"])
+                        await transitions.request_dispatch(db, locked)
+                        dispatched = True
 
-                outbox_id = await self.enqueue(
-                    db=db,
-                    service_request_id=orphan["id"],
-                    workflow_code=orphan["workflow_code"],
-                    entity_code=entity_code,
-                    entity_location_id=orphan["entity_location_id"],
-                    payment_id=str(orphan["payment_id"]) if orphan["payment_id"] else None,
-                    payment_method=orphan["payment_method"],
-                )
-
-                if outbox_id:
+                if dispatched:
                     results["orphans_requeued"] += 1
                     logger.info(
-                        f"Health check: re-enqueued orphan {orphan['reference']}"
+                        f"Health check: dispatched orphan {orphan['reference']} again"
                     )
 
             except Exception as e:

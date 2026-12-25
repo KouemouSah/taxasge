@@ -140,12 +140,16 @@ class AutoAssignmentService:
         entity_location_id: Optional[UUID] = None,
         complexity_score: Optional[int] = None,
         exclude_profile_ids: Optional[List[UUID]] = None,
+        preferred_profile_ids: Optional[List[UUID]] = None,
     ) -> Optional[UUID]:
         """Choose the best available agent without writing anything.
 
         Read-only (rules, workloads, scoring; may call the LLM tie-break), so
         callers can run it outside their transaction. ``exclude_profile_ids``:
         agents who already gave the item back (released / escalated it).
+        ``preferred_profile_ids`` (in order): the first one still in the
+        available list after every filter (entity, site, capacity, exclusion)
+        wins without scoring, e.g. the agent already handling the same batch.
         """
         # Get active rules for this entity
         rules = await self.rules_repository.get_active_rules(
@@ -185,6 +189,13 @@ class AutoAssignmentService:
         if not available_agents:
             logger.warning(f"No available agents for item {item_id}")
             return None
+
+        if preferred_profile_ids:
+            available_ids = {str(a.agent_profile_id) for a in available_agents}
+            for preferred in preferred_profile_ids:
+                if str(preferred) in available_ids:
+                    logger.info(f"Item {item_id}: preferred agent {preferred} is available")
+                    return preferred
 
         # Use rules engine first (explicit rules take precedence)
         selected_agent_profile_id = await self.rules_engine.select_best_agent(

@@ -4946,6 +4946,7 @@
       "switchToCash": "Pay with cash",
       "sessionExpired": "Session has expired. Please start a new batch.",
       "freeSubmitted": "Requests sent: this batch requires no payment.",
+      "tariffNotConfigured": "This procedure's fee is not configured: it cannot be sent without payment. Please contact the administration.",
       "submitError": "The batch could not be sent. Please try again."
     },
     "itemStatus": {
@@ -9757,6 +9758,7 @@
       "confirmBulkReject": "Reject all {count} pending requests in this batch?",
       "bulkProcessing": "Processing...",
       "bulkResult": "{processed} processed, {failed} failed",
+      "bulkNotAssigned": "{count} requests of this batch are assigned to another agent: they were not processed",
       "srReference": "Request reference",
       "srStatus": "Request status",
       "viewRequest": "View request",
