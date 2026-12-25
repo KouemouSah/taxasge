@@ -9082,27 +9082,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/agent/service-requests/{request_id}/resolve-escalation": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Resolve escalation on a service request
-         * @description Marks the escalated service request as resolved (de-escalates).
-         *         Only supervisors can de-escalate. The agent who escalated cannot self-resolve.
-         */
-        post: operations["resolve_escalation_api_v1_agent_service_requests__request_id__resolve_escalation_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/agent/service-requests/{request_id}/appointment": {
         parameters: {
             query?: never;
@@ -62641,38 +62620,6 @@ export interface operations {
                 "application/json": components["schemas"]["EscalationRequest"];
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    resolve_escalation_api_v1_agent_service_requests__request_id__resolve_escalation_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Service request ID */
-                request_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

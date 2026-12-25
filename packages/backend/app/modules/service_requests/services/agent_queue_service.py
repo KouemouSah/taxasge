@@ -39,7 +39,6 @@ class AgentQueueService:
     def __init__(self):
         settings = get_settings()
         self.DEFAULT_SLA_HOURS = settings.QUEUE_DEFAULT_SLA_HOURS
-        self.ESCALATION_BOOST = settings.QUEUE_ESCALATION_BOOST
         self.SLA_WARNING_HOURS = settings.QUEUE_SLA_WARNING_HOURS
 
     async def add_to_queue(
@@ -350,128 +349,6 @@ class AgentQueueService:
         rows = await db.fetch(query, *params)
         return [dict(row) for row in rows]
 
-    async def complete_item(
-        self,
-        db: asyncpg.Connection,
-        queue_id: str,
-        agent_id: str,
-        result_status: str = "approved"
-    ) -> Dict[str, Any]:
-        """
-        Mark a queue item as completed.
-
-        Args:
-            queue_id: The queue item ID
-            agent_id: The completing agent ID
-            result_status: The result (approved, rejected, etc.)
-        """
-        row = await db.fetchrow("""
-            UPDATE agent_work_queue
-            SET status = 'completed',
-                completed_at = NOW(),
-                completed_by = $2,
-                updated_at = NOW()
-            WHERE id = $1
-            AND assigned_to = $2
-            RETURNING *
-        """, queue_id, agent_id)
-
-        if not row:
-            raise ValueError("Queue item not found or not assigned to this agent")
-
-        logger.info(
-            f"Completed queue item {queue_id} by agent {agent_id}. "
-            f"Result: {result_status}"
-        )
-
-        # Feedback loop: record completion for multi-criteria scoring.
-        # CRITICAL: wrapped in a SAVEPOINT so that any SQL error inside
-        # feedback recording does NOT poison the outer transaction.
-        # Without a savepoint, a PostgreSQL error (even caught by try-except)
-        # marks the transaction as "aborted" and the final COMMIT silently
-        # becomes a ROLLBACK — losing the approval status change.
-        try:
-            from app.modules.assignment.services.assignment_feedback_service import feedback_service
-            processing_hours = None
-            if row.get("assigned_at") and row.get("completed_at"):
-                delta = row["completed_at"] - row["assigned_at"]
-                processing_hours = delta.total_seconds() / 3600
-            workflow_code = row.get("declaration_type")
-            agent_profile_id = await db.fetchval(
-                "SELECT id FROM agent_profiles WHERE user_id = $1 AND is_active = true",
-                agent_id,
-            )
-            if agent_profile_id and workflow_code:
-                async with db.transaction():  # SAVEPOINT when nested
-                    await feedback_service.record_completion(
-                        db, agent_profile_id, workflow_code,
-                        processing_hours or 0,
-                    )
-        except Exception as e:
-            logger.warning(f"Feedback recording failed (non-blocking): {e}")
-
-        return dict(row)
-
-    async def escalate_item(
-        self,
-        db: asyncpg.Connection,
-        queue_id: str,
-        agent_id: str,
-        reason: str
-    ) -> Dict[str, Any]:
-        """
-        Escalate a queue item.
-
-        Increases priority by ESCALATION_BOOST (from settings) and marks for supervisor attention.
-        """
-        row = await db.fetchrow(f"""
-            UPDATE agent_work_queue
-            SET escalated = true,
-                escalated_at = NOW(),
-                escalated_by = $2,
-                escalation_reason = $3,
-                priority_score = priority_score + $4,
-                status = 'pending',
-                assigned_to = NULL,
-                updated_at = NOW()
-            WHERE id = $1
-            RETURNING *
-        """, queue_id, agent_id, reason, self.ESCALATION_BOOST)
-
-        if not row:
-            raise ValueError("Queue item not found")
-
-        # Update service_request notes to track escalation
-        await db.execute("""
-            UPDATE service_requests
-            SET notes = COALESCE(notes, '') || E'\n[ESCALATED] ' || $2,
-                updated_at = NOW()
-            WHERE id = $1
-        """, row['item_id'], reason)
-
-        logger.warning(
-            f"Escalated queue item {queue_id}. Reason: {reason}"
-        )
-
-        # Feedback loop: record escalation for multi-criteria scoring
-        # SAVEPOINT protects the outer transaction from feedback SQL errors
-        try:
-            from app.modules.assignment.services.assignment_feedback_service import feedback_service
-            workflow_code = row.get("declaration_type")
-            agent_profile_id = await db.fetchval(
-                "SELECT id FROM agent_profiles WHERE user_id = $1 AND is_active = true",
-                agent_id,
-            )
-            if agent_profile_id and workflow_code:
-                async with db.transaction():  # SAVEPOINT when nested
-                    await feedback_service.record_escalation(
-                        db, agent_profile_id, workflow_code,
-                    )
-        except Exception as e:
-            logger.warning(f"Feedback recording failed (non-blocking): {e}")
-
-        return dict(row)
-
     async def get_agent_queue(
         self,
         db: asyncpg.Connection,
@@ -659,32 +536,6 @@ class AgentQueueService:
         if count > 0:
             logger.info(f"Recalculated priorities for {count} pending queue items")
         return count
-
-    async def remove_from_queue(
-        self,
-        db: asyncpg.Connection,
-        service_request_id: UUID,
-        reason: str = "cancelled"
-    ) -> bool:
-        """
-        Remove a service_request from the queue.
-
-        Used when a request is cancelled or no longer needs agent processing.
-        """
-        result = await db.execute("""
-            UPDATE agent_work_queue
-            SET status = 'cancelled',
-                updated_at = NOW()
-            WHERE item_type = $1
-            AND item_id = $2
-            AND status NOT IN ('completed', 'cancelled')
-        """, self.ITEM_TYPE, service_request_id)
-
-        removed = 'UPDATE 1' in result
-        if removed:
-            logger.info(f"Removed service_request {service_request_id} from queue. Reason: {reason}")
-
-        return removed
 
 
 # Singleton instance

@@ -10,6 +10,8 @@ import logging
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
+from app.modules.service_requests.services import request_transitions as transitions
+
 logger = logging.getLogger(__name__)
 
 
@@ -98,6 +100,7 @@ async def rebalance_entity_workload(
                 -- license_obligations). Moving them here desynchronised those
                 -- tables and wrote history rows against a non-request id.
                 AND a.item_type = 'service_request'
+                AND COALESCE(sr.escalated, false) = false
             ORDER BY mobility_score ASC, a.assigned_at ASC
             LIMIT $2
         """, over_agent['agent_profile_id'], excess,
@@ -136,31 +139,19 @@ async def rebalance_entity_workload(
             if len(details) >= max_reassignments:
                 break
 
-            # reassignment_reason_enum: 'workload_imbalance'
-            await db.execute("""
-                UPDATE assignments
-                SET agent_profile_id = $1, status = 'assigned',
-                    reassigned_at = NOW(),
-                    reassignment_reason = 'workload_imbalance'::reassignment_reason_enum,
-                    updated_at = NOW()
-                WHERE id = $2
-            """, best_target['agent_profile_id'], assignment['id'])
-
-            if assignment['item_id']:
-                # assigned_to is UUID, user_id is UUID — no cast needed
-                await db.execute("""
-                    UPDATE service_requests SET assigned_to = (
-                        SELECT user_id FROM agent_profiles WHERE id = $1
-                    ) WHERE id = $2
-                """, best_target['agent_profile_id'], assignment['item_id'])
-
-                # service_request_history.performed_by is UUID (nullable)
-                await db.execute("""
-                    INSERT INTO service_request_history
-                    (service_request_id, action, performed_by, comment)
-                    VALUES ($1, 'rebalanced', $2, $3)
-                """, assignment['item_id'], performed_by,
-                    f"Auto-rebalance: {over_agent['agent_name']} → {best_target['agent_name']}")
+            # Transition service: row lock + status guard, queue / request /
+            # assignment moved together (the old direct UPDATEs left the queue
+            # on the previous agent, who kept deciding while the new one got 403).
+            try:
+                target_ref = await transitions.resolve_agent(db, best_target['agent_profile_id'])
+                await transitions.assign(
+                    db, assignment['item_id'], target=target_ref, actor_user_id=performed_by,
+                    method="auto", reason="workload_imbalance", history_action="rebalanced",
+                    comment=f"Auto-rebalance: {over_agent['agent_name']} → {best_target['agent_name']}",
+                )
+            except transitions.TransitionError as exc:
+                logger.info(f"Auto-rebalance skipped {assignment['item_id']}: {exc.detail}")
+                continue
 
             details.append({
                 "from_agent": over_agent['agent_name'],

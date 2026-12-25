@@ -22,6 +22,7 @@ from typing import Dict, Any, List, Optional
 from loguru import logger
 
 from app.config import get_settings
+from app.modules.service_requests.services import request_transitions as transitions
 from app.modules.communications.services.communication_service import CommunicationService
 from app.modules.communications.models.communication import CommunicationType
 
@@ -256,55 +257,48 @@ class EscalationSLAService:
             hours=ESCALATION_SLA_EXPIRATION_HOURS
         )
 
-        expired_requests = await db.fetch("""
-            UPDATE service_requests sr
-            SET escalated = false,
-                escalated_at = NULL,
-                escalated_by = NULL,
-                escalation_reason = NULL,
-                escalation_sla_warning_sent = false,
-                escalation_sla_escalated = false,
-                updated_at = NOW()
-            FROM users u
-            WHERE u.id = sr.user_id
-              AND sr.escalated = true
+        # Candidates first, then one transition per request (row lock + guard):
+        # the request goes back to dispatch instead of staying orphaned with
+        # no agent and no escalation (D6).
+        candidates = await db.fetch("""
+            SELECT sr.id, sr.reference, sr.workflow_code, sr.entity_code,
+                   u.email as citizen_email, u.first_name, u.last_name,
+                   u.preferred_language
+            FROM service_requests sr
+            JOIN users u ON u.id = sr.user_id
+            WHERE sr.escalated = true
               AND sr.escalation_sla_escalated = true
               AND sr.escalated_at < $1
-            RETURNING
-                sr.id, sr.reference, sr.workflow_code, sr.entity_code,
-                u.email as citizen_email, u.first_name, u.last_name,
-                u.preferred_language
+            ORDER BY sr.escalated_at
+            LIMIT 500
         """, expiration_threshold)
+
+        expired_requests = []
+        for row in candidates:
+            try:
+                done = await transitions.expire_escalation(
+                    db, row["id"], hours=ESCALATION_SLA_EXPIRATION_HOURS
+                )
+            except Exception as e:  # one bad row must not stop the sweep
+                logger.warning(f"Escalation SLA expiry failed for {row['reference']}: {e}")
+                continue
+            if done:
+                expired_requests.append(row)
 
         if not expired_requests:
             logger.info("Escalation SLA expiration: no requests to expire")
             return 0
 
         logger.info(
-            f"Escalation SLA expiration: {len(expired_requests)} requests auto-resolved"
+            f"Escalation SLA expiration: {len(expired_requests)} requests sent back to dispatch"
         )
 
-        # Insert history entries
-        for row in expired_requests:
-            try:
-                await db.execute("""
-                    INSERT INTO service_request_history
-                    (service_request_id, action, performed_at, comment, details)
-                    VALUES ($1, 'escalation_sla_expired', NOW(),
-                            'Escalation auto-resolved: SLA 72h exceeded',
-                            '{"sla_hours": 72}'::jsonb)
-                """, row["id"])
-            except Exception as e:
-                logger.warning(
-                    f"Failed to insert SLA expiry history for {row['reference']}: {e}"
-                )
-
-        # Email admins about auto-resolved escalations
+        # Email admins about expired escalations (sent back to dispatch)
         admin_emails = await self._get_admin_emails(db)
         if admin_emails:
             html = self._build_expiration_admin_email(expired_requests)
             subject = (
-                f"[INFO] {len(expired_requests)} escalacion(es) auto-resuelta(s) "
+                f"[INFO] {len(expired_requests)} escalacion(es) expirada(s) y reasignada(s) "
                 f"por SLA {ESCALATION_SLA_EXPIRATION_HOURS}h - TaxasGE"
             )
             for email in admin_emails:
@@ -574,7 +568,7 @@ class EscalationSLAService:
             intro="Las siguientes escalaciones han superado el plazo maximo y han sido escaladas al administrador:",
             headers=["Referencia", "Servicio", "Entidad", "Agente", "Escalada el", "Espera"],
             rows=rows_html,
-            action_text=f"Si no se resuelven antes de {ESCALATION_SLA_EXPIRATION_HOURS}h, seran auto-resueltas automaticamente.",
+            action_text=f"Si no se resuelven antes de {ESCALATION_SLA_EXPIRATION_HOURS}h, volveran automaticamente a la cola de asignacion.",
             color="#dc2626",
         )
 
@@ -583,7 +577,7 @@ class EscalationSLAService:
     # =========================================================================
 
     def _build_expiration_admin_email(self, requests: list) -> str:
-        """Build HTML table of auto-resolved escalations."""
+        """Build HTML table of expired escalations sent back to dispatch."""
         rows_html = ""
         for r in requests:
             label = WORKFLOW_LABELS.get(r["workflow_code"], r["workflow_code"])
@@ -597,8 +591,8 @@ class EscalationSLAService:
             </tr>"""
 
         return self._wrap_email(
-            title="Escalaciones auto-resueltas por SLA",
-            subtitle=f"{len(requests)} escalacion(es) han sido auto-resueltas por inactividad ({ESCALATION_SLA_EXPIRATION_HOURS}h).",
+            title="Escalaciones expiradas por SLA",
+            subtitle=f"{len(requests)} escalacion(es) han expirado sin decision y vuelven a la cola de asignacion ({ESCALATION_SLA_EXPIRATION_HOURS}h).",
             intro="Las siguientes escalaciones no fueron atendidas y han sido cerradas automaticamente:",
             headers=["Referencia", "Servicio", "Entidad", "Ciudadano"],
             rows=rows_html,

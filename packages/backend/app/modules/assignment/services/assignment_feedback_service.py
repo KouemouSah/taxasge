@@ -146,6 +146,12 @@ class AssignmentFeedbackService:
         """
         Recalculate global success_rate and avg_processing_time_hours
         on agent_workloads from agent_workflow_proficiency aggregates.
+
+        agent_workloads.success_rate is a 0..1 RATIO (NUMERIC(5,4), read as
+        ``1.0 - success_rate`` by the statistics); proficiency.success_rate is
+        a percentage. Writing the percentage here overflowed the column and,
+        inside the caller's savepoint, silently dropped every completion
+        feedback (only escalations were ever recorded).
         """
         await db.execute("""
             UPDATE agent_workloads SET
@@ -157,8 +163,8 @@ class AssignmentFeedbackService:
                     agent_profile_id,
                     CASE
                         WHEN SUM(completions_total) + SUM(escalations_total) = 0 THEN 0
-                        ELSE (SUM(completions_total)::numeric
-                              / (SUM(completions_total) + SUM(escalations_total))) * 100
+                        ELSE SUM(completions_total)::numeric
+                             / (SUM(completions_total) + SUM(escalations_total))
                     END AS global_success_rate,
                     CASE
                         WHEN SUM(completions_total) = 0 THEN 0

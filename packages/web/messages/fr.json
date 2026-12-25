@@ -10297,6 +10297,7 @@
       "workflow": "Démarche",
       "reassignSelected": "{count} sélectionnés à réaffecter",
       "reassignSuccess": "{count} dossier(s) réaffectés",
+      "reassignPartial": "{reassigned} dossier(s) réaffectés, {failed} non réaffectés (déjà décidés ou escaladés)",
       "reassignError": "Erreur lors de la réaffectation",
       "totalAgents": "Agents totaux",
       "available": "Disponibles",
