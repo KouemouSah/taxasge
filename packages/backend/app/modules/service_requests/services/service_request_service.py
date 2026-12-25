@@ -1483,21 +1483,37 @@ class ServiceRequestService:
 
         cancel_reason = reason or "User cancelled request"
 
-        # Update status to CANCELLED
-        await service_request_repository.update_status(
-            db=db,
-            request_id=request_id,
-            new_status=ServiceRequestStatus.CANCELLED.value,
-            performed_by=user_id,
-            comment=cancel_reason
-        )
+        # Status, agent work (queue row + open assignment) and appointment hold
+        # change together: a cancelled request must leave the agent's queue and
+        # workload (it used to stay 'assigned' forever).
+        from app.modules.service_requests.services import request_transitions
 
-        # Release any held appointment
-        await db.execute("""
-            UPDATE appointment_holds
-            SET status = 'released', released_at = NOW()
-            WHERE service_request_id = $1 AND status = 'held'
-        """, request_id)
+        async with db.transaction():
+            # Re-check under the row lock: an agent decision may have landed
+            # since the read above.
+            locked_status = await db.fetchval(
+                "SELECT status::text FROM service_requests WHERE id = $1 FOR UPDATE", request_id
+            )
+            if locked_status not in cancellable_statuses:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Cannot cancel request in status: {locked_status}"
+                )
+            await service_request_repository.update_status(
+                db=db,
+                request_id=request_id,
+                new_status=ServiceRequestStatus.CANCELLED.value,
+                performed_by=user_id,
+                comment=cancel_reason
+            )
+            await request_transitions.close_work(
+                db, request_id, by_user_id=user_id, note=f"cancelled by citizen: {cancel_reason}"
+            )
+            await db.execute("""
+                UPDATE appointment_holds
+                SET status = 'released', released_at = NOW()
+                WHERE service_request_id = $1 AND status = 'held'
+            """, request_id)
 
         # Publish REQUEST_CANCELLED event for notifications
         try:

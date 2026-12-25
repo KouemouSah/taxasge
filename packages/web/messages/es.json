@@ -10297,6 +10297,7 @@
       "workflow": "Trámite",
       "reassignSelected": "{count} seleccionados a reasignar",
       "reassignSuccess": "{count} dossier(s) reasignados",
+      "reassignPartial": "{reassigned} dossier(s) reasignados, {failed} no se pudieron reasignar (ya decididos o escalados)",
       "reassignError": "Error al reasignar",
       "totalAgents": "Agentes Totales",
       "available": "Disponibles",

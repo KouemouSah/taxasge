@@ -10297,6 +10297,7 @@
       "workflow": "Workflow",
       "reassignSelected": "Reassign {count} selected",
       "reassignSuccess": "{count} assignment(s) reassigned",
+      "reassignPartial": "{reassigned} assignment(s) reassigned, {failed} could not be (already decided or escalated)",
       "reassignError": "Error during reassignment",
       "totalAgents": "Total Agents",
       "available": "Available",

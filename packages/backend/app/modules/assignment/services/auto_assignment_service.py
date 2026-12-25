@@ -96,6 +96,57 @@ class AutoAssignmentService:
             For multi-entity workflows (RESIDENCIA handled by EXTRANJERIA + CNEDOGE),
             workflow_code lookup is nondeterministic. entity_code is authoritative.
         """
+        selected_agent_profile_id = await self.select_agent(
+            db,
+            item_id=item_id,
+            item_type=item_type,
+            item_data=item_data,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            priority_level=priority_level,
+            workflow_code=workflow_code,
+            entity_code=entity_code,
+            entity_location_id=entity_location_id,
+            complexity_score=complexity_score,
+        )
+        if not selected_agent_profile_id:
+            return None
+
+        # Create assignment with auto method
+        assignment_data = AssignmentCreate(
+            item_id=item_id,
+            item_type=item_type,
+            agent_profile_id=selected_agent_profile_id,
+            assignment_method=AssignmentMethod.AUTO,
+            priority_level=priority_level
+        )
+
+        assignment = await self.assignment_repository.create(db, assignment_data, None)
+        logger.info(f"Auto-assigned item {item_id} to agent_profile {selected_agent_profile_id}")
+        return assignment
+
+    async def select_agent(
+        self,
+        db,
+        *,
+        item_id: UUID,
+        item_type: str,
+        item_data: Dict[str, Any],
+        entity_type: str = "ministry",
+        entity_id: Optional[str] = None,
+        priority_level: int = 5,
+        workflow_code: Optional[str] = None,
+        entity_code: Optional[str] = None,
+        entity_location_id: Optional[UUID] = None,
+        complexity_score: Optional[int] = None,
+        exclude_profile_ids: Optional[List[UUID]] = None,
+    ) -> Optional[UUID]:
+        """Choose the best available agent without writing anything.
+
+        Read-only (rules, workloads, scoring; may call the LLM tie-break), so
+        callers can run it outside their transaction. ``exclude_profile_ids``:
+        agents who already gave the item back (released / escalated it).
+        """
         # Get active rules for this entity
         rules = await self.rules_repository.get_active_rules(
             db, entity_type=entity_type, entity_id=entity_id
@@ -126,6 +177,10 @@ class AutoAssignmentService:
             workflow_code=effective_workflow if not entity_uuid else None,
             entity_location_id=entity_location_id,
         )
+
+        if exclude_profile_ids:
+            excluded = {str(p) for p in exclude_profile_ids}
+            available_agents = [a for a in available_agents if str(a.agent_profile_id) not in excluded]
 
         if not available_agents:
             logger.warning(f"No available agents for item {item_id}")
@@ -159,19 +214,8 @@ class AutoAssignmentService:
         if not selected_agent_profile_id:
             logger.warning(f"Could not select agent for item {item_id}")
             return None
+        return selected_agent_profile_id
 
-        # Create assignment with auto method
-        assignment_data = AssignmentCreate(
-            item_id=item_id,
-            item_type=item_type,
-            agent_profile_id=selected_agent_profile_id,
-            assignment_method=AssignmentMethod.AUTO,
-            priority_level=priority_level
-        )
-
-        assignment = await self.assignment_repository.create(db, assignment_data, None)
-        logger.info(f"Auto-assigned item {item_id} to agent_profile {selected_agent_profile_id}")
-        return assignment
 
     async def _score_and_select(
         self,

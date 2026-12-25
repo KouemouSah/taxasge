@@ -71,6 +71,7 @@ import { LocationFilter, useLocationFilterState } from '@/modules/inspections/co
 import { useAgentProfile } from '@/modules/agent-dashboard/hooks/useAgentDashboard';
 import type { AgentListItem, AgentAssignmentItem } from '../../types';
 import { WORKLOAD_STATUS_COLORS, AVAILABILITY_COLORS, formatSuccessRate, getSuccessRateColor } from '../../types';
+import { summarizeBulkReassign } from '../../reassign-summary';
 
 export default function TeamAgentsPage() {
   const locale = useLocale();
@@ -130,11 +131,8 @@ export default function TeamAgentsPage() {
         assignment_ids: Array.from(selectedAssignments),
         target_agent_id: targetAgentId,
       });
-      const result = response.data;
-      toast.success(t('team.reassignSuccess', {
-        defaultValue: '{count} dossier(s) reasignados',
-        count: result.reassigned,
-      }));
+      const summary = summarizeBulkReassign(response.data);
+      toast[summary.kind](t(summary.key, summary.values));
       setReassignDialogOpen(false);
       refetch();
     } catch {

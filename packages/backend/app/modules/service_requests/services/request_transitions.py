@@ -1,0 +1,733 @@
+"""Single entry point for the review-stage lifecycle of a service request.
+
+A request under review lives in three stores that must move together:
+
+* ``service_requests``  ``assigned_to`` (users.id), ``escalated*``, ``status``
+* ``agent_work_queue``  who may decide (``assigned_to`` users.id + ``status``)
+* ``assignments``       workload and auto-assignment (``agent_profile_id``);
+  ``agent_workloads.current_assignments`` is recomputed by the trigger
+  ``trg_assignments_refresh_workload`` from the rows in assigned/in_progress.
+
+Every transition below runs in ONE transaction that first locks the
+``service_requests`` row (``FOR UPDATE``), checks the state under that lock,
+then writes the three stores, the history and, when the request must find a
+new agent, the assignment outbox. Routes never write these stores directly.
+
+Canonical states (item_type = 'service_request'):
+
+==============  ===================  ======================  ==================
+state           service_requests     agent_work_queue        assignments
+==============  ===================  ======================  ==================
+unassigned      assigned_to NULL     pending, no assignee    none open
+assigned        assigned_to = U      assigned, U             one 'assigned' (P)
+waiting docs    DOCUMENTS_REQUIRED   waiting_documents, U    one 'assigned' (P)
+escalated       escalated, no agent  escalated, no assignee  none open
+decided         terminal status      completed / cancelled   'completed' / 'cancelled'
+==============  ===================  ======================  ==================
+
+A file waiting for the citizen keeps its 'assigned' assignment: the agent
+still owns it and gets it back on re-submission. ``pending_review`` is NOT
+used for it: that status means "awaiting review" to the stalled-assignment
+alerts (escalation_sla_service), which would fire on every waiting file.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import Any, Dict, Iterable, List, Optional, Sequence
+from uuid import UUID
+
+import asyncpg
+from loguru import logger
+
+ITEM_TYPE = "service_request"
+REVIEW_STATUSES: tuple = ("SUBMITTED", "UNDER_REVIEW")
+REASSIGNABLE_STATUSES: tuple = REVIEW_STATUSES + ("DOCUMENTS_REQUIRED",)
+OPEN_ASSIGNMENT_STATUSES: tuple = ("assigned", "in_progress", "pending_review")
+MAX_PRIORITY_BOOST = 50
+
+_LOCK_TIMEOUT = "5s"
+_STATEMENT_TIMEOUT = "20s"
+
+
+class TransitionError(Exception):
+    """A transition refused under the row lock. ``http_status`` maps to the API."""
+
+    def __init__(self, code: str, detail: str, http_status: int = 409):
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+        self.http_status = http_status
+
+
+@dataclass(frozen=True)
+class LockedRequest:
+    id: UUID
+    reference: Optional[str]
+    status: str
+    workflow_code: Optional[str]
+    entity_code: Optional[str]
+    entity_location_id: Optional[UUID]
+    user_id: Optional[UUID]
+    assigned_to: Optional[UUID]
+    escalated: bool
+    escalated_by: Optional[UUID]
+    batch_id: Optional[UUID]
+    cita_date: Any
+    form_data: Any
+
+
+@dataclass(frozen=True)
+class AgentRef:
+    profile_id: UUID
+    user_id: UUID
+    name: str
+
+
+@dataclass(frozen=True)
+class DecisionResult:
+    request: LockedRequest
+    previous_status: str
+    new_status: str
+
+
+# ── low-level helpers (call inside a transaction, after _lock) ───────────────
+
+async def lock_request(conn: asyncpg.Connection, request_id: UUID) -> LockedRequest:
+    await conn.execute(f"SET LOCAL lock_timeout = '{_LOCK_TIMEOUT}'")
+    await conn.execute(f"SET LOCAL statement_timeout = '{_STATEMENT_TIMEOUT}'")
+    row = await conn.fetchrow(
+        """
+        SELECT id, reference, status::text AS status, workflow_code, entity_code,
+               entity_location_id, user_id, assigned_to,
+               COALESCE(escalated, false) AS escalated, escalated_by,
+               batch_id, cita_date, form_data
+        FROM service_requests
+        WHERE id = $1
+        FOR UPDATE
+        """,
+        request_id,
+    )
+    if not row:
+        raise TransitionError("not_found", "Service request not found", 404)
+    return LockedRequest(**dict(row))
+
+
+def _require_status(sr: LockedRequest, allowed: Sequence[str]) -> None:
+    if sr.status not in allowed:
+        raise TransitionError(
+            "status_changed",
+            f"Request is '{sr.status}'; allowed: {', '.join(allowed)}",
+        )
+
+
+async def resolve_agent(conn: asyncpg.Connection, agent_profile_id: UUID) -> AgentRef:
+    row = await conn.fetchrow(
+        """
+        SELECT ap.id, ap.user_id,
+               COALESCE(u.full_name, u.first_name || ' ' || u.last_name, u.email) AS name
+        FROM agent_profiles ap
+        JOIN users u ON u.id = ap.user_id
+        WHERE ap.id = $1 AND ap.is_active = true
+        """,
+        agent_profile_id,
+    )
+    if not row:
+        raise TransitionError("agent_not_found", "Target agent not found or inactive", 404)
+    return AgentRef(profile_id=row["id"], user_id=row["user_id"], name=row["name"] or "")
+
+
+async def agent_for_user(conn: asyncpg.Connection, user_id: UUID) -> Optional[AgentRef]:
+    profile_id = await conn.fetchval(
+        "SELECT id FROM agent_profiles WHERE user_id = $1 AND is_active = true", user_id
+    )
+    return await resolve_agent(conn, profile_id) if profile_id else None
+
+
+async def ensure_queue_row(conn: asyncpg.Connection, sr: LockedRequest) -> UUID:
+    """The request's single queue row (UNIQUE(item_type, item_id)), created if
+    missing with the same priority / SLA rules as a normal submission."""
+    queue_id = await conn.fetchval(
+        "SELECT id FROM agent_work_queue WHERE item_type = $1 AND item_id = $2",
+        ITEM_TYPE, sr.id,
+    )
+    if queue_id:
+        return queue_id
+    from app.modules.service_requests.services.agent_queue_service import agent_queue_service
+
+    item = await agent_queue_service.add_to_queue(
+        db=conn,
+        service_request_id=sr.id,
+        workflow_code=sr.workflow_code or "",
+        entity_code=sr.entity_code or "",
+    )
+    return item["id"]
+
+
+async def _set_queue(
+    conn: asyncpg.Connection,
+    sr: LockedRequest,
+    *,
+    status: str,
+    assigned_to: Optional[UUID],
+    completed_by: Optional[UUID] = None,
+    escalated: bool = False,
+    escalated_by: Optional[UUID] = None,
+    escalation_reason: Optional[str] = None,
+    priority_boost: int = 0,
+) -> None:
+    queue_id = await ensure_queue_row(conn, sr)
+    await conn.execute(
+        """
+        UPDATE agent_work_queue
+        SET status = $2::text,
+            assigned_to = $3,
+            assigned_at = CASE WHEN $3::uuid IS NULL THEN NULL
+                               WHEN assigned_to IS DISTINCT FROM $3::uuid THEN NOW()
+                               ELSE assigned_at END,
+            completed_at = CASE WHEN $2::text IN ('completed', 'cancelled') THEN NOW() ELSE NULL END,
+            completed_by = CASE WHEN $2::text IN ('completed', 'cancelled') THEN $4::uuid ELSE NULL END,
+            escalated = $5::boolean,
+            escalated_at = CASE WHEN $5::boolean THEN NOW() ELSE NULL END,
+            escalated_by = CASE WHEN $5::boolean THEN $6::uuid ELSE NULL END,
+            escalation_reason = CASE WHEN $5::boolean THEN $7::text ELSE NULL END,
+            priority_score = priority_score + $8::int,
+            updated_at = NOW()
+        WHERE id = $1
+        """,
+        queue_id, status, assigned_to, completed_by, escalated, escalated_by,
+        escalation_reason, priority_boost,
+    )
+
+
+async def _close_assignments(
+    conn: asyncpg.Connection,
+    request_id: UUID,
+    status: str,
+    *,
+    note: Optional[str] = None,
+    reassigned_to: Optional[UUID] = None,
+    reason: Optional[str] = None,
+) -> List[UUID]:
+    """Close every open assignment of the request; returns their agent profiles."""
+    rows = await conn.fetch(
+        """
+        UPDATE assignments
+        SET status = $2::text::assignment_status_enum,
+            completed_at = CASE WHEN $2::text = 'completed' THEN NOW() ELSE completed_at END,
+            reassigned_at = CASE WHEN $2::text = 'reassigned' THEN NOW() ELSE reassigned_at END,
+            reassigned_to_profile_id = COALESCE($4::uuid, reassigned_to_profile_id),
+            reassignment_reason = COALESCE($5::text::reassignment_reason_enum, reassignment_reason),
+            notes = CASE WHEN $3::text IS NULL THEN notes
+                         ELSE concat_ws(E'\n', notes, $3::text) END,
+            updated_at = NOW()
+        WHERE item_id = $1 AND item_type = 'service_request'
+          AND status::text = ANY($6::text[])
+        RETURNING agent_profile_id
+        """,
+        request_id, status, note, reassigned_to, reason, list(OPEN_ASSIGNMENT_STATUSES),
+    )
+    return [r["agent_profile_id"] for r in rows]
+
+
+async def _open_assignment(
+    conn: asyncpg.Connection,
+    request_id: UUID,
+    agent: AgentRef,
+    *,
+    method: str,
+    assigned_by: Optional[UUID] = None,
+    note: Optional[str] = None,
+) -> UUID:
+    # Serialise assignments per agent: concurrent dispatchers queue up on the
+    # agent's workload row instead of over-filling the same agent.
+    await conn.execute(
+        "SELECT 1 FROM agent_workloads WHERE agent_profile_id = $1 FOR UPDATE", agent.profile_id
+    )
+    return await conn.fetchval(
+        """
+        INSERT INTO assignments (item_id, item_type, agent_profile_id, assigned_by_profile_id,
+                                 assignment_method, status, notes)
+        VALUES ($1, 'service_request', $2, $3, $4::assignment_method_enum,
+                'assigned', $5)
+        RETURNING id
+        """,
+        request_id, agent.profile_id, assigned_by, method, note,
+    )
+
+
+async def _history(
+    conn: asyncpg.Connection,
+    request_id: UUID,
+    action: str,
+    previous_status: Optional[str],
+    new_status: Optional[str],
+    performed_by: Optional[UUID],
+    comment: Optional[str] = None,
+    details: Optional[Dict[str, Any]] = None,
+) -> None:
+    await conn.execute(
+        """
+        INSERT INTO service_request_history
+            (service_request_id, action, previous_status, new_status, performed_by, comment, details)
+        VALUES ($1, $2, $3::service_request_status_enum, $4::service_request_status_enum,
+                $5, $6, $7::jsonb)
+        """,
+        request_id, action, previous_status, new_status, performed_by, comment,
+        json.dumps(details) if details is not None else None,
+    )
+
+
+async def _holds_request(conn: asyncpg.Connection, request_id: UUID, user_id: UUID) -> bool:
+    return bool(await conn.fetchval(
+        """
+        SELECT 1 FROM agent_work_queue
+        WHERE item_type = 'service_request' AND item_id = $1
+          AND assigned_to = $2 AND status = 'assigned'
+        """,
+        request_id, user_id,
+    ))
+
+
+async def _record_feedback(conn: asyncpg.Connection, kind: str, agent_user_id: UUID,
+                           workflow_code: Optional[str], processing_hours: float = 0) -> None:
+    """Scoring feedback; a SAVEPOINT keeps a feedback error from aborting the
+    transition (a caught SQL error would otherwise turn COMMIT into ROLLBACK)."""
+    if not workflow_code:
+        return
+    try:
+        from app.modules.assignment.services.assignment_feedback_service import feedback_service
+
+        profile_id = await conn.fetchval(
+            "SELECT id FROM agent_profiles WHERE user_id = $1 AND is_active = true", agent_user_id
+        )
+        if not profile_id:
+            return
+        async with conn.transaction():
+            if kind == "completion":
+                await feedback_service.record_completion(conn, profile_id, workflow_code, processing_hours)
+            else:
+                await feedback_service.record_escalation(conn, profile_id, workflow_code)
+    except Exception as e:  # non-blocking by design
+        logger.warning(f"Feedback recording failed (non-blocking): {e}")
+
+
+async def request_dispatch(conn: asyncpg.Connection, sr: LockedRequest) -> None:
+    """Ask the outbox to find an agent for an unassigned request.
+
+    The outbox keeps one active row per request (pending/processing/completed):
+    that row is reopened, so a released or expired request is picked up again
+    by the same retrying, SKIP LOCKED processor that assigns new ones. A row
+    still 'processing' is reopened too (the processor only marks a row
+    completed if it is still 'processing'), so a release landing mid-run is
+    not lost; a duplicate run is harmless (auto_assign re-checks under lock).
+    """
+    reopened = await conn.fetchval(
+        """
+        UPDATE assignment_outbox
+        SET status = 'pending', event_type = 'REDISPATCH', retry_count = 0,
+            next_retry_at = NOW(), processed_at = NULL, locked_at = NULL,
+            last_error = NULL, updated_at = NOW()
+        WHERE service_request_id = $1 AND status IN ('completed', 'processing')
+        RETURNING id
+        """,
+        sr.id,
+    )
+    if reopened:
+        return
+    if not sr.workflow_code or not sr.entity_code:
+        logger.error(f"Cannot re-dispatch SR {sr.id}: missing workflow_code/entity_code")
+        return
+    await conn.execute(
+        """
+        INSERT INTO assignment_outbox (event_type, service_request_id, workflow_code,
+                                       entity_code, entity_location_id, status)
+        VALUES ('REDISPATCH', $1, $2, $3, $4, 'pending')
+        ON CONFLICT (service_request_id) WHERE status IN ('pending', 'processing', 'completed')
+        DO NOTHING
+        """,
+        sr.id, sr.workflow_code, sr.entity_code, sr.entity_location_id,
+    )
+
+
+# ── transitions ──────────────────────────────────────────────────────────────
+
+async def compute_approve_status(conn: asyncpg.Connection, sr: LockedRequest) -> str:
+    """COMPLETED when paid and (appointment booked or none required), else
+    DOSSIER_VALIDE (an appointment is still to be booked)."""
+    wf_needs_cita = bool(await conn.fetchval(
+        "SELECT requires_appointment FROM workflows WHERE code = $1", sr.workflow_code
+    ))
+    has_payment = await conn.fetchval(
+        """
+        SELECT EXISTS(SELECT 1 FROM service_payments
+                      WHERE service_request_id = $1
+                        AND workflow_status IN ('completed', 'approved_by_agent'))
+        """,
+        sr.id,
+    )
+    if has_payment and (sr.cita_date or not wf_needs_cita):
+        return "COMPLETED"
+    return "DOSSIER_VALIDE"
+
+
+async def decide(
+    conn: asyncpg.Connection,
+    request_id: UUID,
+    *,
+    actor_user_id: UUID,
+    decision: str,
+    as_supervisor: bool,
+    comment: Optional[str] = None,
+    rejection_reason: Optional[str] = None,
+    details: Optional[Dict[str, Any]] = None,
+) -> DecisionResult:
+    """approve / reject / request_documents.
+
+    Agent: must hold the request (queue assigned to them) and it must not be
+    escalated. Supervisor: the request must be escalated (P8-3 adds the
+    four-eyes rule on who may decide it).
+    """
+    if decision not in ("approve", "reject", "request_documents"):
+        raise TransitionError("bad_decision", f"Unknown decision '{decision}'", 400)
+    if as_supervisor and decision == "request_documents":
+        raise TransitionError("bad_decision", "Supervisors assign the request to ask for documents", 400)
+
+    async with conn.transaction():
+        sr = await lock_request(conn, request_id)
+        _require_status(sr, REVIEW_STATUSES)
+        if as_supervisor:
+            if not sr.escalated:
+                raise TransitionError("not_escalated", "Service request is not escalated")
+        else:
+            if sr.escalated:
+                raise TransitionError("escalated", "Cannot process escalated request. Awaiting supervisor decision.")
+            if not await _holds_request(conn, request_id, actor_user_id):
+                raise TransitionError("not_assigned", "This request is not assigned to you", 403)
+
+        previous = sr.status
+        clear_escalation = """
+            escalated = false, escalated_at = NULL, escalated_by = NULL, escalation_reason = NULL,
+            escalation_sla_warning_sent = false, escalation_sla_escalated = false,"""
+
+        if decision == "request_documents":
+            new_status = "DOCUMENTS_REQUIRED"
+            await conn.execute(
+                "UPDATE service_requests SET status = 'DOCUMENTS_REQUIRED', updated_at = NOW() WHERE id = $1",
+                request_id,
+            )
+            await _history(conn, request_id, "documents_required", previous, new_status,
+                           actor_user_id, comment, details or {})
+            # Same agent gets the dossier back on re-submission (continuity + SLA);
+            # the assignment stays open on them.
+            await _set_queue(conn, sr, status="waiting_documents", assigned_to=actor_user_id)
+            return DecisionResult(sr, previous, new_status)
+
+        if decision == "approve":
+            new_status = await compute_approve_status(conn, sr)
+            await conn.execute(
+                f"""
+                UPDATE service_requests
+                SET status = $2::service_request_status_enum, {clear_escalation if as_supervisor else ''}
+                    validated_at = NOW(), updated_at = NOW()
+                WHERE id = $1
+                """,
+                request_id, new_status,
+            )
+        else:
+            new_status = "REJECTED"
+            await conn.execute(
+                f"""
+                UPDATE service_requests
+                SET status = 'REJECTED', rejection_reason = $2, {clear_escalation if as_supervisor else ''}
+                    validated_at = NOW(), updated_at = NOW()
+                WHERE id = $1
+                """,
+                request_id, rejection_reason,
+            )
+
+        if as_supervisor:
+            action = "supervisor_approve" if decision == "approve" else "supervisor_reject"
+            history_comment = comment or (rejection_reason if decision == "reject" else action)
+        else:
+            action = "status_change"
+            history_comment = comment
+            if decision == "reject":
+                history_comment = rejection_reason if not comment else f"{rejection_reason}\n---\n{comment}"
+        await _history(conn, request_id, action, previous, new_status, actor_user_id, history_comment)
+
+        processing_hours = await conn.fetchval(
+            """
+            SELECT EXTRACT(EPOCH FROM (NOW() - assigned_at)) / 3600 FROM agent_work_queue
+            WHERE item_type = 'service_request' AND item_id = $1
+            """,
+            request_id,
+        )
+        await _set_queue(conn, sr, status="completed", assigned_to=sr.assigned_to,
+                         completed_by=actor_user_id)
+        await _close_assignments(conn, request_id, "completed",
+                                 note=f"decision: {decision}" + (" (supervisor)" if as_supervisor else ""))
+        if not as_supervisor:
+            await _record_feedback(conn, "completion", actor_user_id, sr.workflow_code,
+                                   float(processing_hours or 0))
+        return DecisionResult(sr, previous, new_status)
+
+
+async def assign(
+    conn: asyncpg.Connection,
+    request_id: UUID,
+    *,
+    target: AgentRef,
+    actor_user_id: Optional[UUID],
+    actor_profile_id: Optional[UUID] = None,
+    method: str = "manual",
+    reason: str = "supervisor_decision",
+    escalated: Optional[bool] = False,
+    history_action: str = "reassigned",
+    comment: Optional[str] = None,
+) -> UUID:
+    """Give the request to ``target`` (takeover, reassign, rebalance, escalation
+    assign/resolve). ``escalated``: True = only an escalated request, False =
+    only a non-escalated one, None = either. A waiting-for-documents request
+    stays waiting, for the new agent. Returns the new assignment id."""
+    async with conn.transaction():
+        sr = await lock_request(conn, request_id)
+        _require_status(sr, REASSIGNABLE_STATUSES)
+        if escalated is True and not sr.escalated:
+            raise TransitionError("not_escalated", "Service request is not escalated")
+        if escalated is False and sr.escalated:
+            raise TransitionError("escalated", "Escalated request: assign it from the escalations view")
+
+        waiting = sr.status == "DOCUMENTS_REQUIRED"
+        await _close_assignments(conn, request_id, "reassigned",
+                                 reassigned_to=target.profile_id, reason=reason, note=comment)
+        assignment_id = await _open_assignment(conn, request_id, target, method=method,
+                                               assigned_by=actor_profile_id, note=comment)
+        await conn.execute(
+            """
+            UPDATE service_requests
+            SET assigned_to = $2, assigned_at = NOW(), escalated = false,
+                escalation_sla_warning_sent = false, escalation_sla_escalated = false,
+                updated_at = NOW()
+            WHERE id = $1
+            """,
+            request_id, target.user_id,
+        )
+        await _set_queue(conn, sr, status="waiting_documents" if waiting else "assigned",
+                         assigned_to=target.user_id)
+        await _history(conn, request_id, history_action, sr.status, sr.status, actor_user_id,
+                       comment or history_action,
+                       {"assigned_to": str(target.user_id), "agent_profile_id": str(target.profile_id),
+                        "previous_assignee": str(sr.assigned_to) if sr.assigned_to else None})
+        return assignment_id
+
+
+async def return_to_escalator(conn: asyncpg.Connection, request_id: UUID, *,
+                              actor_user_id: UUID, actor_profile_id: Optional[UUID],
+                              notes: str) -> AgentRef:
+    """Resolve an escalation by handing the request back to the agent who
+    escalated it (if still active)."""
+    escalated_by = await conn.fetchval(
+        "SELECT escalated_by FROM service_requests WHERE id = $1 AND escalated = true", request_id
+    )
+    if not escalated_by:
+        raise TransitionError("not_escalated", "Service request is not escalated")
+    target = await agent_for_user(conn, escalated_by)
+    if not target:
+        raise TransitionError("escalator_unavailable",
+                              "The agent who escalated is no longer active: assign another agent")
+    await assign(conn, request_id, target=target, actor_user_id=actor_user_id,
+                 actor_profile_id=actor_profile_id, escalated=True,
+                 history_action="escalation_resolved", comment=notes)
+    return target
+
+
+async def release(conn: asyncpg.Connection, request_id: UUID, *, agent_user_id: UUID,
+                  reason: Optional[str] = None) -> LockedRequest:
+    """The agent hands the request back: it goes to another agent via the outbox
+    (the releasing agent is excluded through their cancelled assignment)."""
+    async with conn.transaction():
+        sr = await lock_request(conn, request_id)
+        _require_status(sr, REVIEW_STATUSES)
+        if sr.escalated or not await _holds_request(conn, request_id, agent_user_id):
+            raise TransitionError("not_assigned", "This request is not assigned to you", 403)
+        await _close_assignments(conn, request_id, "cancelled",
+                                 note=f"released by agent: {reason or 'no reason'}")
+        await conn.execute(
+            "UPDATE service_requests SET assigned_to = NULL, assigned_at = NULL, updated_at = NOW() WHERE id = $1",
+            request_id,
+        )
+        await _set_queue(conn, sr, status="pending", assigned_to=None)
+        await _history(conn, request_id, "released", sr.status, sr.status, agent_user_id,
+                       reason or "released")
+        await request_dispatch(conn, sr)
+        return sr
+
+
+async def escalate(conn: asyncpg.Connection, request_id: UUID, *, agent_user_id: UUID,
+                   reason: str, priority_boost: int) -> LockedRequest:
+    """Hand the request to the supervisors. Queue priority rises by the
+    configured QUEUE_ESCALATION_BOOST plus the agent's extra boost (0..50)."""
+    from app.config import get_settings
+
+    extra = max(0, min(int(priority_boost), MAX_PRIORITY_BOOST))
+    boost = get_settings().QUEUE_ESCALATION_BOOST + extra
+    async with conn.transaction():
+        sr = await lock_request(conn, request_id)
+        if sr.escalated:
+            raise TransitionError("already_escalated", "Service request already escalated")
+        _require_status(sr, REVIEW_STATUSES)
+        if not await _holds_request(conn, request_id, agent_user_id):
+            raise TransitionError("not_assigned", "This request is not assigned to you", 403)
+        await conn.execute(
+            """
+            UPDATE service_requests
+            SET escalated = true, escalated_at = NOW(), escalated_by = $2, escalation_reason = $3,
+                escalation_sla_warning_sent = false, escalation_sla_escalated = false,
+                assigned_to = NULL,
+                notes = COALESCE(notes, '') || E'\n[ESCALATED] ' || $3,
+                updated_at = NOW()
+            WHERE id = $1
+            """,
+            request_id, agent_user_id, reason,
+        )
+        await _set_queue(conn, sr, status="escalated", assigned_to=None, escalated=True,
+                         escalated_by=agent_user_id, escalation_reason=reason, priority_boost=boost)
+        await _close_assignments(conn, request_id, "cancelled", note="escalated to supervisor")
+        await _history(conn, request_id, "escalated", sr.status, sr.status, agent_user_id, reason,
+                       {"priority_boost": extra, "queue_boost": boost})
+        await _record_feedback(conn, "escalation", agent_user_id, sr.workflow_code)
+        return sr
+
+
+async def expire_escalation(conn: asyncpg.Connection, request_id: UUID, *,
+                            hours: int) -> Optional[LockedRequest]:
+    """SLA expiry: nobody decided in time, the request goes back to dispatch.
+    Returns None when the request was decided/assigned meanwhile."""
+    async with conn.transaction():
+        sr = await lock_request(conn, request_id)
+        if not sr.escalated or sr.status not in REVIEW_STATUSES:
+            return None
+        await conn.execute(
+            """
+            UPDATE service_requests
+            SET escalated = false, escalated_at = NULL, escalated_by = NULL, escalation_reason = NULL,
+                escalation_sla_warning_sent = false, escalation_sla_escalated = false,
+                assigned_to = NULL, assigned_at = NULL, updated_at = NOW()
+            WHERE id = $1
+            """,
+            request_id,
+        )
+        await _set_queue(conn, sr, status="pending", assigned_to=None)
+        await _history(conn, request_id, "escalation_sla_expired", sr.status, sr.status, None,
+                       f"Escalation expired after {hours}h without resolution",
+                       {"original_escalated_by": str(sr.escalated_by) if sr.escalated_by else None})
+        await request_dispatch(conn, sr)
+        return sr
+
+
+async def close_work(conn: asyncpg.Connection, request_id: UUID, *, by_user_id: Optional[UUID],
+                     note: str) -> None:
+    """Request left the review stage without a decision (citizen cancel, expiry):
+    close its queue row and open assignments. Call inside the caller's
+    transaction, after the status change."""
+    sr = await lock_request(conn, request_id)
+    await conn.execute(
+        """
+        UPDATE agent_work_queue
+        SET status = 'cancelled', completed_at = NOW(), completed_by = $2, updated_at = NOW()
+        WHERE item_type = 'service_request' AND item_id = $1
+          AND status NOT IN ('completed', 'cancelled')
+        """,
+        sr.id, by_user_id,
+    )
+    await _close_assignments(conn, request_id, "cancelled", note=note)
+
+
+# ── auto-assignment ──────────────────────────────────────────────────────────
+
+async def excluded_profiles(conn: asyncpg.Connection, request_id: UUID) -> List[UUID]:
+    """Agents who gave the request back (released or escalated it)."""
+    rows = await conn.fetch(
+        """
+        SELECT DISTINCT agent_profile_id FROM assignments
+        WHERE item_id = $1 AND item_type = 'service_request' AND status = 'cancelled'
+        """,
+        request_id,
+    )
+    return [r["agent_profile_id"] for r in rows]
+
+
+async def auto_assign(conn: asyncpg.Connection, request_id: UUID, *,
+                      complexity_score: Optional[int] = None) -> Optional[AgentRef]:
+    """Pick the best agent OUTSIDE any transaction (scoring may call an LLM),
+    then assign under the row lock if the request is still unassigned."""
+    from app.modules.assignment.services.auto_assignment_service import AutoAssignmentService
+
+    sr_row = await conn.fetchrow(
+        "SELECT workflow_code, entity_code, entity_location_id FROM service_requests WHERE id = $1",
+        request_id,
+    )
+    if not sr_row:
+        return None
+    exclude = await excluded_profiles(conn, request_id)
+    profile_id = await AutoAssignmentService().select_agent(
+        conn,
+        item_id=request_id,
+        item_type=ITEM_TYPE,
+        item_data={"workflow_code": sr_row["workflow_code"], "entity_code": sr_row["entity_code"]},
+        entity_type="entity",
+        priority_level=5,
+        entity_code=sr_row["entity_code"],
+        entity_location_id=sr_row["entity_location_id"],
+        complexity_score=complexity_score,
+        exclude_profile_ids=exclude,
+    )
+    if not profile_id:
+        return None
+    target = await resolve_agent(conn, profile_id)
+    async with conn.transaction():
+        sr = await lock_request(conn, request_id)
+        if sr.assigned_to is not None or sr.escalated or sr.status not in REVIEW_STATUSES + ("PAID",):
+            return None
+        await _close_assignments(conn, request_id, "reassigned",
+                                 reassigned_to=target.profile_id, reason="supervisor_decision")
+        await _open_assignment(conn, request_id, target, method="auto")
+        await conn.execute(
+            "UPDATE service_requests SET assigned_to = $2, assigned_at = NOW(), updated_at = NOW() WHERE id = $1",
+            request_id, target.user_id,
+        )
+        await _set_queue(conn, sr, status="assigned", assigned_to=target.user_id)
+    logger.info(f"Auto-assigned SR {request_id} to agent_profile {target.profile_id}")
+    return target
+
+
+_TRANSLATED = {
+    "status_changed": "STATUS_CHANGED",
+    "not_assigned": "NOT_ASSIGNED",
+    "not_found": "REQUEST_NOT_FOUND",
+    "agent_not_found": "AGENT_NOT_FOUND",
+}
+
+
+def http_error(exc: TransitionError):
+    """API error for a refused transition: the translated error the routes
+    already returned when one exists (same localized message for the UI),
+    otherwise the transition's own detail, with the transition's status."""
+    from fastapi import HTTPException
+
+    from app.core.errors import ErrorCode, TranslatedException
+
+    code = _TRANSLATED.get(exc.code)
+    if code:
+        return TranslatedException(ErrorCode[code], status_code=exc.http_status)
+    return HTTPException(status_code=exc.http_status, detail=exc.detail)
+
+
+__all__: Iterable[str] = (
+    "AgentRef", "DecisionResult", "LockedRequest", "TransitionError",
+    "agent_for_user", "assign", "auto_assign", "close_work", "compute_approve_status",
+    "decide", "escalate", "excluded_profiles", "expire_escalation", "http_error",
+    "release", "request_dispatch", "resolve_agent", "return_to_escalator",
+)

@@ -10,7 +10,7 @@ Version: 1.0 - Initial implementation
 from typing import List, Literal, Optional, Dict, Any
 from uuid import UUID
 from datetime import datetime, timedelta
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, Query
 from pydantic import BaseModel, Field
 
 from app.modules.auth.middleware.auth_middleware import get_current_user
@@ -54,8 +54,8 @@ from app.core.errors import TranslatedException, ErrorCode
 import json
 import logging
 from app.config import get_settings
-from app.core.events import EventBus, EventType
-from app.modules.service_requests.models.enums import ServiceRequestStatus
+from app.modules.service_requests.services import request_transitions as transitions
+from app.modules.service_requests.services.decision_effects import DecisionEffects
 
 logger = logging.getLogger(__name__)
 
@@ -621,6 +621,29 @@ async def get_escalation_count(
             count = 0
 
     return {"count": count or 0}
+
+
+async def _actor_agent(db, current_user) -> Optional["transitions.AgentRef"]:
+    """The supervisor's own active agent profile (None for a profile-less admin)."""
+    return await transitions.agent_for_user(db, UUID(str(current_user.id)))
+
+
+async def _assignable_target(db, current_user, agent_profile_id: Optional[UUID]) -> "transitions.AgentRef":
+    """Target agent of an assignment: the given profile (same entity as the
+    supervisor unless admin) or, when omitted, the supervisor themself."""
+    if agent_profile_id:
+        if current_user.role != "admin":
+            agent_ctx = await get_agent_context(current_user.id, db)
+            await _verify_entity_ownership(db, agent_ctx, agent_profile_id=agent_profile_id)
+        try:
+            return await transitions.resolve_agent(db, agent_profile_id)
+        except transitions.TransitionError:
+            raise TranslatedException(ErrorCode.AGENT_NOT_FOUND)
+    me = await _actor_agent(db, current_user)
+    if not me:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="You have no active agent profile: choose an agent")
+    return me
 
 
 # ============================================================================
@@ -1451,74 +1474,29 @@ async def assign_escalation(
     **Assign an escalated service request to an agent (or self)**
 
     queue_id is actually the service_request.id (frontend compatibility).
+    agent_id is an agent_profile_id; omitted = the supervisor takes it.
     """
     # IDOR check: verify request belongs to supervisor's entity
     if current_user.role != "admin":
         agent_ctx = await get_agent_context(current_user.id, db)
         await _verify_entity_ownership(db, agent_ctx, service_request_id=queue_id)
 
-    # agent_id from frontend is an agent_profile_id; resolve to user_id
-    if agent_id:
-        target_row = await db.fetchrow(
-            "SELECT user_id FROM agent_profiles WHERE id = $1 AND is_active = true", agent_id
+    target = await _assignable_target(db, current_user, agent_id)
+    actor = await _actor_agent(db, current_user)
+    try:
+        await transitions.assign(
+            db, queue_id, target=target,
+            actor_user_id=UUID(str(current_user.id)),
+            actor_profile_id=actor.profile_id if actor else None,
+            escalated=True,
+            history_action="escalation_assigned",
+            comment="escalation_assigned",
         )
-        if not target_row:
-            raise TranslatedException(ErrorCode.AGENT_NOT_FOUND)
-        target_user_id = target_row['user_id']
-    else:
-        target_user_id = UUID(current_user.id)
+    except transitions.TransitionError as exc:
+        raise transitions.http_error(exc)
 
-    result = await db.fetchrow("""
-        UPDATE service_requests
-        SET assigned_to = $2,
-            assigned_at = NOW(),
-            escalated = false,
-            escalation_sla_warning_sent = false,
-            escalation_sla_escalated = false,
-            updated_at = NOW()
-        WHERE id = $1
-        AND escalated = true
-        RETURNING id, reference, status, workflow_code, entity_code
-    """, queue_id, target_user_id)
-
-    if not result:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Escalated request not found"
-        )
-
-    # Create/update agent_work_queue entry so agent sees it in Pendientes
-    existing_queue = await db.fetchrow("""
-        SELECT id FROM agent_work_queue
-        WHERE item_id = $1 AND item_type = 'service_request'
-    """, queue_id)
-
-    if existing_queue:
-        await db.execute("""
-            UPDATE agent_work_queue
-            SET assigned_to = $2, status = 'assigned', escalated = false,
-                updated_at = NOW()
-            WHERE id = $1
-        """, existing_queue['id'], str(target_user_id))
-    else:
-        await db.execute("""
-            INSERT INTO agent_work_queue
-            (item_id, item_type, assigned_to, status, entity_code, escalated, priority_score)
-            VALUES ($1, 'service_request', $2, 'assigned', $3, false, 50)
-        """, queue_id, str(target_user_id), result.get('entity_code'))
-
-    # Record in history (escalation_assigned = supervisor assigned to agent)
-    await db.execute("""
-        INSERT INTO service_request_history
-        (service_request_id, action, previous_status, new_status, performed_by, comment, details)
-        VALUES ($1, 'escalation_assigned', $2, $2, $3, 'escalation_assigned',
-                $4::jsonb)
-    """, queue_id, result['status'], UUID(current_user.id),
-        json.dumps({"assigned_to": str(target_user_id), "supervisor_id": str(current_user.id)}))
-
-    logger.info(f"Escalation {queue_id} assigned to {target_user_id} by {current_user.email}")
-
-    return {"message": "Escalation assigned", "queue_id": str(queue_id), "assigned_to": str(target_user_id)}
+    logger.info(f"Escalation {queue_id} assigned to {target.user_id} by {current_user.email}")
+    return {"message": "Escalation assigned", "queue_id": str(queue_id), "assigned_to": str(target.user_id)}
 
 
 class ResolveEscalationRequest(BaseModel):
@@ -1538,72 +1516,27 @@ async def resolve_escalation(
     **Resolve an escalation on a service request**
 
     queue_id is actually service_request.id (frontend compatibility).
-    De-escalates the request and records resolution notes in history.
+    Hands the request back to the agent who escalated it, with the
+    resolution notes in history (409 if that agent is no longer active).
     """
     # IDOR check: verify request belongs to supervisor's entity
     if current_user.role != "admin":
         agent_ctx = await get_agent_context(current_user.id, db)
         await _verify_entity_ownership(db, agent_ctx, service_request_id=queue_id)
 
-    # Find the escalated service request
-    request = await db.fetchrow("""
-        SELECT id, reference, status, escalated, escalated_by
-        FROM service_requests WHERE id = $1
-    """, queue_id)
-
-    if not request:
-        raise TranslatedException(ErrorCode.REQUEST_NOT_FOUND)
-    if not request['escalated']:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Service request is not escalated"
+    actor = await _actor_agent(db, current_user)
+    try:
+        target = await transitions.return_to_escalator(
+            db, queue_id,
+            actor_user_id=UUID(str(current_user.id)),
+            actor_profile_id=actor.profile_id if actor else None,
+            notes=request_data.resolution_notes,
         )
-
-    # De-escalate. Keep escalation_reason + escalated_by for audit trail but clear active flags.
-    # Reassign to the agent who originally escalated (they get it back to process).
-    escalated_by_id = request.get('escalated_by')
-
-    await db.execute("""
-        UPDATE service_requests
-        SET escalated = false,
-            escalation_sla_warning_sent = false,
-            escalation_sla_escalated = false,
-            assigned_to = $2,
-            assigned_at = NOW(),
-            updated_at = NOW()
-        WHERE id = $1
-    """, queue_id, escalated_by_id)
-
-    # Ensure agent_work_queue entry exists for the agent
-    if escalated_by_id:
-        existing_queue = await db.fetchrow("""
-            SELECT id FROM agent_work_queue
-            WHERE item_id = $1 AND item_type = 'service_request'
-        """, queue_id)
-        if existing_queue:
-            await db.execute("""
-                UPDATE agent_work_queue
-                SET assigned_to = $2, status = 'assigned', escalated = false, updated_at = NOW()
-                WHERE id = $1
-            """, existing_queue['id'], str(escalated_by_id))
-        else:
-            await db.execute("""
-                INSERT INTO agent_work_queue
-                (item_id, item_type, assigned_to, status, entity_code, escalated, priority_score)
-                VALUES ($1, 'service_request', $2, 'assigned',
-                        (SELECT entity_code FROM service_requests WHERE id = $1), false, 50)
-            """, queue_id, str(escalated_by_id))
-
-    # Record resolution in history with notes
-    await db.execute("""
-        INSERT INTO service_request_history
-        (service_request_id, action, previous_status, new_status, performed_by, comment)
-        VALUES ($1, 'escalation_resolved', $2, $2, $3, $4)
-    """, queue_id, request['status'], UUID(current_user.id), request_data.resolution_notes)
+    except transitions.TransitionError as exc:
+        raise transitions.http_error(exc)
 
     logger.info(f"Escalation {queue_id} resolved by {current_user.email}: {request_data.resolution_notes}")
-
-    return {"message": "Escalation resolved", "queue_id": str(queue_id)}
+    return {"message": "Escalation resolved", "queue_id": str(queue_id), "assigned_to": str(target.user_id)}
 
 
 # ============================================================================
@@ -1620,10 +1553,35 @@ class SupervisorRejectRequest(BaseModel):
     rejection_reason: str = Field(..., min_length=5, max_length=500)
 
 
+async def _supervisor_decide(
+    db, request_id: UUID, current_user: UserResponse, background_tasks: BackgroundTasks, *,
+    decision: str, notes: Optional[str] = None, rejection_reason: Optional[str] = None,
+) -> str:
+    """Approve/reject an escalated request through the transition service and
+    schedule the same post-commit effects as an agent decision (appointment,
+    certificate PDF, citizen notification, batch completion)."""
+    result = await transitions.decide(
+        db, request_id,
+        actor_user_id=UUID(str(current_user.id)),
+        decision=decision,
+        as_supervisor=True,
+        comment=notes,
+        rejection_reason=rejection_reason,
+    )
+    effects = DecisionEffects.from_result(result, actor=current_user)
+    if decision == "approve":
+        new_status, appointment_info = await effects.after_approve(db)
+        effects.schedule_approve(background_tasks, appointment_info)
+        return new_status
+    effects.schedule_reject(background_tasks, rejection_reason)
+    return result.new_status
+
+
 @router.post("/escalations/{queue_id}/approve")
 async def supervisor_approve(
     queue_id: UUID,
     request_data: SupervisorApproveRequest,
+    background_tasks: BackgroundTasks,
     current_user: UserResponse = Depends(get_current_user),
     db = Depends(get_db_connection),
     _: None = Depends(permission_required("queue.complete"))
@@ -1631,80 +1589,26 @@ async def supervisor_approve(
     """
     **Supervisor approves an escalated service request directly**
 
-    Bypasses the agent: status → DOSSIER_VALIDE, escalated → false.
-    Publishes REQUEST_APPROVED event for citizen notification.
+    Same outcome as an agent approval (COMPLETED when paid and no appointment
+    is pending, else DOSSIER_VALIDE), escalation cleared, queue and
+    assignment closed, citizen notified with the validation certificate.
     """
     # IDOR check
     if current_user.role != "admin":
         agent_ctx = await get_agent_context(current_user.id, db)
         await _verify_entity_ownership(db, agent_ctx, service_request_id=queue_id)
 
-    request = await db.fetchrow("""
-        SELECT id, reference, status, escalated, user_id, workflow_code
-        FROM service_requests WHERE id = $1
-    """, queue_id)
-
-    if not request:
-        raise TranslatedException(ErrorCode.REQUEST_NOT_FOUND)
-    if not request['escalated']:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Service request is not escalated"
-        )
-
-    previous_status = request['status']
-    approved_status = ServiceRequestStatus.DOSSIER_VALIDE.value
-
-    # Approve + de-escalate in one update
-    await db.execute("""
-        UPDATE service_requests
-        SET status = $2,
-            escalated = false,
-            escalated_at = NULL,
-            escalated_by = NULL,
-            escalation_reason = NULL,
-            escalation_sla_warning_sent = false,
-            escalation_sla_escalated = false,
-            validated_at = NOW(),
-            updated_at = NOW()
-        WHERE id = $1
-    """, queue_id, approved_status)
-
-    # Record in history — action = supervisor_approve (distinct from agent status_change)
-    comment = request_data.notes or "supervisor_approve"
-    await db.execute("""
-        INSERT INTO service_request_history
-        (service_request_id, action, previous_status, new_status, performed_by, comment)
-        VALUES ($1, 'supervisor_approve', $2, $3, $4, $5)
-    """, queue_id, previous_status, approved_status, UUID(current_user.id), comment)
-
-    # Publish event for citizen notification (email/SMS)
     try:
-        user_info = await db.fetchrow(
-            "SELECT id, email, first_name, last_name, phone_number, preferred_language FROM users WHERE id = $1",
-            request['user_id']
-        )
-        if user_info:
-            EventBus.publish_nowait(EventType.REQUEST_APPROVED, {
-                "request_id": str(queue_id),
-                "user_id": str(user_info['id']),
-                "user_email": user_info['email'],
-                "user_name": f"{user_info['first_name']} {user_info['last_name']}",
-                "user_phone": user_info['phone_number'],
-                "preferred_language": user_info['preferred_language'] or 'es',
-                "workflow_code": request['workflow_code'],
-                "agent_id": str(current_user.id),
-                "timestamp": datetime.now().isoformat(),
-            })
-    except Exception as e:
-        logger.warning(f"Failed to publish REQUEST_APPROVED event for {queue_id}: {e}")
+        new_status = await _supervisor_decide(db, queue_id, current_user, background_tasks,
+                                              decision="approve", notes=request_data.notes)
+    except transitions.TransitionError as exc:
+        raise transitions.http_error(exc)
 
     logger.info(f"Supervisor {current_user.email} approved escalation {queue_id} directly")
-
     return {
         "message": "Service request approved by supervisor",
         "queue_id": str(queue_id),
-        "new_status": approved_status
+        "new_status": new_status
     }
 
 
@@ -1712,6 +1616,7 @@ async def supervisor_approve(
 async def supervisor_reject(
     queue_id: UUID,
     request_data: SupervisorRejectRequest,
+    background_tasks: BackgroundTasks,
     current_user: UserResponse = Depends(get_current_user),
     db = Depends(get_db_connection),
     _: None = Depends(permission_required("queue.complete"))
@@ -1719,81 +1624,26 @@ async def supervisor_reject(
     """
     **Supervisor rejects an escalated service request directly**
 
-    Bypasses the agent: status → REJECTED, escalated → false.
-    Publishes REQUEST_REJECTED event for citizen notification.
+    status → REJECTED, escalation cleared, queue and assignment closed,
+    citizen notified.
     """
     # IDOR check
     if current_user.role != "admin":
         agent_ctx = await get_agent_context(current_user.id, db)
         await _verify_entity_ownership(db, agent_ctx, service_request_id=queue_id)
 
-    request = await db.fetchrow("""
-        SELECT id, reference, status, escalated, user_id, workflow_code
-        FROM service_requests WHERE id = $1
-    """, queue_id)
-
-    if not request:
-        raise TranslatedException(ErrorCode.REQUEST_NOT_FOUND)
-    if not request['escalated']:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Service request is not escalated"
-        )
-
-    previous_status = request['status']
-    rejected_status = ServiceRequestStatus.REJECTED.value
-
-    # Reject + de-escalate in one update
-    await db.execute("""
-        UPDATE service_requests
-        SET status = $2,
-            rejection_reason = $3,
-            escalated = false,
-            escalated_at = NULL,
-            escalated_by = NULL,
-            escalation_reason = NULL,
-            escalation_sla_warning_sent = false,
-            escalation_sla_escalated = false,
-            validated_at = NOW(),
-            updated_at = NOW()
-        WHERE id = $1
-    """, queue_id, rejected_status, request_data.rejection_reason)
-
-    # Record in history — action = supervisor_reject
-    await db.execute("""
-        INSERT INTO service_request_history
-        (service_request_id, action, previous_status, new_status, performed_by, comment)
-        VALUES ($1, 'supervisor_reject', $2, $3, $4, $5)
-    """, queue_id, previous_status, rejected_status, UUID(current_user.id), request_data.rejection_reason)
-
-    # Publish event for citizen notification (email/SMS)
     try:
-        user_info = await db.fetchrow(
-            "SELECT id, email, first_name, last_name, phone_number, preferred_language FROM users WHERE id = $1",
-            request['user_id']
-        )
-        if user_info:
-            EventBus.publish_nowait(EventType.REQUEST_REJECTED, {
-                "request_id": str(queue_id),
-                "user_id": str(user_info['id']),
-                "user_email": user_info['email'],
-                "user_name": f"{user_info['first_name']} {user_info['last_name']}",
-                "user_phone": user_info['phone_number'],
-                "preferred_language": user_info['preferred_language'] or 'es',
-                "workflow_code": request['workflow_code'],
-                "agent_id": str(current_user.id),
-                "reason": request_data.rejection_reason,
-                "timestamp": datetime.now().isoformat(),
-            })
-    except Exception as e:
-        logger.warning(f"Failed to publish REQUEST_REJECTED event for {queue_id}: {e}")
+        new_status = await _supervisor_decide(db, queue_id, current_user, background_tasks,
+                                              decision="reject",
+                                              rejection_reason=request_data.rejection_reason)
+    except transitions.TransitionError as exc:
+        raise transitions.http_error(exc)
 
     logger.info(f"Supervisor {current_user.email} rejected escalation {queue_id}: {request_data.rejection_reason}")
-
     return {
         "message": "Service request rejected by supervisor",
         "queue_id": str(queue_id),
-        "new_status": rejected_status
+        "new_status": new_status
     }
 
 
@@ -1814,6 +1664,7 @@ class BulkEscalationAction(BaseModel):
 @router.post("/escalations/bulk-action")
 async def bulk_escalation_action(
     body: BulkEscalationAction,
+    background_tasks: BackgroundTasks,
     current_user: UserResponse = Depends(get_current_user),
     db=Depends(get_db_connection),
     _: None = Depends(permission_required("queue.complete"))
@@ -1863,113 +1714,41 @@ async def bulk_escalation_action(
     if not valid_ids:
         raise HTTPException(status_code=404, detail="No valid escalated requests found in scope")
 
-    valid_id_list = list(valid_ids)
-    performer_id = UUID(current_user.id)
+    # One transition (own transaction + row lock) per request: a request that
+    # changed meanwhile fails alone instead of being overwritten.
+    actor = await _actor_agent(db, current_user)
+    actor_id = UUID(str(current_user.id))
+    target = None
+    if body.action == 'assign':
+        target = await _assignable_target(db, current_user, body.agent_id)
+
     processed = 0
-
-    if body.action == 'resolve':
-        # Bulk de-escalate
-        result = await db.fetch("""
-            UPDATE service_requests
-            SET escalated = false,
-                escalated_at = NULL,
-                escalated_by = NULL,
-                escalation_reason = NULL,
-                escalation_sla_warning_sent = false,
-                escalation_sla_escalated = false,
-                updated_at = NOW()
-            WHERE id = ANY($1::uuid[])
-              AND escalated = true
-            RETURNING id, reference, status
-        """, valid_id_list)
-        processed = len(result)
-
-        # Batch history insert
-        for row in result:
-            await db.execute("""
-                INSERT INTO service_request_history
-                (service_request_id, action, previous_status, new_status, performed_by, comment)
-                VALUES ($1, 'escalation_resolved', $2, $2, $3, $4)
-            """, row['id'], row['status'], performer_id, body.resolution_notes)
-
-    elif body.action == 'assign':
-        # Bulk assign to agent — resolve agent_profile_id to user_id
-        agent_user_row = await db.fetchrow(
-            "SELECT user_id FROM agent_profiles WHERE id = $1 AND is_active = true", body.agent_id
-        )
-        if not agent_user_row:
-            raise TranslatedException(ErrorCode.AGENT_NOT_FOUND)
-        result = await db.fetch("""
-            UPDATE service_requests
-            SET assigned_to = $2,
-                assigned_at = NOW(),
-                updated_at = NOW()
-            WHERE id = ANY($1::uuid[])
-              AND escalated = true
-            RETURNING id, reference, status
-        """, valid_id_list, agent_user_row['user_id'])
-        processed = len(result)
-
-        for row in result:
-            await db.execute("""
-                INSERT INTO service_request_history
-                (service_request_id, action, previous_status, new_status, performed_by, comment)
-                VALUES ($1, 'escalation_assigned', $2, $2, $3, 'bulk_escalation_assigned')
-            """, row['id'], row['status'], performer_id)
-
-    elif body.action == 'approve':
-        approved_status = ServiceRequestStatus.DOSSIER_VALIDE.value
-        result = await db.fetch("""
-            UPDATE service_requests
-            SET status = $2,
-                escalated = false,
-                escalated_at = NULL,
-                escalated_by = NULL,
-                escalation_reason = NULL,
-                escalation_sla_warning_sent = false,
-                escalation_sla_escalated = false,
-                validated_at = NOW(),
-                updated_at = NOW()
-            WHERE id = ANY($1::uuid[])
-              AND escalated = true
-            RETURNING id, reference, status
-        """, valid_id_list, approved_status)
-        processed = len(result)
-
-        for row in result:
-            comment = body.notes or "supervisor_approve"
-            await db.execute("""
-                INSERT INTO service_request_history
-                (service_request_id, action, previous_status, new_status, performed_by, comment)
-                VALUES ($1, 'supervisor_approve', $2, $3, $4, $5)
-            """, row['id'], row['status'], approved_status, performer_id, comment)
-
-    elif body.action == 'reject':
-        rejected_status = ServiceRequestStatus.REJECTED.value
-        result = await db.fetch("""
-            UPDATE service_requests
-            SET status = $2,
-                rejection_reason = $3,
-                escalated = false,
-                escalated_at = NULL,
-                escalated_by = NULL,
-                escalation_reason = NULL,
-                escalation_sla_warning_sent = false,
-                escalation_sla_escalated = false,
-                validated_at = NOW(),
-                updated_at = NOW()
-            WHERE id = ANY($1::uuid[])
-              AND escalated = true
-            RETURNING id, reference, status
-        """, valid_id_list, rejected_status, body.rejection_reason)
-        processed = len(result)
-
-        for row in result:
-            await db.execute("""
-                INSERT INTO service_request_history
-                (service_request_id, action, previous_status, new_status, performed_by, comment)
-                VALUES ($1, 'supervisor_reject', $2, $3, $4, $5)
-            """, row['id'], row['status'], rejected_status, performer_id, body.rejection_reason)
+    for rid in body.request_ids:
+        if rid not in valid_ids:
+            continue
+        try:
+            if body.action == 'resolve':
+                await transitions.return_to_escalator(
+                    db, rid, actor_user_id=actor_id,
+                    actor_profile_id=actor.profile_id if actor else None,
+                    notes=body.resolution_notes,
+                )
+            elif body.action == 'assign':
+                await transitions.assign(
+                    db, rid, target=target, actor_user_id=actor_id,
+                    actor_profile_id=actor.profile_id if actor else None,
+                    escalated=True, history_action="escalation_assigned",
+                    comment="bulk_escalation_assigned",
+                )
+            else:
+                await _supervisor_decide(
+                    db, rid, current_user, background_tasks, decision=body.action,
+                    notes=body.notes, rejection_reason=body.rejection_reason,
+                )
+            processed += 1
+        except transitions.TransitionError as exc:
+            logger.info(f"Bulk escalation {body.action} skipped {rid}: {exc.detail}")
+            failed.append(str(rid))
 
     logger.info(f"Bulk escalation {body.action}: {processed} processed, {len(failed)} failed by {current_user.email}")
 
@@ -2159,6 +1938,8 @@ async def rebalance_workload(
                 LEFT JOIN workflows w ON w.code = sr.workflow_code
                 WHERE a.agent_profile_id = $1
                     AND a.status = 'assigned'
+                    AND a.item_type = 'service_request'
+                    AND COALESCE(sr.escalated, false) = false
                 ORDER BY mobility_score ASC, a.assigned_at ASC
                 LIMIT $2
             """, over_agent['agent_profile_id'], excess)
@@ -2187,61 +1968,28 @@ async def rebalance_workload(
                     best_target['agent_profile_id'], best_target['active_count']
                 ) + 1
 
-        # Phase 2: Batch execution — 3 queries total for all reassignments
-        if reassignment_plan:
-            assignment_ids = [p[0] for p in reassignment_plan]
-            target_profile_ids = [p[2] for p in reassignment_plan]
-            item_ids = [p[1] for p in reassignment_plan if p[1]]
-
-            # Batch UPDATE assignments using UNNEST for per-row target mapping
-            await db.execute("""
-                UPDATE assignments a
-                SET agent_profile_id = plan.target_id,
-                    status = 'assigned',
-                    reassigned_at = NOW(),
-                    reassignment_reason = 'workload_imbalance'::reassignment_reason_enum,
-                    updated_at = NOW()
-                FROM UNNEST($1::uuid[], $2::uuid[]) AS plan(asgn_id, target_id)
-                WHERE a.id = plan.asgn_id
-            """, assignment_ids, target_profile_ids)
-
-            # Batch UPDATE service_requests
-            if item_ids:
-                # Build per-item target mapping for service_requests
-                sr_item_ids = []
-                sr_target_ids = []
-                for p in reassignment_plan:
-                    if p[1]:
-                        sr_item_ids.append(p[1])
-                        sr_target_ids.append(p[2])
-
-                await db.execute("""
-                    UPDATE service_requests sr
-                    SET assigned_to = (SELECT user_id FROM agent_profiles WHERE id = plan.target_id),
-                        updated_at = NOW()
-                    FROM UNNEST($1::uuid[], $2::uuid[]) AS plan(item_id, target_id)
-                    WHERE sr.id = plan.item_id
-                """, sr_item_ids, sr_target_ids)
-
-                # Batch INSERT history
-                performer = UUID(current_user.id)
-                comments = [
-                    f"Workload rebalance: {p[3]} → {p[4]}"
-                    for p in reassignment_plan if p[1]
-                ]
-                await db.execute("""
-                    INSERT INTO service_request_history
-                    (service_request_id, action, performed_by, comment)
-                    SELECT unnest($1::uuid[]), 'rebalanced', $2, unnest($3::text[])
-                """, [p[1] for p in reassignment_plan if p[1]], performer, comments)
-
-            for p in reassignment_plan:
-                details.append(RebalanceDetail(
-                    from_agent_name=p[3],
-                    to_agent_name=p[4],
-                    request_id=str(p[1]),
-                    workflow_code=p[5]
-                ))
+        # Phase 2: one short transition per move (row lock + status guard): a
+        # request decided or moved meanwhile is skipped, never overwritten.
+        actor = await _actor_agent(db, current_user)
+        performer = UUID(str(current_user.id))
+        for (_asgn_id, item_id, target_profile_id, from_name, to_name, wf_code) in reassignment_plan:
+            try:
+                target_ref = await transitions.resolve_agent(db, target_profile_id)
+                await transitions.assign(
+                    db, item_id, target=target_ref, actor_user_id=performer,
+                    actor_profile_id=actor.profile_id if actor else None,
+                    reason="workload_imbalance", history_action="rebalanced",
+                    comment=f"Workload rebalance: {from_name} → {to_name}",
+                )
+            except transitions.TransitionError as exc:
+                logger.info(f"Rebalance skipped {item_id}: {exc.detail}")
+                continue
+            details.append(RebalanceDetail(
+                from_agent_name=from_name,
+                to_agent_name=to_name,
+                request_id=str(item_id),
+                workflow_code=wf_code
+            ))
 
         logger.info(
             f"Workload rebalanced: {len(details)} reassignments by supervisor {current_user.email}"
@@ -2473,74 +2221,51 @@ async def bulk_reassign(
     # BOLA 4b-2: every assignment and the target agent in the caller's entity scope
     await require_assignment_scope(db, current_user, body.assignment_ids, body.target_agent_id)
 
-    # Verify target agent exists
-    target = await db.fetchrow("""
-        SELECT ap.id, u.full_name
-        FROM agent_profiles ap
-        JOIN users u ON ap.user_id = u.id
-        WHERE ap.id = $1
-    """, body.target_agent_id)
-
-    if not target:
+    try:
+        target = await transitions.resolve_agent(db, body.target_agent_id)
+    except transitions.TransitionError:
         raise TranslatedException(ErrorCode.AGENT_NOT_FOUND)
 
-    performer_id = UUID(current_user.id)
+    actor = await _actor_agent(db, current_user)
+    performer_id = UUID(str(current_user.id))
+    comment = body.reason or f"Bulk reassigned to {target.name}"
 
-    try:
-        # Batch 1: Update all assignments in one query
-        updated_rows = await db.fetch("""
-            UPDATE assignments
-            SET agent_profile_id = $2,
-                reassigned_at = NOW(),
-                reassignment_reason = 'supervisor_decision'::reassignment_reason_enum,
-                reassignment_notes = $3,
-                reassigned_to_profile_id = $2,
-                assigned_by_profile_id = (
-                    SELECT id FROM agent_profiles WHERE user_id = $4 LIMIT 1
-                ),
-                updated_at = NOW()
-            WHERE id = ANY($1::uuid[])
-              AND status IN ('assigned', 'in_progress')
-            RETURNING id, item_id
-        """, body.assignment_ids, body.target_agent_id,
-            body.reason or 'Supervisor bulk reassign', performer_id)
+    rows = await db.fetch("""
+        SELECT id, item_id, item_type FROM assignments
+        WHERE id = ANY($1::uuid[]) AND status IN ('assigned', 'in_progress', 'pending_review')
+    """, body.assignment_ids)
+    by_id = {row['id']: row for row in rows}
 
-        reassigned_ids = {row['id'] for row in updated_rows}
-        item_ids = [row['item_id'] for row in updated_rows if row['item_id']]
-
-        # Batch 2: Update all service_requests in one query
-        if item_ids:
-            await db.execute("""
-                UPDATE service_requests
-                SET assigned_to = (SELECT user_id FROM agent_profiles WHERE id = $2),
-                    updated_at = NOW()
-                WHERE id = ANY($1::uuid[])
-            """, item_ids, body.target_agent_id)
-
-            # Batch 3: Insert all history entries in one query
-            comment = f"Bulk reassigned to {target['full_name']}"
-            await db.execute("""
-                INSERT INTO service_request_history
-                (service_request_id, action, performed_by, comment)
-                SELECT unnest($1::uuid[]), 'bulk_reassigned', $2, $3
-            """, item_ids, performer_id, comment)
-
-        # Build details
-        reassigned = len(reassigned_ids)
-        failed = len(body.assignment_ids) - reassigned
-        details = []
-        for aid in body.assignment_ids:
-            if aid in reassigned_ids:
-                details.append({"assignment_id": str(aid), "status": "reassigned"})
+    details = []
+    reassigned = 0
+    for aid in body.assignment_ids:
+        row = by_id.get(aid)
+        if not row:
+            details.append({"assignment_id": str(aid), "status": "not_found_or_completed"})
+            continue
+        try:
+            if row['item_type'] == transitions.ITEM_TYPE:
+                await transitions.assign(
+                    db, row['item_id'], target=target, actor_user_id=performer_id,
+                    actor_profile_id=actor.profile_id if actor else None,
+                    history_action="bulk_reassigned", comment=comment,
+                )
             else:
-                details.append({"assignment_id": str(aid), "status": "not_found_or_completed"})
-
-    except Exception as e:
-        logger.error(f"Bulk reassign error: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to bulk reassign"
-        )
+                # Non service-request items (e.g. obligation processing) have
+                # no queue / request row: move the assignment itself.
+                await db.execute("""
+                    UPDATE assignments
+                    SET agent_profile_id = $2, reassigned_at = NOW(),
+                        reassignment_reason = 'supervisor_decision'::reassignment_reason_enum,
+                        reassignment_notes = $3, reassigned_to_profile_id = $2,
+                        assigned_by_profile_id = $4, updated_at = NOW()
+                    WHERE id = $1 AND status IN ('assigned', 'in_progress', 'pending_review')
+                """, aid, target.profile_id, comment, actor.profile_id if actor else None)
+            details.append({"assignment_id": str(aid), "status": "reassigned"})
+            reassigned += 1
+        except transitions.TransitionError as exc:
+            details.append({"assignment_id": str(aid), "status": exc.code})
+    failed = len(body.assignment_ids) - reassigned
 
     logger.info(f"Bulk reassign by {current_user.email}: {reassigned} reassigned, {failed} failed")
 
@@ -2584,49 +2309,28 @@ async def reassign_request(
         await _verify_entity_ownership(db, agent_ctx, service_request_id=request_id)
         await _verify_entity_ownership(db, agent_ctx, agent_profile_id=body.target_agent_id)
 
-    # Verify target agent exists (target_agent_id is an agent_profile_id)
-    target = await db.fetchrow(
-        "SELECT ap.id, ap.user_id, u.full_name FROM agent_profiles ap JOIN users u ON u.id = ap.user_id WHERE ap.id = $1 AND ap.is_active = true",
-        body.target_agent_id
-    )
-    if not target:
+    # target_agent_id is an agent_profile_id
+    try:
+        target = await transitions.resolve_agent(db, body.target_agent_id)
+    except transitions.TransitionError:
         raise TranslatedException(ErrorCode.AGENT_NOT_FOUND)
 
-    # Map reason to valid reassignment_reason_enum value
+    actor = await _actor_agent(db, current_user)
     reason_comment = body.reason or "supervisor_reassign"
-    enum_reason = 'supervisor_decision'  # Valid enum: supervisor_decision
-
-    # Update assignment
-    assignment = await db.fetchrow("""
-        UPDATE assignments SET
-            agent_profile_id = $1,
-            reassigned_at = NOW(),
-            reassignment_reason = $2::reassignment_reason_enum,
-            status = 'assigned'
-        WHERE item_id = $3
-        AND status IN ('assigned', 'in_progress', 'pending_review')
-        RETURNING id, item_id
-    """, target['id'], enum_reason, request_id)
-
-    if not assignment:
-        raise HTTPException(status_code=404, detail="No active assignment found for this request")
-
-    # Update service_request.assigned_to (stores user_id, not agent_profile_id)
-    await db.execute(
-        "UPDATE service_requests SET assigned_to = $1 WHERE id = $2",
-        target['user_id'], request_id
-    )
-
-    # Insert history
-    await db.execute("""
-        INSERT INTO service_request_history (service_request_id, action, performed_by, comment)
-        VALUES ($1, 'reassigned', $2, $3)
-    """, request_id, UUID(current_user.id),
-        f"Reassigned to {target['full_name']} by supervisor ({reason_comment})")
+    try:
+        assignment_id = await transitions.assign(
+            db, request_id, target=target, actor_user_id=UUID(str(current_user.id)),
+            actor_profile_id=actor.profile_id if actor else None,
+            escalated=False,  # escalated requests are assigned from the escalations view
+            history_action="reassigned",
+            comment=f"Reassigned to {target.name} by supervisor ({reason_comment})",
+        )
+    except transitions.TransitionError as exc:
+        raise transitions.http_error(exc)
 
     logger.info(f"Request {request_id} reassigned to {body.target_agent_id} by {current_user.id}")
 
-    return {"success": True, "assignment_id": str(assignment["id"]), "target_agent_name": target['full_name']}
+    return {"success": True, "assignment_id": str(assignment_id), "target_agent_name": target.name}
 
 
 # ============================================================================

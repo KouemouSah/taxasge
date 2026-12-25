@@ -130,7 +130,7 @@ class AssignmentOutboxService:
         async with db.transaction():
             items = await db.fetch(
                 """
-                SELECT id, service_request_id, workflow_code, entity_code,
+                SELECT id, event_type, service_request_id, workflow_code, entity_code,
                        entity_location_id, payment_id, payment_method,
                        retry_count, max_retries, batch_id
                 FROM assignment_outbox
@@ -164,11 +164,13 @@ class AssignmentOutboxService:
             try:
                 await self._process_single_item(db, item)
 
+                # Conditional: a release / expiry that re-opened this row while
+                # it was processing (status back to 'pending') must win.
                 await db.execute(
                     """
                     UPDATE assignment_outbox
                     SET status = 'completed', processed_at = NOW(), updated_at = NOW()
-                    WHERE id = $1
+                    WHERE id = $1 AND status = 'processing'
                     """,
                     item["id"],
                 )
@@ -235,32 +237,28 @@ class AssignmentOutboxService:
         item: dict,
     ) -> None:
         """
-        Process a single outbox item. Replicates the logic from
-        AgentQueueEventHandler.handle_payment_completed() but with
-        proper error propagation for retry.
+        Process a single outbox item (PAYMENT_COMPLETED or REDISPATCH after a
+        release / escalation expiry). Errors propagate so the item is retried.
 
-        All mutations (queue + assign + status transition) are wrapped
-        in a single transaction for atomicity: either all succeed or
-        all rollback (preventing partial state like queue entry without
-        status transition).
-
-        Steps:
-        1. Verify service_request exists and payment_status='completed'
-        2. Skip if already assigned (idempotency)
-        3. Add to agent_work_queue
-        4. Auto-assign to entity agent
-        5. Transition PAID → SUBMITTED
+        1. Early exits (idempotency): already assigned past PAID, escalated,
+           payment not completed.
+        2. Short transaction under the request row lock: queue row ensured,
+           PAID → SUBMITTED (visible to supervisors even if no agent is free).
+        3. request_transitions.auto_assign: the agent is chosen OUTSIDE any
+           transaction (scoring may call the LLM tie-break), then assigned in a
+           second short locked transaction only if still unassigned, with
+           queue, request and assignment written together. Agents who released
+           or escalated this request are excluded.
+        A crash between 2 and 3 is safe: the retry skips 2 and assigns.
         """
-        service_request_id = item["service_request_id"]
-        entity_code = item["entity_code"]
-        workflow_code = item["workflow_code"]
-        entity_location_id = item.get("entity_location_id")
+        from app.modules.service_requests.services import request_transitions as transitions
 
-        # 1. Verify service_request state (read outside transaction for early exit)
+        service_request_id = item["service_request_id"]
+
         sr = await db.fetchrow(
             """
             SELECT id, reference, status, payment_status, assigned_to,
-                   workflow_code, entity_code
+                   COALESCE(escalated, false) AS escalated
             FROM service_requests
             WHERE id = $1
             """,
@@ -270,7 +268,6 @@ class AssignmentOutboxService:
         if not sr:
             raise ValueError(f"Service request not found: {service_request_id}")
 
-        # Skip if already assigned and past PAID (idempotency)
         if sr["assigned_to"] is not None and sr["status"] != "PAID":
             logger.info(
                 f"Outbox: SR {sr['reference']} already assigned "
@@ -278,7 +275,10 @@ class AssignmentOutboxService:
             )
             return
 
-        # Skip if payment not completed (not retryable)
+        if sr["escalated"]:
+            logger.info(f"Outbox: SR {sr['reference']} is escalated (supervisor queue). Marking completed.")
+            return
+
         if sr["payment_status"] != "completed":
             logger.warning(
                 f"Outbox: SR {sr['reference']} payment_status='{sr['payment_status']}', "
@@ -286,101 +286,18 @@ class AssignmentOutboxService:
             )
             return
 
-        # Use outbox values (authoritative), fall back to SR
-        effective_entity_code = entity_code or sr["entity_code"]
-        effective_workflow_code = workflow_code or sr["workflow_code"]
+        if sr["status"] not in transitions.REVIEW_STATUSES + ("PAID",):
+            logger.info(f"Outbox: SR {sr['reference']} is {sr['status']}: nothing to dispatch.")
+            return
 
-        if not effective_entity_code or not effective_workflow_code:
-            raise ValueError(
-                f"SR {sr['reference']} missing entity_code={effective_entity_code} "
-                f"or workflow_code={effective_workflow_code}"
-            )
-
-        # ATOMIC: queue + assign + status transition in one transaction
         async with db.transaction():
-            # 2. Add to agent_work_queue
-            from app.modules.service_requests.services.agent_queue_service import (
-                agent_queue_service,
-            )
-
-            queue_item = await agent_queue_service.add_to_queue(
-                db=db,
-                service_request_id=service_request_id,
-                workflow_code=effective_workflow_code,
-                entity_code=effective_entity_code,
-                priority_boost=0,
-            )
-
-            logger.info(
-                f"Outbox: SR {sr['reference']} added to queue "
-                f"(item={queue_item.get('id')}, entity={effective_entity_code})"
-            )
-
-            # 3. Auto-assign to entity agent
-            from app.modules.assignment.services.auto_assignment_service import (
-                AutoAssignmentService,
-            )
-
-            auto_assignment = AutoAssignmentService()
-            assignment = await auto_assignment.auto_assign_item(
-                db=db,
-                item_id=service_request_id,
-                item_type="service_request",
-                item_data={
-                    "workflow_code": effective_workflow_code,
-                    "entity_code": effective_entity_code,
-                },
-                entity_type="entity",
-                entity_id=None,
-                priority_level=5,
-                entity_code=effective_entity_code,
-                entity_location_id=entity_location_id,
-                complexity_score=queue_item.get("complexity_score"),
-            )
-
-            if assignment:
-                # Sync assigned_to on service_requests + agent_work_queue
-                agent_user_id = await db.fetchval(
-                    "SELECT user_id FROM agent_profiles WHERE id = $1",
-                    assignment.agent_profile_id,
+            locked = await transitions.lock_request(db, service_request_id)
+            if not locked.workflow_code or not locked.entity_code:
+                raise ValueError(
+                    f"SR {sr['reference']} missing entity_code={locked.entity_code} "
+                    f"or workflow_code={locked.workflow_code}"
                 )
-                if agent_user_id:
-                    await db.execute(
-                        """
-                        UPDATE service_requests
-                        SET assigned_to = $1, assigned_at = NOW(), updated_at = NOW()
-                        WHERE id = $2
-                        """,
-                        agent_user_id,
-                        service_request_id,
-                    )
-                    # Sync agent_work_queue so make_decision + Pendientes/Completados work
-                    await db.execute(
-                        """
-                        UPDATE agent_work_queue
-                        SET assigned_to = $1, assigned_at = NOW(),
-                            status = 'assigned', updated_at = NOW()
-                        WHERE item_id = $2
-                          AND item_type = 'service_request'
-                          AND assigned_to IS NULL
-                        """,
-                        agent_user_id,
-                        service_request_id,
-                    )
-
-                logger.info(
-                    f"Outbox: SR {sr['reference']} auto-assigned to "
-                    f"agent {assignment.agent_profile_id} (user {agent_user_id})"
-                )
-            else:
-                logger.warning(
-                    f"Outbox: no agent available for SR {sr['reference']} "
-                    f"(entity={effective_entity_code}). Pending manual assignment."
-                )
-
-            # 4. Transition PAID → SUBMITTED
-            # SUBMITTED is in ActionStatusMapping.PENDING → visible in agent dashboard
-            # Transition even without agent so supervisors can see and manually assign
+            await transitions.ensure_queue_row(db, locked)
             updated = await db.fetchval(
                 """
                 UPDATE service_requests
@@ -390,16 +307,24 @@ class AssignmentOutboxService:
                 """,
                 service_request_id,
             )
-
             if updated:
-                logger.info(
-                    f"Outbox: SR {sr['reference']} PAID → SUBMITTED"
-                    + (
-                        f" (agent {assignment.agent_profile_id})"
-                        if assignment
-                        else " (no agent, pending manual)"
-                    )
-                )
+                logger.info(f"Outbox: SR {sr['reference']} PAID → SUBMITTED")
+
+        complexity = await db.fetchval(
+            "SELECT complexity_score FROM agent_work_queue WHERE item_type = 'service_request' AND item_id = $1",
+            service_request_id,
+        )
+        agent = await transitions.auto_assign(db, service_request_id, complexity_score=complexity)
+        if agent:
+            logger.info(
+                f"Outbox: SR {sr['reference']} auto-assigned to agent {agent.profile_id} "
+                f"(user {agent.user_id}, event={item.get('event_type')})"
+            )
+        else:
+            logger.warning(
+                f"Outbox: no agent available for SR {sr['reference']} "
+                f"(entity={item.get('entity_code')}). Pending manual assignment."
+            )
 
     async def run_health_check(
         self,
