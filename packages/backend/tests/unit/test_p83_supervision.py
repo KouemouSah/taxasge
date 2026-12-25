@@ -95,7 +95,9 @@ def test_site_supervisor_is_held_to_the_site():
     params = []
     assert sup.agent_condition("ap", params).endswith(" AND ap.entity_location_id = $2::uuid")
     assert sup.allows_site(site) and not sup.allows_site(uuid4()) and not sup.allows_site(None)
-    assert sup.allows_agent_site(site) and sup.allows_agent_site(None) and not sup.allows_agent_site(uuid4())
+    assert sup.allows_agent_site(site) and not sup.allows_agent_site(uuid4())
+    # an agent without a site may receive a file of the site, not be read from it
+    assert not sup.allows_agent_site(None) and sup.allows_agent_site(None, as_target=True)
     anywhere = _sup()
     assert anywhere.allows_site(None) and anywhere.allows_agent_site(uuid4())
 
@@ -123,6 +125,19 @@ async def test_target_bound_to_another_site_cannot_take_the_file():
     with patch.object(sr_routes, "resolve_agent_scope_by_user_id", resolve):
         assert await sr_routes.target_handles_request(db, target, uuid4()) is False
     resolve.assert_not_awaited()
+
+
+async def test_city_supervisor_without_a_site_sees_nothing():
+    """AYUNTAMIENTO is a city jurisdiction: no site must never mean every site."""
+    ctx = {"is_supervisor": True, "entity_code": "AYUNTAMIENTO", "entity_location_id": None,
+           "is_main_office": False}
+    db = SimpleNamespace(fetch=AsyncMock(return_value=[{"id": uuid4()}]))
+    scope = AgentScope(uuid4(), False, frozenset({"AYUNTAMIENTO"}), frozenset())
+    with patch.object(sr_routes, "resolve_agent_scope", AsyncMock(return_value=scope)), \
+            patch.object(sr_routes, "get_agent_context", AsyncMock(return_value=ctx)):
+        sup = await sr_routes.resolve_supervision(db, _user())
+    assert sup.location_id == sr_routes._NO_SITE
+    assert not sup.allows_site(None) and not sup.allows_site(uuid4())
 
 
 def test_cache_key_differs_per_scope():
@@ -169,14 +184,25 @@ async def test_resolve_supervision_profile_less_user_has_empty_scope():
 
 # ─── four-eyes in the transition service ────────────────────────────────────
 
-def test_escalator_cannot_handle_own_escalation():
+async def test_escalator_cannot_handle_own_escalation():
     me = uuid4()
     with pytest.raises(rt.TransitionError) as exc:
-        rt._forbid_own_escalation(_locked(escalated_by=me), me)
+        await rt._check_escalation_handler(_Conn(), _locked(escalated_by=me), me)
     assert exc.value.code == "own_escalation" and exc.value.http_status == 403
-    rt._forbid_own_escalation(_locked(escalated_by=uuid4()), me)
-    rt._forbid_own_escalation(_locked(escalated_by=None), me)
-    rt._forbid_own_escalation(_locked(escalated_by=me), None)  # system actor
+    await rt._check_escalation_handler(_Conn(), _locked(escalated_by=uuid4()), me)
+    await rt._check_escalation_handler(_Conn(), _locked(escalated_by=None), me)
+    await rt._check_escalation_handler(_Conn(), _locked(escalated_by=me), None)  # system actor
+
+
+async def test_re_escalation_keeps_the_first_escalator_barred():
+    """A escalated, it expired unhandled, B re-escalated: escalated_by is B,
+    yet A (history) may not decide it either."""
+    a, b = uuid4(), uuid4()
+    sr = _locked(escalated=True, escalated_by=b)
+    with pytest.raises(rt.TransitionError) as exc:
+        await rt._check_escalation_handler(_Conn(a), sr, a)
+    assert exc.value.code == "own_escalation"
+    await rt._check_escalation_handler(_Conn(a), sr, uuid4())
 
 
 def test_own_escalation_is_a_translated_403():
@@ -189,19 +215,21 @@ def test_decide_and_assign_check_four_eyes_under_the_lock():
     """Checked after lock_request (TOCTOU-safe): supervisor decisions, agent
     decisions (escalation expired unhandled) and every assignment."""
     decide = inspect.getsource(rt.decide)
-    assert decide.index("lock_request(") < decide.index("_forbid_own_escalation(")
-    assert decide.index("lock_request(") < decide.index("_check_escalation_handler(")
+    first = decide.index("_check_escalation_handler(")
+    assert decide.index("lock_request(") < first
+    assert decide.count("_check_escalation_handler(") == 2  # supervisor and agent branches
     assign = inspect.getsource(rt.assign)
     assert assign.index("lock_request(") < assign.index("_check_escalation_handler(")
 
 
 class _Conn:
-    def __init__(self, escalator):
-        self.escalator = escalator
+    """History of unhandled escalators."""
+    def __init__(self, *escalators):
+        self.escalators = escalators
 
-    async def fetchval(self, sql, *args):
-        assert "action = 'escalated'" in sql
-        return self.escalator
+    async def fetch(self, sql, *args):
+        assert "action = 'escalated'" in sql and "NOT EXISTS" in sql
+        return [{"performed_by": e} for e in self.escalators]
 
 
 async def test_expired_escalation_still_bars_its_escalator():
@@ -218,7 +246,7 @@ async def test_expired_escalation_still_bars_its_escalator():
             await rt._check_escalation_handler(_Conn(esc), sr, actor, esc, automatic=automatic)
         assert exc.value.code == "escalator_excluded" and exc.value.http_status == 409
     await rt._check_escalation_handler(_Conn(esc), sr, other, esc)      # a person takes charge
-    await rt._check_escalation_handler(_Conn(None), sr, esc, esc)        # resolved / never escalated
+    await rt._check_escalation_handler(_Conn(), sr, esc, esc)            # resolved / never escalated
 
 
 def test_workload_rebalance_is_never_taking_charge():

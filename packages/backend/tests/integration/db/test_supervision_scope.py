@@ -389,12 +389,20 @@ async def test_site_supervisor_is_held_to_the_site(scene):
         await routes.assign_escalation(queue_id=at_second, agent_id=scene.profiles["agent_main"],
                                        current_user=scene.users["sup_pas"], db=scene.conn, _=None)
     assert exc.value.status_code == 409 and exc.value.error_code is ErrorCode.TARGET_AGENT_OUT_OF_SCOPE
-    # nor is that agent visible to the secondary-site supervisor
-    with pytest.raises(HTTPException) as exc:
-        await routes.get_agent_assignments(agent_profile_id=scene.profiles["agent_main"],
-                                           current_user=scene.users["sup_site"], db=scene.conn, _=None)
-    assert exc.value.status_code == 404
-    assert (await _reject(scene, "sup_site", "at_second"))["new_status"] == "REJECTED"
+    # nor is that agent, nor one without a site (assignments of every site),
+    # readable by the secondary-site supervisor
+    for agent in ("agent_main", "agent_pas2"):
+        with pytest.raises(HTTPException) as exc:
+            await routes.get_agent_assignments(agent_profile_id=scene.profiles[agent],
+                                               current_user=scene.users["sup_site"], db=scene.conn, _=None)
+        assert exc.value.status_code == 404, agent
+    # yet the agent without a site may receive a file of the secondary site
+    out = await routes.assign_escalation(queue_id=at_second, agent_id=scene.profiles["agent_pas2"],
+                                         current_user=scene.users["sup_site"], db=scene.conn, _=None)
+    assert out["assigned_to"] == scene.users["agent_pas2"].id
+    at_second = await scene.escalated("at_second2", "PASAPORTE_NUEVO", "CNEDOGE_PASAPORTE", by="agent_pas",
+                                      location=second)
+    assert (await _reject(scene, "sup_site", "at_second2"))["new_status"] == "REJECTED"
 
 
 async def test_sla_expiry_does_not_free_the_escalator(scene):
@@ -425,3 +433,24 @@ async def test_sla_expiry_does_not_free_the_escalator(scene):
     out = await rt.decide(scene.conn, rid, actor_user_id=UUID(scene.users["sup_pas"].id), decision="reject",
                           as_supervisor=False, rejection_reason="documents forged")
     assert out.new_status == "REJECTED"
+
+
+async def test_re_escalation_keeps_the_first_escalator_barred(scene):
+    """sup_pas escalated 'own', it expired unhandled, agent_pas2 re-escalated:
+    escalated_by is now agent_pas2, yet sup_pas still may not decide it."""
+    from app.modules.service_requests.services import request_transitions as rt
+
+    rid = scene.requests["own"]
+    await rt.expire_escalation(scene.conn, rid, hours=72)
+    await scene.conn.execute(
+        """UPDATE service_requests SET escalated = true, escalated_at = NOW(), escalated_by = $2,
+                  escalation_reason = 'still unclear' WHERE id = $1""", rid, UUID(scene.users["agent_pas2"].id))
+    await scene.conn.execute(
+        """INSERT INTO service_request_history (service_request_id, action, previous_status, new_status,
+                                                performed_by, comment)
+           VALUES ($1, 'escalated', 'UNDER_REVIEW', 'UNDER_REVIEW', $2, 'still unclear')""",
+        rid, UUID(scene.users["agent_pas2"].id))
+    with pytest.raises(HTTPException) as exc:
+        await _reject(scene, "sup_pas", "own")
+    assert exc.value.status_code == 403 and exc.value.error_code is ErrorCode.OWN_ESCALATION
+    assert (await _reject(scene, "sup_parent", "own"))["new_status"] == "REJECTED"

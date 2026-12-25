@@ -128,6 +128,10 @@ async def get_agent_context(user_id: str, db) -> Dict[str, Any]:
     }
 
 
+_CITY_SCOPED_ENTITIES = frozenset({"AYUNTAMIENTO", "CAMARA_COMERCIO"})
+_NO_SITE = "00000000-0000-0000-0000-000000000000"  # matches no entity_locations row
+
+
 def _get_effective_location_id(agent_ctx: Dict[str, Any], explicit_location_id: Optional[str] = None) -> Optional[str]:
     """
     Resolve effective entity_location_id for site-scoping.
@@ -138,7 +142,7 @@ def _get_effective_location_id(agent_ctx: Dict[str, Any], explicit_location_id: 
     - Main-office supervisor (national entities): use explicit param if provided, otherwise None (= all sites)
     - Admin: use explicit param if provided, otherwise None (= all sites)
     """
-    CITY_SCOPED = {"AYUNTAMIENTO", "CAMARA_COMERCIO"}
+    CITY_SCOPED = _CITY_SCOPED_ENTITIES
     sup_location_id = agent_ctx.get("entity_location_id")
     sup_is_main = agent_ctx.get("is_main_office", False)
     entity_code = agent_ctx.get("entity_code", "")
@@ -238,9 +242,15 @@ class Supervision:
         """A record of this site (or any site when the caller is not held to one)."""
         return not self.location_id or (location_id is not None and str(location_id) == self.location_id)
 
-    def allows_agent_site(self, location_id) -> bool:
-        """An agent of this site, or one without a site (main office, all sites)."""
-        return not self.location_id or location_id is None or str(location_id) == self.location_id
+    def allows_agent_site(self, location_id, *, as_target: bool = False) -> bool:
+        """An agent of this site. One without a site (main office, all sites)
+        may receive a file of this site (as_target), but their data (stats,
+        assignments of every site) is not readable from a site."""
+        if not self.location_id:
+            return True
+        if location_id is None:
+            return as_target
+        return str(location_id) == self.location_id
 
     async def require_request(self, db, request_id) -> None:
         """404 unless the service request is in scope (an admin is left to the
@@ -263,7 +273,7 @@ class Supervision:
                 or not self.allows_site(row["entity_location_id"])):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=not_found)
 
-    async def require_agent(self, db, agent_profile_id) -> None:
+    async def require_agent(self, db, agent_profile_id, *, as_target: bool = False) -> None:
         """AGENT_NOT_FOUND unless the active agent profile is in scope (an
         out-of-scope agent answers the same, so ids cannot be probed)."""
         row = await db.fetchrow(
@@ -275,7 +285,7 @@ class Supervision:
             str(agent_profile_id),
         )
         if (not row or not self.scope.allows_entity(row["entity_code"])
-                or not self.allows_agent_site(row["entity_location_id"])):
+                or not self.allows_agent_site(row["entity_location_id"], as_target=as_target)):
             raise TranslatedException(ErrorCode.AGENT_NOT_FOUND)
 
 
@@ -287,7 +297,11 @@ async def resolve_supervision(db, current_user) -> Supervision:
     rows = await db.fetch(
         "SELECT id FROM entities WHERE code = ANY($1::text[])", sorted(scope.entity_codes)
     )
-    return Supervision(scope, ctx, [r["id"] for r in rows], _get_effective_location_id(ctx))
+    location_id = _get_effective_location_id(ctx)
+    if location_id is None and ctx.get("entity_code") in _CITY_SCOPED_ENTITIES:
+        # city jurisdiction without a site: fail closed, never "every site"
+        location_id = _NO_SITE
+    return Supervision(scope, ctx, [r["id"] for r in rows], location_id)
 
 
 async def target_handles_request(db, target: "transitions.AgentRef", request_id) -> bool:
@@ -691,7 +705,7 @@ async def _assignable_target(db, sup: Supervision, current_user,
     """Target agent of an assignment: the given profile (in the supervisor's
     scope) or, when omitted, the supervisor themself."""
     if agent_profile_id:
-        await sup.require_agent(db, agent_profile_id)
+        await sup.require_agent(db, agent_profile_id, as_target=True)
         try:
             return await transitions.resolve_agent(db, agent_profile_id)
         except transitions.TransitionError:

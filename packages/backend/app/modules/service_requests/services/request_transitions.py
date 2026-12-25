@@ -120,67 +120,54 @@ async def lock_request(conn: asyncpg.Connection, request_id: UUID) -> LockedRequ
     return LockedRequest(**dict(row))
 
 
-def _forbid_own_escalation(sr: LockedRequest, actor_user_id: Optional[UUID]) -> None:
-    """Four-eyes: whoever escalated a request never handles that escalation
-    (decide, assign, resolve), even as a supervisor or admin: they would
-    otherwise approve the file they could not decide alone, or hand it to
-    an agent of their choice."""
-    if actor_user_id is not None and sr.escalated_by is not None \
-            and str(sr.escalated_by) == str(actor_user_id):
-        raise TransitionError("own_escalation",
-                              "You escalated this request: another supervisor must handle it", 403)
-
-
 # Deliberate actions by which another person took charge of an escalation
 # (a workload rebalance is a mass move, never a decision on the file).
 _ESCALATION_HANDLED_ACTIONS = ("escalation_resolved", "escalation_assigned", "reassigned",
                                "bulk_reassigned")
 
 
-async def _open_escalator(conn: asyncpg.Connection, request_id: UUID) -> Optional[UUID]:
-    """Who escalated the request last, while no other person has taken charge
-    of that escalation. An SLA expiry clears service_requests.escalated_by but
-    resolves nothing: the escalator stays barred until someone else assigns
-    the request (system actions, performed_by NULL, do not count)."""
-    return await conn.fetchval(
+async def _open_escalators(conn: asyncpg.Connection, sr: LockedRequest) -> set:
+    """Everyone who escalated the request while no other person has taken
+    charge since (every escalation, not only the last: A escalates, it
+    expires, B re-escalates, A is still barred). An SLA expiry clears
+    service_requests.escalated_by but resolves nothing. System actions
+    (performed_by NULL) never take charge."""
+    rows = await conn.fetch(
         """
-        WITH last_esc AS (
-            SELECT performed_by, performed_at FROM service_request_history
-            WHERE service_request_id = $1 AND action = 'escalated'
-            ORDER BY performed_at DESC LIMIT 1
-        )
-        SELECT le.performed_by FROM last_esc le
-        WHERE NOT EXISTS (
-            SELECT 1 FROM service_request_history h
-            WHERE h.service_request_id = $1 AND h.performed_at >= le.performed_at
-              AND h.action = ANY($2::text[])
-              AND h.performed_by IS NOT NULL AND h.performed_by <> le.performed_by
-        )
+        SELECT DISTINCT e.performed_by FROM service_request_history e
+        WHERE e.service_request_id = $1 AND e.action = 'escalated' AND e.performed_by IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM service_request_history h
+              WHERE h.service_request_id = $1 AND h.performed_at >= e.performed_at
+                AND h.action = ANY($2::text[])
+                AND h.performed_by IS NOT NULL AND h.performed_by <> e.performed_by
+          )
         """,
-        request_id, list(_ESCALATION_HANDLED_ACTIONS),
+        sr.id, list(_ESCALATION_HANDLED_ACTIONS),
     )
+    escalators = {str(r["performed_by"]) for r in rows}
+    if sr.escalated and sr.escalated_by is not None:  # current one, even without history
+        escalators.add(str(sr.escalated_by))
+    return escalators
 
 
 async def _check_escalation_handler(conn: asyncpg.Connection, sr: LockedRequest,
                                     actor_user_id: Optional[UUID],
                                     target_user_id: Optional[UUID] = None,
                                     automatic: bool = False) -> None:
-    """Four-eyes for a request under escalation, or whose escalation expired
-    unhandled: its escalator neither acts on it (403) nor gets it back from
-    an automatic move (409: system actor or workload rebalance). A person who
-    assigns it back to them takes charge of the escalation, as a resolution
-    does."""
-    if sr.escalated:
-        _forbid_own_escalation(sr, actor_user_id)
+    """Four-eyes: whoever escalated a request, and nobody else took charge
+    since, never handles it (decide, assign, resolve; 403), even as a
+    supervisor or admin, nor gets it back from an automatic move (409: system
+    actor or workload rebalance). A person who assigns it back to them takes
+    charge of the escalation, as a resolution does."""
+    escalators = await _open_escalators(conn, sr)
+    if not escalators:
         return
-    escalator = await _open_escalator(conn, sr.id)
-    if escalator is None:
-        return
-    if actor_user_id is not None and str(actor_user_id) == str(escalator):
+    if actor_user_id is not None and str(actor_user_id) in escalators:
         raise TransitionError("own_escalation",
                               "You escalated this request: another supervisor must handle it", 403)
     if (automatic or actor_user_id is None) and target_user_id is not None \
-            and str(target_user_id) == str(escalator):
+            and str(target_user_id) in escalators:
         raise TransitionError("escalator_excluded",
                               "The agent who escalated this request cannot get it back automatically")
 
@@ -631,7 +618,7 @@ async def decide(
         if as_supervisor:
             if not sr.escalated:
                 raise TransitionError("not_escalated", "Service request is not escalated")
-            _forbid_own_escalation(sr, actor_user_id)
+            await _check_escalation_handler(conn, sr, actor_user_id)
         else:
             if sr.escalated:
                 raise TransitionError("escalated", "Cannot process escalated request. Awaiting supervisor decision.")
