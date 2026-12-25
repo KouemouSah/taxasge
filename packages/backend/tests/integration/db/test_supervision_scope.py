@@ -41,7 +41,8 @@ class Scene:
         return eid
 
     async def person(self, name: str, *, entity: str = None, ministry: int = None,
-                     supervisor: bool = False, profile: bool = True, role: str = "agent"):
+                     supervisor: bool = False, profile: bool = True, role: str = "agent",
+                     location: UUID = None):
         uid = uuid4()
         role_id = await self.conn.fetchval("SELECT id FROM roles WHERE code = 'citizen'")
         await self.conn.execute(
@@ -51,10 +52,11 @@ class Scene:
         )
         if profile:
             pid = await self.conn.fetchval(
-                """INSERT INTO agent_profiles (user_id, agent_type, entity_id, ministry_id, is_supervisor, is_active)
-                   VALUES ($1, $2, $3, $4, $5, true) RETURNING id""",
+                """INSERT INTO agent_profiles (user_id, agent_type, entity_id, ministry_id, is_supervisor, is_active,
+                                               entity_location_id)
+                   VALUES ($1, $2, $3, $4, $5, true, $6) RETURNING id""",
                 uid, "ministry_agent" if ministry else "entity_agent",
-                await self.entity(entity) if entity else None, ministry, supervisor,
+                await self.entity(entity) if entity else None, ministry, supervisor, location,
             )
             await self.conn.execute(
                 "INSERT INTO agent_workloads (agent_profile_id, agent_id) VALUES ($1, $2)", pid, uid)
@@ -62,14 +64,28 @@ class Scene:
         self.users[name] = SimpleNamespace(id=str(uid), role=role, email=f"{name}@fixture.invalid")
         return self.users[name]
 
-    async def escalated(self, name: str, workflow: str, entity: str, by: str):
+    async def site(self, entity: str, main: bool) -> UUID:
+        lid = await self.conn.fetchval(
+            "SELECT id FROM entity_locations WHERE entity_code = $1 AND is_main_office = $2 ORDER BY id LIMIT 1",
+            entity, main)
+        assert lid, f"no {'main' if main else 'secondary'} site for {entity}"
+        return lid
+
+    async def escalated(self, name: str, workflow: str, entity: str, by: str, location: UUID = None):
         rid = uuid4()
         citizen = await self.person(f"cit-{name}", profile=False, role="citizen")
         await self.conn.execute(
             """INSERT INTO service_requests (id, user_id, workflow_code, entity_code, status, payment_status,
-                                             escalated, escalated_at, escalated_by, escalation_reason)
-               VALUES ($1, $2, $3, $4, 'UNDER_REVIEW', 'completed', true, NOW(), $5, 'needs a second look')""",
-            rid, UUID(citizen.id), workflow, entity, UUID(self.users[by].id),
+                                             escalated, escalated_at, escalated_by, escalation_reason,
+                                             entity_location_id)
+               VALUES ($1, $2, $3, $4, 'UNDER_REVIEW', 'completed', true, NOW(), $5, 'needs a second look', $6)""",
+            rid, UUID(citizen.id), workflow, entity, UUID(self.users[by].id), location,
+        )
+        await self.conn.execute(
+            """INSERT INTO service_request_history (service_request_id, action, previous_status, new_status,
+                                                    performed_by, comment)
+               VALUES ($1, 'escalated', 'UNDER_REVIEW', 'UNDER_REVIEW', $2, 'needs a second look')""",
+            rid, UUID(self.users[by].id),
         )
         await self.conn.execute(
             """INSERT INTO agent_work_queue (item_type, item_id, entity_code, declaration_type, priority_score,
@@ -350,3 +366,62 @@ async def test_rebalance_never_moves_a_file_to_an_agent_who_cannot_open_it(scene
     holders = {r["assigned_to"] for r in await scene.conn.fetch(
         "SELECT assigned_to FROM service_requests WHERE id = ANY($1::uuid[])", held)}
     assert holders == {UUID(scene.users["agent_pas"].id)}
+
+
+async def test_site_supervisor_is_held_to_the_site(scene):
+    """A CNEDOGE_PASAPORTE supervisor posted at a secondary site sees and
+    decides the escalations of that site only (the dashboard's site rule);
+    the main-office supervisor keeps every site."""
+    main, second = await scene.site("CNEDOGE_PASAPORTE", True), await scene.site("CNEDOGE_PASAPORTE", False)
+    await scene.person("sup_site", entity="CNEDOGE_PASAPORTE", supervisor=True, location=second)
+    await scene.person("agent_main", entity="CNEDOGE_PASAPORTE", location=main)
+    at_second = await scene.escalated("at_second", "PASAPORTE_NUEVO", "CNEDOGE_PASAPORTE", by="agent_pas",
+                                      location=second)
+    at_main = await scene.escalated("at_main", "PASAPORTE_NUEVO", "CNEDOGE_PASAPORTE", by="agent_pas",
+                                    location=main)
+    assert await _listed(scene, "sup_site") == {at_second}
+    assert {at_second, at_main, scene.requests["pas"]} <= await _listed(scene, "sup_pas")
+    with pytest.raises(HTTPException) as exc:
+        await _reject(scene, "sup_site", "at_main")
+    assert exc.value.status_code == 404
+    # an agent bound to the main site cannot take a file of the secondary site
+    with pytest.raises(HTTPException) as exc:
+        await routes.assign_escalation(queue_id=at_second, agent_id=scene.profiles["agent_main"],
+                                       current_user=scene.users["sup_pas"], db=scene.conn, _=None)
+    assert exc.value.status_code == 409 and exc.value.error_code is ErrorCode.TARGET_AGENT_OUT_OF_SCOPE
+    # nor is that agent visible to the secondary-site supervisor
+    with pytest.raises(HTTPException) as exc:
+        await routes.get_agent_assignments(agent_profile_id=scene.profiles["agent_main"],
+                                           current_user=scene.users["sup_site"], db=scene.conn, _=None)
+    assert exc.value.status_code == 404
+    assert (await _reject(scene, "sup_site", "at_second"))["new_status"] == "REJECTED"
+
+
+async def test_sla_expiry_does_not_free_the_escalator(scene):
+    """sup_pas escalated 'own'; nobody decided in time, the SLA expiry clears
+    escalated_by. sup_pas still may not take it over nor hand it to an agent
+    of their choice; once another supervisor gives it back, they may decide."""
+    from app.modules.service_requests.services import request_transitions as rt
+
+    rid = scene.requests["own"]
+    assert await rt.expire_escalation(scene.conn, rid, hours=72) is not None
+    assert await scene.conn.fetchval("SELECT escalated_by FROM service_requests WHERE id = $1", rid) is None
+    for target in ("sup_pas", "agent_pas2"):
+        with pytest.raises(HTTPException) as exc:
+            await routes.reassign_request(
+                request_id=rid, body=routes.ReassignRequestBody(target_agent_id=scene.profiles[target]),
+                current_user=scene.users["sup_pas"], db=scene.conn, _=None)
+        assert exc.value.status_code == 403 and exc.value.error_code is ErrorCode.OWN_ESCALATION
+    # an automatic move never hands it back to the escalator
+    with pytest.raises(rt.TransitionError) as exc:
+        await rt.assign(scene.conn, rid, target=await rt.resolve_agent(scene.conn, scene.profiles["sup_pas"]),
+                        actor_user_id=None, method="auto", reason="workload_imbalance",
+                        history_action="rebalanced")
+    assert exc.value.code == "escalator_excluded"
+    # another supervisor takes charge and gives it back: now they may decide
+    await routes.reassign_request(
+        request_id=rid, body=routes.ReassignRequestBody(target_agent_id=scene.profiles["sup_pas"]),
+        current_user=scene.users["sup_parent"], db=scene.conn, _=None)
+    out = await rt.decide(scene.conn, rid, actor_user_id=UUID(scene.users["sup_pas"].id), decision="reject",
+                          as_supervisor=False, rejection_reason="documents forged")
+    assert out.new_status == "REJECTED"

@@ -193,7 +193,7 @@ async def test_bulk_action_reports_refused_requests_and_keeps_going():
 async def test_takeover_goes_through_the_transition_service():
     target = rt.AgentRef(profile_id=uuid4(), user_id=uuid4(), name="Bea")
     assignment_id = uuid4()
-    db = SimpleNamespace(fetchrow=AsyncMock(return_value={"entity_code": "CNEDOGE"}))
+    db = SimpleNamespace(fetchrow=AsyncMock(return_value={"entity_code": "CNEDOGE", "entity_location_id": None}))
     with patch.object(rt, "resolve_agent", AsyncMock(return_value=target)), \
          patch.object(rt, "agent_for_user", AsyncMock(return_value=None)), \
          patch.object(supervisor_routes, "require_target_handles", AsyncMock()) as handles, \

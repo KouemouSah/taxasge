@@ -172,11 +172,16 @@ class Supervision:
     each route compared agent_profiles.entity_id for equality: child entities
     were refused, and a caller without entity_id (ministry agent, profile-less
     account holding the permission) got the data of every entity.
+
+    Site: a site supervisor (not main office) and a supervisor of a city-scoped
+    entity are held to their site (_get_effective_location_id, the dashboard's
+    rule): requests of that site only, agents of that site or without a site.
     """
 
     scope: AgentScope
     ctx: Dict[str, Any]
     entity_ids: Optional[List[UUID]]  # entities of the scope; None = admin (no filter)
+    location_id: Optional[str] = None  # forced site; None = every site of the scope
 
     @property
     def is_admin(self) -> bool:
@@ -212,33 +217,65 @@ class Supervision:
         params.append(sorted(self.scope.entity_codes))
         params.append(sorted(self.scope.workflow_codes))
         n = len(params)
-        return f"({alias}.entity_code = ANY(${n - 1}::text[]) OR {alias}.workflow_code = ANY(${n}::text[]))"
+        sql = f"({alias}.entity_code = ANY(${n - 1}::text[]) OR {alias}.workflow_code = ANY(${n}::text[]))"
+        if self.location_id:
+            params.append(self.location_id)
+            sql += f" AND {alias}.entity_location_id = ${len(params)}::uuid"
+        return sql
 
     def agent_condition(self, alias: str, params: list) -> str:
         """SQL condition "agent profile in scope"; appends its parameter."""
         if self.entity_ids is None:
             return "TRUE"
         params.append(self.entity_ids)
-        return f"{alias}.entity_id = ANY(${len(params)}::uuid[])"
+        sql = f"{alias}.entity_id = ANY(${len(params)}::uuid[])"
+        if self.location_id:
+            params.append(self.location_id)
+            sql += f" AND {alias}.entity_location_id = ${len(params)}::uuid"
+        return sql
+
+    def allows_site(self, location_id) -> bool:
+        """A record of this site (or any site when the caller is not held to one)."""
+        return not self.location_id or (location_id is not None and str(location_id) == self.location_id)
+
+    def allows_agent_site(self, location_id) -> bool:
+        """An agent of this site, or one without a site (main office, all sites)."""
+        return not self.location_id or location_id is None or str(location_id) == self.location_id
 
     async def require_request(self, db, request_id) -> None:
         """404 unless the service request is in scope (an admin is left to the
         transition, which answers 404 for an unknown id)."""
         if not self.is_admin:
-            await self.scope.require_request(db, request_id)
+            await self.require_request_of(
+                db, "SELECT entity_code, workflow_code, entity_location_id FROM service_requests WHERE id = $1::uuid",
+                request_id, not_found="Service request not found",
+            )
+
+    async def require_request_of(self, db, sql: str, object_id, not_found: str) -> None:
+        """404 unless ``sql`` resolves ``object_id`` to a row in scope (entity or
+        workflow, and the site when held to one)."""
+        try:
+            key = str(UUID(str(object_id)))
+        except (ValueError, TypeError):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=not_found)
+        row = await db.fetchrow(sql, key)
+        if (not row or not self.scope.allows_request(row["entity_code"], row["workflow_code"])
+                or not self.allows_site(row["entity_location_id"])):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=not_found)
 
     async def require_agent(self, db, agent_profile_id) -> None:
         """AGENT_NOT_FOUND unless the active agent profile is in scope (an
         out-of-scope agent answers the same, so ids cannot be probed)."""
         row = await db.fetchrow(
             """
-            SELECT e.code AS entity_code FROM agent_profiles ap
+            SELECT e.code AS entity_code, ap.entity_location_id FROM agent_profiles ap
             LEFT JOIN entities e ON e.id = ap.entity_id
             WHERE ap.id = $1::uuid AND ap.is_active = true
             """,
             str(agent_profile_id),
         )
-        if not row or not self.scope.allows_entity(row["entity_code"]):
+        if (not row or not self.scope.allows_entity(row["entity_code"])
+                or not self.allows_agent_site(row["entity_location_id"])):
             raise TranslatedException(ErrorCode.AGENT_NOT_FOUND)
 
 
@@ -250,7 +287,7 @@ async def resolve_supervision(db, current_user) -> Supervision:
     rows = await db.fetch(
         "SELECT id FROM entities WHERE code = ANY($1::text[])", sorted(scope.entity_codes)
     )
-    return Supervision(scope, ctx, [r["id"] for r in rows])
+    return Supervision(scope, ctx, [r["id"] for r in rows], _get_effective_location_id(ctx))
 
 
 async def target_handles_request(db, target: "transitions.AgentRef", request_id) -> bool:
@@ -258,9 +295,20 @@ async def target_handles_request(db, target: "transitions.AgentRef", request_id)
     outside it, they could not open it (agent routes answer 404 outside their
     scope) and it would sit with them until the SLA expires."""
     row = await db.fetchrow(
-        "SELECT entity_code, workflow_code FROM service_requests WHERE id = $1::uuid", str(request_id)
+        """
+        SELECT sr.entity_code, sr.workflow_code, sr.entity_location_id,
+               ap.entity_location_id AS agent_location_id
+        FROM service_requests sr
+        LEFT JOIN agent_profiles ap ON ap.id = $2::uuid
+        WHERE sr.id = $1::uuid
+        """,
+        str(request_id), str(target.profile_id),
     )
     if not row:
+        return False
+    # an agent bound to another site cannot take the file of this site
+    if (row["entity_location_id"] is not None and row["agent_location_id"] is not None
+            and row["agent_location_id"] != row["entity_location_id"]):
         return False
     target_scope = await resolve_agent_scope_by_user_id(db, target.user_id)
     return target_scope.allows_request(row["entity_code"], row["workflow_code"])
@@ -2587,8 +2635,8 @@ async def retry_dead_letter(
     # check looked the outbox id up in agent_work_queue: always 404)
     sup = await resolve_supervision(db, current_user)
     if not sup.is_admin:
-        await sup.scope.require_request_of(
-            db, "SELECT entity_code, workflow_code FROM assignment_outbox WHERE id = $1::uuid",
+        await sup.require_request_of(
+            db, "SELECT entity_code, workflow_code, entity_location_id FROM assignment_outbox WHERE id = $1::uuid",
             item_id, not_found="Dead letter item not found or already retried",
         )
 

@@ -131,6 +131,60 @@ def _forbid_own_escalation(sr: LockedRequest, actor_user_id: Optional[UUID]) -> 
                               "You escalated this request: another supervisor must handle it", 403)
 
 
+# Deliberate actions by which another person took charge of an escalation
+# (a workload rebalance is a mass move, never a decision on the file).
+_ESCALATION_HANDLED_ACTIONS = ("escalation_resolved", "escalation_assigned", "reassigned",
+                               "bulk_reassigned")
+
+
+async def _open_escalator(conn: asyncpg.Connection, request_id: UUID) -> Optional[UUID]:
+    """Who escalated the request last, while no other person has taken charge
+    of that escalation. An SLA expiry clears service_requests.escalated_by but
+    resolves nothing: the escalator stays barred until someone else assigns
+    the request (system actions, performed_by NULL, do not count)."""
+    return await conn.fetchval(
+        """
+        WITH last_esc AS (
+            SELECT performed_by, performed_at FROM service_request_history
+            WHERE service_request_id = $1 AND action = 'escalated'
+            ORDER BY performed_at DESC LIMIT 1
+        )
+        SELECT le.performed_by FROM last_esc le
+        WHERE NOT EXISTS (
+            SELECT 1 FROM service_request_history h
+            WHERE h.service_request_id = $1 AND h.performed_at >= le.performed_at
+              AND h.action = ANY($2::text[])
+              AND h.performed_by IS NOT NULL AND h.performed_by <> le.performed_by
+        )
+        """,
+        request_id, list(_ESCALATION_HANDLED_ACTIONS),
+    )
+
+
+async def _check_escalation_handler(conn: asyncpg.Connection, sr: LockedRequest,
+                                    actor_user_id: Optional[UUID],
+                                    target_user_id: Optional[UUID] = None,
+                                    automatic: bool = False) -> None:
+    """Four-eyes for a request under escalation, or whose escalation expired
+    unhandled: its escalator neither acts on it (403) nor gets it back from
+    an automatic move (409: system actor or workload rebalance). A person who
+    assigns it back to them takes charge of the escalation, as a resolution
+    does."""
+    if sr.escalated:
+        _forbid_own_escalation(sr, actor_user_id)
+        return
+    escalator = await _open_escalator(conn, sr.id)
+    if escalator is None:
+        return
+    if actor_user_id is not None and str(actor_user_id) == str(escalator):
+        raise TransitionError("own_escalation",
+                              "You escalated this request: another supervisor must handle it", 403)
+    if (automatic or actor_user_id is None) and target_user_id is not None \
+            and str(target_user_id) == str(escalator):
+        raise TransitionError("escalator_excluded",
+                              "The agent who escalated this request cannot get it back automatically")
+
+
 def _require_status(sr: LockedRequest, allowed: Sequence[str]) -> None:
     if sr.status not in allowed:
         raise TransitionError(
@@ -583,6 +637,7 @@ async def decide(
                 raise TransitionError("escalated", "Cannot process escalated request. Awaiting supervisor decision.")
             if not await _holds_request(conn, request_id, actor_user_id):
                 raise TransitionError("not_assigned", "This request is not assigned to you", 403)
+            await _check_escalation_handler(conn, sr, actor_user_id)
 
         previous = sr.status
         clear_escalation = """
@@ -677,8 +732,8 @@ async def assign(
             raise TransitionError("not_escalated", "Service request is not escalated")
         if escalated is False and sr.escalated:
             raise TransitionError("escalated", "Escalated request: assign it from the escalations view")
-        if sr.escalated:
-            _forbid_own_escalation(sr, actor_user_id)
+        await _check_escalation_handler(conn, sr, actor_user_id, target.user_id,
+                                        automatic=reason == "workload_imbalance")
 
         waiting = sr.status == "DOCUMENTS_REQUIRED"
         await _close_assignments(conn, request_id, "reassigned",

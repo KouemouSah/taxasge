@@ -85,6 +85,46 @@ def test_empty_scope_filters_everything_out():
     assert sup.workflow_codes == []
 
 
+def test_site_supervisor_is_held_to_the_site():
+    site = str(uuid4())
+    sup = sr_routes.Supervision(AgentScope(uuid4(), False, frozenset({"DGT"}), frozenset({"W"})),
+                                {"is_supervisor": True}, [uuid4()], site)
+    params = []
+    assert sup.request_condition("sr", params).endswith(" AND sr.entity_location_id = $3::uuid")
+    assert params[2] == site
+    params = []
+    assert sup.agent_condition("ap", params).endswith(" AND ap.entity_location_id = $2::uuid")
+    assert sup.allows_site(site) and not sup.allows_site(uuid4()) and not sup.allows_site(None)
+    assert sup.allows_agent_site(site) and sup.allows_agent_site(None) and not sup.allows_agent_site(uuid4())
+    anywhere = _sup()
+    assert anywhere.allows_site(None) and anywhere.allows_agent_site(uuid4())
+
+
+async def test_site_supervisor_gets_404_on_another_site_request():
+    site = str(uuid4())
+    sup = sr_routes.Supervision(AgentScope(uuid4(), False, frozenset({"DGT"}), frozenset()),
+                                {"is_supervisor": True}, [uuid4()], site)
+    db = SimpleNamespace(fetchrow=AsyncMock(return_value={"entity_code": "DGT", "workflow_code": "X",
+                                                          "entity_location_id": uuid4()}))
+    with pytest.raises(HTTPException) as exc:
+        await sup.require_request(db, uuid4())
+    assert exc.value.status_code == 404
+    db.fetchrow = AsyncMock(return_value={"entity_code": "DGT", "workflow_code": "X",
+                                          "entity_location_id": site})
+    await sup.require_request(db, uuid4())
+
+
+async def test_target_bound_to_another_site_cannot_take_the_file():
+    target = rt.AgentRef(profile_id=uuid4(), user_id=uuid4(), name="Bea")
+    db = SimpleNamespace(fetchrow=AsyncMock(return_value={
+        "entity_code": "DGT", "workflow_code": "W", "entity_location_id": uuid4(),
+        "agent_location_id": uuid4()}))
+    resolve = AsyncMock()
+    with patch.object(sr_routes, "resolve_agent_scope_by_user_id", resolve):
+        assert await sr_routes.target_handles_request(db, target, uuid4()) is False
+    resolve.assert_not_awaited()
+
+
 def test_cache_key_differs_per_scope():
     assert _sup(entities=("DGT",)).cache_key != _sup(entities=("TESORO", "MIN_HACIENDA")).cache_key
     assert _sup(entities=("A", "B")).cache_key == _sup(entities=("B", "A")).cache_key
@@ -100,7 +140,7 @@ def test_require_supervisor():
 
 
 async def test_require_agent_out_of_scope_is_not_found():
-    db = SimpleNamespace(fetchrow=AsyncMock(return_value={"entity_code": "DGT"}))
+    db = SimpleNamespace(fetchrow=AsyncMock(return_value={"entity_code": "DGT", "entity_location_id": None}))
     with pytest.raises(TranslatedException) as exc:
         await _sup(entities=("CNEDOGE",)).require_agent(db, uuid4())
     assert exc.value.status_code == 404 and exc.value.error_code is ErrorCode.AGENT_NOT_FOUND
@@ -146,11 +186,44 @@ def test_own_escalation_is_a_translated_403():
 
 
 def test_decide_and_assign_check_four_eyes_under_the_lock():
-    """Checked after lock_request (TOCTOU-safe), for supervisor decisions and
-    for any assignment of an escalated request (assign/resolve)."""
-    for fn in (rt.decide, rt.assign):
-        src = inspect.getsource(fn)
-        assert src.index("lock_request(") < src.index("_forbid_own_escalation("), fn.__name__
+    """Checked after lock_request (TOCTOU-safe): supervisor decisions, agent
+    decisions (escalation expired unhandled) and every assignment."""
+    decide = inspect.getsource(rt.decide)
+    assert decide.index("lock_request(") < decide.index("_forbid_own_escalation(")
+    assert decide.index("lock_request(") < decide.index("_check_escalation_handler(")
+    assign = inspect.getsource(rt.assign)
+    assert assign.index("lock_request(") < assign.index("_check_escalation_handler(")
+
+
+class _Conn:
+    def __init__(self, escalator):
+        self.escalator = escalator
+
+    async def fetchval(self, sql, *args):
+        assert "action = 'escalated'" in sql
+        return self.escalator
+
+
+async def test_expired_escalation_still_bars_its_escalator():
+    """After an SLA expiry escalated_by is NULL; the history still names the
+    escalator, who may neither act (403) nor get the file back from an
+    automatic move (409). Another person may give it back."""
+    esc, other = uuid4(), uuid4()
+    sr = _locked(escalated=False, escalated_by=None)
+    with pytest.raises(rt.TransitionError) as exc:
+        await rt._check_escalation_handler(_Conn(esc), sr, esc)
+    assert exc.value.code == "own_escalation" and exc.value.http_status == 403
+    for actor, automatic in ((None, False), (other, True)):
+        with pytest.raises(rt.TransitionError) as exc:
+            await rt._check_escalation_handler(_Conn(esc), sr, actor, esc, automatic=automatic)
+        assert exc.value.code == "escalator_excluded" and exc.value.http_status == 409
+    await rt._check_escalation_handler(_Conn(esc), sr, other, esc)      # a person takes charge
+    await rt._check_escalation_handler(_Conn(None), sr, esc, esc)        # resolved / never escalated
+
+
+def test_workload_rebalance_is_never_taking_charge():
+    assert "rebalanced" not in rt._ESCALATION_HANDLED_ACTIONS
+    assert "automatic=reason == \"workload_imbalance\"" in inspect.getsource(rt.assign)
 
 
 # ─── escalation routes: supervisor + scope before any transition ────────────
@@ -195,9 +268,10 @@ async def test_assign_to_an_agent_who_cannot_open_the_request_is_409():
     target = rt.AgentRef(profile_id=uuid4(), user_id=uuid4(), name="Bea")
     assign = AsyncMock()
     db = SimpleNamespace(fetchrow=AsyncMock(side_effect=[
-        {"entity_code": "CNEDOGE", "workflow_code": "PASAPORTE_NUEVO"},   # request in scope
-        {"entity_code": "CNEDOGE"},                                       # target in scope
-        {"entity_code": "CNEDOGE", "workflow_code": "PASAPORTE_NUEVO"},   # target_handles_request
+        {"entity_code": "CNEDOGE", "workflow_code": "PASAPORTE_NUEVO", "entity_location_id": None},
+        {"entity_code": "CNEDOGE", "entity_location_id": None},          # target in scope
+        {"entity_code": "CNEDOGE", "workflow_code": "PASAPORTE_NUEVO",   # target_handles_request
+         "entity_location_id": None, "agent_location_id": None},
     ]))
     target_scope = AgentScope(target.user_id, False, frozenset({"CNEDOGE_RESIDENCIA"}),
                               frozenset({"RESIDENCIA_RENOVACION"}))
@@ -289,7 +363,8 @@ async def test_dead_letter_retry_checks_the_outbox_row():
     assert "FROM assignment_outbox" in db.fetchrow.await_args.args[0]
     db.execute.assert_not_awaited()
 
-    db.fetchrow = AsyncMock(return_value={"entity_code": "CNEDOGE", "workflow_code": "PASAPORTE_NUEVO"})
+    db.fetchrow = AsyncMock(return_value={"entity_code": "CNEDOGE", "workflow_code": "PASAPORTE_NUEVO",
+                                          "entity_location_id": None})
     with patch.object(sr_routes, "resolve_supervision", AsyncMock(return_value=_sup())):
         out = await sr_routes.retry_dead_letter(item_id=uuid4(), current_user=_user(), db=db, _=None)
     assert out["message"].startswith("Item reset")
