@@ -754,7 +754,7 @@ async def list_agents(
         # Get agents - scoped by supervised entities + site
         max_capacity = 100.0 if include_unavailable else 80.0
         effective_location = _get_effective_location_id(agent_ctx, explicit_location_id=entity_location_id)
-        agents_workloads = [] if effective_location == _NO_SITE else await workload_repo.get_available_agents(
+        agents_workloads = await workload_repo.get_available_agents(
             db=db,
             max_workload_pct=max_capacity,
             entity_ids=sup.entity_ids,
@@ -948,7 +948,7 @@ async def get_workload_balance(
         )
 
         # Get agent list - scoped by supervised entities + site
-        agents_workloads = [] if effective_location == _NO_SITE else await workload_repo.get_available_agents(
+        agents_workloads = await workload_repo.get_available_agents(
             db=db,
             max_workload_pct=100.0,
             entity_ids=sup.entity_ids,

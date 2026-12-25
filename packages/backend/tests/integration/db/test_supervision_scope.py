@@ -455,8 +455,10 @@ async def test_re_escalation_keeps_the_first_escalator_barred(scene):
                   escalation_reason = 'still unclear' WHERE id = $1""", rid, UUID(scene.users["agent_pas2"].id))
     await scene.conn.execute(
         """INSERT INTO service_request_history (service_request_id, action, previous_status, new_status,
-                                                performed_by, comment)
-           VALUES ($1, 'escalated', 'UNDER_REVIEW', 'UNDER_REVIEW', $2, 'still unclear')""",
+                                                performed_by, comment, performed_at)
+           VALUES ($1, 'escalated', 'UNDER_REVIEW', 'UNDER_REVIEW', $2, 'still unclear',
+                   NOW() + interval '1 hour')""",
+        # later than the first escalation (same transaction: NOW() would tie)
         rid, UUID(scene.users["agent_pas2"].id))
     with pytest.raises(HTTPException) as exc:
         await _reject(scene, "sup_pas", "own")
