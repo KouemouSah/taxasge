@@ -10608,6 +10608,8 @@
       "bulkApprove": "Approuver la sélection",
       "bulkReject": "Rejeter la sélection",
       "bulkAssign": "Assigner la sélection",
+      "ownEscalation": "Escaladée par vous",
+      "ownEscalationHint": "Vous avez escaladé cette demande : un autre superviseur doit la traiter",
       "bulkConfirm": "Confirmer l'action groupée",
       "bulkConfirmDescription": "Cette action sera appliquée à {count} escalades sélectionnées. Continuer ?",
       "bulkSuccess": "{count} escalades traitées avec succès",

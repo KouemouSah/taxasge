@@ -69,6 +69,11 @@ import { formatDistanceToNow } from 'date-fns';
 import { es, fr, enUS } from 'date-fns/locale';
 import type { Escalation, AgentListItem } from '../../types';
 import { getPriorityLevel, PRIORITY_COLORS } from '../../types';
+import {
+  canHandleEscalation,
+  pruneEscalationSelection,
+  selectableEscalationIds,
+} from '../../escalation-four-eyes';
 
 export default function PendingEscalationsPage() {
   const locale = useLocale();
@@ -255,6 +260,11 @@ export default function PendingEscalationsPage() {
     return matchesSearch && matchesPriority;
   });
 
+  // Bulk actions cover only the visible rows the caller may handle: never a
+  // filtered-out row, never the caller's own escalation (four-eyes, P8-3).
+  const selectableIds = selectableEscalationIds(filteredEscalations);
+  const activeSelection = pruneEscalationSelection(selectedIds, filteredEscalations);
+
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => {
       const next = new Set(prev);
@@ -265,11 +275,11 @@ export default function PendingEscalationsPage() {
   };
 
   const toggleSelectAll = () => {
-    if (!filteredEscalations) return;
-    if (selectedIds.size === filteredEscalations.length) {
+    if (selectableIds.length === 0) return;
+    if (activeSelection.size === selectableIds.length) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(filteredEscalations.map(e => e.queue_id)));
+      setSelectedIds(new Set(selectableIds));
     }
   };
 
@@ -366,11 +376,11 @@ export default function PendingEscalationsPage() {
       </Card>
 
       {/* Bulk Action Bar */}
-      {selectedIds.size > 0 && (
+      {activeSelection.size > 0 && (
         <Card className="border-primary/50 bg-primary/5">
           <CardContent className="py-3 flex items-center justify-between">
             <span className="text-sm font-medium">
-              {t('escalations.selected', { count: selectedIds.size })}
+              {t('escalations.selected', { count: activeSelection.size })}
             </span>
             <div className="flex gap-2">
               <Button
@@ -419,7 +429,8 @@ export default function PendingEscalationsPage() {
               <TableRow>
                 <TableHead className="w-10">
                   <Checkbox
-                    checked={filteredEscalations && filteredEscalations.length > 0 && selectedIds.size === filteredEscalations.length}
+                    checked={selectableIds.length > 0 && activeSelection.size === selectableIds.length}
+                    disabled={selectableIds.length === 0}
                     onCheckedChange={toggleSelectAll}
                     aria-label={t('escalations.selectAll')}
                   />
@@ -443,11 +454,13 @@ export default function PendingEscalationsPage() {
               ) : (
                 filteredEscalations?.map((esc) => {
                   const priorityLevel = getPriorityLevel(esc.priority_score);
+                  const canHandle = canHandleEscalation(esc);
                   return (
                     <TableRow key={esc.queue_id} className="cursor-pointer hover:bg-muted/50">
                       <TableCell>
                         <Checkbox
-                          checked={selectedIds.has(esc.queue_id)}
+                          checked={canHandle && activeSelection.has(esc.queue_id)}
+                          disabled={!canHandle}
                           onCheckedChange={() => toggleSelect(esc.queue_id)}
                           aria-label={`Select ${esc.case_reference || esc.queue_id}`}
                         />
@@ -494,6 +507,11 @@ export default function PendingEscalationsPage() {
                           >
                             <Eye className="h-4 w-4" />
                           </Button>
+                          {!canHandle ? (
+                            <Badge variant="outline" title={t('escalations.ownEscalationHint')}>
+                              {t('escalations.ownEscalation')}
+                            </Badge>
+                          ) : (<>
                           <Button
                             variant="outline"
                             size="sm"
@@ -540,6 +558,7 @@ export default function PendingEscalationsPage() {
                           >
                             <UserCheck className="h-4 w-4" />
                           </Button>
+                          </>)}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -613,6 +632,9 @@ export default function PendingEscalationsPage() {
             <Button variant="outline" onClick={() => setIsDetailsDialogOpen(false)}>
               {tCommon('close')}
             </Button>
+            {!canHandleEscalation(selectedEscalation) ? (
+              <p className="text-sm text-muted-foreground self-center">{t('escalations.ownEscalationHint')}</p>
+            ) : (<>
             <Button
               variant="default"
               className="bg-green-600 hover:bg-green-700"
@@ -642,6 +664,7 @@ export default function PendingEscalationsPage() {
             >
               {t('escalations.resolve')}
             </Button>
+            </>)}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -853,7 +876,7 @@ export default function PendingEscalationsPage() {
           <DialogHeader>
             <DialogTitle>{t('escalations.bulkConfirm')}</DialogTitle>
             <DialogDescription>
-              {t('escalations.bulkConfirmDescription', { count: selectedIds.size })}
+              {t('escalations.bulkConfirmDescription', { count: activeSelection.size })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -889,7 +912,7 @@ export default function PendingEscalationsPage() {
             <Button
               onClick={() => bulkAction && bulkMutation.mutate({
                 action: bulkAction,
-                ids: Array.from(selectedIds),
+                ids: Array.from(activeSelection),
                 notes: bulkNotes,
               })}
               disabled={

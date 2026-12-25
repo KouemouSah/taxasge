@@ -120,6 +120,58 @@ async def lock_request(conn: asyncpg.Connection, request_id: UUID) -> LockedRequ
     return LockedRequest(**dict(row))
 
 
+# Deliberate actions by which another person took charge of an escalation
+# (a workload rebalance is a mass move, never a decision on the file).
+_ESCALATION_HANDLED_ACTIONS = ("escalation_resolved", "escalation_assigned", "reassigned",
+                               "bulk_reassigned")
+
+
+async def _open_escalators(conn: asyncpg.Connection, sr: LockedRequest) -> set:
+    """Everyone who escalated the request while no other person has taken
+    charge since (every escalation, not only the last: A escalates, it
+    expires, B re-escalates, A is still barred). An SLA expiry clears
+    service_requests.escalated_by but resolves nothing. System actions
+    (performed_by NULL) never take charge."""
+    rows = await conn.fetch(
+        """
+        SELECT DISTINCT e.performed_by FROM service_request_history e
+        WHERE e.service_request_id = $1 AND e.action = 'escalated' AND e.performed_by IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM service_request_history h
+              WHERE h.service_request_id = $1 AND h.performed_at >= e.performed_at
+                AND h.action = ANY($2::text[])
+                AND h.performed_by IS NOT NULL AND h.performed_by <> e.performed_by
+          )
+        """,
+        sr.id, list(_ESCALATION_HANDLED_ACTIONS),
+    )
+    escalators = {str(r["performed_by"]) for r in rows}
+    if sr.escalated and sr.escalated_by is not None:  # current one, even without history
+        escalators.add(str(sr.escalated_by))
+    return escalators
+
+
+async def _check_escalation_handler(conn: asyncpg.Connection, sr: LockedRequest,
+                                    actor_user_id: Optional[UUID],
+                                    target_user_id: Optional[UUID] = None,
+                                    automatic: bool = False) -> None:
+    """Four-eyes: whoever escalated a request, and nobody else took charge
+    since, never handles it (decide, assign, resolve; 403), even as a
+    supervisor or admin, nor gets it back from an automatic move (409: system
+    actor or workload rebalance). A person who assigns it back to them takes
+    charge of the escalation, as a resolution does."""
+    escalators = await _open_escalators(conn, sr)
+    if not escalators:
+        return
+    if actor_user_id is not None and str(actor_user_id) in escalators:
+        raise TransitionError("own_escalation",
+                              "You escalated this request: another supervisor must handle it", 403)
+    if (automatic or actor_user_id is None) and target_user_id is not None \
+            and str(target_user_id) in escalators:
+        raise TransitionError("escalator_excluded",
+                              "The agent who escalated this request cannot get it back automatically")
+
+
 def _require_status(sr: LockedRequest, allowed: Sequence[str]) -> None:
     if sr.status not in allowed:
         raise TransitionError(
@@ -552,8 +604,8 @@ async def decide(
     """approve / reject / request_documents.
 
     Agent: must hold the request (queue assigned to them) and it must not be
-    escalated. Supervisor: the request must be escalated (P8-3 adds the
-    four-eyes rule on who may decide it).
+    escalated. Supervisor: the request must be escalated, and not by the
+    supervisor themself (four-eyes, checked under the row lock).
     """
     if decision not in ("approve", "reject", "request_documents"):
         raise TransitionError("bad_decision", f"Unknown decision '{decision}'", 400)
@@ -566,11 +618,13 @@ async def decide(
         if as_supervisor:
             if not sr.escalated:
                 raise TransitionError("not_escalated", "Service request is not escalated")
+            await _check_escalation_handler(conn, sr, actor_user_id)
         else:
             if sr.escalated:
                 raise TransitionError("escalated", "Cannot process escalated request. Awaiting supervisor decision.")
             if not await _holds_request(conn, request_id, actor_user_id):
                 raise TransitionError("not_assigned", "This request is not assigned to you", 403)
+            await _check_escalation_handler(conn, sr, actor_user_id)
 
         previous = sr.status
         clear_escalation = """
@@ -665,6 +719,8 @@ async def assign(
             raise TransitionError("not_escalated", "Service request is not escalated")
         if escalated is False and sr.escalated:
             raise TransitionError("escalated", "Escalated request: assign it from the escalations view")
+        await _check_escalation_handler(conn, sr, actor_user_id, target.user_id,
+                                        automatic=reason == "workload_imbalance")
 
         waiting = sr.status == "DOCUMENTS_REQUIRED"
         await _close_assignments(conn, request_id, "reassigned",
@@ -902,6 +958,7 @@ _TRANSLATED = {
     "decision_pending": "DECISION_PENDING",
     "payment_pending": "PAYMENT_PENDING",
     "already_completed": "ALREADY_PROCESSED",
+    "own_escalation": "OWN_ESCALATION",
 }
 
 

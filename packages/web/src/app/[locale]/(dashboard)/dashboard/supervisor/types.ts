@@ -90,6 +90,8 @@ export interface Escalation {
   escalated_at: string;
   created_at: string;
   assigned_to_name?: string;
+  /** Four-eyes (P8-3): the caller escalated it, another supervisor decides. */
+  escalated_by_me?: boolean;
 }
 
 export type PriorityLevel = 'low' | 'medium' | 'high' | 'critical';
