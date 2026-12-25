@@ -503,3 +503,45 @@ async def test_site_supervisor_lists_only_agents_of_the_site(scene):
         ids = {a.agent_profile_id for a in listed}
         assert scene.profiles["agent_dgt_site"] in ids
         assert scene.profiles["agent_dgt"] not in ids
+
+
+async def test_site_supervisor_bulk_reassign_and_reports_stay_on_the_site(scene):
+    main, second = await scene.site("CNEDOGE_PASAPORTE", True), await scene.site("CNEDOGE_PASAPORTE", False)
+    await scene.person("sup_site", entity="CNEDOGE_PASAPORTE", supervisor=True, location=second)
+    await scene.person("agent_main", entity="CNEDOGE_PASAPORTE", location=main)
+    await scene.person("agent_second", entity="CNEDOGE_PASAPORTE", location=second)
+    await scene.person("agent_second2", entity="CNEDOGE_PASAPORTE", location=second)
+    for who in ("agent_main", "agent_second"):
+        await scene.conn.execute(
+            """INSERT INTO agent_workflow_proficiency (agent_profile_id, workflow_code, completions_total, success_rate)
+               VALUES ($1, 'PASAPORTE_NUEVO', 9, 95)""", scene.profiles[who])
+    page = await routes.get_proficiency_overview(page=1, page_size=50, current_user=scene.users["sup_site"],
+                                                 db=scene.conn, _=None)
+    listed = {str(i["agent_profile_id"]) for i in page.items}
+    assert str(scene.profiles["agent_second"]) in listed and str(scene.profiles["agent_main"]) not in listed
+    assert page.total == len(page.items)
+    for view in (lambda u: routes.get_proficiency_overview(page=1, page_size=5, current_user=u, db=scene.conn, _=None),
+                 lambda u: routes.get_skills_gap(current_user=u, db=scene.conn, _=None)):
+        with pytest.raises(HTTPException) as exc:
+            await view(scene.users["agent_pas"])
+        assert exc.value.status_code == 403
+
+    async def assignment(agent, location):
+        rid = await scene.escalated(f"a_{agent}", "PASAPORTE_NUEVO", "CNEDOGE_PASAPORTE", by="agent_pas",
+                                    location=location)
+        return await scene.conn.fetchval(
+            """INSERT INTO assignments (item_id, item_type, agent_profile_id, status)
+               VALUES ($1, 'service_request', $2, 'assigned') RETURNING id""", rid, scene.profiles[agent])
+
+    other_site = await assignment("agent_main", main)
+    own_site = await assignment("agent_second", second)
+    bulk = routes.BulkReassignRequest
+    with pytest.raises(HTTPException) as exc:            # an assignment of the other site
+        await routes.bulk_reassign(body=bulk(assignment_ids=[own_site, other_site],
+                                             target_agent_id=scene.profiles["agent_second2"]),
+                                   current_user=scene.users["sup_site"], db=scene.conn, _=None)
+    assert exc.value.status_code == 404
+    with pytest.raises(HTTPException) as exc:            # a target of the other site
+        await routes.bulk_reassign(body=bulk(assignment_ids=[own_site], target_agent_id=scene.profiles["agent_main"]),
+                                   current_user=scene.users["sup_site"], db=scene.conn, _=None)
+    assert exc.value.status_code == 404 and exc.value.error_code is ErrorCode.AGENT_NOT_FOUND

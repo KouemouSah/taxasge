@@ -275,6 +275,31 @@ class Supervision:
                 or not self.allows_site(row["entity_location_id"])):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=not_found)
 
+    async def require_assignments(self, db, assignment_ids) -> None:
+        """404 unless every assignment is within the caller's site: its agent
+        of that site and, for a service request, the request of that site
+        (entities are checked by require_assignment_scope)."""
+        if not self.location_id:
+            return
+        ids = list({str(a) for a in assignment_ids})
+        rows = await db.fetch(
+            """
+            SELECT a.id, ap.entity_location_id AS agent_site,
+                   sr.id IS NOT NULL AS is_request, sr.entity_location_id AS request_site
+            FROM assignments a
+            JOIN agent_profiles ap ON ap.id = a.agent_profile_id
+            LEFT JOIN service_requests sr ON sr.id = a.item_id AND a.item_type = 'service_request'
+            WHERE a.id = ANY($1::uuid[])
+            """,
+            ids,
+        )
+        if len(rows) != len(ids) or any(
+            not self.allows_agent_site(r["agent_site"])
+            or (r["is_request"] and not self.allows_site(r["request_site"]))
+            for r in rows
+        ):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+
     async def require_agent(self, db, agent_profile_id, *, as_target: bool = False) -> None:
         """AGENT_NOT_FOUND unless the active agent profile is in scope (an
         out-of-scope agent answers the same, so ids cannot be probed)."""
@@ -2233,6 +2258,9 @@ async def bulk_reassign(
 
     # BOLA 4b-2: every assignment and the target agent in the caller's entity scope
     await require_assignment_scope(db, current_user, body.assignment_ids, body.target_agent_id)
+    # ... and in the caller's site (P8-3)
+    await sup.require_assignments(db, body.assignment_ids)
+    await sup.require_agent(db, body.target_agent_id, as_target=True)
 
     try:
         target = await transitions.resolve_agent(db, body.target_agent_id)
@@ -2449,20 +2477,22 @@ async def get_proficiency_overview(
     Scoped to the supervised entities (workflows and agents).
     """
     sup = await resolve_supervision(db, current_user)
-    wf_scope = sup.workflow_codes
+    sup.require_supervisor()
     offset = (page - 1) * page_size
-
-    # agents of the supervised entities only (a workflow can be shared)
-    total = await db.fetchval("""
+    # agents of the supervised entities (and site) only: a workflow can be shared
+    params: list = [sup.workflow_codes]
+    agents = sup.agent_condition("ap", params)
+    total = await db.fetchval(f"""
         SELECT COUNT(*)
         FROM agent_workflow_proficiency awp
         JOIN agent_profiles ap ON ap.id = awp.agent_profile_id
         WHERE ($1::text[] IS NULL OR awp.workflow_code = ANY($1))
-          AND ($2::uuid[] IS NULL OR ap.entity_id = ANY($2))
+          AND {agents}
           AND ap.is_active = true
-    """, wf_scope, sup.entity_ids)
+    """, *params)
+    params += [page_size, offset]
 
-    rows = await db.fetch("""
+    rows = await db.fetch(f"""
         SELECT
             awp.agent_profile_id,
             u.full_name AS agent_name,
@@ -2478,11 +2508,11 @@ async def get_proficiency_overview(
         JOIN agent_profiles ap ON ap.id = awp.agent_profile_id
         JOIN users u ON u.id = ap.user_id
         WHERE ($1::text[] IS NULL OR awp.workflow_code = ANY($1))
-          AND ($4::uuid[] IS NULL OR ap.entity_id = ANY($4))
+          AND {agents}
           AND ap.is_active = true
         ORDER BY u.full_name, awp.workflow_code
-        LIMIT $2 OFFSET $3
-    """, wf_scope, page_size, offset, sup.entity_ids)
+        LIMIT ${len(params) - 1} OFFSET ${len(params)}
+    """, *params)
 
     logger.info(
         f"Proficiency overview loaded: {len(rows)}/{total} entries "
@@ -2538,6 +2568,7 @@ async def get_skills_gap(
     - ok: 2+ specialists
     """
     sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
     settings = get_settings()
 
     # Demand = open queue items of in-scope requests, by the request's workflow
@@ -2546,8 +2577,7 @@ async def get_skills_gap(
     # scoped). Specialists = agents of the supervised entities.
     params: list = [settings.SPECIALIST_MIN_COMPLETIONS, settings.SPECIALIST_MIN_SUCCESS_RATE]
     in_scope = sup.request_condition("sr", params)
-    params.append(sup.entity_ids)
-    agents_param = len(params)
+    agents = sup.agent_condition("ap", params)
     rows = await db.fetch(f"""
         WITH workflow_demand AS (
             SELECT sr.workflow_code, COUNT(*) AS pending_count
@@ -2566,7 +2596,7 @@ async def get_skills_gap(
             JOIN agent_profiles ap ON ap.id = awp.agent_profile_id
             WHERE awp.completions_total >= $1 AND awp.success_rate >= $2
               AND ap.is_active = true
-              AND (${agents_param}::uuid[] IS NULL OR ap.entity_id = ANY(${agents_param}))
+              AND {agents}
             GROUP BY awp.workflow_code
         )
         SELECT
