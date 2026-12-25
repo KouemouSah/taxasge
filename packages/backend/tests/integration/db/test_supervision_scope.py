@@ -526,15 +526,24 @@ async def test_site_supervisor_bulk_reassign_and_reports_stay_on_the_site(scene)
             await view(scene.users["agent_pas"])
         assert exc.value.status_code == 403
 
-    async def assignment(agent, location):
-        rid = await scene.escalated(f"a_{agent}", "PASAPORTE_NUEVO", "CNEDOGE_PASAPORTE", by="agent_pas",
+    async def assignment(key, agent, location):
+        rid = await scene.escalated(key, "PASAPORTE_NUEVO", "CNEDOGE_PASAPORTE", by="agent_pas",
                                     location=location)
         return await scene.conn.fetchval(
             """INSERT INTO assignments (item_id, item_type, agent_profile_id, status)
                VALUES ($1, 'service_request', $2, 'assigned') RETURNING id""", rid, scene.profiles[agent])
 
-    other_site = await assignment("agent_main", main)
-    own_site = await assignment("agent_second", second)
+    other_site = await assignment("a_other", "agent_main", main)
+    own_site = await assignment("a_own", "agent_second", second)
+    # item_type is free text: a request of the other site labelled otherwise,
+    # held by an agent of this site, is still refused (resolved by id)
+    mislabelled = await assignment("a_mislabelled", "agent_second", main)
+    await scene.conn.execute("UPDATE assignments SET item_type = 'PASAPORTE_NUEVO' WHERE id = $1", mislabelled)
+    with pytest.raises(HTTPException) as exc:
+        await routes.bulk_reassign(body=routes.BulkReassignRequest(
+            assignment_ids=[mislabelled], target_agent_id=scene.profiles["agent_second2"]),
+            current_user=scene.users["sup_site"], db=scene.conn, _=None)
+    assert exc.value.status_code == 404
     bulk = routes.BulkReassignRequest
     with pytest.raises(HTTPException) as exc:            # an assignment of the other site
         await routes.bulk_reassign(body=bulk(assignment_ids=[own_site, other_site],
@@ -545,3 +554,25 @@ async def test_site_supervisor_bulk_reassign_and_reports_stay_on_the_site(scene)
         await routes.bulk_reassign(body=bulk(assignment_ids=[own_site], target_agent_id=scene.profiles["agent_main"]),
                                    current_user=scene.users["sup_site"], db=scene.conn, _=None)
     assert exc.value.status_code == 404 and exc.value.error_code is ErrorCode.AGENT_NOT_FOUND
+
+
+async def test_bulk_reassign_moves_a_mislabelled_request_through_the_transition_service(scene):
+    """An assignment whose item is a service request goes through
+    transitions.assign (queue, request and history kept together) whatever
+    its item_type says."""
+    rid = scene.requests["pas"]
+    await scene.conn.execute(  # an ordinary (not escalated) request in progress
+        """UPDATE service_requests SET escalated = false, escalated_at = NULL, escalated_by = NULL,
+                  escalation_reason = NULL WHERE id = $1""", rid)
+    aid = await scene.conn.fetchval(
+        """INSERT INTO assignments (item_id, item_type, agent_profile_id, status)
+           VALUES ($1, 'PASAPORTE_NUEVO', $2, 'assigned') RETURNING id""", rid, scene.profiles["agent_pas"])
+    out = await routes.bulk_reassign(body=routes.BulkReassignRequest(
+        assignment_ids=[aid], target_agent_id=scene.profiles["agent_pas2"]),
+        current_user=scene.users["sup_pas"], db=scene.conn, _=None)
+    assert out.reassigned == 1
+    assert await scene.conn.fetchval("SELECT assigned_to FROM service_requests WHERE id = $1", rid) \
+        == UUID(scene.users["agent_pas2"].id)
+    assert await scene.conn.fetchval(
+        "SELECT count(*) FROM service_request_history WHERE service_request_id = $1 AND action = 'bulk_reassigned'",
+        rid) == 1

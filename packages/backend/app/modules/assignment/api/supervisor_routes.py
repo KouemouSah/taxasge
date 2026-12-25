@@ -288,7 +288,7 @@ class Supervision:
                    sr.id IS NOT NULL AS is_request, sr.entity_location_id AS request_site
             FROM assignments a
             JOIN agent_profiles ap ON ap.id = a.agent_profile_id
-            LEFT JOIN service_requests sr ON sr.id = a.item_id AND a.item_type = 'service_request'
+            LEFT JOIN service_requests sr ON sr.id = a.item_id  -- by id: item_type is free text
             WHERE a.id = ANY($1::uuid[])
             """,
             ids,
@@ -2272,8 +2272,10 @@ async def bulk_reassign(
     comment = body.reason or f"Bulk reassigned to {target.name}"
 
     rows = await db.fetch("""
-        SELECT id, item_id, item_type FROM assignments
-        WHERE id = ANY($1::uuid[]) AND status IN ('assigned', 'in_progress', 'pending_review')
+        SELECT a.id, a.item_id, sr.id IS NOT NULL AS is_request
+        FROM assignments a
+        LEFT JOIN service_requests sr ON sr.id = a.item_id  -- by id: item_type is free text
+        WHERE a.id = ANY($1::uuid[]) AND a.status IN ('assigned', 'in_progress', 'pending_review')
     """, body.assignment_ids)
     by_id = {row['id']: row for row in rows}
 
@@ -2285,7 +2287,7 @@ async def bulk_reassign(
             details.append({"assignment_id": str(aid), "status": "not_found_or_completed"})
             continue
         try:
-            if row['item_type'] == transitions.ITEM_TYPE:
+            if row['is_request']:
                 if not await target_handles_request(db, target, row['item_id']):
                     details.append({"assignment_id": str(aid), "status": "target_out_of_scope"})
                     continue
