@@ -137,7 +137,8 @@ def _get_effective_location_id(agent_ctx: Dict[str, Any], explicit_location_id: 
     Resolve effective entity_location_id for site-scoping.
 
     Rules:
-    - AYUNTAMIENTO / CAMARA_COMERCIO: ALWAYS forced to own site (city jurisdiction)
+    - AYUNTAMIENTO / CAMARA_COMERCIO: ALWAYS forced to own site (city jurisdiction),
+      _NO_SITE (matches nothing) when the profile has none
     - Non-main-office supervisor: ALWAYS auto-scoped to their own site
     - Main-office supervisor (national entities): use explicit param if provided, otherwise None (= all sites)
     - Admin: use explicit param if provided, otherwise None (= all sites)
@@ -147,9 +148,10 @@ def _get_effective_location_id(agent_ctx: Dict[str, Any], explicit_location_id: 
     sup_is_main = agent_ctx.get("is_main_office", False)
     entity_code = agent_ctx.get("entity_code", "")
 
-    # City-scoped entities: ALWAYS forced to own site
-    if entity_code in CITY_SCOPED and sup_location_id:
-        return str(sup_location_id)
+    # City-scoped entities: ALWAYS forced to own site; without a site, none
+    # (fail closed: a city jurisdiction never means every site)
+    if entity_code in CITY_SCOPED:
+        return str(sup_location_id) if sup_location_id else _NO_SITE
 
     if sup_location_id and not sup_is_main:
         # Site supervisor: forced to their own location
@@ -297,11 +299,7 @@ async def resolve_supervision(db, current_user) -> Supervision:
     rows = await db.fetch(
         "SELECT id FROM entities WHERE code = ANY($1::text[])", sorted(scope.entity_codes)
     )
-    location_id = _get_effective_location_id(ctx)
-    if location_id is None and ctx.get("entity_code") in _CITY_SCOPED_ENTITIES:
-        # city jurisdiction without a site: fail closed, never "every site"
-        location_id = _NO_SITE
-    return Supervision(scope, ctx, [r["id"] for r in rows], location_id)
+    return Supervision(scope, ctx, [r["id"] for r in rows], _get_effective_location_id(ctx))
 
 
 async def target_handles_request(db, target: "transitions.AgentRef", request_id) -> bool:
@@ -756,7 +754,7 @@ async def list_agents(
         # Get agents - scoped by supervised entities + site
         max_capacity = 100.0 if include_unavailable else 80.0
         effective_location = _get_effective_location_id(agent_ctx, explicit_location_id=entity_location_id)
-        agents_workloads = await workload_repo.get_available_agents(
+        agents_workloads = [] if effective_location == _NO_SITE else await workload_repo.get_available_agents(
             db=db,
             max_workload_pct=max_capacity,
             entity_ids=sup.entity_ids,
@@ -945,10 +943,11 @@ async def get_workload_balance(
         report = await workload_repo.get_workload_balance_report(
             db=db,
             entity_ids=sup.entity_ids,
+            location_id=sup.location_id,
         )
 
         # Get agent list - scoped by supervised entities + site
-        agents_workloads = await workload_repo.get_available_agents(
+        agents_workloads = [] if effective_location == _NO_SITE else await workload_repo.get_available_agents(
             db=db,
             max_workload_pct=100.0,
             entity_ids=sup.entity_ids,

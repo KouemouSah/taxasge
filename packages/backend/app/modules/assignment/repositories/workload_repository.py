@@ -322,6 +322,7 @@ class WorkloadRepository:
         self,
         db,
         entity_ids: Optional[List[UUID]] = None,
+        location_id: Optional[str] = None,
     ) -> WorkloadBalanceReport:
         """Compute workload balance report for a team (entity-scoped or global).
 
@@ -329,6 +330,7 @@ class WorkloadRepository:
             db: Database connection
             entity_ids: Entities of the supervisor's scope (empty list = no agent).
                 None = all agents (admin).
+            location_id: Site the caller is held to: agents of that site only.
 
         Returns:
             WorkloadBalanceReport with team-wide metrics and balance score.
@@ -338,6 +340,9 @@ class WorkloadRepository:
         if entity_ids is not None:
             entity_filter = f"AND ap.entity_id = ANY(${len(params) + 1}::uuid[])"
             params.append(list(entity_ids))
+        if location_id:
+            entity_filter += f" AND ap.entity_location_id = ${len(params) + 1}::uuid"
+            params.append(str(location_id))
 
         query = f"""
             SELECT

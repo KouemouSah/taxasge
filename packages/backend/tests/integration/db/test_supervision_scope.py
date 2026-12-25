@@ -292,6 +292,14 @@ async def test_workload_repository_entity_ids_filter(scene):
     assert scene.profiles["agent_pas"] not in {a.agent_profile_id for a in only_dgt}
     empty = await repo.get_workload_balance_report(scene.conn, entity_ids=[])
     assert empty.total_agents == 0
+    pas = [await scene.entity("CNEDOGE_PASAPORTE")]
+    second = await scene.site("CNEDOGE_PASAPORTE", False)
+    site = await repo.get_workload_balance_report(scene.conn, entity_ids=pas, location_id=second)
+    await scene.person("agent_second", entity="CNEDOGE_PASAPORTE", location=second)
+    after = await repo.get_workload_balance_report(scene.conn, entity_ids=pas, location_id=second)
+    whole = await repo.get_workload_balance_report(scene.conn, entity_ids=pas)
+    assert after.total_agents == site.total_agents + 1
+    assert whole.total_agents > after.total_agents          # agents of other sites / no site left out
 
 
 async def test_dead_letters_list_and_retry_are_scoped(scene):
@@ -454,3 +462,21 @@ async def test_re_escalation_keeps_the_first_escalator_barred(scene):
         await _reject(scene, "sup_pas", "own")
     assert exc.value.status_code == 403 and exc.value.error_code is ErrorCode.OWN_ESCALATION
     assert (await _reject(scene, "sup_parent", "own"))["new_status"] == "REJECTED"
+
+
+async def test_city_supervisor_without_a_site_gets_nothing(scene):
+    """AYUNTAMIENTO is a city jurisdiction: a supervisor profile without a site
+    sees no escalation, no agent, no balance (fail closed on every route)."""
+    await scene.person("sup_city", entity="AYUNTAMIENTO", supervisor=True)
+    await scene.person("agent_city", entity="AYUNTAMIENTO", location=await scene.site("AYUNTAMIENTO", True))
+    await scene.person("agent_city_unsited", entity="AYUNTAMIENTO")
+    await scene.escalated("city", "CONTRATO_OBRA", "AYUNTAMIENTO", by="agent_city",
+                          location=await scene.site("AYUNTAMIENTO", True))
+    assert await _listed(scene, "sup_city") == set()
+    assert await routes.list_agents(include_unavailable=True, entity_location_id=None,
+                                    current_user=scene.users["sup_city"], db=scene.conn, _=None) == []
+    balance = await routes.get_workload_balance(current_user=scene.users["sup_city"], db=scene.conn, _=None)
+    assert balance.report.total_agents == 0 and balance.agents == []
+    with pytest.raises(HTTPException) as exc:
+        await _reject(scene, "sup_city", "city")
+    assert exc.value.status_code == 404

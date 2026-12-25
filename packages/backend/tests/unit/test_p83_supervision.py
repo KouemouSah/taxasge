@@ -127,6 +127,16 @@ async def test_target_bound_to_another_site_cannot_take_the_file():
     resolve.assert_not_awaited()
 
 
+def test_city_site_rule_fails_closed_in_the_single_resolver():
+    """Every route (dashboard, agents, balance, Supervision) goes through
+    _get_effective_location_id: no site never means every site there."""
+    for code in ("AYUNTAMIENTO", "CAMARA_COMERCIO"):
+        ctx = {"entity_code": code, "entity_location_id": None, "is_main_office": True}
+        assert sr_routes._get_effective_location_id(ctx) == sr_routes._NO_SITE
+        assert sr_routes._get_effective_location_id(ctx, explicit_location_id=str(uuid4())) == sr_routes._NO_SITE
+    assert sr_routes._get_effective_location_id(dict(sr_routes._ADMIN_CTX)) is None
+
+
 async def test_city_supervisor_without_a_site_sees_nothing():
     """AYUNTAMIENTO is a city jurisdiction: no site must never mean every site."""
     ctx = {"is_supervisor": True, "entity_code": "AYUNTAMIENTO", "entity_location_id": None,
