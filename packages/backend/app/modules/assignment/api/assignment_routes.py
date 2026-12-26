@@ -67,6 +67,7 @@ class ManualAssignmentRequest(BaseModel):
     item_type: str = Field("service_request", pattern="^service_request$",
                            description="Only service requests are assigned by hand")
     agent_profile_id: UUID = Field(..., description="agent_profiles.id of the target agent")
+    priority_level: Optional[int] = Field(None, ge=1, le=10, description="1 (lowest) to 10 (highest)")
     notes: Optional[str] = Field(None, max_length=500)
 
 
@@ -371,12 +372,16 @@ async def create_manual_assignment(
     await require_target_handles(db, target, request.item_id)
     actor = await _actor_agent(db, current_user)
     try:
-        await transitions.assign(
-            db, request.item_id, target=target, actor_user_id=UUID(str(current_user.id)),
-            actor_profile_id=actor.profile_id if actor else None, method="manual",
-            escalated=False, history_action="assigned",
-            comment=request.notes or f"Assigned to {target.name} by supervisor",
-        )
+        async with db.transaction():
+            assignment_id = await transitions.assign(
+                db, request.item_id, target=target, actor_user_id=UUID(str(current_user.id)),
+                actor_profile_id=actor.profile_id if actor else None, method="manual",
+                escalated=False, history_action="assigned",
+                comment=request.notes or f"Assigned to {target.name} by supervisor",
+            )
+            if request.priority_level is not None:
+                await get_assignment_repository(db).update_open(
+                    db, assignment_id, priority_level=request.priority_level)
     except transitions.TransitionError as exc:
         raise _transition_error(exc)
     logger.info("Request %s assigned to %s by %s", request.item_id, target.profile_id, current_user.id)

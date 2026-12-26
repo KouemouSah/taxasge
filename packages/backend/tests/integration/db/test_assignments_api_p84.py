@@ -327,3 +327,29 @@ async def test_reassigning_work_in_progress_needs_the_critical_permission(scene)
     new = await AR.reassign_assignment.__wrapped__(assignment_id=aid, request=body, permission_service=_Perms(True),
                                                    current_user=scene.users["sup_tesoro"], db=scene.conn)
     assert new.agent_profile_id == scene.profiles["agent_tesoro_2"]
+
+
+async def test_manual_assignment_applies_the_chosen_priority(scene):
+    """The supervisor screen sends a priority: it used to be dropped silently."""
+    rid = await _request(scene, "prio")
+    body = AR.ManualAssignmentRequest(item_id=rid, agent_profile_id=scene.profiles["agent_tesoro"], priority_level=9)
+    created = await _call(AR.create_manual_assignment, request=body, current_user=scene.users["sup_tesoro"],
+                          db=scene.conn)
+    assert created.priority_level == 9
+    with pytest.raises(Exception):
+        AR.ManualAssignmentRequest(item_id=rid, agent_profile_id=scene.profiles["agent_tesoro"], priority_level=11)
+
+
+async def test_reassign_page_agent_list_is_the_supervision_scope(scene):
+    """The admin reassign page lists /supervisor/agents: scoped to entity and site."""
+    from app.modules.assignment.api import supervisor_routes as SR
+
+    async def listed(who):
+        rows = await SR.list_agents(include_unavailable=True, entity_location_id=None,
+                                    current_user=scene.users[who], db=scene.conn, _=None)
+        return {r.agent_profile_id for r in rows}
+
+    site = await listed("sup_site")
+    assert scene.profiles["agent_tesoro_site"] in site
+    assert not site & {scene.profiles["agent_tesoro"], scene.profiles["agent_ayunt"]}
+    assert scene.profiles["agent_ayunt"] not in await listed("sup_tesoro")

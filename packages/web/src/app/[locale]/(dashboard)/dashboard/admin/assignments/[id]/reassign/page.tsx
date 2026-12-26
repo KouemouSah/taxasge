@@ -11,7 +11,9 @@
  * - Automatic agent list (no manual UUID entry)
  * - Agent workload display
  * - Reassignment reason selection (DB enum aligned)
- * - Navigation to next assignment after success
+ * - Navigation to the NEW open assignment after success (the backend closes
+ *   the old one as reassigned and returns the new one)
+ * - Only open assignments (assigned, in_progress, pending_review)
  */
 
 import { useState } from 'react'
@@ -44,7 +46,6 @@ import {
   ArrowLeft,
   ArrowRightLeft,
   User,
-  Briefcase,
   Target,
   Clock,
   CheckCircle2,
@@ -53,9 +54,14 @@ import { toast } from 'sonner'
 import {
   useAssignment,
   useReassignAssignment,
+  isOpenAssignment,
 } from '@/modules/assignments-admin'
 import type { ReassignmentReason } from '@/modules/assignments-admin'
-import { agentsApi } from '@/modules/assignments-admin/services/agents'
+import apiClient from '@/core/api/client'
+import { getApiErrorMessage } from '@/core/api/errors'
+
+// Backend ReassignmentRequest.notes max_length
+const NOTES_MAX_LENGTH = 500
 
 // Reassignment reasons - aligned with reassignment_reason_enum DB
 const REASSIGNMENT_REASONS: ReassignmentReason[] = [
@@ -68,6 +74,18 @@ const REASSIGNMENT_REASONS: ReassignmentReason[] = [
   'supervisor_decision',
   'complexity_change',
 ]
+
+// Row of GET /supervisor/agents (AgentListItem): the agents of the caller's
+// supervision scope (entity tree and site), so every choice is assignable.
+interface ScopedAgent {
+  agent_profile_id: string
+  agent_name: string
+  agent_email: string
+  current_assignments: number
+  capacity_percentage: number
+  workload_status: string
+  availability: string
+}
 
 // Workload status colors
 const workloadColors: Record<string, string> = {
@@ -95,25 +113,20 @@ export default function ReassignPage() {
   // Fetch current assignment
   const { data: assignment, isLoading: assignmentLoading, error: assignmentError } = useAssignment(assignmentId)
 
-  // Fetch available agents - will be filtered by ministry/entity of the assignment
+  // Agents of the caller's scope, the loaded ones included (the supervisor decides)
   const { data: agentsResponse, isLoading: agentsLoading } = useQuery({
-    queryKey: ['agents', 'available'],
+    queryKey: ['supervisor', 'agents', 'reassign'],
     queryFn: async () => {
-      // Get all active agents for now
-      // In a real scenario, you'd filter by the assignment's context (ministry, entity, etc.)
-      const response = await agentsApi.getAll({
-        is_active: true,
-        page_size: 100,
+      const response = await apiClient.get<ScopedAgent[]>('/supervisor/agents', {
+        params: { include_unavailable: true },
       })
-      return response.items
+      return response.data
     },
   })
 
-  const availableAgents = agentsResponse ?? []
-
-  // Filter out current agent from available agents
-  const filteredAgents = availableAgents.filter(
-    (agent) => agent.id !== assignment?.agent_profile_id
+  // The current assignee is not a target
+  const filteredAgents = (agentsResponse ?? []).filter(
+    (agent) => agent.agent_profile_id !== assignment?.agent_profile_id
   )
 
   // Mutation
@@ -129,7 +142,7 @@ export default function ReassignPage() {
     }
 
     try {
-      await reassignMutation.mutateAsync({
+      const created = await reassignMutation.mutateAsync({
         id: assignmentId,
         data: {
           new_agent_profile_id: selectedAgentId,
@@ -138,14 +151,14 @@ export default function ReassignPage() {
         },
       })
       toast.success(t('reassignSuccess'))
-      router.push(`/${locale}/dashboard/admin/assignments/${assignmentId}`)
+      router.push(`/${locale}/dashboard/admin/assignments/${created.id}`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Error')
+      toast.error(getApiErrorMessage(err, t('actionFailed')))
     }
   }
 
   // Get selected agent details
-  const selectedAgent = filteredAgents.find((a) => a.id === selectedAgentId)
+  const selectedAgent = filteredAgents.find((a) => a.agent_profile_id === selectedAgentId)
 
   // Loading
   if (assignmentLoading) {
@@ -176,7 +189,7 @@ export default function ReassignPage() {
   }
 
   // Check if assignment can be reassigned
-  if (['completed', 'cancelled', 'rejected'].includes(assignment.status)) {
+  if (!isOpenAssignment(assignment.status)) {
     return (
       <div className="space-y-6 max-w-2xl mx-auto">
         <div className="flex items-center gap-4">
@@ -191,10 +204,10 @@ export default function ReassignPage() {
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 text-yellow-600">
               <AlertCircle className="h-5 w-5" />
-              <span>{t('cannotReassign') || 'This assignment cannot be reassigned.'}</span>
+              <span>{t('cannotReassign')}</span>
             </div>
             <p className="text-sm text-muted-foreground mt-2">
-              {t('cannotReassignReason') || `Assignments with status "${assignment.status}" cannot be reassigned.`}
+              {t('cannotReassignReason', { status: t(`statuses.${assignment.status}`) })}
             </p>
             <Link href={`/${locale}/dashboard/admin/assignments/${assignmentId}`}>
               <Button variant="outline" className="mt-4">
@@ -234,7 +247,7 @@ export default function ReassignPage() {
           <div>
             <label className="text-sm font-medium text-muted-foreground">{t('item')}</label>
             <p className="font-mono text-sm">{assignment.item_id.slice(0, 8)}...</p>
-            <Badge variant="secondary" className="mt-1">{assignment.item_type}</Badge>
+            <Badge variant="secondary" className="mt-1">{t(`itemTypes.${assignment.item_type}`)}</Badge>
           </div>
           <div>
             <label className="text-sm font-medium text-muted-foreground">{t('currentAgent') || 'Current Agent'}</label>
@@ -275,9 +288,9 @@ export default function ReassignPage() {
                   </SelectTrigger>
                   <SelectContent>
                     {filteredAgents.map((agent) => (
-                      <SelectItem key={agent.id} value={agent.id}>
+                      <SelectItem key={agent.agent_profile_id} value={agent.agent_profile_id}>
                         <div className="flex items-center gap-2">
-                          <span className="font-medium">{agent.full_name || agent.email || 'Agent'}</span>
+                          <span className="font-medium">{agent.agent_name || agent.agent_email || 'Agent'}</span>
                           {agent.workload_status && (
                             <Badge className={workloadColors[agent.workload_status] || 'bg-gray-100'} variant="secondary">
                               {agent.workload_status}
@@ -293,46 +306,30 @@ export default function ReassignPage() {
                 {selectedAgent && (
                   <Card className="bg-muted/50">
                     <CardContent className="pt-4">
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                      <div className="grid grid-cols-3 gap-4 text-sm">
                         <div className="flex items-center gap-2">
                           <User className="h-4 w-4 text-muted-foreground" />
                           <div>
-                            <p className="font-medium">{selectedAgent.full_name || '-'}</p>
-                            <p className="text-xs text-muted-foreground">{selectedAgent.email}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Briefcase className="h-4 w-4 text-muted-foreground" />
-                          <div>
-                            <p className="font-medium">{selectedAgent.agent_type}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {selectedAgent.is_supervisor ? 'Supervisor' : 'Agent'}
-                            </p>
+                            <p className="font-medium">{selectedAgent.agent_name || '-'}</p>
+                            <p className="text-xs text-muted-foreground">{selectedAgent.agent_email}</p>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
                           <Target className="h-4 w-4 text-muted-foreground" />
                           <div>
                             <p className="font-medium">
-                              {selectedAgent.current_workload ?? 0}/{selectedAgent.max_capacity ?? 20}
+                              {selectedAgent.current_assignments} · {Math.round(selectedAgent.capacity_percentage)}%
                             </p>
                             <p className="text-xs text-muted-foreground">{t('workload') || 'Workload'}</p>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
                           <Clock className="h-4 w-4 text-muted-foreground" />
-                          <div>
-                            <Badge className={workloadColors[selectedAgent.workload_status || 'available']}>
-                              {selectedAgent.workload_status || 'available'}
-                            </Badge>
-                          </div>
+                          <Badge className={workloadColors[selectedAgent.workload_status] || 'bg-gray-100'}>
+                            {selectedAgent.workload_status}
+                          </Badge>
                         </div>
                       </div>
-                      {selectedAgent.entity_name && (
-                        <p className="text-xs text-muted-foreground mt-2">
-                          {selectedAgent.ministry_name} / {selectedAgent.entity_name}
-                        </p>
-                      )}
                     </CardContent>
                   </Card>
                 )}
@@ -356,7 +353,7 @@ export default function ReassignPage() {
                   <div key={r} className="flex items-center space-x-2">
                     <RadioGroupItem value={r} id={r} />
                     <Label htmlFor={r} className="cursor-pointer">
-                      {t(`reasons.${r}`) || r.replace(/_/g, ' ')}
+                      {t(`reasons.${r}`)}
                     </Label>
                   </div>
                 ))}
@@ -379,6 +376,7 @@ export default function ReassignPage() {
               onChange={(e) => setNotes(e.target.value)}
               placeholder={t('notesPlaceholder')}
               rows={3}
+              maxLength={NOTES_MAX_LENGTH}
             />
           </CardContent>
         </Card>

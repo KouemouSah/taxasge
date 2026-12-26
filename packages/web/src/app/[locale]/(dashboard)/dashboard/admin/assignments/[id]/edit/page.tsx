@@ -8,10 +8,13 @@
  * @date 2026-01-20
  *
  * FEATURES:
- * - Priority level adjustment (1-10 scale)
- * - Deadline extension
- * - Notes update
+ * - Priority level adjustment (integer 1-10)
+ * - Deadline extension (1-90 days, from the current deadline or from now)
+ * - Notes update (at most 5000 characters)
  * - Navigation to detail view after save
+ *
+ * The backend only changes OPEN assignments (assigned, in_progress,
+ * pending_review): any other status shows a read-only notice.
  */
 
 import { useState, useEffect } from 'react'
@@ -53,7 +56,14 @@ import {
   useUpdateAssignmentPriority,
   useExtendAssignmentDeadline,
   useUpdateAssignmentNotes,
+  isOpenAssignment,
 } from '@/modules/assignments-admin'
+import { getApiErrorMessage } from '@/core/api/errors'
+
+// Backend bounds: ExtendDeadlineRequest.additional_days 1-90, UpdateNotesRequest.notes <= 5000
+const EXTENSION_DAYS = [1, 2, 3, 5, 7, 14, 30, 60, 90]
+const NOTES_MAX_LENGTH = 5000
+const DAY_MS = 24 * 60 * 60 * 1000
 
 // Priority level keys map to i18n + color
 const PRIORITY_COLORS = [
@@ -91,7 +101,6 @@ export default function EditAssignmentPage() {
   // Form state
   const [priorityLevel, setPriorityLevel] = useState<number>(5)
   const [additionalDays, setAdditionalDays] = useState<number>(0)
-  const [deadlineReason, setDeadlineReason] = useState<string>('')
   const [notes, setNotes] = useState<string>('')
   const [hasChanges, setHasChanges] = useState(false)
 
@@ -134,7 +143,7 @@ export default function EditAssignmentPage() {
       promises.push(
         priorityMutation.mutateAsync({
           id: assignmentId,
-          data: { priority_level: priorityLevel },
+          data: { priority_level: Math.round(priorityLevel) },
         })
       )
     }
@@ -144,10 +153,7 @@ export default function EditAssignmentPage() {
       promises.push(
         deadlineMutation.mutateAsync({
           id: assignmentId,
-          data: {
-            additional_days: additionalDays,
-            reason: deadlineReason || undefined,
-          },
+          data: { additional_days: additionalDays },
         })
       )
     }
@@ -163,16 +169,16 @@ export default function EditAssignmentPage() {
     }
 
     if (promises.length === 0) {
-      toast.info(t('noChanges') || 'No changes to save')
+      toast.info(t('noChanges'))
       return
     }
 
     try {
       await Promise.all(promises)
-      toast.success(t('updateSuccess') || 'Assignment updated successfully')
+      toast.success(t('updateSuccess'))
       router.push(`/${locale}/dashboard/admin/assignments/${assignmentId}`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Error updating assignment')
+      toast.error(getApiErrorMessage(err, t('actionFailed')))
     }
   }
 
@@ -207,7 +213,7 @@ export default function EditAssignmentPage() {
   }
 
   // Check if assignment can be edited
-  if (['completed', 'cancelled', 'rejected'].includes(assignment.status)) {
+  if (!isOpenAssignment(assignment.status)) {
     return (
       <div className="space-y-6 max-w-2xl mx-auto">
         <div className="flex items-center gap-4">
@@ -225,8 +231,7 @@ export default function EditAssignmentPage() {
               <span>{t('cannotEdit') || 'This assignment cannot be edited.'}</span>
             </div>
             <p className="text-sm text-muted-foreground mt-2">
-              {t('cannotEditReason') ||
-                `Assignments with status "${assignment.status}" cannot be modified.`}
+              {t('cannotEditReason', { status: t(`statuses.${assignment.status}`) })}
             </p>
             <Link href={`/${locale}/dashboard/admin/assignments/${assignmentId}`}>
               <Button variant="outline" className="mt-4">
@@ -241,10 +246,13 @@ export default function EditAssignmentPage() {
 
   const priorityInfo = getPriorityInfo(priorityLevel, t)
   const currentDeadline = assignment.deadline ? new Date(assignment.deadline) : null
+  // The backend extends from the current deadline, or from now when there is none
   const newDeadline =
-    currentDeadline && additionalDays > 0
-      ? new Date(currentDeadline.getTime() + additionalDays * 24 * 60 * 60 * 1000)
-      : currentDeadline
+    additionalDays > 0
+      ? new Date((currentDeadline?.getTime() ?? Date.now()) + additionalDays * DAY_MS)
+      : null
+  const fmtDay = (date: Date) =>
+    date.toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric' })
 
   return (
     <div className="space-y-6 max-w-2xl mx-auto">
@@ -274,14 +282,14 @@ export default function EditAssignmentPage() {
             <label className="text-sm font-medium text-muted-foreground">{t('item')}</label>
             <p className="font-mono text-sm">{assignment.item_id.slice(0, 8)}...</p>
             <Badge variant="secondary" className="mt-1">
-              {assignment.item_type}
+              {t(`itemTypes.${assignment.item_type}`)}
             </Badge>
           </div>
           <div>
             <label className="text-sm font-medium text-muted-foreground">{t('agent')}</label>
             <p className="font-medium">{assignment.agent_name || '-'}</p>
             <Badge variant="outline" className="mt-1">
-              {assignment.status}
+              {t(`statuses.${assignment.status}`)}
             </Badge>
           </div>
         </CardContent>
@@ -325,8 +333,7 @@ export default function EditAssignmentPage() {
             <div className="flex items-center gap-2 text-sm text-blue-600 bg-blue-50 p-2 rounded">
               <Info className="h-4 w-4" />
               <span>
-                {t('priorityChangePreview') ||
-                  `Priority will change from ${assignment.priority_level ?? 5} to ${priorityLevel}`}
+                {t('priorityChangePreview', { from: assignment.priority_level ?? 5, to: priorityLevel })}
               </span>
             </div>
           )}
@@ -345,74 +352,40 @@ export default function EditAssignmentPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {currentDeadline ? (
-            <>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label className="text-muted-foreground">{t('currentDeadline') || 'Current Deadline'}</Label>
-                  <p className="font-medium">
-                    {currentDeadline.toLocaleDateString(locale, {
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric',
-                    })}
-                  </p>
-                </div>
-                {newDeadline && additionalDays > 0 && (
-                  <div>
-                    <Label className="text-muted-foreground">{t('newDeadline') || 'New Deadline'}</Label>
-                    <p className="font-medium text-blue-600">
-                      {newDeadline.toLocaleDateString(locale, {
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric',
-                      })}
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="additionalDays">{t('extendBy') || 'Extend by (days)'}</Label>
-                <Select
-                  value={String(additionalDays)}
-                  onValueChange={(v) => setAdditionalDays(Number(v))}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder={t('selectDays') || 'Select days'} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="0">{t('noExtension') || 'No extension'}</SelectItem>
-                    <SelectItem value="1">1 {t('day') || 'day'}</SelectItem>
-                    <SelectItem value="2">2 {t('days') || 'days'}</SelectItem>
-                    <SelectItem value="3">3 {t('days') || 'days'}</SelectItem>
-                    <SelectItem value="5">5 {t('days') || 'days'}</SelectItem>
-                    <SelectItem value="7">7 {t('days') || 'days'}</SelectItem>
-                    <SelectItem value="14">14 {t('days') || 'days'}</SelectItem>
-                    <SelectItem value="30">30 {t('days') || 'days'}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {additionalDays > 0 && (
-                <div className="space-y-2">
-                  <Label htmlFor="deadlineReason">{t('extensionReason') || 'Reason for extension'}</Label>
-                  <Textarea
-                    id="deadlineReason"
-                    value={deadlineReason}
-                    onChange={(e) => setDeadlineReason(e.target.value)}
-                    placeholder={t('extensionReasonPlaceholder') || 'Optional: explain why the deadline needs to be extended'}
-                    rows={2}
-                  />
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="text-center py-4 text-muted-foreground">
-              <Calendar className="h-8 w-8 mx-auto mb-2 opacity-50" />
-              <p>{t('noDeadlineSet') || 'No deadline set for this assignment'}</p>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label className="text-muted-foreground">{t('currentDeadline')}</Label>
+              <p className="font-medium">
+                {currentDeadline ? fmtDay(currentDeadline) : t('noDeadlineSet')}
+              </p>
             </div>
-          )}
+            {newDeadline && (
+              <div>
+                <Label className="text-muted-foreground">{t('newDeadline')}</Label>
+                <p className="font-medium text-blue-600">{fmtDay(newDeadline)}</p>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="additionalDays">{t('extendBy')}</Label>
+            <Select
+              value={String(additionalDays)}
+              onValueChange={(v) => setAdditionalDays(Number(v))}
+            >
+              <SelectTrigger id="additionalDays">
+                <SelectValue placeholder={t('selectDays')} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0">{t('noExtension')}</SelectItem>
+                {EXTENSION_DAYS.map((days) => (
+                  <SelectItem key={days} value={String(days)}>
+                    {days} {days === 1 ? t('day') : t('days')}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </CardContent>
       </Card>
 
@@ -421,7 +394,7 @@ export default function EditAssignmentPage() {
         <CardHeader>
           <CardTitle>{t('notes') || 'Notes'}</CardTitle>
           <CardDescription>
-            {t('notesDescription') || 'Add or update notes for this assignment.'}
+            {t('editNotesDescription')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -431,14 +404,12 @@ export default function EditAssignmentPage() {
             onChange={(e) => setNotes(e.target.value)}
             placeholder={t('notesPlaceholder') || 'Enter notes about this assignment...'}
             rows={4}
-            maxLength={5000}
+            maxLength={NOTES_MAX_LENGTH}
           />
           <div className="flex justify-between text-xs text-muted-foreground">
-            <span>{notes.length} / 5000</span>
+            <span>{notes.length} / {NOTES_MAX_LENGTH}</span>
             {notes !== (assignment.notes ?? '') && (
-              <span className="text-blue-600">
-                {t('notesChanged') || 'Notes modified'}
-              </span>
+              <span className="text-blue-600">{t('notesChanged')}</span>
             )}
           </div>
         </CardContent>

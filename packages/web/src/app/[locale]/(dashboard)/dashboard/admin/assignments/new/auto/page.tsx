@@ -1,21 +1,15 @@
 'use client'
 
 /**
- * Auto Assignment Creation Page
- * Allows admin/supervisor to trigger automatic assignment using intelligent algorithm
+ * Auto Assignment Page
+ * Dispatch one service request to the best agent (entity rules first, then
+ * multi-criteria scoring) - the same dispatch as on submission.
  *
- * ARCHITECTURE NOTE:
- * The auto-assignment algorithm considers:
- * - Agent workloads and availability
- * - Specializations matching item type
- * - Performance history (speed, success rate)
- * - Configured assignment rules
- *
- * In production, auto-assign should typically be triggered automatically
- * when items enter the queue, not manually from this page.
+ * The backend derives the entity and the site from the service request: the
+ * only input is the request id. A 409 means no agent is available or the
+ * request is not waiting for an agent (already assigned, escalated, closed).
  *
  * @route /[locale]/dashboard/admin/assignments/new/auto
- * @date 2026-01-23
  */
 
 import { useState } from 'react'
@@ -26,47 +20,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { ArrowLeft, Loader2, Zap, FileText, Info, Building2 } from 'lucide-react'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { AlertCircle, ArrowLeft, Loader2, Zap, FileText, Info } from 'lucide-react'
 import { toast } from 'sonner'
-import { assignmentsApi } from '@/modules/assignments-admin/services/api'
-import type { ItemType } from '@/modules/assignments-admin/types'
-import { useQuery } from '@tanstack/react-query'
-import { fetchClient } from '@/core/api'
+import { useAutoAssignment } from '@/modules/assignments-admin'
+import { getApiErrorInfo, getApiErrorMessage } from '@/core/api/errors'
 
-// Item types that can be assigned - aligned with ItemType
-const ITEM_TYPES: { value: ItemType; label: string }[] = [
-  { value: 'service_request', label: 'Service Request' },
-  { value: 'tax_declaration', label: 'Tax Declaration' },
-  { value: 'service_payment', label: 'Service Payment' },
-  { value: 'other', label: 'Other' },
-]
-
-// Entity types - aligned with backend pattern: ^(ministry|entity)$
-const ENTITY_TYPES = [
-  { value: 'ministry', label: 'Ministry' },
-  { value: 'entity', label: 'Entity' },
-] as const
-
-type EntityType = 'ministry' | 'entity'
-
-interface Ministry {
-  id: number
-  name: string
-  name_es?: string
-}
-
-interface Entity {
-  id: string
-  name: string
-  name_es?: string
-}
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export default function AutoAssignmentPage() {
   const router = useRouter()
@@ -74,63 +34,29 @@ export default function AutoAssignmentPage() {
   const t = useTranslations('admin.assignments')
   const tCommon = useTranslations('common')
 
-  // Form state
-  const [itemId, setItemId] = useState('')
-  const [itemType, setItemType] = useState<ItemType | ''>('')
-  const [entityType, setEntityType] = useState<EntityType>('ministry')
-  const [ministryId, setMinistryId] = useState<number | null>(null)
-  const [entityId, setEntityId] = useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [requestId, setRequestId] = useState('')
+  const [failure, setFailure] = useState<{ title: string; detail: string } | null>(null)
+  const autoAssign = useAutoAssignment()
 
-  // Fetch ministries
-  const { data: ministries = [] } = useQuery({
-    queryKey: ['ministries'],
-    queryFn: async () => {
-      const response = await fetchClient.get<{ items: Ministry[] }>('/ministries/')
-      return response.items || []
-    },
-  })
-
-  // Fetch entities (if entity type selected)
-  const { data: entities = [] } = useQuery({
-    queryKey: ['entities'],
-    queryFn: async () => {
-      const response = await fetchClient.get<{ items: Entity[] }>('/entities/')
-      return response.items || []
-    },
-    enabled: entityType === 'entity',
-  })
+  const trimmedId = requestId.trim()
+  const isValidId = UUID_RE.test(trimmedId)
+  const showInvalid = trimmedId.length > 0 && !isValidId
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-
-    if (!itemId || !itemType) {
-      toast.error(t('fillRequiredFields'))
-      return
-    }
-
-    setIsSubmitting(true)
+    if (!isValidId) return
+    setFailure(null)
     try {
-      // Build entity_id based on selection
-      const selectedEntityId =
-        entityType === 'ministry' && ministryId
-          ? ministryId.toString()
-          : entityType === 'entity' && entityId
-            ? entityId
-            : undefined
-
-      const result = await assignmentsApi.createAuto({
-        item_id: itemId,
-        item_type: itemType,
-        item_data: {}, // Empty object - rules will evaluate based on item_type
-        entity_id: selectedEntityId,
-      })
-      toast.success(t('autoAssignmentSuccess', { agent: result.agent_name || 'agent' }))
-      router.push(`/${locale}/dashboard/admin/assignments`)
+      const created = await autoAssign.mutateAsync({ item_id: trimmedId })
+      toast.success(t('autoAssignmentSuccess', { agent: created.agent_name || t('agent') }))
+      router.push(`/${locale}/dashboard/admin/assignments/${created.id}`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to auto-assign')
-    } finally {
-      setIsSubmitting(false)
+      const { status } = getApiErrorInfo(err)
+      setFailure(
+        status === 409
+          ? { title: t('autoAssignConflictTitle'), detail: t('autoAssignConflictDetail') }
+          : { title: t('autoAssignFailed'), detail: getApiErrorMessage(err, t('actionFailed')) }
+      )
     }
   }
 
@@ -178,123 +104,45 @@ export default function AutoAssignmentPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Item Type */}
             <div className="space-y-2">
-              <Label htmlFor="itemType">{t('itemType') || 'Item Type'} *</Label>
-              <Select
-                value={itemType}
-                onValueChange={(value: string) => setItemType(value as ItemType)}
-              >
-                <SelectTrigger id="itemType">
-                  <SelectValue placeholder={t('selectItemType')} />
-                </SelectTrigger>
-                <SelectContent>
-                  {ITEM_TYPES.map((type) => (
-                    <SelectItem key={type.value} value={type.value}>
-                      {t(`itemTypes.${type.value}`) || type.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Item ID */}
-            <div className="space-y-2">
-              <Label htmlFor="itemId">{t('itemId')} *</Label>
+              <Label htmlFor="requestId">{t('itemId')} *</Label>
               <Input
-                id="itemId"
+                id="requestId"
                 placeholder={t('enterItemId')}
-                value={itemId}
-                onChange={(e) => setItemId(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">{t('itemIdHelp')}</p>
-            </div>
-
-            {/* Entity Type */}
-            <div className="space-y-2">
-              <Label htmlFor="entityType">
-                <Building2 className="inline h-4 w-4 mr-1" />
-                {t('entityType')}
-              </Label>
-              <Select
-                value={entityType}
-                onValueChange={(value: string) => {
-                  setEntityType(value as EntityType)
-                  setMinistryId(null)
-                  setEntityId(null)
+                value={requestId}
+                onChange={(e) => {
+                  setRequestId(e.target.value)
+                  setFailure(null)
                 }}
-              >
-                <SelectTrigger id="entityType">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ENTITY_TYPES.map((type) => (
-                    <SelectItem key={type.value} value={type.value}>
-                      {t(`entityTypes.${type.value}`) || type.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">{t('entityTypeHelp')}</p>
+                aria-invalid={showInvalid}
+                autoComplete="off"
+                className="font-mono"
+              />
+              <p className={`text-xs ${showInvalid ? 'text-destructive' : 'text-muted-foreground'}`}>
+                {showInvalid ? t('invalidUuid') : t('itemIdHelp')}
+              </p>
             </div>
 
-            {/* Ministry/Entity Selection (optional for auto-assign) */}
-            {entityType === 'ministry' ? (
-              <div className="space-y-2">
-                <Label htmlFor="ministry">
-                  {t('entityTypes.ministry')} ({tCommon('optional')})
-                </Label>
-                <Select
-                  value={ministryId?.toString() || ''}
-                  onValueChange={(value: string) =>
-                    setMinistryId(value ? parseInt(value, 10) : null)
-                  }
-                >
-                  <SelectTrigger id="ministry">
-                    <SelectValue placeholder={t('entityIdHelp')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ministries.map((m) => (
-                      <SelectItem key={m.id} value={m.id.toString()}>
-                        {m.name_es || m.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <Label htmlFor="entity">
-                  {t('entityTypes.entity')} ({tCommon('optional')})
-                </Label>
-                <Select
-                  value={entityId || ''}
-                  onValueChange={(value: string) => setEntityId(value || null)}
-                >
-                  <SelectTrigger id="entity">
-                    <SelectValue placeholder={t('entityIdHelp')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {entities.map((e) => (
-                      <SelectItem key={e.id} value={e.id}>
-                        {e.name_es || e.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            {failure && (
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>{failure.title}</AlertTitle>
+                <AlertDescription>{failure.detail}</AlertDescription>
+              </Alert>
             )}
 
-            {/* Actions */}
             <div className="flex justify-between pt-4">
               <Link href={`/${locale}/dashboard/admin/assignments`}>
                 <Button type="button" variant="outline">
                   {tCommon('cancel')}
                 </Button>
               </Link>
-              <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                <Zap className="mr-2 h-4 w-4" />
+              <Button type="submit" disabled={autoAssign.isPending || !isValidId}>
+                {autoAssign.isPending ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Zap className="mr-2 h-4 w-4" />
+                )}
                 {t('runAutoAssignment')}
               </Button>
             </div>
