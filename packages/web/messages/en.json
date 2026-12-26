@@ -9572,10 +9572,7 @@
         },
         "escalationBanner": {
           "title": "Escalated request",
-          "since": "Escalated on {date}",
-          "resolve": "Resolve",
-          "resolved": "Escalation resolved",
-          "resolveError": "Error resolving escalation"
+          "since": "Escalated on {date}"
         },
         "waitingDocuments": "Waiting for citizen to re-upload documents. Actions will be available once documents are resubmitted."
       },

@@ -9572,10 +9572,7 @@
         },
         "escalationBanner": {
           "title": "Demande escaladée",
-          "since": "Escaladée le {date}",
-          "resolve": "Résoudre",
-          "resolved": "Escalade résolue",
-          "resolveError": "Erreur lors de la résolution de l'escalade"
+          "since": "Escaladée le {date}"
         },
         "waitingDocuments": "En attente de documents du citoyen. Les actions seront disponibles lorsque les documents seront renvoyes."
       },
