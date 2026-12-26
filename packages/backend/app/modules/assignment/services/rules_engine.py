@@ -60,8 +60,9 @@ class RulesEngine:
             return None
 
         if not rules:
-            # No rules - use load balancing
-            return self._select_by_load_balance(available_agents)
+            # No rule: the caller's multi-criteria scoring decides
+            # (returning a load-balance pick here made it unreachable).
+            return None
 
         # Evaluate each rule and collect results
         rule_matches: List[RuleMatchResult] = []
@@ -72,11 +73,10 @@ class RulesEngine:
                 logger.debug(f"Rule '{rule.name}' matched with score {result.score}")
 
         if not rule_matches:
-            # No rules matched - use load balancing
-            logger.debug("No rules matched, falling back to load balancing")
-            # Track non-matching rules (times_applied increments)
+            # No rule matched: the caller's multi-criteria scoring decides.
+            logger.debug("No rules matched, deferring to multi-criteria scoring")
             await self._track_rule_stats(db, rules, [], selected=None)
-            return self._select_by_load_balance(available_agents)
+            return None
 
         # Use best matching rule's actions to filter/score agents
         best_match = max(rule_matches, key=lambda r: r.score)
@@ -85,7 +85,7 @@ class RulesEngine:
         selected = self._apply_rule_actions(
             best_match.actions,
             available_agents,
-            item_type,
+            item_data.get("workflow_code") or item_type,
             priority_level
         )
 
@@ -146,16 +146,17 @@ class RulesEngine:
                 score += 10.0
 
         # Evaluate amount condition
+        # Dispatchers send the amount as a number or a decimal string
+        # (obligation routing): compare numerically.
+        amount = self._as_number(item_data.get("amount"))
         if matched and "min_amount" in conditions:
-            amount = item_data.get("amount", 0)
-            if amount < conditions["min_amount"]:
+            if amount < float(conditions["min_amount"]):
                 matched = False
             else:
                 score += 5.0
 
         if matched and "max_amount" in conditions:
-            amount = item_data.get("amount", 0)
-            if amount > conditions["max_amount"]:
+            if amount > float(conditions["max_amount"]):
                 matched = False
             else:
                 score += 5.0
@@ -167,32 +168,6 @@ class RulesEngine:
                 matched = False
             else:
                 score += 3.0
-
-        # ── Treasury-specific conditions ──────────────────────────────────
-
-        # Payment method filter
-        if matched and "payment_methods" in conditions:
-            payment_method = item_data.get("payment_method", "")
-            if payment_method not in conditions["payment_methods"]:
-                matched = False
-            else:
-                score += 8.0
-
-        # Payment type filter
-        if matched and "payment_types" in conditions:
-            payment_type = item_data.get("payment_type", "")
-            if payment_type not in conditions["payment_types"]:
-                matched = False
-            else:
-                score += 6.0
-
-        # Has penalties filter
-        if matched and conditions.get("has_penalties"):
-            penalties = item_data.get("penalties", 0)
-            if not penalties or float(penalties) <= 0:
-                matched = False
-            else:
-                score += 4.0
 
         # Entity location filter
         if matched and "entity_location_id" in conditions:
@@ -214,6 +189,13 @@ class RulesEngine:
             actions=rule.actions if matched else {},
             reason="Conditions matched" if matched else "Conditions not met"
         )
+
+    @staticmethod
+    def _as_number(value: Any) -> float:
+        try:
+            return float(value) if value not in (None, "") else 0.0
+        except (TypeError, ValueError):
+            return 0.0
 
     def _apply_rule_actions(
         self,

@@ -195,10 +195,16 @@ class AutoAssignmentService:
                     return preferred
 
         # Use rules engine first (explicit rules take precedence)
+        # The site condition of a rule needs the file's site even when the
+        # dispatcher passes it only as an argument (obligation routing).
+        rule_data = dict(item_data or {})
+        if entity_location_id and not rule_data.get("entity_location_id"):
+            rule_data["entity_location_id"] = str(entity_location_id)
+        rule_data.setdefault("priority_level", priority_level)
         selected_agent_profile_id = await self.rules_engine.select_best_agent(
             db=db,
             item_type=item_type,
-            item_data=item_data,
+            item_data=rule_data,
             rules=rules,
             available_agents=available_agents,
             priority_level=priority_level

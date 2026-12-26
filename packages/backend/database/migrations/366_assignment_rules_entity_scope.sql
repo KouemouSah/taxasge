@@ -10,6 +10,10 @@
 --    service_requests.entity_code carries); entity_type is copied from
 --    entities.entity_type. Rows written with an entity UUID are normalised.
 --    NULL entity_id = global rule (admin only, enforced by the API).
+-- 3. payment_methods / payment_types / has_penalties are dropped from stored
+--    conditions: no dispatcher ever sent those fields, so a rule using them
+--    could never match (treasury payments go through the claim queue). The
+--    API now refuses keys the engine does not evaluate.
 
 BEGIN;
 
@@ -25,6 +29,10 @@ DO $$ BEGIN
     ALTER TABLE assignment_rules ADD CONSTRAINT valid_actions
         CHECK (jsonb_typeof(actions) = 'object' AND actions <> '{}'::jsonb);
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+UPDATE assignment_rules
+SET conditions = conditions - 'payment_methods' - 'payment_types' - 'has_penalties'
+WHERE conditions ?| ARRAY['payment_methods', 'payment_types', 'has_penalties'];
 
 UPDATE assignment_rules r
 SET entity_id = e.code, entity_type = e.entity_type

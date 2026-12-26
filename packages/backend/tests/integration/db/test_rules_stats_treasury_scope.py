@@ -106,8 +106,8 @@ async def test_create_refuses_foreign_unknown_and_global_rules(scene):
 async def test_a_site_named_in_the_conditions_belongs_to_the_rule_entity(scene):
     await _raises(ErrorCode.RULE_SITE_INVALID, _create(
         scene, "sup_tesoro", entity_id="TESORO", conditions={"entity_location_id": str(scene.ayunt_site)}))
-    await _raises(ErrorCode.RULE_SITE_INVALID, _create(
-        scene, "sup_tesoro", entity_id="TESORO", conditions={"entity_location_id": "not-a-uuid"}))
+    with pytest.raises(ValidationError):  # refused by the request model (422)
+        await _create(scene, "sup_tesoro", entity_id="TESORO", conditions={"entity_location_id": "not-a-uuid"})
     rule = await _create(scene, "sup_tesoro", entity_id="TESORO",
                          conditions={"entity_location_id": str(scene.tesoro_other)})
     assert rule.conditions["entity_location_id"] == str(scene.tesoro_other)

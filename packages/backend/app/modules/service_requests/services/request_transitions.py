@@ -870,6 +870,11 @@ async def close_work(conn: asyncpg.Connection, request_id: UUID, *, by_user_id: 
 
 # ── auto-assignment ──────────────────────────────────────────────────────────
 
+# service_request_priority_enum -> the 1-10 scale of assignments.priority_level
+# and of the rules' min_priority condition.
+PRIORITY_LEVEL = {"LOW": 3, "NORMAL": 5, "HIGH": 7, "URGENT": 9}
+
+
 async def excluded_profiles(conn: asyncpg.Connection, request_id: UUID) -> List[UUID]:
     """Agents who gave the request back (released or escalated it)."""
     rows = await conn.fetch(
@@ -909,7 +914,8 @@ async def auto_assign(conn: asyncpg.Connection, request_id: UUID, *,
     from app.modules.assignment.services.auto_assignment_service import AutoAssignmentService
 
     sr_row = await conn.fetchrow(
-        "SELECT workflow_code, entity_code, entity_location_id, batch_id FROM service_requests WHERE id = $1",
+        "SELECT workflow_code, entity_code, entity_location_id, batch_id, priority::text AS priority,"
+        " total_amount FROM service_requests WHERE id = $1",
         request_id,
     )
     if not sr_row:
@@ -925,8 +931,9 @@ async def auto_assign(conn: asyncpg.Connection, request_id: UUID, *,
             "entity_code": sr_row["entity_code"],
             # a site supervisor's rules match on the site (P8-3b)
             "entity_location_id": str(sr_row["entity_location_id"]) if sr_row["entity_location_id"] else None,
+            "amount": float(sr_row["total_amount"] or 0),
         },
-        priority_level=5,
+        priority_level=PRIORITY_LEVEL.get(sr_row["priority"], PRIORITY_LEVEL["NORMAL"]),
         entity_code=sr_row["entity_code"],
         entity_location_id=sr_row["entity_location_id"],
         complexity_score=complexity_score,
