@@ -395,7 +395,7 @@ async def test_batch_affinity_never_overrides_an_exclusion(world, monkeypatch):
     monkeypatch.undo()
     picked = await _run(world, lambda c: AutoAssignmentService().select_agent(
         c, item_id=second, item_type="service_request",
-        item_data={"workflow_code": "PASAPORTE_NUEVO", "entity_code": ENTITY}, entity_type="entity",
+        item_data={"workflow_code": "PASAPORTE_NUEVO", "entity_code": ENTITY},
         entity_code=ENTITY, exclude_profile_ids=[world.p1], preferred_profile_ids=[world.p1]))
     assert picked != world.p1
 

@@ -6982,79 +6982,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/statistics/team/performance": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Team Performance
-         * @description **Get team performance metrics**
-         *
-         *     Permissions:
-         *     - Requires: dashboard.team_stats
-         *
-         *     Returns:
-         *     - Aggregate statistics for all agents in team
-         *     - Top performers (top 5)
-         *     - Performance trends
-         *     - Auto-assignment rate
-         *
-         *     Query Parameters:
-         *     - period_days: Statistics period (default: 30, max: 365)
-         *
-         *     Migration 048: Uses unified 'agent' role with agent_profiles for filtering
-         */
-        get: operations["get_team_performance_api_v1_statistics_team_performance_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/statistics/team/workload": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Team Workload
-         * @description **Get team workload balance report**
-         *
-         *     Permissions:
-         *     - Requires: agents.view_workload
-         *
-         *     Returns:
-         *     - Total agents
-         *     - Available/busy/overloaded/unavailable counts
-         *     - Total assignments
-         *     - Avg assignments per agent
-         *     - Balance score (0-100)
-         *     - Rebalancing needed flag
-         *
-         *     Balance Score:
-         *     - 100 = Perfect balance (all agents have same workload)
-         *     - 70-99 = Good balance
-         *     - 50-69 = Moderate imbalance
-         *     - <50 = High imbalance (rebalancing recommended)
-         *
-         *     Migration 053/054: Uses agent_profile_id
-         */
-        get: operations["get_team_workload_api_v1_statistics_team_workload_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/statistics/supervisor/{supervisor_profile_id}": {
         parameters: {
             query?: never;
@@ -7081,114 +7008,6 @@ export interface paths {
          *     Migration 054: Uses supervisor_profile_id (agent_profile with is_supervisor=true)
          */
         get: operations["get_supervisor_statistics_api_v1_statistics_supervisor__supervisor_profile_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/statistics/comparison": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Comparison Metrics
-         * @description **Compare metrics between two periods**
-         *
-         *     Permissions:
-         *     - Requires: reports.view
-         *
-         *     Returns:
-         *     - List of metric comparisons
-         *     - Current vs previous period
-         *     - Change percentage
-         *     - Trend direction (up/down/stable)
-         *
-         *     Query Parameters:
-         *     - metric_type: Type of metrics to compare
-         *       - performance: Success rate, quality
-         *       - workload: Assignments, capacity
-         *       - quality: Quality scores, validation rates
-         *       - speed: Processing times, completion rates
-         *     - current_period_days: Current period length (default: 30)
-         *     - previous_period_days: Previous period length (default: 30)
-         */
-        get: operations["get_comparison_metrics_api_v1_statistics_comparison_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/statistics/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Export Statistics
-         * @description **Export statistics in various formats**
-         *
-         *     Permissions:
-         *     - Requires: reports.generate
-         *
-         *     Request Body:
-         *     - format: "pdf", "excel", or "json"
-         *     - period_days: Statistics period (1-365)
-         *     - include_charts: Include visualizations (PDF/Excel only)
-         *     - include_raw_data: Include raw data (all formats)
-         *
-         *     Returns:
-         *     - File download URL or file content
-         *
-         *     Note: This is a placeholder - actual implementation requires
-         *     PDF/Excel generation libraries
-         */
-        post: operations["export_statistics_api_v1_statistics_export_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/statistics/realtime/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Realtime Summary
-         * @description **Get real-time summary for dashboard**
-         *
-         *     Permissions:
-         *     - Requires: dashboard.view
-         *
-         *     Returns:
-         *     - Current active assignments
-         *     - Current pending assignments
-         *     - Agents available vs busy
-         *     - Overdue count
-         *     - Alerts count
-         *
-         *     Note: Optimized for frequent polling (every 30-60 seconds)
-         *     Uses materialized views for performance
-         *
-         *     Migration 048: Uses unified 'agent' role with agent_profiles for filtering
-         */
-        get: operations["get_realtime_summary_api_v1_statistics_realtime_summary_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -26287,26 +26106,26 @@ export interface components {
             description?: string | null;
             /**
              * Entity Type
-             * @description Entity type (e.g., ministry, dgi)
+             * @description Ignored: derived from entities.entity_type of entity_id (P8-3b)
              */
-            entity_type: string;
+            entity_type?: string | null;
             /**
              * Entity Id
-             * @description Entity ID
+             * @description Owning entity CODE (entities.code); null = global rule (admin only)
              */
             entity_id?: string | null;
             /**
              * Conditions
-             * @description JSONB conditions for rule matching
+             * @description JSONB conditions for rule matching (empty = every file of the entity)
              */
             conditions?: {
                 [key: string]: unknown;
             };
             /**
              * Actions
-             * @description JSONB actions to execute
+             * @description JSONB actions to execute (at least one)
              */
-            actions?: {
+            actions: {
                 [key: string]: unknown;
             };
             /**
@@ -26330,9 +26149,15 @@ export interface components {
             name?: string | null;
             /** Description */
             description?: string | null;
-            /** Entity Type */
+            /**
+             * Entity Type
+             * @description Ignored: derived from entity_id
+             */
             entity_type?: string | null;
-            /** Entity Id */
+            /**
+             * Entity Id
+             * @description Owning entity CODE
+             */
             entity_id?: string | null;
             /** Conditions */
             conditions?: {
@@ -26566,11 +26391,9 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * Entity Type
-             * @default ministry
+             * Entity Id
+             * @description Entity UUID: agents and rules of that entity
              */
-            entity_type: string;
-            /** Entity Id */
             entity_id?: string | null;
         };
         /**
@@ -30393,22 +30216,6 @@ export interface components {
         CompanyVerifyRequest: {
             /** Is Verified */
             is_verified: boolean;
-        };
-        /**
-         * ComparisonMetrics
-         * @description Comparison between periods or entities
-         */
-        ComparisonMetrics: {
-            /** Metric Name */
-            metric_name: string;
-            /** Current Value */
-            current_value: number;
-            /** Previous Value */
-            previous_value: number;
-            /** Change Percentage */
-            change_percentage: number;
-            /** Trend */
-            trend: string;
         };
         /**
          * CompleteAssignmentRequest
@@ -34478,29 +34285,6 @@ export interface components {
             exports: components["schemas"]["ExportResponse"][];
             /** Total */
             total: number;
-        };
-        /**
-         * ExportRequest
-         * @description Request to export statistics
-         */
-        ExportRequest: {
-            /** Format */
-            format: string;
-            /**
-             * Period Days
-             * @default 30
-             */
-            period_days: number;
-            /**
-             * Include Charts
-             * @default true
-             */
-            include_charts: boolean;
-            /**
-             * Include Raw Data
-             * @default false
-             */
-            include_raw_data: boolean;
         };
         /**
          * ExportResponse
@@ -45887,44 +45671,6 @@ export interface components {
             current_month_processed: number;
             /** Sla Respect Percentage */
             sla_respect_percentage?: number | null;
-        };
-        /**
-         * TeamPerformanceResponse
-         * @description Team performance metrics
-         */
-        TeamPerformanceResponse: {
-            /** Entity Type */
-            entity_type: string;
-            /** Entity Id */
-            entity_id: string | null;
-            /** Period Days */
-            period_days: number;
-            /** Total Assignments */
-            total_assignments: number;
-            /** Completed Assignments */
-            completed_assignments: number;
-            /** Pending Assignments */
-            pending_assignments: number;
-            /** In Progress Assignments */
-            in_progress_assignments: number;
-            /** Avg Completion Time Hours */
-            avg_completion_time_hours: number;
-            /** Avg Quality Score */
-            avg_quality_score: number;
-            /** Success Rate */
-            success_rate: number;
-            /** Deadline Compliance Rate */
-            deadline_compliance_rate: number;
-            /** Auto Assignment Rate */
-            auto_assignment_rate: number;
-            /** Top Performers */
-            top_performers: {
-                [key: string]: unknown;
-            }[];
-            /** Performance Trends */
-            performance_trends: {
-                [key: string]: unknown;
-            };
         };
         /**
          * TeamWorkloadWidgetResponse
@@ -59850,58 +59596,6 @@ export interface operations {
             };
         };
     };
-    get_team_performance_api_v1_statistics_team_performance_get: {
-        parameters: {
-            query?: {
-                /** @description Statistics period in days */
-                period_days?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TeamPerformanceResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_team_workload_api_v1_statistics_team_workload_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-        };
-    };
     get_supervisor_statistics_api_v1_statistics_supervisor__supervisor_profile_id__get: {
         parameters: {
             query?: {
@@ -59932,92 +59626,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_comparison_metrics_api_v1_statistics_comparison_get: {
-        parameters: {
-            query: {
-                metric_type: string;
-                current_period_days?: number;
-                previous_period_days?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ComparisonMetrics"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    export_statistics_api_v1_statistics_export_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ExportRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_realtime_summary_api_v1_statistics_realtime_summary_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
                 };
             };
         };

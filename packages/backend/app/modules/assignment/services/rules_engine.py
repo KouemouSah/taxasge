@@ -17,29 +17,21 @@ from uuid import UUID
 from fastapi import Depends
 from loguru import logger
 
-from app.config import get_settings
 from app.modules.assignment.models.assignment_rule import AssignmentRule, RuleMatchResult
 from app.modules.assignment.models.agent_workload import AgentWorkload
 from app.modules.assignment.repositories.rules_repository import (
     RulesRepository,
     get_rules_repository,
 )
-from app.modules.assignment.repositories.workload_repository import (
-    WorkloadRepository,
-    get_workload_repository,
-)
 
 
 class RulesEngine:
     """Engine for evaluating assignment rules and selecting agents"""
 
-    def __init__(
-        self,
-        rules_repository: Optional[RulesRepository] = None,
-        workload_repository: Optional[WorkloadRepository] = None
-    ):
+    def __init__(self, rules_repository: Optional[RulesRepository] = None):
+        # Rules are loaded by the caller, scoped to the file's entity
+        # (RulesRepository.get_active_rules); the engine only records stats.
         self.rules_repository = rules_repository or RulesRepository()
-        self.workload_repository = workload_repository or WorkloadRepository()
         logger.info("RulesEngine initialized")
 
     async def select_best_agent(
@@ -102,49 +94,6 @@ class RulesEngine:
 
         return selected
 
-    async def select_agent(
-        self,
-        db,
-        item_type: str,
-        priority_level: int
-    ) -> Optional[UUID]:
-        """Simple agent selection (backward compatible)
-
-        Args:
-            db: Database connection
-            item_type: Type of item
-            priority_level: Priority 1-10
-
-        Returns:
-            agent_profile_id or None
-        """
-        settings = get_settings()
-
-        # Get active rules
-        rules = await self.rules_repository.get_active_rules(db)
-
-        if not rules:
-            # Fallback to load balancing
-            return await self._select_by_load_balance_from_db(db)
-
-        # Get available agents
-        available_agents = await self.workload_repository.get_available_agents(
-            db, max_workload_pct=settings.QUEUE_MAX_WORKLOAD_PCT
-        )
-
-        if not available_agents:
-            return None
-
-        # Apply rules in priority order (higher first)
-        for rule in sorted(rules, key=lambda r: r.priority, reverse=True):
-            agent_profile_id = self._apply_rule_simple(rule, available_agents, item_type)
-            if agent_profile_id:
-                logger.info(f"Rule '{rule.name}' selected agent {agent_profile_id}")
-                return agent_profile_id
-
-        # Fallback to load balancing
-        return self._select_by_load_balance(available_agents)
-
     async def _track_rule_stats(
         self,
         db,
@@ -185,10 +134,13 @@ class RulesEngine:
         matched = True
         score = 0.0
 
-        # Evaluate type condition
+        # Evaluate type condition: the web form lists workflow codes; a
+        # service request is stored with item_type 'service_request' and
+        # carries its workflow in item_data (P8-3b).
         if "item_types" in conditions:
             allowed_types = conditions["item_types"]
-            if item_type not in allowed_types:
+            subject = item_data.get("workflow_code") or item_type
+            if subject not in allowed_types:
                 matched = False
             else:
                 score += 10.0
@@ -244,8 +196,8 @@ class RulesEngine:
 
         # Entity location filter
         if matched and "entity_location_id" in conditions:
-            item_location = item_data.get("entity_location_id", "")
-            if item_location != conditions["entity_location_id"]:
+            item_location = item_data.get("entity_location_id")
+            if item_location is None or str(item_location) != str(conditions["entity_location_id"]):
                 matched = False
             else:
                 score += 3.0
@@ -329,37 +281,6 @@ class RulesEngine:
         else:  # load_balance (default)
             return self._select_by_load_balance(filtered_agents)
 
-    def _apply_rule_simple(
-        self,
-        rule: AssignmentRule,
-        available_agents: List[AgentWorkload],
-        item_type: str
-    ) -> Optional[UUID]:
-        """Simple rule application without item data
-
-        Args:
-            rule: AssignmentRule to apply
-            available_agents: List of available agents
-            item_type: Type of item
-
-        Returns:
-            agent_profile_id or None if rule doesn't apply
-        """
-        conditions = rule.conditions or {}
-
-        # Check if rule applies to this item type
-        if "item_types" in conditions:
-            if item_type not in conditions["item_types"]:
-                return None
-
-        # Apply actions
-        return self._apply_rule_actions(
-            rule.actions or {},
-            available_agents,
-            item_type,
-            5  # default priority
-        )
-
     def _select_by_load_balance(
         self,
         available_agents: List[AgentWorkload]
@@ -379,25 +300,8 @@ class RulesEngine:
         best_agent = min(available_agents, key=lambda w: w.capacity_percentage)
         return best_agent.agent_profile_id
 
-    async def _select_by_load_balance_from_db(self, db) -> Optional[UUID]:
-        """Select agent with lowest workload (fetch from DB)
-
-        Args:
-            db: Database connection
-
-        Returns:
-            agent_profile_id or None
-        """
-        settings = get_settings()
-        available_agents = await self.workload_repository.get_available_agents(
-            db, max_workload_pct=settings.QUEUE_MAX_WORKLOAD_PCT
-        )
-        return self._select_by_load_balance(available_agents)
-
-
 def get_rules_engine(
     rules_repo: RulesRepository = Depends(get_rules_repository),
-    workload_repo: WorkloadRepository = Depends(get_workload_repository)
 ) -> RulesEngine:
     """Dependency injection for RulesEngine"""
-    return RulesEngine(rules_repo, workload_repo)
+    return RulesEngine(rules_repo)

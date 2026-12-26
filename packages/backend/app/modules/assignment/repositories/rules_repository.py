@@ -10,7 +10,6 @@ Based on DATABASE_SCHEMA_REFERENCE.md (2026-01-18):
 from typing import Optional, List
 from uuid import UUID
 import json
-from loguru import logger
 
 from app.modules.assignment.models.assignment_rule import (
     AssignmentRule,
@@ -41,7 +40,11 @@ class RulesRepository:
         if not row:
             return None
         data = dict(row)
-        # JSONB fields are already parsed by asyncpg
+        # asyncpg returns jsonb as text (no JSON codec is registered on the
+        # pool): decode, or the response model refuses every rule (P8-3b)
+        for key in ("conditions", "actions"):
+            if isinstance(data.get(key), str):
+                data[key] = json.loads(data[key])
         return data
 
     async def create(
@@ -90,86 +93,18 @@ class RulesRepository:
         processed = self._process_row(row)
         return AssignmentRule(**processed) if processed else None
 
-    async def get_active_rules(
-        self,
-        db,
-        entity_type: Optional[str] = None,
-        entity_id: Optional[str] = None
-    ) -> List[AssignmentRule]:
-        """Get all active assignment rules
-
-        Args:
-            db: Database connection
-            entity_type: Filter by entity type (optional)
-            entity_id: Filter by entity ID (optional)
-        """
-        conditions = ["status = 'active'"]
-        values = []
-        param_count = 1
-
-        if entity_type:
-            conditions.append(f"entity_type = ${param_count}")
-            values.append(entity_type)
-            param_count += 1
-
-        if entity_id:
-            conditions.append(f"entity_id = ${param_count}")
-            values.append(entity_id)
-            param_count += 1
-
-        where_clause = " AND ".join(conditions)
-
+    async def get_active_rules(self, db, entity_code: Optional[str] = None) -> List[AssignmentRule]:
+        """Active rules that apply to a file of ``entity_code``: that entity's
+        own rules and the global ones (entity_id NULL). Without an entity, the
+        global rules only — never the rules of every entity (P8-3b)."""
         query = f"""
             SELECT {RULE_COLUMNS}
             FROM assignment_rules
-            WHERE {where_clause}
+            WHERE status = 'active'
+              AND (entity_id IS NULL OR entity_id = $1::text)
             ORDER BY priority DESC
         """
-        rows = await db.fetch(query, *values)
-        return [AssignmentRule(**self._process_row(row)) for row in rows]
-
-    async def list_all(
-        self,
-        db,
-        entity_type: Optional[str] = None,
-        status: Optional[RuleStatus] = None,
-        limit: int = 50,
-        offset: int = 0
-    ) -> List[AssignmentRule]:
-        """List all assignment rules with filters
-
-        Args:
-            db: Database connection
-            entity_type: Filter by entity type (optional)
-            status: Filter by status (optional)
-            limit: Max results
-            offset: Pagination offset
-        """
-        conditions = []
-        values = []
-        param_count = 1
-
-        if entity_type:
-            conditions.append(f"entity_type = ${param_count}")
-            values.append(entity_type)
-            param_count += 1
-
-        if status:
-            conditions.append(f"status = ${param_count}")
-            values.append(status.value)
-            param_count += 1
-
-        where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-
-        values.extend([limit, offset])
-        query = f"""
-            SELECT {RULE_COLUMNS}
-            FROM assignment_rules
-            {where_clause}
-            ORDER BY priority DESC, created_at DESC
-            LIMIT ${param_count} OFFSET ${param_count + 1}
-        """
-        rows = await db.fetch(query, *values)
+        rows = await db.fetch(query, entity_code)
         return [AssignmentRule(**self._process_row(row)) for row in rows]
 
     async def update(
@@ -244,7 +179,7 @@ class RulesRepository:
         query = f"""
             UPDATE assignment_rules
             SET {', '.join(updates)}
-            WHERE id = ${param_count}
+            WHERE id = ${param_count} AND status <> 'archived'
             RETURNING {RULE_COLUMNS}
         """
         row = await db.fetchrow(query, *values)
@@ -284,57 +219,40 @@ class RulesRepository:
         """
         await db.execute(query, rule_id, matched, successful)
 
+    @staticmethod
+    def _where(entity_codes: Optional[List[str]], status: Optional[RuleStatus], values: list) -> str:
+        """Filters shared by get_all/count. ``entity_codes`` None = every rule
+        (admin); otherwise the rules of those entities plus the global ones."""
+        conditions = []
+        if entity_codes is not None:
+            values.append(list(entity_codes))
+            conditions.append(f"(entity_id IS NULL OR entity_id = ANY(${len(values)}::text[]))")
+        if status:
+            values.append(status.value if hasattr(status, "value") else str(status))
+            conditions.append(f"status = ${len(values)}")
+        return f"WHERE {' AND '.join(conditions)}" if conditions else ""
+
     async def get_all(
         self,
         db=None,
-        entity_type: Optional[str] = None,
-        entity_id: Optional[str] = None,
+        entity_codes: Optional[List[str]] = None,
         status: Optional[RuleStatus] = None,
         order_by_priority: bool = True,
         limit: int = 100,
         offset: int = 0
     ) -> List[AssignmentRule]:
-        """Get all assignment rules with filters (used by supervisor_routes)
-
-        Args:
-            db: Database connection (falls back to self._db)
-            entity_type: Filter by entity type (optional)
-            entity_id: Filter by entity ID (optional)
-            status: Filter by status (optional)
-            order_by_priority: Sort by priority DESC (default True)
-            limit: Max results
-            offset: Pagination offset
-        """
+        """Rules visible to a scope (see _where), paginated."""
         conn = db or self._db
-        conditions = []
-        values = []
-        param_count = 1
-
-        if entity_type:
-            conditions.append(f"entity_type = ${param_count}")
-            values.append(entity_type)
-            param_count += 1
-
-        if entity_id:
-            conditions.append(f"entity_id = ${param_count}")
-            values.append(str(entity_id))
-            param_count += 1
-
-        if status:
-            conditions.append(f"status = ${param_count}")
-            values.append(status.value if hasattr(status, 'value') else str(status))
-            param_count += 1
-
-        where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        values: list = []
+        where_clause = self._where(entity_codes, status, values)
         order = "ORDER BY priority DESC, created_at DESC" if order_by_priority else "ORDER BY created_at DESC"
-
         values.extend([limit, offset])
         query = f"""
             SELECT {RULE_COLUMNS}
             FROM assignment_rules
             {where_clause}
             {order}
-            LIMIT ${param_count} OFFSET ${param_count + 1}
+            LIMIT ${len(values) - 1} OFFSET ${len(values)}
         """
         rows = await conn.fetch(query, *values)
         return [AssignmentRule(**self._process_row(row)) for row in rows]
@@ -342,77 +260,38 @@ class RulesRepository:
     async def count(
         self,
         db=None,
-        entity_type: Optional[str] = None,
-        entity_id: Optional[str] = None,
+        entity_codes: Optional[List[str]] = None,
         status: Optional[RuleStatus] = None,
     ) -> int:
-        """Count assignment rules with same filters as get_all()"""
+        """Count with the same filters as get_all()."""
         conn = db or self._db
-        conditions = []
-        values = []
-        param_count = 1
-
-        if entity_type:
-            conditions.append(f"entity_type = ${param_count}")
-            values.append(entity_type)
-            param_count += 1
-
-        if entity_id:
-            conditions.append(f"entity_id = ${param_count}")
-            values.append(str(entity_id))
-            param_count += 1
-
-        if status:
-            conditions.append(f"status = ${param_count}")
-            values.append(status.value if hasattr(status, 'value') else str(status))
-            param_count += 1
-
-        where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-
-        query = f"SELECT COUNT(*) FROM assignment_rules {where_clause}"
-        return await conn.fetchval(query, *values)
+        values: list = []
+        where_clause = self._where(entity_codes, status, values)
+        return await conn.fetchval(f"SELECT COUNT(*) FROM assignment_rules {where_clause}", *values)
 
     async def activate(self, db=None, rule_id: UUID = None) -> Optional[AssignmentRule]:
-        """Activate a rule (draft/inactive → active)"""
+        """draft/inactive -> active; None when the rule is in another status."""
         conn = db or self._db
-        # Accept positional: activate(db, rule_id) or activate(rule_id)
-        if rule_id is None and db is not None and isinstance(db, UUID):
-            rule_id = db
-            conn = self._db
-        query = f"""
+        row = await conn.fetchrow(f"""
             UPDATE assignment_rules
-            SET status = 'active',
-                updated_at = NOW()
-            WHERE id = $1
+            SET status = 'active', updated_at = NOW()
+            WHERE id = $1 AND status IN ('draft', 'inactive')
             RETURNING {RULE_COLUMNS}
-        """
-        row = await conn.fetchrow(query, rule_id)
+        """, rule_id)
         processed = self._process_row(row)
         return AssignmentRule(**processed) if processed else None
 
     async def deactivate(self, db=None, rule_id: UUID = None) -> Optional[AssignmentRule]:
-        """Deactivate a rule (active → inactive)"""
+        """active -> inactive; None when the rule is not active."""
         conn = db or self._db
-        # Accept positional: deactivate(db, rule_id) or deactivate(rule_id)
-        if rule_id is None and db is not None and isinstance(db, UUID):
-            rule_id = db
-            conn = self._db
-        query = f"""
+        row = await conn.fetchrow(f"""
             UPDATE assignment_rules
-            SET status = 'inactive',
-                updated_at = NOW()
-            WHERE id = $1
+            SET status = 'inactive', updated_at = NOW()
+            WHERE id = $1 AND status = 'active'
             RETURNING {RULE_COLUMNS}
-        """
-        row = await conn.fetchrow(query, rule_id)
+        """, rule_id)
         processed = self._process_row(row)
         return AssignmentRule(**processed) if processed else None
-
-    async def delete(self, db, rule_id: UUID) -> bool:
-        """Delete an assignment rule (hard delete)"""
-        query = "DELETE FROM assignment_rules WHERE id = $1"
-        result = await db.execute(query, rule_id)
-        return result == "DELETE 1"
 
     async def archive(self, db, rule_id: UUID, updated_by: UUID) -> Optional[AssignmentRule]:
         """Archive a rule (soft delete via status)
@@ -436,7 +315,7 @@ class RulesRepository:
 
     async def get_effectiveness_report(
         self,
-        entity_type: Optional[str] = None,
+        entity_codes: Optional[List[str]] = None,
         min_times_applied: int = 10,
         db=None,
     ) -> List[dict]:
@@ -446,19 +325,17 @@ class RulesRepository:
         success_rate, effectiveness_score (success_rate*100), application_rate
         ((times_applied/times_matched)*100), last_applied_at.
 
-        Filters:
-        - status = 'active' (skip archived/inactive)
-        - times_applied >= min_times_applied
-        - entity_type if provided
+        Filters: status = 'active', times_applied >= min_times_applied, and
+        for a non-admin the rules of ``entity_codes`` plus the global ones.
 
         Used by GET /api/v1/supervisor/rules/effectiveness/report.
         """
         conn = db or self._db
         params: list = [min_times_applied]
         entity_filter = ""
-        if entity_type:
-            entity_filter = f"AND entity_type = ${len(params) + 1}"
-            params.append(entity_type)
+        if entity_codes is not None:
+            params.append(list(entity_codes))
+            entity_filter = f"AND (entity_id IS NULL OR entity_id = ANY(${len(params)}::text[]))"
 
         query = f"""
             SELECT
@@ -483,7 +360,6 @@ class RulesRepository:
         """
         rows = await conn.fetch(query, *params)
         return [dict(row) for row in rows]
-
 
 def get_rules_repository(db=None) -> RulesRepository:
     """Dependency injection for RulesRepository"""

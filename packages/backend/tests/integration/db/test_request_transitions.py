@@ -239,7 +239,7 @@ async def test_select_agent_honours_exclusions(world):
         return await _run(world, lambda c: AutoAssignmentService().select_agent(
             c, item_id=world.sr, item_type="service_request",
             item_data={"workflow_code": WORKFLOW, "entity_code": ENTITY},
-            entity_type="entity", entity_code=ENTITY, exclude_profile_ids=exclude))
+            entity_code=ENTITY, exclude_profile_ids=exclude))
 
     first = await pick([])
     assert first in (world.p1, world.p2), "both fixture agents are available CNEDOGE agents"

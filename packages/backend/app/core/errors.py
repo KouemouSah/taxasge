@@ -73,6 +73,12 @@ class ErrorCode(str, Enum):
     SUPERVISOR_REQUIRED = "ERR_SUPERVISOR_REQUIRED"
     OWN_ESCALATION = "ERR_OWN_ESCALATION"
     TARGET_AGENT_OUT_OF_SCOPE = "ERR_TARGET_AGENT_OUT_OF_SCOPE"
+    RULE_NOT_FOUND = "ERR_RULE_NOT_FOUND"
+    RULE_ENTITY_UNKNOWN = "ERR_RULE_ENTITY_UNKNOWN"
+    RULE_ENTITY_FORBIDDEN = "ERR_RULE_ENTITY_FORBIDDEN"
+    RULE_SITE_INVALID = "ERR_RULE_SITE_INVALID"
+    RULE_SITE_ONLY = "ERR_RULE_SITE_ONLY"
+    RULE_STATUS_CONFLICT = "ERR_RULE_STATUS_CONFLICT"
     ADMIN_REQUIRED = "ERR_ADMIN_REQUIRED"
     PERMISSION_DENIED = "ERR_PERMISSION_DENIED"
     PDF_FAILED = "ERR_PDF_FAILED"
@@ -309,6 +315,36 @@ ERROR_CATALOG: dict[ErrorCode, _T] = {
         "fr": "L'agent choisi ne peut pas traiter les demandes de cette entité",
         "en": "The chosen agent cannot handle requests of this entity",
     },
+    ErrorCode.RULE_NOT_FOUND: {
+        "es": "Regla de asignación no encontrada",
+        "fr": "Règle d'assignation introuvable",
+        "en": "Assignment rule not found",
+    },
+    ErrorCode.RULE_ENTITY_UNKNOWN: {
+        "es": "Entidad desconocida para esta regla",
+        "fr": "Entité inconnue pour cette règle",
+        "en": "Unknown entity for this rule",
+    },
+    ErrorCode.RULE_ENTITY_FORBIDDEN: {
+        "es": "Solo puede gestionar las reglas de las entidades que supervisa",
+        "fr": "Vous ne pouvez gérer que les règles des entités que vous supervisez",
+        "en": "You can only manage the rules of the entities you supervise",
+    },
+    ErrorCode.RULE_SITE_INVALID: {
+        "es": "La sede indicada no pertenece a la entidad de la regla",
+        "fr": "Le site indiqué n'appartient pas à l'entité de la règle",
+        "en": "The site does not belong to the rule's entity",
+    },
+    ErrorCode.RULE_SITE_ONLY: {
+        "es": "Como supervisor de sede, solo gestiona las reglas de su sede",
+        "fr": "Superviseur de site : vous ne gérez que les règles de votre site",
+        "en": "As a site supervisor you only manage the rules of your site",
+    },
+    ErrorCode.RULE_STATUS_CONFLICT: {
+        "es": "La regla no puede pasar a este estado",
+        "fr": "La règle ne peut pas passer à ce statut",
+        "en": "The rule cannot move to this status",
+    },
     ErrorCode.ADMIN_REQUIRED: {
         "es": "Acceso de administrador requerido",
         "fr": "Accès administrateur requis",
@@ -490,6 +526,12 @@ _CODE_TO_STATUS: dict[ErrorCode, int] = {
     ErrorCode.SUPERVISOR_REQUIRED: 403,
     ErrorCode.OWN_ESCALATION: 403,
     ErrorCode.TARGET_AGENT_OUT_OF_SCOPE: 409,
+    ErrorCode.RULE_NOT_FOUND: 404,
+    ErrorCode.RULE_ENTITY_UNKNOWN: 422,
+    ErrorCode.RULE_ENTITY_FORBIDDEN: 403,
+    ErrorCode.RULE_SITE_INVALID: 422,
+    ErrorCode.RULE_SITE_ONLY: 403,
+    ErrorCode.RULE_STATUS_CONFLICT: 409,
     ErrorCode.ADMIN_REQUIRED: 403,
     ErrorCode.PERMISSION_DENIED: 403,
     ErrorCode.PDF_FAILED: 500,
