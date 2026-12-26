@@ -66,6 +66,12 @@ _SCOPE_QUERY = """
 """
 
 
+# Filter values that match no row: a caller held to an entity / a site who
+# has none sees nothing (fail closed) instead of falling back to "no filter".
+NO_SITE = "00000000-0000-0000-0000-000000000000"  # no entity_locations row has this id
+NO_ENTITY = "#none"  # entity codes are [A-Z0-9_]
+
+
 def _exact(code: Optional[str]) -> Optional[str]:
     """Codes are compared EXACTLY as stored in `entities` (no case folding,
     no trimming): the value checked here is the value the route then queries

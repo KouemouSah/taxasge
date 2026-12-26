@@ -123,7 +123,6 @@ export default function AutoAssignmentPage() {
         item_id: itemId,
         item_type: itemType,
         item_data: {}, // Empty object - rules will evaluate based on item_type
-        entity_type: entityType,
         entity_id: selectedEntityId,
       })
       toast.success(t('autoAssignmentSuccess', { agent: result.agent_name || 'agent' }))

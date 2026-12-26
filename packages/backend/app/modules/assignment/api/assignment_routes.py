@@ -197,8 +197,7 @@ class AutoAssignmentRequest(BaseModel):
     item_id: UUID = Field(..., description="UUID of the item (tax_declaration, service_request, etc.)")
     item_type: str = Field(..., description="Type: declaration type or workflow code")
     item_data: dict = Field(..., description="Item data for rule evaluation")
-    entity_type: str = Field(default="ministry", pattern="^(ministry|entity)$")
-    entity_id: Optional[str] = None
+    entity_id: Optional[str] = Field(None, description="Entity UUID: agents and rules of that entity")
 
 
 class StartProcessingRequest(BaseModel):
@@ -266,7 +265,7 @@ async def get_auto_assignment_service_dep(
     assignment_repo = get_assignment_repository(db)
     workload_repo = get_workload_repository(db)
     rules_repo = get_rules_repository(db)
-    rules_engine = get_rules_engine()
+    rules_engine = get_rules_engine(rules_repo)
     return get_auto_assignment_service(
         assignment_repo,
         workload_repo,
@@ -693,7 +692,6 @@ async def create_auto_assignment(
             item_id=request.item_id,
             item_type=request.item_type,
             item_data=request.item_data,
-            entity_type=request.entity_type,
             entity_id=request.entity_id
         )
 

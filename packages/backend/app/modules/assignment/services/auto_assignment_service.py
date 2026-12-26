@@ -65,7 +65,6 @@ class AutoAssignmentService:
         item_id: UUID,
         item_type: str,
         item_data: Dict[str, Any],
-        entity_type: str = "ministry",
         entity_id: Optional[str] = None,
         priority_level: int = 5,
         workflow_code: Optional[str] = None,
@@ -80,7 +79,6 @@ class AutoAssignmentService:
             item_id: UUID of the item (tax_declaration, service_request, etc.)
             item_type: Type of item (declaration type or workflow code)
             item_data: Item data for rule evaluation
-            entity_type: Entity type for filtering agents
             entity_id: Entity ID (UUID) for filtering agents by entity
             priority_level: Priority 1-10 (default 5)
             workflow_code: Workflow code to determine entity (fallback if no entity_code)
@@ -101,7 +99,6 @@ class AutoAssignmentService:
             item_id=item_id,
             item_type=item_type,
             item_data=item_data,
-            entity_type=entity_type,
             entity_id=entity_id,
             priority_level=priority_level,
             workflow_code=workflow_code,
@@ -132,7 +129,6 @@ class AutoAssignmentService:
         item_id: UUID,
         item_type: str,
         item_data: Dict[str, Any],
-        entity_type: str = "ministry",
         entity_id: Optional[str] = None,
         priority_level: int = 5,
         workflow_code: Optional[str] = None,
@@ -151,11 +147,6 @@ class AutoAssignmentService:
         available list after every filter (entity, site, capacity, exclusion)
         wins without scoring, e.g. the agent already handling the same batch.
         """
-        # Get active rules for this entity
-        rules = await self.rules_repository.get_active_rules(
-            db, entity_type=entity_type, entity_id=entity_id
-        )
-
         # Convert entity_id string to UUID if needed
         entity_uuid = None
         if entity_id:
@@ -169,6 +160,12 @@ class AutoAssignmentService:
             entity_uuid = await self.workload_repository._get_entity_id_by_code(db, entity_code)
             if entity_uuid:
                 logger.info(f"Resolved entity_code '{entity_code}' to entity_id '{entity_uuid}'")
+
+        # Rules of the file's entity plus the global ones — never every
+        # entity's rules (P8-3b). Without an entity: global rules only.
+        if not entity_code and entity_uuid:
+            entity_code = await db.fetchval("SELECT code FROM entities WHERE id = $1", entity_uuid)
+        rules = await self.rules_repository.get_active_rules(db, entity_code=entity_code)
 
         # Fallback to workflow_code if no entity resolved yet
         effective_workflow = workflow_code or item_type
@@ -198,10 +195,16 @@ class AutoAssignmentService:
                     return preferred
 
         # Use rules engine first (explicit rules take precedence)
+        # The site condition of a rule needs the file's site even when the
+        # dispatcher passes it only as an argument (obligation routing).
+        rule_data = dict(item_data or {})
+        if entity_location_id and not rule_data.get("entity_location_id"):
+            rule_data["entity_location_id"] = str(entity_location_id)
+        rule_data.setdefault("priority_level", priority_level)
         selected_agent_profile_id = await self.rules_engine.select_best_agent(
             db=db,
             item_type=item_type,
-            item_data=item_data,
+            item_data=rule_data,
             rules=rules,
             available_agents=available_agents,
             priority_level=priority_level

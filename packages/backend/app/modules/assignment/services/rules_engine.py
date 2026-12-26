@@ -17,29 +17,21 @@ from uuid import UUID
 from fastapi import Depends
 from loguru import logger
 
-from app.config import get_settings
 from app.modules.assignment.models.assignment_rule import AssignmentRule, RuleMatchResult
 from app.modules.assignment.models.agent_workload import AgentWorkload
 from app.modules.assignment.repositories.rules_repository import (
     RulesRepository,
     get_rules_repository,
 )
-from app.modules.assignment.repositories.workload_repository import (
-    WorkloadRepository,
-    get_workload_repository,
-)
 
 
 class RulesEngine:
     """Engine for evaluating assignment rules and selecting agents"""
 
-    def __init__(
-        self,
-        rules_repository: Optional[RulesRepository] = None,
-        workload_repository: Optional[WorkloadRepository] = None
-    ):
+    def __init__(self, rules_repository: Optional[RulesRepository] = None):
+        # Rules are loaded by the caller, scoped to the file's entity
+        # (RulesRepository.get_active_rules); the engine only records stats.
         self.rules_repository = rules_repository or RulesRepository()
-        self.workload_repository = workload_repository or WorkloadRepository()
         logger.info("RulesEngine initialized")
 
     async def select_best_agent(
@@ -68,8 +60,9 @@ class RulesEngine:
             return None
 
         if not rules:
-            # No rules - use load balancing
-            return self._select_by_load_balance(available_agents)
+            # No rule: the caller's multi-criteria scoring decides
+            # (returning a load-balance pick here made it unreachable).
+            return None
 
         # Evaluate each rule and collect results
         rule_matches: List[RuleMatchResult] = []
@@ -80,11 +73,10 @@ class RulesEngine:
                 logger.debug(f"Rule '{rule.name}' matched with score {result.score}")
 
         if not rule_matches:
-            # No rules matched - use load balancing
-            logger.debug("No rules matched, falling back to load balancing")
-            # Track non-matching rules (times_applied increments)
+            # No rule matched: the caller's multi-criteria scoring decides.
+            logger.debug("No rules matched, deferring to multi-criteria scoring")
             await self._track_rule_stats(db, rules, [], selected=None)
-            return self._select_by_load_balance(available_agents)
+            return None
 
         # Use best matching rule's actions to filter/score agents
         best_match = max(rule_matches, key=lambda r: r.score)
@@ -93,7 +85,7 @@ class RulesEngine:
         selected = self._apply_rule_actions(
             best_match.actions,
             available_agents,
-            item_type,
+            item_data.get("workflow_code") or item_type,
             priority_level
         )
 
@@ -101,49 +93,6 @@ class RulesEngine:
         await self._track_rule_stats(db, rules, rule_matches, selected)
 
         return selected
-
-    async def select_agent(
-        self,
-        db,
-        item_type: str,
-        priority_level: int
-    ) -> Optional[UUID]:
-        """Simple agent selection (backward compatible)
-
-        Args:
-            db: Database connection
-            item_type: Type of item
-            priority_level: Priority 1-10
-
-        Returns:
-            agent_profile_id or None
-        """
-        settings = get_settings()
-
-        # Get active rules
-        rules = await self.rules_repository.get_active_rules(db)
-
-        if not rules:
-            # Fallback to load balancing
-            return await self._select_by_load_balance_from_db(db)
-
-        # Get available agents
-        available_agents = await self.workload_repository.get_available_agents(
-            db, max_workload_pct=settings.QUEUE_MAX_WORKLOAD_PCT
-        )
-
-        if not available_agents:
-            return None
-
-        # Apply rules in priority order (higher first)
-        for rule in sorted(rules, key=lambda r: r.priority, reverse=True):
-            agent_profile_id = self._apply_rule_simple(rule, available_agents, item_type)
-            if agent_profile_id:
-                logger.info(f"Rule '{rule.name}' selected agent {agent_profile_id}")
-                return agent_profile_id
-
-        # Fallback to load balancing
-        return self._select_by_load_balance(available_agents)
 
     async def _track_rule_stats(
         self,
@@ -185,25 +134,29 @@ class RulesEngine:
         matched = True
         score = 0.0
 
-        # Evaluate type condition
+        # Evaluate type condition: the web form lists workflow codes; a
+        # service request is stored with item_type 'service_request' and
+        # carries its workflow in item_data (P8-3b).
         if "item_types" in conditions:
             allowed_types = conditions["item_types"]
-            if item_type not in allowed_types:
+            subject = item_data.get("workflow_code") or item_type
+            if subject not in allowed_types:
                 matched = False
             else:
                 score += 10.0
 
         # Evaluate amount condition
+        # Dispatchers send the amount as a number or a decimal string
+        # (obligation routing): compare numerically.
+        amount = self._as_number(item_data.get("amount"))
         if matched and "min_amount" in conditions:
-            amount = item_data.get("amount", 0)
-            if amount < conditions["min_amount"]:
+            if amount < float(conditions["min_amount"]):
                 matched = False
             else:
                 score += 5.0
 
         if matched and "max_amount" in conditions:
-            amount = item_data.get("amount", 0)
-            if amount > conditions["max_amount"]:
+            if amount > float(conditions["max_amount"]):
                 matched = False
             else:
                 score += 5.0
@@ -216,36 +169,10 @@ class RulesEngine:
             else:
                 score += 3.0
 
-        # ── Treasury-specific conditions ──────────────────────────────────
-
-        # Payment method filter
-        if matched and "payment_methods" in conditions:
-            payment_method = item_data.get("payment_method", "")
-            if payment_method not in conditions["payment_methods"]:
-                matched = False
-            else:
-                score += 8.0
-
-        # Payment type filter
-        if matched and "payment_types" in conditions:
-            payment_type = item_data.get("payment_type", "")
-            if payment_type not in conditions["payment_types"]:
-                matched = False
-            else:
-                score += 6.0
-
-        # Has penalties filter
-        if matched and conditions.get("has_penalties"):
-            penalties = item_data.get("penalties", 0)
-            if not penalties or float(penalties) <= 0:
-                matched = False
-            else:
-                score += 4.0
-
         # Entity location filter
         if matched and "entity_location_id" in conditions:
-            item_location = item_data.get("entity_location_id", "")
-            if item_location != conditions["entity_location_id"]:
+            item_location = item_data.get("entity_location_id")
+            if item_location is None or str(item_location) != str(conditions["entity_location_id"]):
                 matched = False
             else:
                 score += 3.0
@@ -262,6 +189,13 @@ class RulesEngine:
             actions=rule.actions if matched else {},
             reason="Conditions matched" if matched else "Conditions not met"
         )
+
+    @staticmethod
+    def _as_number(value: Any) -> float:
+        try:
+            return float(value) if value not in (None, "") else 0.0
+        except (TypeError, ValueError):
+            return 0.0
 
     def _apply_rule_actions(
         self,
@@ -329,37 +263,6 @@ class RulesEngine:
         else:  # load_balance (default)
             return self._select_by_load_balance(filtered_agents)
 
-    def _apply_rule_simple(
-        self,
-        rule: AssignmentRule,
-        available_agents: List[AgentWorkload],
-        item_type: str
-    ) -> Optional[UUID]:
-        """Simple rule application without item data
-
-        Args:
-            rule: AssignmentRule to apply
-            available_agents: List of available agents
-            item_type: Type of item
-
-        Returns:
-            agent_profile_id or None if rule doesn't apply
-        """
-        conditions = rule.conditions or {}
-
-        # Check if rule applies to this item type
-        if "item_types" in conditions:
-            if item_type not in conditions["item_types"]:
-                return None
-
-        # Apply actions
-        return self._apply_rule_actions(
-            rule.actions or {},
-            available_agents,
-            item_type,
-            5  # default priority
-        )
-
     def _select_by_load_balance(
         self,
         available_agents: List[AgentWorkload]
@@ -379,25 +282,8 @@ class RulesEngine:
         best_agent = min(available_agents, key=lambda w: w.capacity_percentage)
         return best_agent.agent_profile_id
 
-    async def _select_by_load_balance_from_db(self, db) -> Optional[UUID]:
-        """Select agent with lowest workload (fetch from DB)
-
-        Args:
-            db: Database connection
-
-        Returns:
-            agent_profile_id or None
-        """
-        settings = get_settings()
-        available_agents = await self.workload_repository.get_available_agents(
-            db, max_workload_pct=settings.QUEUE_MAX_WORKLOAD_PCT
-        )
-        return self._select_by_load_balance(available_agents)
-
-
 def get_rules_engine(
     rules_repo: RulesRepository = Depends(get_rules_repository),
-    workload_repo: WorkloadRepository = Depends(get_workload_repository)
 ) -> RulesEngine:
     """Dependency injection for RulesEngine"""
-    return RulesEngine(rules_repo, workload_repo)
+    return RulesEngine(rules_repo)

@@ -10,6 +10,7 @@ RESTful endpoints for administrators to manage:
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Path, Body, BackgroundTasks, Request
 from app.core.pdf_safety import safe_link_callback
 from app.core.errors import TranslatedException, ErrorCode
+from app.core.agent_scope import NO_ENTITY, NO_SITE
 from typing import List, Mapping, Optional, Dict, Any
 from enum import Enum
 import asyncpg
@@ -3033,14 +3034,39 @@ class TreasuryAgentContext:
         """
         if self.has_global_scope or self.has_entity_global_scope:
             return explicit_location_id or None
-        if self.entity_location_id:
-            return self.entity_location_id
-        return explicit_location_id or None
+        # Held to a site: without one, NO_SITE (matches nothing). Before
+        # (P8-3b) the explicit param or None = every site was returned.
+        return self.entity_location_id or NO_SITE
+
+    @property
+    def entity_filter(self) -> Optional[str]:
+        """entity_code filter of treasury lists: None = every entity
+        (treasury.view_all), else the caller's entity, NO_ENTITY (matches
+        nothing) when they have none. Before (P8-3b) a caller without entity
+        or profile got no filter, i.e. every entity."""
+        if self.has_global_scope:
+            return None
+        return self.entity_code or NO_ENTITY
 
 
 async def _get_treasury_context(db: asyncpg.Connection, user_id) -> TreasuryAgentContext:
-    """Resolve treasury agent context in 1 SQL query (profile + entity + permission)."""
+    """Resolve treasury agent context in 1 SQL query (profile + entity + permission).
+
+    treasury.view_all is read from the user, profile or not, with the rules of
+    UserPermissionRepository.has_permission: a granted, unexpired override, or
+    a role of the chain (parents included) unless an override revokes it.
+    Before (P8-3b) it came through the agent profile — a user without profile
+    never had it — and revoked or expired overrides still counted.
+    """
     row = await db.fetchrow("""
+        WITH RECURSIVE role_chain AS (
+            SELECT r.id, r.parent_role_id
+            FROM users u JOIN roles r ON r.id = u.role_id
+            WHERE u.id = $1::uuid
+            UNION ALL
+            SELECT parent.id, parent.parent_role_id
+            FROM roles parent JOIN role_chain child ON child.parent_role_id = parent.id
+        )
         SELECT
             ap.id::text AS profile_id,
             ap.entity_id::text AS entity_id,
@@ -3048,43 +3074,45 @@ async def _get_treasury_context(db: asyncpg.Connection, user_id) -> TreasuryAgen
             ap.entity_location_id::text,
             COALESCE(ap.is_supervisor, false) AS is_supervisor,
             COALESCE(el.is_main_office, false) AS is_main_office,
-            EXISTS(
-                SELECT 1 FROM user_permissions up
-                JOIN permissions p ON p.id = up.permission_id
-                WHERE up.user_id = ap.user_id AND p.name = 'treasury.view_all'
-                UNION
-                SELECT 1 FROM roles r
-                JOIN role_permissions rp ON rp.role_id = r.id
-                JOIN permissions p ON p.id = rp.permission_id
-                JOIN users u2 ON u2.role_id = r.id
-                WHERE u2.id = ap.user_id AND p.name = 'treasury.view_all'
+            (
+                EXISTS (
+                    SELECT 1 FROM user_permissions up
+                    JOIN permissions p ON p.id = up.permission_id
+                    WHERE up.user_id = u.id AND p.name = 'treasury.view_all'
+                      AND up.granted = TRUE
+                      AND (up.expires_at IS NULL OR up.expires_at >= NOW())
+                )
+                OR (
+                    EXISTS (
+                        SELECT 1 FROM role_permissions rp
+                        JOIN permissions p ON p.id = rp.permission_id
+                        WHERE rp.role_id IN (SELECT id FROM role_chain)
+                          AND p.name = 'treasury.view_all' AND rp.granted = TRUE
+                    )
+                    AND NOT EXISTS (
+                        SELECT 1 FROM user_permissions up
+                        JOIN permissions p ON p.id = up.permission_id
+                        WHERE up.user_id = u.id AND p.name = 'treasury.view_all'
+                          AND up.granted = FALSE
+                    )
+                )
             ) AS has_treasury_view_all
-        FROM agent_profiles ap
+        FROM users u
+        LEFT JOIN agent_profiles ap ON ap.user_id = u.id AND ap.is_active = true
         LEFT JOIN entities e ON e.id = ap.entity_id
         LEFT JOIN entity_locations el ON el.id = ap.entity_location_id
-        WHERE ap.user_id = $1::uuid AND ap.is_active = true
+        WHERE u.id = $1::uuid
         LIMIT 1
     """, user_id)
 
-    if row:
-        return TreasuryAgentContext(
-            profile_id=row['profile_id'],
-            entity_id=row['entity_id'],
-            entity_code=row['entity_code'],
-            entity_location_id=row['entity_location_id'],
-            is_supervisor=row['is_supervisor'],
-            is_main_office=row['is_main_office'],
-            has_treasury_view_all=row['has_treasury_view_all'],
-            user_id=str(user_id),
-        )
     return TreasuryAgentContext(
-        profile_id=None,
-        entity_id=None,
-        entity_code=None,
-        entity_location_id=None,
-        is_supervisor=False,
-        is_main_office=False,
-        has_treasury_view_all=False,
+        profile_id=row['profile_id'] if row else None,
+        entity_id=row['entity_id'] if row else None,
+        entity_code=row['entity_code'] if row else None,
+        entity_location_id=row['entity_location_id'] if row else None,
+        is_supervisor=bool(row and row['is_supervisor']),
+        is_main_office=bool(row and row['is_main_office']),
+        has_treasury_view_all=bool(row and row['has_treasury_view_all']),
         user_id=str(user_id),
     )
 
@@ -3601,11 +3629,11 @@ async def get_pending_payments(
             # via assigned_ap.entity_id (current assignee). This prevents
             # visibility loss when a payment gets cross-entity reassigned and
             # keeps the filter based on the economic owner of the payment.
-            if not tctx.has_global_scope and tctx.entity_code:
+            if tctx.entity_filter is not None:
                 where_clauses.append(f"sp.entity_code = ${param_idx}")
-                params.append(tctx.entity_code)
+                params.append(tctx.entity_filter)
                 param_idx += 1
-                logger.info(f"[Treasury] Entity-scoped supervisor: entity_code={tctx.entity_code}")
+                logger.info(f"[Treasury] Entity-scoped supervisor: entity_code={tctx.entity_filter}")
 
             # Supervisor can filter by specific agent or see all
             if agent_profile_id:
@@ -5913,10 +5941,7 @@ async def get_treasury_audit(
     # see-all). Endpoint historically TESORO-dedicated but now reusable for
     # any payment-validating entity (AYUNTAMIENTO, CAMARA, etc.) without
     # hardcoded values. None = no filter (admin global scope).
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
 
     # Build dynamic WHERE clause
     where_clauses = []
@@ -6250,9 +6275,9 @@ async def get_treasury_dashboard_stats(
         filter_params: list = []
         needs_join_ap = False
 
-        if not tctx.has_global_scope and tctx.entity_code:
+        if tctx.entity_filter is not None:
             filter_clauses.append(f"sp.entity_code = ${len(filter_params) + 1}")
-            filter_params.append(tctx.entity_code)
+            filter_params.append(tctx.entity_filter)
 
         if location_filter_id:
             filter_clauses.append(f"assigned_ap.entity_location_id = ${len(filter_params) + 1}::uuid")
@@ -6402,8 +6427,8 @@ async def get_sla_stats(
     # Mirrors the pattern used by /treasury/stats/dashboard.
     loc_params: list = []
     entity_clause = ""
-    if not tctx.has_global_scope and tctx.entity_code:
-        loc_params.append(tctx.entity_code)
+    if tctx.entity_filter is not None:
+        loc_params.append(tctx.entity_filter)
         entity_clause = f"AND sp.entity_code = ${len(loc_params)}"
 
     loc_filter = ""
@@ -6879,10 +6904,7 @@ async def get_agent_performance(
 
     # Bug 1 fix dynamic (2026-05-06): scope by tctx.entity_code (own entity
     # for non-global supervisors, None for treasury.view_all admins).
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
 
     # Build dynamic filters for agent site + entity scoping. Numbering of $N
     # is local to this query: $1=start_date, $2=end_date, then each filter
@@ -7334,10 +7356,7 @@ async def get_workload_dashboard(
     # see-all). Endpoint historically TESORO-dedicated but now reusable for
     # any payment-validating entity (AYUNTAMIENTO, CAMARA, etc.) without
     # hardcoded values. None = no filter (admin global scope).
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
 
     cache = get_cache()
     loc_key = effective_location_id or "all"
@@ -7920,10 +7939,7 @@ async def list_anomalies(
     # Bug 1 fix dynamic (2026-05-06): scope by tctx.entity_code (own entity
     # for non-global supervisors, None for treasury.view_all admins meaning
     # see-all). Reusable for any payment-validating entity.
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
 
     # Build dynamic WHERE clause. Anomalies on service_payments must
     # reference a payment of the supervisor's entity; non-payment anomalies
@@ -8541,10 +8557,7 @@ async def run_anomaly_detection(
     # then, detection runs globally regardless of caller — anomaly LIST and
     # detail endpoints already enforce read-side scope. TODO P7.D.2.
     tctx = await _get_treasury_context(db, current_user.id)
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
 
     try:
         results = await treasury_anomaly_service.run_detection(
@@ -8691,10 +8704,7 @@ async def list_treasury_exports(
     # P7 security (2026-05-06): scope by entity via requested_by JOIN. Without
     # this, supervisors of any entity could enumerate all entities' exports.
     tctx = await _get_treasury_context(db, current_user.id)
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
 
     conditions = []
     params = []
@@ -8909,7 +8919,12 @@ async def generate_treasury_export(
     # scoped. Without this, a TESORO supervisor could pass filters.entity_code
     # = 'AYUNTAMIENTO' in the body and exfiltrate AYUNT data via export.
     tctx = await _get_treasury_context(db, current_user.id)
-    if not tctx.has_global_scope and tctx.entity_code:
+    if tctx.entity_filter == NO_ENTITY:
+        # no entity and no treasury.view_all: nothing to export (P8-3b; before,
+        # no filter was forced and every entity was exported)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Not authorized: entity scope required")
+    if tctx.entity_filter is not None:
         if request.filters is None:
             request.filters = ExportFilters(entity_code=tctx.entity_code)
         else:
@@ -9333,10 +9348,7 @@ async def get_analytics_statistics(
     # Bug 1 fix dynamic (2026-05-06): entity scope is taken from tctx.entity_code
     # when the user is not a global-scope admin. None = see everything (admin).
     tctx = await _get_treasury_context(db, current_user.id)
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
     return await treasury_analytics_service.get_statistics(
         db=db,
         period=period,
@@ -9377,10 +9389,7 @@ async def get_analytics_correlations(
 ):
     """Get correlation analysis for treasury data."""
     tctx = await _get_treasury_context(db, current_user.id)
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
     return await treasury_analytics_service.get_correlations(
         db=db,
         period=period,
@@ -9421,10 +9430,7 @@ async def get_analytics_trends(
 ):
     """Get trend analysis for treasury data."""
     tctx = await _get_treasury_context(db, current_user.id)
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
     return await treasury_analytics_service.get_trends(
         db=db,
         period=period,
@@ -9464,10 +9470,7 @@ async def get_analytics_anomalies(
 ):
     """Get statistical anomalies in treasury data."""
     tctx = await _get_treasury_context(db, current_user.id)
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
     return await treasury_analytics_service.get_anomalies(
         db=db,
         period=period,
@@ -9511,10 +9514,7 @@ async def get_analytics_predictions(
 ):
     """Get revenue predictions."""
     tctx = await _get_treasury_context(db, current_user.id)
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
     return await treasury_analytics_service.get_predictions(
         db=db,
         period=period,
@@ -9567,10 +9567,7 @@ async def get_analytics_report(
 ):
     """Get complete analytics report."""
     tctx = await _get_treasury_context(db, current_user.id)
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
     return await treasury_analytics_service.generate_report(
         db=db,
         period=period,
@@ -9631,10 +9628,7 @@ async def explore_analytics(
 
     # Bug 1 fix dynamic (2026-05-06): scope by tctx.entity_code (None = global admin)
     tctx = await _get_treasury_context(db, current_user.id)
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
     # Get data
     df = await treasury_analytics_service.get_kpi_data(
         db=db,
@@ -9967,10 +9961,7 @@ async def get_reconciliation_suggestions(
     # P7 security (2026-05-06): scope candidate payments by entity. Without
     # this, a TESORO supervisor could see suggestions matching AYUNT payments.
     tctx = await _get_treasury_context(db, current_user.id)
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
 
     suggestions = await get_matching_suggestions(
         db, limit=limit, entity_code=target_entity_code
@@ -9998,10 +9989,7 @@ async def auto_match_reconciliation(
     # this, auto-match could reconcile a TESORO bank tx against an AYUNT
     # payment.
     tctx = await _get_treasury_context(db, current_user.id)
-    target_entity_code = (
-        None if tctx.has_global_scope or not tctx.entity_code
-        else tctx.entity_code
-    )
+    target_entity_code = tctx.entity_filter
 
     result = await auto_match(
         db, str(user_id), threshold=threshold, entity_code=target_entity_code

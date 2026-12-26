@@ -45,7 +45,7 @@ from app.modules.assignment.repositories.rules_repository import (
     RulesRepository,
     get_rules_repository
 )
-from app.core.agent_scope import AgentScope, resolve_agent_scope, resolve_agent_scope_by_user_id
+from app.core.agent_scope import NO_SITE, AgentScope, resolve_agent_scope, resolve_agent_scope_by_user_id
 from app.core.database import get_db_connection
 from app.core.cache import get_cache
 
@@ -129,7 +129,7 @@ async def get_agent_context(user_id: str, db) -> Dict[str, Any]:
 
 
 _CITY_SCOPED_ENTITIES = frozenset({"AYUNTAMIENTO", "CAMARA_COMERCIO"})
-_NO_SITE = "00000000-0000-0000-0000-000000000000"  # matches no entity_locations row
+_NO_SITE = NO_SITE  # matches no entity_locations row
 
 
 def _get_effective_location_id(agent_ctx: Dict[str, Any], explicit_location_id: Optional[str] = None) -> Optional[str]:
@@ -1047,6 +1047,84 @@ async def get_workload_balance(
 # ENDPOINTS - ASSIGNMENT RULES MANAGEMENT
 # ============================================================================
 
+# Rules scope (P8-3b). A rule belongs to one entity (entity_id = entities.code)
+# or is global (entity_id NULL, admin only). Readable within the supervision
+# scope (plus the global rules, which apply to it); writable by a supervisor of
+# that entity — a site supervisor only for rules pinned to their site, since an
+# entity rule steers the dispatch of every site. Out of scope answers 404 so
+# rule ids cannot be probed. Before: no check on get/update/activate/archive,
+# and create compared the client's entity_type to the agent type (403 turned
+# into a 500 by a blanket except).
+
+_GLOBAL_RULE_TYPE = "global"
+
+
+def _rule_site(conditions: Optional[Dict[str, Any]]) -> Optional[str]:
+    site = (conditions or {}).get("entity_location_id")
+    return None if site in (None, "") else str(site)
+
+
+def _rule_entity_codes(sup: Supervision) -> Optional[List[str]]:
+    """Entities whose rules the caller sees (global rules come on top); None = all."""
+    return None if sup.is_admin else sorted(sup.scope.entity_codes)
+
+
+async def _rule_owner(db, sup: Supervision, entity_code: Optional[str]):
+    """(entity_id, entity_type) stored for a rule of ``entity_code``: an
+    entity of the caller's scope, its type read from entities (never client
+    input). No entity = global rule, admin only."""
+    if not entity_code:
+        if not sup.is_admin:
+            raise TranslatedException(ErrorCode.RULE_ENTITY_FORBIDDEN)
+        return None, _GLOBAL_RULE_TYPE
+    row = await db.fetchrow("SELECT code, entity_type FROM entities WHERE code = $1", entity_code)
+    if not row:
+        raise TranslatedException(ErrorCode.RULE_ENTITY_UNKNOWN)
+    if not sup.scope.allows_entity(row["code"]):
+        raise TranslatedException(ErrorCode.RULE_ENTITY_FORBIDDEN)
+    return row["code"], row["entity_type"]
+
+
+async def _rule_conditions(db, sup: Supervision, entity_code: Optional[str],
+                           conditions: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Conditions as stored: a site supervisor's rule is pinned to their site;
+    a site named in the conditions must be a site of the rule's entity."""
+    conditions = dict(conditions or {})
+    site = _rule_site(conditions)
+    if sup.location_id:
+        if site is None:
+            site = conditions["entity_location_id"] = sup.location_id
+        elif site != sup.location_id:
+            raise TranslatedException(ErrorCode.RULE_SITE_ONLY)
+    if site is not None:
+        try:
+            site = str(UUID(site))
+        except ValueError:
+            raise TranslatedException(ErrorCode.RULE_SITE_INVALID)
+        exists = await db.fetchval(
+            "SELECT EXISTS (SELECT 1 FROM entity_locations WHERE id = $1::uuid"
+            " AND ($2::text IS NULL OR entity_code = $2::text))",
+            site, entity_code,
+        )
+        if not exists:
+            raise TranslatedException(ErrorCode.RULE_SITE_INVALID)
+        conditions["entity_location_id"] = site
+    return conditions
+
+
+async def _require_rule(db, sup: Supervision, rule_id: UUID, *, write: bool = False) -> AssignmentRule:
+    rule = await get_rules_repository(db).get_by_id(db, rule_id)
+    if not rule or not (sup.is_admin or rule.entity_id is None or sup.scope.allows_entity(rule.entity_id)):
+        raise TranslatedException(ErrorCode.RULE_NOT_FOUND)
+    if write:
+        sup.require_supervisor()
+        if rule.entity_id is None and not sup.is_admin:
+            raise TranslatedException(ErrorCode.RULE_ENTITY_FORBIDDEN)
+        if sup.location_id and _rule_site(rule.conditions) != sup.location_id:
+            raise TranslatedException(ErrorCode.RULE_SITE_ONLY)
+    return rule
+
+
 @router.post("/rules", response_model=AssignmentRule, status_code=status.HTTP_201_CREATED)
 async def create_rule(
     rule_data: AssignmentRuleCreate,
@@ -1055,63 +1133,27 @@ async def create_rule(
     _: None = Depends(permission_required("rules.create"))
 ):
     """
-    **Create a new assignment rule (Supervisor only)**
+    **Create an assignment rule**
 
-    Permissions:
-    - Requires appropriate RBAC permission (see @require_permission decorator)
+    - entity_id: CODE of an entity the caller supervises (entities.code);
+      null = global rule, admin only. entity_type is derived from the entity.
+    - conditions: item_types (workflow codes), min/max_amount, min_priority,
+      entity_location_id (a site of the entity); empty = every file of the entity.
+      A site supervisor's rule is pinned to their site.
+    - actions: selection_strategy, specializations, max_workload_pct (at least one).
 
-    Request Body:
-    - name: Rule name (required)
-    - description: Rule description
-    - priority: Priority 1-100 (lower = higher priority)
-    - entity_type: 'ministry' or 'entity'
-    - entity_id: Ministry ID or Entity ID (optional for global rules)
-    - conditions: List of conditions (AND logic)
-    - actions: List of actions to apply
-
-    Conditions:
-    - document_type, document_subtype, sector_id, category_id, amount_range, etc.
-    - Operators: equals, not_equals, greater_than, less_than, in_list, etc.
-
-    Actions:
-    - require_specialization, require_experience_level, require_department
-    - assign_to_specific_agent, set_priority_level, set_deadline, etc.
-
-    Created rules start in 'draft' status - must be activated
+    The rule applies to the files of its entity only (and a global rule to all).
     """
-    rules_repo = get_rules_repository(db)
-
-    try:
-        # Validate entity context (Migration 048: uses agent_profiles)
-        # Admin can create rules for any entity_type
-        if current_user.role == "admin":
-            agent_ctx = {"entity_type": None, "ministry_id": None, "entity_id": None, "is_supervisor": True}
-        else:
-            agent_ctx = await get_agent_context(current_user.id, db)
-
-        entity_type = agent_ctx.get("entity_type")
-        # Non-admin agents can only create rules for their own entity_type
-        if entity_type and rule_data.entity_type != entity_type:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Can only create rules for {entity_type}"
-            )
-
-        rule = await rules_repo.create(db, rule_data, created_by=UUID(current_user.id))
-
-        logger.info(
-            f"Assignment rule created by {current_user.email} - "
-            f"Rule {rule.id} ({rule.name})"
-        )
-
-        return rule
-
-    except Exception as e:
-        logger.error(f"Error creating rule: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to create rule"
-        )
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
+    entity_id, entity_type = await _rule_owner(db, sup, rule_data.entity_id)
+    conditions = await _rule_conditions(db, sup, entity_id, rule_data.conditions)
+    data = rule_data.model_copy(
+        update={"entity_id": entity_id, "entity_type": entity_type, "conditions": conditions}
+    )
+    rule = await get_rules_repository(db).create(db, data, created_by=UUID(current_user.id))
+    logger.info(f"Assignment rule {rule.id} created for {entity_id or 'all entities'} by {current_user.id}")
+    return rule
 
 
 @router.get("/rules", response_model=PaginatedRulesResponse)
@@ -1124,61 +1166,20 @@ async def list_rules(
     _: None = Depends(permission_required("rules.view"))
 ):
     """
-    **List assignment rules (paginated)**
+    **List assignment rules (paginated, priority DESC)**
 
-    Permissions:
-    - Requires appropriate RBAC permission (see @require_permission decorator)
-
-    Returns:
-    - Paginated rules for supervisor's entity
-    - Sorted by priority (DESC)
-
-    Query Parameters:
-    - status: Filter by status (active, inactive, draft, archived)
-    - page: Page number (default: 1)
-    - page_size: Items per page (default: 50, max: 100)
-
-    Migration 048: Uses unified 'agent' role with agent_profiles for filtering
+    The rules of the entities the caller supervises plus the global rules
+    (every rule for an admin; only the global ones without an agent profile).
     """
-    if current_user.role == "admin":
-        agent_ctx = {"entity_type": None, "ministry_id": None, "entity_id": None, "is_supervisor": True}
-    else:
-        agent_ctx = await get_agent_context(current_user.id, db)
-
-    entity_type = agent_ctx.get("entity_type")
-    entity_id = agent_ctx.get("ministry_id") or agent_ctx.get("entity_id")
+    sup = await resolve_supervision(db, current_user)
+    entity_codes = _rule_entity_codes(sup)
     rules_repo = get_rules_repository(db)
-
-    try:
-        offset = (page - 1) * page_size
-
-        rules = await rules_repo.get_all(
-            db=db,
-            entity_type=entity_type,
-            entity_id=str(entity_id) if entity_id else None,
-            status=status_filter,
-            order_by_priority=True,
-            limit=page_size,
-            offset=offset
-        )
-
-        total = await rules_repo.count(
-            db=db,
-            entity_type=entity_type,
-            entity_id=str(entity_id) if entity_id else None,
-            status=status_filter
-        )
-
-        logger.info(f"Rules list loaded for supervisor {current_user.email} (page={page}, total={total})")
-
-        return PaginatedRulesResponse(items=rules, total=total, page=page, page_size=page_size)
-
-    except Exception as e:
-        logger.error(f"Error listing rules: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to list rules"
-        )
+    rules = await rules_repo.get_all(
+        db=db, entity_codes=entity_codes, status=status_filter,
+        order_by_priority=True, limit=page_size, offset=(page - 1) * page_size,
+    )
+    total = await rules_repo.count(db=db, entity_codes=entity_codes, status=status_filter)
+    return PaginatedRulesResponse(items=rules, total=total, page=page, page_size=page_size)
 
 
 @router.get("/rules/{rule_id}", response_model=AssignmentRule)
@@ -1188,28 +1189,9 @@ async def get_rule(
     db = Depends(get_db_connection),
     _: None = Depends(permission_required("rules.view"))
 ):
-    """**Get assignment rule by ID**"""
-    rules_repo = get_rules_repository(db)
-
-    try:
-        rule = await rules_repo.get_by_id(db, rule_id)
-
-        if not rule:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Rule {rule_id} not found"
-            )
-
-        return rule
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error getting rule: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to get rule"
-        )
+    """**Get an assignment rule** (404 outside the caller's scope)"""
+    sup = await resolve_supervision(db, current_user)
+    return await _require_rule(db, sup, rule_id)
 
 
 @router.put("/rules/{rule_id}", response_model=AssignmentRule)
@@ -1220,35 +1202,24 @@ async def update_rule(
     db = Depends(get_db_connection),
     _: None = Depends(permission_required("rules.edit"))
 ):
-    """**Update assignment rule**"""
-    rules_repo = get_rules_repository(db)
-
-    try:
-        updated = await rules_repo.update(
-            db,
-            rule_id,
-            update_data,
-            updated_by=UUID(current_user.id)
-        )
-
-        if not updated:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Rule {rule_id} not found"
-            )
-
-        logger.info(f"Rule {rule_id} updated by {current_user.email}")
-
-        return updated
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error updating rule: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to update rule"
-        )
+    """**Update an assignment rule** — same entity/site rules as creation; an
+    archived rule is frozen and archiving goes through DELETE (409)."""
+    sup = await resolve_supervision(db, current_user)
+    rule = await _require_rule(db, sup, rule_id, write=True)
+    if rule.status == RuleStatus.ARCHIVED or update_data.status == RuleStatus.ARCHIVED:
+        raise TranslatedException(ErrorCode.RULE_STATUS_CONFLICT)
+    entity_id, entity_type = await _rule_owner(db, sup, update_data.entity_id or rule.entity_id)
+    conditions = await _rule_conditions(
+        db, sup, entity_id, update_data.conditions if update_data.conditions is not None else rule.conditions
+    )
+    data = update_data.model_copy(
+        update={"entity_id": entity_id, "entity_type": entity_type, "conditions": conditions}
+    )
+    updated = await get_rules_repository(db).update(db, rule_id, data, updated_by=UUID(current_user.id))
+    if not updated:  # archived in between
+        raise TranslatedException(ErrorCode.RULE_STATUS_CONFLICT)
+    logger.info(f"Rule {rule_id} updated by {current_user.id}")
+    return updated
 
 
 @router.post("/rules/{rule_id}/activate", response_model=AssignmentRule)
@@ -1258,30 +1229,14 @@ async def activate_rule(
     db = Depends(get_db_connection),
     _: None = Depends(permission_required("rules.activate"))
 ):
-    """**Activate a rule (draft/inactive → active)**"""
-    rules_repo = get_rules_repository(db)
-
-    try:
-        activated = await rules_repo.activate(db, rule_id)
-
-        if not activated:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Rule {rule_id} not found"
-            )
-
-        logger.info(f"Rule {rule_id} activated by {current_user.email}")
-
-        return activated
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error activating rule: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to activate rule"
-        )
+    """**Activate a rule (draft/inactive → active)**; 409 from another status."""
+    sup = await resolve_supervision(db, current_user)
+    await _require_rule(db, sup, rule_id, write=True)
+    activated = await get_rules_repository(db).activate(db, rule_id)
+    if not activated:
+        raise TranslatedException(ErrorCode.RULE_STATUS_CONFLICT)
+    logger.info(f"Rule {rule_id} activated by {current_user.id}")
+    return activated
 
 
 @router.post("/rules/{rule_id}/deactivate", response_model=AssignmentRule)
@@ -1291,30 +1246,14 @@ async def deactivate_rule(
     db = Depends(get_db_connection),
     _: None = Depends(permission_required("rules.activate"))
 ):
-    """**Deactivate a rule (active → inactive)**"""
-    rules_repo = get_rules_repository(db)
-
-    try:
-        deactivated = await rules_repo.deactivate(db, rule_id)
-
-        if not deactivated:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Rule {rule_id} not found"
-            )
-
-        logger.info(f"Rule {rule_id} deactivated by {current_user.email}")
-
-        return deactivated
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error deactivating rule: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to deactivate rule"
-        )
+    """**Deactivate a rule (active → inactive)**; 409 when not active."""
+    sup = await resolve_supervision(db, current_user)
+    await _require_rule(db, sup, rule_id, write=True)
+    deactivated = await get_rules_repository(db).deactivate(db, rule_id)
+    if not deactivated:
+        raise TranslatedException(ErrorCode.RULE_STATUS_CONFLICT)
+    logger.info(f"Rule {rule_id} deactivated by {current_user.id}")
+    return deactivated
 
 
 @router.delete("/rules/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1325,29 +1264,11 @@ async def archive_rule(
     _: None = Depends(permission_required("rules.delete"))
 ):
     """**Archive a rule (soft delete)**"""
-    rules_repo = get_rules_repository(db)
-
-    try:
-        archived = await rules_repo.archive(db, rule_id, updated_by=UUID(current_user.id))
-
-        if not archived:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Rule {rule_id} not found"
-            )
-
-        logger.info(f"Rule {rule_id} archived by {current_user.email}")
-
-        return None
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error archiving rule: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to archive rule"
-        )
+    sup = await resolve_supervision(db, current_user)
+    await _require_rule(db, sup, rule_id, write=True)
+    await get_rules_repository(db).archive(db, rule_id, updated_by=UUID(current_user.id))
+    logger.info(f"Rule {rule_id} archived by {current_user.id}")
+    return None
 
 
 # ============================================================================
@@ -1848,53 +1769,27 @@ async def get_rules_effectiveness(
     Query Parameters:
     - min_applications: Minimum times_applied (default: 10)
 
-    Migration 048: Uses unified 'agent' role with agent_profiles for filtering
+    Returns the active rules of the caller's entities plus the global ones
+    (every rule for an admin), sorted by effectiveness score.
     """
-    # Get agent context from agent_profiles
-    # Admin sees all rules (no filtering by ministry/entity)
-    if current_user.role == "admin":
-        agent_ctx = {"entity_type": None, "ministry_id": None, "entity_id": None, "is_supervisor": True}
-    else:
-        agent_ctx = await get_agent_context(current_user.id, db)
-
-    entity_type = agent_ctx.get("entity_type")
-    rules_repo = get_rules_repository(db)
-
-    try:
-        report_data = await rules_repo.get_effectiveness_report(
-            entity_type=entity_type,
-            min_times_applied=min_applications
+    sup = await resolve_supervision(db, current_user)
+    report_data = await get_rules_repository(db).get_effectiveness_report(
+        entity_codes=_rule_entity_codes(sup), min_times_applied=min_applications
+    )
+    return [
+        RuleEffectivenessItem(
+            rule_id=row["id"],
+            rule_name=row["name"],
+            priority=row["priority"],
+            times_applied=row["times_applied"],
+            times_matched=row["times_matched"],
+            success_rate=float(row["success_rate"]),
+            effectiveness_score=float(row["effectiveness_score"]),
+            application_rate=float(row["application_rate"]),
+            last_applied_at=row.get("last_applied_at")
         )
-
-        # Convert to response model
-        report = [
-            RuleEffectivenessItem(
-                rule_id=row["id"],
-                rule_name=row["name"],
-                priority=row["priority"],
-                times_applied=row["times_applied"],
-                times_matched=row["times_matched"],
-                success_rate=float(row["success_rate"]),
-                effectiveness_score=float(row["effectiveness_score"]),
-                application_rate=float(row["application_rate"]),
-                last_applied_at=row.get("last_applied_at")
-            )
-            for row in report_data
-        ]
-
-        logger.info(
-            f"Rule effectiveness report generated for {entity_type} "
-            f"by supervisor {current_user.email}"
-        )
-
-        return report
-
-    except Exception as e:
-        logger.error(f"Error generating effectiveness report: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to generate effectiveness report"
-        )
+        for row in report_data
+    ]
 
 
 # ============================================================================

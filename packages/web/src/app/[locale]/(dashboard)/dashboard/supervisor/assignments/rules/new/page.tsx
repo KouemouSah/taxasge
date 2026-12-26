@@ -30,8 +30,6 @@ import { toast } from 'sonner';
 import {
   useEntities, useSupervisorEntities, buildConditions, buildActions,
   ConditionsBuilder, ActionsBuilder, PreviewBanner,
-  EMPTY_TREASURY_STATE,
-  type TreasuryConditionsState,
 } from '../_shared';
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -81,8 +79,8 @@ export default function NewRulePage() {
   const [actionSpecializations, setActionSpecializations] = useState<string[]>([]);
   const [maxWorkloadPct, setMaxWorkloadPct] = useState(80);
 
-  // Treasury-specific conditions
-  const [treasuryState, setTreasuryState] = useState<TreasuryConditionsState>(EMPTY_TREASURY_STATE);
+  // Site condition
+  const [entityLocationId, setEntityLocationId] = useState('');
 
   // JSON editor
   const [useJsonEditor, setUseJsonEditor] = useState(false);
@@ -93,18 +91,17 @@ export default function NewRulePage() {
 
   // Derived
   const selectedEntity = filteredEntities.find((e) => e.code === entityCode);
-  const entityType = selectedEntity?.entity_type || '';
   const availableWorkflows = selectedEntity?.workflow_codes || [];
 
-  // Reset workflows + treasury state when entity changes
+  // Reset workflows + site when entity changes
   useEffect(() => {
     setSelectedWorkflows([]);
     setActionSpecializations([]);
-    setTreasuryState(EMPTY_TREASURY_STATE);
+    setEntityLocationId('');
   }, [entityCode]);
 
   // Build current values
-  const currentConditions = buildConditions(useJsonEditor, conditionsJson, selectedWorkflows, minAmount, maxAmount, minPriority, treasuryState);
+  const currentConditions = buildConditions(useJsonEditor, conditionsJson, selectedWorkflows, minAmount, maxAmount, minPriority, entityLocationId);
   const currentActions = buildActions(useJsonEditor, actionsJson, strategy, actionSpecializations, maxWorkloadPct);
 
   // JSON change handler — separate error state per field (#11 fix)
@@ -264,7 +261,6 @@ export default function NewRulePage() {
           selectedWorkflows={selectedWorkflows}
           toggleWorkflow={toggleWorkflow}
           entityCode={entityCode}
-          entityType={entityType}
           minAmount={minAmount}
           setMinAmount={setMinAmount}
           maxAmount={maxAmount}
@@ -273,8 +269,8 @@ export default function NewRulePage() {
           setMinPriority={setMinPriority}
           currentConditions={currentConditions}
           currentActions={currentActions}
-          treasuryState={treasuryState}
-          onTreasuryChange={setTreasuryState}
+          entityLocationId={entityLocationId}
+          onEntityLocationChange={setEntityLocationId}
         />
 
         {/* Actions — Shared Component */}

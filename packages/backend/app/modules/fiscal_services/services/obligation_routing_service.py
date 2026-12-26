@@ -375,7 +375,6 @@ class ObligationRoutingService:
                     "routing_mode": target_entity.get("routing_mode", ""),
                     "ministry_id": str(target_entity.get("ministry_id") or ""),
                 },
-                entity_type="entity",
                 priority_level=5,
                 entity_code=entity_code,
                 entity_location_id=entity_location_id,
