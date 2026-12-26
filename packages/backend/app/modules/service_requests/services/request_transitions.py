@@ -788,6 +788,32 @@ async def release(conn: asyncpg.Connection, request_id: UUID, *, agent_user_id: 
         return sr
 
 
+async def unassign(conn: asyncpg.Connection, request_id: UUID, *, actor_user_id: UUID,
+                   reason: Optional[str] = None) -> LockedRequest:
+    """A supervisor takes the request away from its agent: it goes back to
+    dispatch, which skips that agent (their assignment is cancelled). An
+    escalated request is handled from the escalations view."""
+    async with conn.transaction():
+        sr = await lock_request(conn, request_id)
+        _require_status(sr, REVIEW_STATUSES)
+        if sr.escalated:
+            raise TransitionError("escalated", "Escalated request: handle it from the escalations view")
+        if not sr.assigned_to:
+            raise TransitionError("not_assigned", "Service request is not assigned")
+        await _close_assignments(conn, request_id, "cancelled",
+                                 note=f"unassigned by supervisor: {reason or 'no reason'}")
+        await conn.execute(
+            "UPDATE service_requests SET assigned_to = NULL, assigned_at = NULL, updated_at = NOW() WHERE id = $1",
+            request_id,
+        )
+        await _set_queue(conn, sr, status="pending", assigned_to=None)
+        await _history(conn, request_id, "unassigned", sr.status, sr.status, actor_user_id,
+                       reason or "unassigned by supervisor",
+                       {"previous_assignee": str(sr.assigned_to)})
+        await request_dispatch(conn, sr)
+        return sr
+
+
 async def escalate(conn: asyncpg.Connection, request_id: UUID, *, agent_user_id: UUID,
                    reason: str, priority_boost: int) -> LockedRequest:
     """Hand the request to the supervisors. Queue priority rises by the
@@ -993,5 +1019,5 @@ __all__: Iterable[str] = (
     "complete_appointment", "compute_approve_status", "decide", "escalate",
     "excluded_profiles", "expire_escalation", "http_error", "is_settled",
     "release", "request_dispatch", "resolve_agent", "return_to_escalator",
-    "submit_for_review",
+    "submit_for_review", "unassign",
 )
