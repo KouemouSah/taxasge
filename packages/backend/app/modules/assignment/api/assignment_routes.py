@@ -22,13 +22,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from app.core.agent_scope import agent_handles
 from app.core.database import get_db_connection
 from app.core.errors import ErrorCode, TranslatedException
 from app.modules.assignment.api.supervisor_routes import (
     Supervision,
     _assignable_target,
     _actor_agent,
-    agent_handles,
     reassign_assignments,
     require_target_handles,
     resolve_supervision,

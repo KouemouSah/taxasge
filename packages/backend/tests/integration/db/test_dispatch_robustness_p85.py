@@ -293,3 +293,73 @@ async def test_sweep_releases_work_still_held_by_an_inactive_agent(scene):
     assert stats["released"] >= 1 and await _assignee(scene, "rev") is None
     again = await availability.release_absent_agents_work(scene.conn)
     assert again == {"agents": 0, "released": 0}  # nothing left: the sweep is idempotent
+
+
+# ─── P8-5d: one rebalance at a time, files only to agents who may hold them ──
+
+import json as _json  # noqa: E402
+import os  # noqa: E402
+
+from app.modules.assignment.api import supervisor_routes as SR  # noqa: E402
+from app.modules.assignment.services import workload_rebalance_service as rebalance  # noqa: E402
+
+
+def _only(scene, *names):
+    ids = [scene.profiles[n] for n in names]
+
+    def condition(alias, params):
+        params.append(ids)
+        return f"{alias}.id = ANY(${len(params)}::uuid[])"
+    return condition
+
+
+async def _holder(scene, request_id):
+    return await scene.conn.fetchval(
+        "SELECT agent_profile_id FROM assignments WHERE item_id = $1 AND status = 'assigned'", UUID(request_id))
+
+
+async def test_rebalance_moves_files_only_to_agents_who_may_hold_them(scene):
+    """d (another site, workflow specialist) was the first choice of the old
+    code; the specialist of the site (b) now comes first, then c."""
+    second = await scene.site("TESORO", main=False)
+    await scene.person("d", entity="TESORO", location=second)
+    for agent in ("b", "d"):
+        await scene.conn.execute("UPDATE agent_profiles SET specializations = $2::jsonb WHERE id = $1",
+                                 scene.profiles[agent], _json.dumps([WF]))
+    for i in range(4):
+        await _give(scene, f"load{i}", "a")
+    out = await rebalance.rebalance_entity_workload(None, scene.conn, None,
+                                                     agent_condition=_only(scene, "a", "b", "c", "d"))
+    holders = [await _holder(scene, d["request_id"]) for d in out["details"]]
+    assert holders == [scene.profiles["b"], scene.profiles["c"]]  # specialist first, never d
+    assert await scene.conn.fetchval(
+        "SELECT count(*) FROM assignments WHERE agent_profile_id = $1 AND status = 'assigned'",
+        scene.profiles["d"]) == 0
+
+
+async def test_only_one_rebalance_runs_at_a_time(scene):
+    other = await asyncpg.connect(os.environ["TEST_DATABASE_URL"])
+    try:
+        assert await other.fetchval("SELECT pg_try_advisory_lock(hashtext($1))", rebalance.REBALANCE_LOCK)
+        for i in range(4):
+            await _give(scene, f"busy{i}", "a")
+        out = await rebalance.rebalance_entity_workload(None, scene.conn, None,
+                                                         agent_condition=_only(scene, "a", "b", "c"))
+        assert out["busy"] and out["reassignments_made"] == 0
+        await scene.person("sup", entity="TESORO", supervisor=True)
+        with pytest.raises(HTTPException) as exc:
+            await SR.rebalance_workload(current_user=scene.users["sup"], db=scene.conn, _=None)
+        assert exc.value.status_code == 409
+    finally:
+        await other.execute("SELECT pg_advisory_unlock_all()")
+        await other.close()
+    # lock released: the same call now runs (and frees the lock it took)
+    out = await rebalance.rebalance_entity_workload(None, scene.conn, None,
+                                                     agent_condition=_only(scene, "a", "b", "c"))
+    assert not out.get("busy") and out["reassignments_made"] >= 1
+    other = await asyncpg.connect(os.environ["TEST_DATABASE_URL"])
+    try:  # released by the run: another session can take it
+        assert await other.fetchval("SELECT pg_try_advisory_lock(hashtext($1))", rebalance.REBALANCE_LOCK)
+    finally:
+        await other.execute("SELECT pg_advisory_unlock_all()")
+        await other.close()

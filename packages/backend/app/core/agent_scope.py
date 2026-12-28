@@ -25,7 +25,7 @@ Codes are matched exactly (see _exact).
 
 from dataclasses import dataclass
 from types import SimpleNamespace
-from typing import FrozenSet, Optional
+from typing import Any, Dict, FrozenSet, Optional
 from uuid import UUID
 
 import asyncpg
@@ -178,6 +178,24 @@ async def resolve_agent_scope_by_user_id(db: asyncpg.Connection, user_id) -> Age
     """Same as resolve_agent_scope when only the user id is at hand."""
     role = await db.fetchval("SELECT role::text FROM users WHERE id = $1::uuid", str(user_id))
     return await resolve_agent_scope(db, SimpleNamespace(id=user_id, role=role or ""))
+
+
+async def agent_handles(db: asyncpg.Connection, request_row, agent_location_id, agent_user_id,
+                        scopes: Optional[Dict[Any, "AgentScope"]] = None) -> bool:
+    """Whether an agent may hold a request (row with entity_code, workflow_code,
+    entity_location_id): an agent bound to another site cannot take the file
+    of this site, and the agent's own scope must cover it (assigned a file
+    outside it, they could not open it). ``scopes`` caches the scopes of a
+    batch (rebalance, eligible agents) by user id."""
+    if (request_row["entity_location_id"] is not None and agent_location_id is not None
+            and agent_location_id != request_row["entity_location_id"]):
+        return False
+    scope = scopes.get(agent_user_id) if scopes is not None else None
+    if scope is None:
+        scope = await resolve_agent_scope_by_user_id(db, agent_user_id)
+        if scopes is not None:
+            scopes[agent_user_id] = scope
+    return scope.allows_request(request_row["entity_code"], request_row["workflow_code"])
 
 
 async def get_agent_scope(
