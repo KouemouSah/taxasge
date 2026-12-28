@@ -71,6 +71,7 @@ import type {
   WorkloadAgentLoad,
   ProcessingTimeAgent,
 } from '@/modules/treasury/types';
+import { DispatchActions } from './DispatchActions';
 
 // ─── Merged agent row for the comparison table ───────────────────────
 
@@ -534,6 +535,7 @@ export default function AgentStatisticsPage() {
             </Button>
           ))}
           <div className="w-px h-5 bg-border" />
+          <DispatchActions onRebalanced={handleRetry} />
           <Button
             variant="outline"
             size="sm"

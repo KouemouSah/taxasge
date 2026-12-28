@@ -10807,6 +10807,24 @@
     },
     "anomalies": {
       "title": "System Alerts"
+    },
+    "dispatch": {
+      "rebalance": "Rebalance",
+      "rebalanceTitle": "Rebalance the workload?",
+      "rebalanceDescription": "Files not yet started move from overloaded agents to underloaded agents who may handle them (same site, competent). Escalations stay where they are.",
+      "rebalanceConfirm": "Rebalance now",
+      "rebalanceBusy": "A rebalance is already running: try again in a moment.",
+      "resultTitle": "Rebalance result",
+      "resultMoved": "{count} file(s) moved",
+      "resultNone": "Nothing to move: the workload is already balanced or no competent agent is free.",
+      "failures": "Dispatch failures",
+      "failuresTitle": "Requests the dispatcher could not assign",
+      "failuresDescription": "{total} after every automatic attempt ({shown} shown). Retry once the cause is fixed (agent available, competence granted).",
+      "attempts": "{count} attempts",
+      "retry": "Retry",
+      "retryItem": "Retry {reference}",
+      "retried": "Request queued for dispatch again",
+      "failuresNone": "No dispatch failure left."
     }
   },
   "verification": {

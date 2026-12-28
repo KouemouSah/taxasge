@@ -10807,6 +10807,24 @@
     },
     "anomalies": {
       "title": "Alertas del Sistema"
+    },
+    "dispatch": {
+      "rebalance": "Reequilibrar",
+      "rebalanceTitle": "¿Reequilibrar la carga?",
+      "rebalanceDescription": "Los expedientes aún no iniciados pasan de agentes sobrecargados a agentes con menos carga que puedan tratarlos (misma sede, competentes). Las escalaciones no se mueven.",
+      "rebalanceConfirm": "Reequilibrar ahora",
+      "rebalanceBusy": "Ya hay un reequilibrio en curso: inténtelo en un momento.",
+      "resultTitle": "Resultado del reequilibrio",
+      "resultMoved": "{count} expediente(s) movido(s)",
+      "resultNone": "Nada que mover: la carga ya está equilibrada o no hay agente competente disponible.",
+      "failures": "Fallos de reparto",
+      "failuresTitle": "Solicitudes que el reparto no pudo asignar",
+      "failuresDescription": "{total} tras todos los intentos automáticos ({shown} mostradas). Reintente una vez corregida la causa (agente disponible, competencia asignada).",
+      "attempts": "{count} intentos",
+      "retry": "Reintentar",
+      "retryItem": "Reintentar {reference}",
+      "retried": "Solicitud puesta de nuevo en reparto",
+      "failuresNone": "No queda ningún fallo de reparto."
     }
   },
   "verification": {

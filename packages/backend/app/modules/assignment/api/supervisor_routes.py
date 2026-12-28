@@ -50,6 +50,7 @@ from app.modules.service_requests.services.escalation_sla_service import (
     ESCALATION_SLA_ESCALATION_HOURS, ESCALATION_SLA_EXPIRATION_HOURS, ESCALATION_SLA_WARNING_HOURS,
 )
 from app.modules.permissions.middleware import permission_required
+from app.modules.permissions.services.permission_service import PermissionService, get_permission_service
 from app.core.errors import TranslatedException, ErrorCode
 
 import logging
@@ -2563,11 +2564,38 @@ async def get_skills_gap(
 # =========================================================================
 
 
-@router.get("/dead-letters")
+class DeadLetterItem(BaseModel):
+    id: UUID
+    service_request_id: Optional[UUID] = None
+    request_reference: Optional[str] = None
+    workflow_code: Optional[str] = None
+    entity_code: Optional[str] = None
+    retry_count: int = 0
+    max_retries: Optional[int] = None
+    last_error: Optional[str] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+class DeadLetterPage(BaseModel):
+    """Dispatch failures of the caller's scope (newest first, at most
+    DEAD_LETTER_LIMIT listed, ``total`` counts all) and the actions the caller
+    may take (each re-checked by its route)."""
+    items: List[DeadLetterItem]
+    total: int
+    can_retry: bool = False
+    can_rebalance: bool = False
+
+
+DEAD_LETTER_LIMIT = 50
+
+
+@router.get("/dead-letters", response_model=DeadLetterPage)
 async def get_dead_letters(
     current_user: UserResponse = Depends(get_current_user),
     db=Depends(get_db_connection),
     _: None = Depends(permission_required("dashboard.view")),
+    permission_service: PermissionService = Depends(get_permission_service),
 ):
     """
     Get dead-letter outbox items for supervisor visibility.
@@ -2578,25 +2606,30 @@ async def get_dead_letters(
     sup = await resolve_supervision(db, current_user)
     params: list = []
     in_scope = sup.request_condition("ao", params)
+    params.append(DEAD_LETTER_LIMIT)
     rows = await db.fetch(f"""
         SELECT
             ao.id, ao.service_request_id, ao.workflow_code, ao.entity_code,
             ao.retry_count, ao.max_retries, ao.last_error,
             ao.created_at, ao.updated_at,
-            sr.reference AS request_reference
+            sr.reference AS request_reference,
+            COUNT(*) OVER () AS total_count
         FROM assignment_outbox ao
         LEFT JOIN service_requests sr ON sr.id = ao.service_request_id
         WHERE ao.status = 'dead_letter' AND {in_scope}
         ORDER BY ao.updated_at DESC
-        LIMIT 50
+        LIMIT ${len(params)}
     """, *params)
 
-    logger.info(
-        f"Dead letters fetched: {len(rows)} items "
-        f"by supervisor {current_user.email}"
+    user_id = str(current_user.id)
+    can_retry = await permission_service.has_permission(user_id, "assignment.reassign", user=current_user)
+    can_rebalance = await permission_service.has_permission(user_id, "agent.manage_workload", user=current_user)
+    logger.info(f"Dead letters fetched: {len(rows)} items by supervisor {current_user.email}")
+    return DeadLetterPage(
+        items=[DeadLetterItem(**{k: v for k, v in dict(r).items() if k != "total_count"}) for r in rows],
+        total=int(rows[0]["total_count"]) if rows else 0,
+        can_retry=bool(can_retry), can_rebalance=bool(can_rebalance),
     )
-
-    return [dict(r) for r in rows]
 
 
 @router.post("/dead-letters/{item_id}/retry")

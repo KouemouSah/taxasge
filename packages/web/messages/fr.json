@@ -10807,6 +10807,24 @@
     },
     "anomalies": {
       "title": "Alertes du Système"
+    },
+    "dispatch": {
+      "rebalance": "Rééquilibrer",
+      "rebalanceTitle": "Rééquilibrer la charge ?",
+      "rebalanceDescription": "Les dossiers non commencés passent des agents surchargés aux agents moins chargés qui peuvent les traiter (même site, compétents). Les escalades ne bougent pas.",
+      "rebalanceConfirm": "Rééquilibrer maintenant",
+      "rebalanceBusy": "Un rééquilibrage est déjà en cours : réessayez dans un instant.",
+      "resultTitle": "Résultat du rééquilibrage",
+      "resultMoved": "{count} dossier(s) déplacé(s)",
+      "resultNone": "Rien à déplacer : la charge est déjà équilibrée ou aucun agent compétent n'est disponible.",
+      "failures": "Échecs de répartition",
+      "failuresTitle": "Demandes que la répartition n'a pas pu assigner",
+      "failuresDescription": "{total} après toutes les tentatives automatiques ({shown} affichées). Réessayez une fois la cause corrigée (agent disponible, compétence attribuée).",
+      "attempts": "{count} tentatives",
+      "retry": "Réessayer",
+      "retryItem": "Réessayer {reference}",
+      "retried": "Demande remise en répartition",
+      "failuresNone": "Plus aucun échec de répartition."
     }
   },
   "verification": {

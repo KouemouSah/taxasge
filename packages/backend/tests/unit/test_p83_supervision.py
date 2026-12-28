@@ -415,10 +415,12 @@ async def test_dead_letter_retry_checks_the_outbox_row():
 async def test_dead_letter_list_is_scoped():
     db = SimpleNamespace(fetch=AsyncMock(return_value=[]))
     with patch.object(sr_routes, "resolve_supervision", AsyncMock(return_value=_sup())):
-        await sr_routes.get_dead_letters(current_user=_user(), db=db, _=None)
+        perms = SimpleNamespace(has_permission=AsyncMock(return_value=False))
+        out = await sr_routes.get_dead_letters(current_user=_user(), db=db, _=None, permission_service=perms)
     sql, *params = db.fetch.await_args.args
     assert "ao.entity_code = ANY($1::text[]) OR ao.workflow_code = ANY($2::text[])" in sql
-    assert params == [["CNEDOGE"], ["PASAPORTE_NUEVO"]]
+    assert params == [["CNEDOGE"], ["PASAPORTE_NUEVO"], sr_routes.DEAD_LETTER_LIMIT]
+    assert out.total == 0 and not out.can_retry and not out.can_rebalance
 
 
 # ─── static guards ──────────────────────────────────────────────────────────

@@ -33847,6 +33847,57 @@ export interface components {
              */
             history: components["schemas"]["EscalationHistoryEntry"][];
         };
+        /** DeadLetterItem */
+        DeadLetterItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Service Request Id */
+            service_request_id?: string | null;
+            /** Request Reference */
+            request_reference?: string | null;
+            /** Workflow Code */
+            workflow_code?: string | null;
+            /** Entity Code */
+            entity_code?: string | null;
+            /**
+             * Retry Count
+             * @default 0
+             */
+            retry_count: number;
+            /** Max Retries */
+            max_retries?: number | null;
+            /** Last Error */
+            last_error?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /**
+         * DeadLetterPage
+         * @description Dispatch failures of the caller's scope (newest first, at most
+         *     DEAD_LETTER_LIMIT listed, ``total`` counts all) and the actions the caller
+         *     may take (each re-checked by its route).
+         */
+        DeadLetterPage: {
+            /** Items */
+            items: components["schemas"]["DeadLetterItem"][];
+            /** Total */
+            total: number;
+            /**
+             * Can Retry
+             * @default false
+             */
+            can_retry: boolean;
+            /**
+             * Can Rebalance
+             * @default false
+             */
+            can_rebalance: boolean;
+        };
         /**
          * EscalationListItem
          * @description Escalation item for supervisor list
@@ -59146,7 +59197,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DeadLetterPage"];
                 };
             };
         };
