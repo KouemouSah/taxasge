@@ -53,3 +53,11 @@ def test_loopback_socket_is_allowed() -> None:
         srv.listen(1)
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as c:
             c.connect(srv.getsockname())
+
+
+def test_test_database_host_is_allowed() -> None:
+    """The TEST_DATABASE_URL host (e.g. a compose container address) stays reachable."""
+    from tests.conftest import _is_loopback
+
+    assert not _is_loopback(("10.0.0.5", 5432))
+    assert _is_loopback(("10.0.0.5", 5432), frozenset({"10.0.0.5"}))

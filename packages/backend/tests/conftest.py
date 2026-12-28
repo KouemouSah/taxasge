@@ -61,15 +61,31 @@ def _no_google_cloud_credentials():
 # a 403 from the real bucket while billing was suspended). Every socket
 # connection outside loopback fails for the whole session, so a test that
 # relies on the network fails in the same way on a developer machine and
-# in CI. Local services (test Postgres, a local HTTP stub) stay reachable.
+# in CI. Local services (test Postgres, a local HTTP stub) stay reachable,
+# and so does the TEST_DATABASE_URL host (e.g. "postgres" in docker compose,
+# a container address), resolved once when the session starts.
 _LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
 
 
-def _is_loopback(address) -> bool:
+def _test_database_addresses() -> set:
+    import socket
+    from urllib.parse import urlparse
+
+    host = urlparse(os.environ.get("TEST_DATABASE_URL", "")).hostname
+    if not host:
+        return set()
+    try:
+        return {info[4][0] for info in socket.getaddrinfo(host, None)} | {host}
+    except OSError:
+        return {host}
+
+
+def _is_loopback(address, allowed=frozenset()) -> bool:
     if not isinstance(address, tuple):
         return True  # AF_UNIX path or socketpair: never leaves the machine
     host = str(address[0]).lower()
-    return host in _LOOPBACK_HOSTS or host.startswith("127.") or host == "::ffff:127.0.0.1"
+    return (host in _LOOPBACK_HOSTS or host in allowed or host.startswith("127.")
+            or host == "::ffff:127.0.0.1")
 
 
 class OutboundNetworkBlocked(RuntimeError):
@@ -83,9 +99,10 @@ def _no_outbound_network():
 
     real_connect = socket.socket.connect
     real_connect_ex = socket.socket.connect_ex
+    allowed = frozenset(a.lower() for a in _test_database_addresses())
 
     def _check(address):
-        if not _is_loopback(address):
+        if not _is_loopback(address, allowed):
             raise OutboundNetworkBlocked(
                 f"Outbound connection to {address!r} refused in tests (tests/conftest.py): "
                 "mock the client or use a local stub."
