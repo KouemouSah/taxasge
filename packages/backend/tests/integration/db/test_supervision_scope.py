@@ -47,9 +47,11 @@ async def scene(conn):
 
 
 async def _listed(scene, who) -> set:
-    items = await routes.list_escalations(status_filter=None, include_resolved=False, page=1, page_size=100,
-                                          current_user=scene.users[who], db=scene.conn, _=None)
-    return {i.id for i in items} & set(scene.requests.values())
+    out = await routes.list_escalations(status_filter=None, include_resolved=False, page=1, page_size=100,
+                                        workflow_code=None, location_id=None, escalated_by=None, priority=None,
+                                        min_age_hours=None, sla_state=None, search=None,
+                                        current_user=scene.users[who], db=scene.conn, _=None)
+    return {i.id for i in out.items} & set(scene.requests.values())
 
 
 async def test_escalation_list_follows_the_entity_tree(scene):

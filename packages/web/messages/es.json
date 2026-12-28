@@ -10595,7 +10595,31 @@
       "noResolved": "No hay escalaciones resueltas",
       "resolvedAt": "Resuelto el",
       "resolvedBy": "Resuelto por",
-      "selectToView": "Seleccionar una escalación para ver detalles"
+      "selectToView": "Seleccionar una escalación para ver detalles",
+      "staleRefreshed": "Esta escalación fue tratada o movida entretanto: lista actualizada.",
+      "assigned": "Escalación asignada",
+      "slaHint": "SLA: aviso a las 4h, vencida a las 24h, devuelta al reparto a las 72h",
+      "hoursLeft": "quedan {hours}h",
+      "overdueCount": "{count} vencidas",
+      "searchPlaceholder": "Referencia, motivo o agente",
+      "slaFilter": "SLA",
+      "site": "Sede",
+      "clearFilters": "Quitar filtros ({count})",
+      "slaColumn": "SLA",
+      "selectRow": "Seleccionar {reference}",
+      "noMatch": "Ninguna escalación coincide con estos filtros",
+      "pageInfo": "Página {page} de {pages} · {total} escalaciones",
+      "sla": {
+        "ok": "A tiempo",
+        "warning": "Aviso",
+        "overdue": "Vencida"
+      },
+      "priorityValues": {
+        "URGENT": "Urgente",
+        "HIGH": "Alta",
+        "NORMAL": "Normal",
+        "LOW": "Baja"
+      }
     },
     "stats": {
       "teamPending": "Pendientes del Equipo",

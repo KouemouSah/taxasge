@@ -11,7 +11,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import List, Literal, Optional, Dict, Any
 from uuid import UUID
-from datetime import datetime
+from datetime import datetime, timedelta
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, Query
 from pydantic import BaseModel, Field
 
@@ -46,6 +46,9 @@ from app.core.cache import get_cache
 # Permission middleware - use permission_required dependency instead of decorator
 from app.modules.assignment.services.assignment_scope import require_assignment_scope
 from app.modules.assignment.services.workload_rebalance_service import rebalance_entity_workload
+from app.modules.service_requests.services.escalation_sla_service import (
+    ESCALATION_SLA_ESCALATION_HOURS, ESCALATION_SLA_EXPIRATION_HOURS, ESCALATION_SLA_WARNING_HOURS,
+)
 from app.modules.permissions.middleware import permission_required
 from app.core.errors import TranslatedException, ErrorCode
 
@@ -1271,17 +1274,47 @@ class EscalationListItem(BaseModel):
     queue_id: UUID
     reason: str
     priority_score: float
+    priority: str = "NORMAL"
     status: str
     escalation_status: str
     case_reference: str
     case_type: str
+    escalated_by_id: Optional[UUID] = None
     escalated_by_name: str
     escalated_by_email: str
     escalated_at: datetime
     created_at: datetime
     assigned_to_name: Optional[str] = None
+    location_id: Optional[UUID] = None
+    location_name: Optional[str] = None
+    # SLA (escalation_sla_service thresholds): ok < 4h <= warning < 24h <= overdue; expires (back to dispatch) at 72h
+    age_hours: float = 0.0
+    sla_state: Literal["ok", "warning", "overdue"] = "ok"
+    expires_at: Optional[datetime] = None
     # Four-eyes (P8-3): the caller escalated it, so another supervisor decides
     escalated_by_me: bool = False
+
+
+class EscalationPage(BaseModel):
+    items: List[EscalationListItem]
+    total: int
+    page: int
+    page_size: int
+
+
+class EscalationFacet(BaseModel):
+    value: str
+    label: str
+    count: int
+
+
+class EscalationFacets(BaseModel):
+    """Filter options of the caller's escalations, with counts."""
+    workflows: List[EscalationFacet]
+    sites: List[EscalationFacet]
+    escalators: List[EscalationFacet]
+    sla: Dict[str, int]
+    priorities: Dict[str, int]
 
 
 class EscalationStatsResponse(BaseModel):
@@ -1292,33 +1325,23 @@ class EscalationStatsResponse(BaseModel):
     total: int
 
 
-@router.get("/escalations", response_model=List[EscalationListItem])
-async def list_escalations(
-    status_filter: Optional[str] = Query(None, description="Filter by status: pending, in_review, resolved"),
-    include_resolved: bool = Query(False, description="Include resolved escalations"),
-    page: int = Query(1, ge=1, description="Page number"),
-    page_size: int = Query(50, ge=1, le=100, description="Items per page"),
-    current_user: UserResponse = Depends(get_current_user),
-    db = Depends(get_db_connection),
-    _: None = Depends(permission_required("queue.view"))
-):
-    """
-    **List all escalated service requests for supervisor review**
+EscalationStatus = Literal["pending", "in_review", "resolved"]
+SlaState = Literal["ok", "warning", "overdue"]
+EscalationPriority = Literal["URGENT", "HIGH", "NORMAL", "LOW"]
 
-    Reads from service_requests WHERE escalated = true.
-    Supervisors only, scoped to their entities (agent_scope: entity or workflow).
-    """
-    sup = await resolve_supervision(db, current_user)
-    sup.require_supervisor()
+# age-based SLA state of an escalation (same thresholds as the SLA job)
+_SLA_STATE_SQL = f"""CASE
+    WHEN sr.escalated_at < NOW() - INTERVAL '{ESCALATION_SLA_ESCALATION_HOURS} hours' THEN 'overdue'
+    WHEN sr.escalated_at < NOW() - INTERVAL '{ESCALATION_SLA_WARNING_HOURS} hours' THEN 'warning'
+    ELSE 'ok' END"""
 
-    offset = (page - 1) * page_size
+
+def _escalation_conditions(sup, status_filter, params: list, *, workflow_code=None, location_id=None,
+                           escalated_by=None, priority=None, min_age_hours=None, sla_state=None,
+                           search=None) -> List[str]:
+    """WHERE conditions of the escalation list/facets, parameters appended."""
     settings = get_settings()
-
-    # Build conditions
     conditions = ["sr.escalated = true"]
-    params: list = []
-    param_idx = 1
-
     # Status filter (pending = no assignee, in_review = has assignee)
     if status_filter == "pending":
         conditions.append("sr.assigned_to IS NULL")
@@ -1331,17 +1354,71 @@ async def list_escalations(
             SELECT 1 FROM service_request_history h
             WHERE h.service_request_id = sr.id
             AND h.action = 'escalation_resolved'
-            AND h.performed_at > NOW() - INTERVAL '{settings.REPORT_ESCALATION_RECENT_DAYS} days'
+            AND h.performed_at > NOW() - INTERVAL '{int(settings.REPORT_ESCALATION_RECENT_DAYS)} days'
         )""")
-
     # Scope: requests of the supervised entities (fail closed when empty)
     conditions.append(sup.request_condition("sr", params))
-    param_idx = len(params) + 1
+    if workflow_code:
+        params.append(workflow_code)
+        conditions.append(f"sr.workflow_code = ${len(params)}")
+    if location_id:
+        params.append(location_id)
+        conditions.append(f"sr.entity_location_id = ${len(params)}::uuid")
+    if escalated_by:
+        params.append(escalated_by)
+        conditions.append(f"sr.escalated_by = ${len(params)}::uuid")
+    if priority:
+        params.append(priority)
+        conditions.append(f"sr.priority::text = ${len(params)}")
+    if min_age_hours:
+        params.append(min_age_hours)
+        conditions.append(f"sr.escalated_at < NOW() - make_interval(hours => ${len(params)}::int)")
+    if sla_state and status_filter != "resolved":
+        params.append(sla_state)
+        conditions.append(f"({_SLA_STATE_SQL}) = ${len(params)}")
+    if search:
+        params.append(f"%{search.strip()}%")
+        n = len(params)
+        conditions.append(f"(sr.reference ILIKE ${n} OR sr.escalation_reason ILIKE ${n}"
+                          f" OR concat_ws(' ', escalator.first_name, escalator.last_name) ILIKE ${n})")
+    return conditions
 
+
+@router.get("/escalations", response_model=EscalationPage)
+async def list_escalations(
+    status_filter: Optional[EscalationStatus] = Query(None, description="pending, in_review or resolved"),
+    include_resolved: bool = Query(False, description="Include resolved escalations"),
+    page: int = Query(1, ge=1, description="Page number"),
+    page_size: int = Query(50, ge=1, le=100, description="Items per page"),
+    workflow_code: Optional[str] = Query(None, max_length=100),
+    location_id: Optional[UUID] = Query(None, description="Site of the request"),
+    escalated_by: Optional[UUID] = Query(None, description="User who escalated"),
+    priority: Optional[EscalationPriority] = Query(None),
+    min_age_hours: Optional[int] = Query(None, ge=1, le=24 * 30),
+    sla_state: Optional[SlaState] = Query(None),
+    search: Optional[str] = Query(None, max_length=100, description="Reference, reason or escalating agent"),
+    current_user: UserResponse = Depends(get_current_user),
+    db = Depends(get_db_connection),
+    _: None = Depends(permission_required("queue.view"))
+):
+    """
+    **Escalated service requests of the supervisor's scope, paginated and
+    filtered server-side** (oldest SLA first is the caller's choice through
+    ``sla_state``; the list is newest first). ``total`` counts every match.
+    """
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
+
+    params: list = []
+    conditions = _escalation_conditions(
+        sup, status_filter, params, workflow_code=workflow_code, location_id=location_id,
+        escalated_by=escalated_by, priority=priority, min_age_hours=min_age_hours,
+        sla_state=sla_state, search=search)
     where_clause = " AND ".join(conditions)
-    params.extend([page_size, offset])
+    params.extend([page_size, (page - 1) * page_size])
+    n = len(params)
 
-    query = f"""
+    rows = await db.fetch(f"""
         SELECT
             sr.id,
             sr.reference,
@@ -1353,6 +1430,8 @@ async def list_escalations(
             sr.escalated_by,
             sr.assigned_to,
             sr.created_at,
+            sr.entity_location_id,
+            el.location_name,
             escalator.first_name as esc_first, escalator.last_name as esc_last,
             escalator.email as esc_email,
             assignee.first_name as asgn_first, assignee.last_name as asgn_last,
@@ -1360,39 +1439,113 @@ async def list_escalations(
                 WHEN sr.escalated = false THEN 'resolved'
                 WHEN sr.assigned_to IS NOT NULL THEN 'in_review'
                 ELSE 'pending'
-            END as escalation_status
+            END as escalation_status,
+            {_SLA_STATE_SQL} as sla_state,
+            EXTRACT(EPOCH FROM (NOW() - sr.escalated_at)) / 3600.0 as age_hours,
+            COUNT(*) OVER () as total_count
         FROM service_requests sr
         LEFT JOIN users escalator ON escalator.id = sr.escalated_by
         LEFT JOIN users assignee ON assignee.id = sr.assigned_to
+        LEFT JOIN entity_locations el ON el.id = sr.entity_location_id
         WHERE {where_clause}
         ORDER BY sr.escalated_at DESC NULLS LAST
-        LIMIT ${param_idx} OFFSET ${param_idx + 1}
-    """
-
-    rows = await db.fetch(query, *params)
+        LIMIT ${n - 1} OFFSET ${n}
+    """, *params)
 
     # Map priority enum to numeric score for frontend badge colors
     PRIORITY_SCORES = {'URGENT': 90.0, 'HIGH': 70.0, 'NORMAL': 40.0, 'LOW': 10.0}
+    total = rows[0]['total_count'] if rows else 0
+    if not rows and page > 1:  # past the last page: still report the total
+        count_params: list = []
+        total = await db.fetchval(
+            "SELECT count(*) FROM service_requests sr LEFT JOIN users escalator ON escalator.id = sr.escalated_by"
+            " WHERE " + " AND ".join(_escalation_conditions(
+                sup, status_filter, count_params, workflow_code=workflow_code, location_id=location_id,
+                escalated_by=escalated_by, priority=priority, min_age_hours=min_age_hours,
+                sla_state=sla_state, search=search)),
+            *count_params) or 0
 
-    return [
-        EscalationListItem(
+    items = []
+    for row in rows:
+        escalated_at = row['escalated_at'] or row['created_at']
+        resolved = row['escalation_status'] == 'resolved'
+        items.append(EscalationListItem(
             id=row['id'],
             queue_id=row['id'],  # Frontend uses queue_id for mutations — map to sr.id
             reason=row['escalation_reason'] or '',
             priority_score=PRIORITY_SCORES.get(str(row['priority']), 40.0),
+            priority=str(row['priority'] or 'NORMAL'),
             status=row['status'],
             escalation_status=row['escalation_status'],
             case_reference=row['reference'] or '',
             case_type=row['workflow_code'] or '',
+            escalated_by_id=row['escalated_by'],
             escalated_by_name=f"{row['esc_first'] or ''} {row['esc_last'] or ''}".strip() or 'Unknown',
             escalated_by_email=row['esc_email'] or '',
-            escalated_at=row['escalated_at'] or row['created_at'],
+            escalated_at=escalated_at,
             created_at=row['created_at'],
             assigned_to_name=(f"{row['asgn_first'] or ''} {row['asgn_last'] or ''}".strip() or None) if row['assigned_to'] else None,
+            location_id=row['entity_location_id'],
+            location_name=row['location_name'],
+            age_hours=round(float(row['age_hours'] or 0), 1),
+            sla_state='ok' if resolved else row['sla_state'],
+            expires_at=None if resolved or not row['escalated_at']
+            else row['escalated_at'] + timedelta(hours=ESCALATION_SLA_EXPIRATION_HOURS),
             escalated_by_me=row['escalated_by'] is not None and str(row['escalated_by']) == str(current_user.id),
-        )
-        for row in rows
-    ]
+        ))
+    return EscalationPage(items=items, total=int(total), page=page, page_size=page_size)
+
+
+@router.get("/escalations/facets", response_model=EscalationFacets)
+async def get_escalation_facets(
+    status_filter: Optional[EscalationStatus] = Query("pending"),
+    current_user: UserResponse = Depends(get_current_user),
+    db = Depends(get_db_connection),
+    _: None = Depends(permission_required("queue.view"))
+):
+    """Filter options (workflows, sites, escalating agents) of the escalations
+    the caller supervises, with counts, plus the SLA and priority breakdown:
+    the filters only offer values that return something."""
+    sup = await resolve_supervision(db, current_user)
+    sup.require_supervisor()
+    params: list = []
+    where = " AND ".join(_escalation_conditions(sup, status_filter, params))
+    rows = await db.fetch(f"""
+        SELECT sr.workflow_code, COALESCE(w.name_es, sr.workflow_code) AS workflow_name,
+               sr.entity_location_id, el.location_name,
+               sr.escalated_by, concat_ws(' ', escalator.first_name, escalator.last_name) AS escalator_name,
+               sr.priority::text AS priority, {_SLA_STATE_SQL} AS sla_state, count(*) AS n
+        FROM service_requests sr
+        LEFT JOIN users escalator ON escalator.id = sr.escalated_by
+        LEFT JOIN entity_locations el ON el.id = sr.entity_location_id
+        LEFT JOIN workflows w ON w.code = sr.workflow_code
+        WHERE {where}
+        GROUP BY 1, 2, 3, 4, 5, 6, 7, 8
+    """, *params)
+
+    def facet(key, label_key):
+        acc: Dict[str, list] = {}
+        for r in rows:
+            if r[key] is None:
+                continue
+            k = str(r[key])
+            entry = acc.setdefault(k, [r[label_key] or k, 0])
+            entry[1] += r["n"]
+        return sorted((EscalationFacet(value=k, label=v[0], count=v[1]) for k, v in acc.items()),
+                      key=lambda f: (-f.count, f.label))
+
+    sla = {"ok": 0, "warning": 0, "overdue": 0}
+    priorities: Dict[str, int] = {}
+    for r in rows:
+        if status_filter != "resolved":
+            sla[r["sla_state"]] += r["n"]
+        priorities[r["priority"] or "NORMAL"] = priorities.get(r["priority"] or "NORMAL", 0) + r["n"]
+    return EscalationFacets(
+        workflows=facet("workflow_code", "workflow_name"),
+        sites=facet("entity_location_id", "location_name"),
+        escalators=facet("escalated_by", "escalator_name"),
+        sla=sla, priorities=priorities,
+    )
 
 
 @router.get("/escalations/stats", response_model=EscalationStatsResponse)

@@ -10595,7 +10595,31 @@
       "noResolved": "Aucune escalation résolue",
       "resolvedAt": "Résolu le",
       "resolvedBy": "Résolu par",
-      "selectToView": "Sélectionner une escalation pour voir les détails"
+      "selectToView": "Sélectionner une escalation pour voir les détails",
+      "staleRefreshed": "Cette escalade a été traitée ou déplacée entre-temps : liste actualisée.",
+      "assigned": "Escalade assignée",
+      "slaHint": "SLA : rappel après 4 h, en retard après 24 h, renvoyée en répartition après 72 h",
+      "hoursLeft": "reste {hours} h",
+      "overdueCount": "{count} en retard",
+      "searchPlaceholder": "Référence, motif ou agent",
+      "slaFilter": "SLA",
+      "site": "Site",
+      "clearFilters": "Effacer les filtres ({count})",
+      "slaColumn": "SLA",
+      "selectRow": "Sélectionner {reference}",
+      "noMatch": "Aucune escalade ne correspond à ces filtres",
+      "pageInfo": "Page {page} sur {pages} · {total} escalades",
+      "sla": {
+        "ok": "Dans les délais",
+        "warning": "Rappel",
+        "overdue": "En retard"
+      },
+      "priorityValues": {
+        "URGENT": "Urgente",
+        "HIGH": "Haute",
+        "NORMAL": "Normale",
+        "LOW": "Basse"
+      }
     },
     "stats": {
       "teamPending": "En Attente de l'Équipe",

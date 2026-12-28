@@ -6234,12 +6234,33 @@ export interface paths {
         };
         /**
          * List Escalations
-         * @description **List all escalated service requests for supervisor review**
-         *
-         *     Reads from service_requests WHERE escalated = true.
-         *     Scoped to supervisor's entity workflow_codes.
+         * @description **Escalated service requests of the supervisor's scope, paginated and
+         *     filtered server-side** (oldest SLA first is the caller's choice through
+         *     ``sla_state``; the list is newest first). ``total`` counts every match.
          */
         get: operations["list_escalations_api_v1_supervisor_escalations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supervisor/escalations/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Escalation Facets
+         * @description Filter options (workflows, sites, escalating agents) of the escalations
+         *     the caller supervises, with counts, plus the SLA and priority breakdown:
+         *     the filters only offer values that return something.
+         */
+        get: operations["get_escalation_facets_api_v1_supervisor_escalations_facets_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -33870,10 +33891,74 @@ export interface components {
             /** Assigned To Name */
             assigned_to_name?: string | null;
             /**
+             * Priority
+             * @default NORMAL
+             */
+            priority: string;
+            /** Escalated By Id */
+            escalated_by_id?: string | null;
+            /** Location Id */
+            location_id?: string | null;
+            /** Location Name */
+            location_name?: string | null;
+            /**
+             * Age Hours
+             * @default 0
+             */
+            age_hours: number;
+            /**
+             * Sla State
+             * @default ok
+             * @enum {string}
+             */
+            sla_state: "ok" | "warning" | "overdue";
+            /** Expires At */
+            expires_at?: string | null;
+            /**
              * Escalated By Me
              * @default false
              */
             escalated_by_me: boolean;
+        };
+        /** EscalationPage */
+        EscalationPage: {
+            /** Items */
+            items: components["schemas"]["EscalationListItem"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** EscalationFacet */
+        EscalationFacet: {
+            /** Value */
+            value: string;
+            /** Label */
+            label: string;
+            /** Count */
+            count: number;
+        };
+        /**
+         * EscalationFacets
+         * @description Filter options of the caller's escalations, with counts.
+         */
+        EscalationFacets: {
+            /** Workflows */
+            workflows: components["schemas"]["EscalationFacet"][];
+            /** Sites */
+            sites: components["schemas"]["EscalationFacet"][];
+            /** Escalators */
+            escalators: components["schemas"]["EscalationFacet"][];
+            /** Sla */
+            sla: {
+                [key: string]: number;
+            };
+            /** Priorities */
+            priorities: {
+                [key: string]: number;
+            };
         };
         /**
          * EscalationRequest
@@ -58487,14 +58572,24 @@ export interface operations {
     list_escalations_api_v1_supervisor_escalations_get: {
         parameters: {
             query?: {
-                /** @description Filter by status: pending, in_review, resolved */
-                status_filter?: string | null;
+                /** @description pending, in_review or resolved */
+                status_filter?: ("pending" | "in_review" | "resolved") | null;
                 /** @description Include resolved escalations */
                 include_resolved?: boolean;
                 /** @description Page number */
                 page?: number;
                 /** @description Items per page */
                 page_size?: number;
+                workflow_code?: string | null;
+                /** @description Site of the request */
+                location_id?: string | null;
+                /** @description User who escalated */
+                escalated_by?: string | null;
+                priority?: ("URGENT" | "HIGH" | "NORMAL" | "LOW") | null;
+                min_age_hours?: number | null;
+                sla_state?: ("ok" | "warning" | "overdue") | null;
+                /** @description Reference, reason or escalating agent */
+                search?: string | null;
             };
             header?: never;
             path?: never;
@@ -58508,7 +58603,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EscalationListItem"][];
+                    "application/json": components["schemas"]["EscalationPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_escalation_facets_api_v1_supervisor_escalations_facets_get: {
+        parameters: {
+            query?: {
+                status_filter?: ("pending" | "in_review" | "resolved") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EscalationFacets"];
                 };
             };
             /** @description Validation Error */

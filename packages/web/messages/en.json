@@ -10595,7 +10595,31 @@
       "noResolved": "No resolved escalations",
       "resolvedAt": "Resolved on",
       "resolvedBy": "Resolved by",
-      "selectToView": "Select an escalation to view details"
+      "selectToView": "Select an escalation to view details",
+      "staleRefreshed": "This escalation was handled or moved meanwhile: list refreshed.",
+      "assigned": "Escalation assigned",
+      "slaHint": "SLA: reminder after 4h, overdue after 24h, sent back to dispatch after 72h",
+      "hoursLeft": "{hours}h left",
+      "overdueCount": "{count} overdue",
+      "searchPlaceholder": "Reference, reason or agent",
+      "slaFilter": "SLA",
+      "site": "Site",
+      "clearFilters": "Clear filters ({count})",
+      "slaColumn": "SLA",
+      "selectRow": "Select {reference}",
+      "noMatch": "No escalation matches these filters",
+      "pageInfo": "Page {page} of {pages} · {total} escalations",
+      "sla": {
+        "ok": "On time",
+        "warning": "Reminder",
+        "overdue": "Overdue"
+      },
+      "priorityValues": {
+        "URGENT": "Urgent",
+        "HIGH": "High",
+        "NORMAL": "Normal",
+        "LOW": "Low"
+      }
     },
     "stats": {
       "teamPending": "Team Pending",

@@ -92,6 +92,14 @@ export interface Escalation {
   assigned_to_name?: string;
   /** Four-eyes (P8-3): the caller escalated it, another supervisor decides. */
   escalated_by_me?: boolean;
+  /** P8-6a */
+  priority?: 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW';
+  escalated_by_id?: string | null;
+  location_id?: string | null;
+  location_name?: string | null;
+  age_hours?: number;
+  sla_state?: 'ok' | 'warning' | 'overdue';
+  expires_at?: string | null;
 }
 
 export type PriorityLevel = 'low' | 'medium' | 'high' | 'critical';

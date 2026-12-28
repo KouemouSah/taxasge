@@ -380,13 +380,16 @@ async def test_escalation_list_flags_the_callers_own_escalations():
                priority="NORMAL", escalation_reason="unclear photo", escalated_at=None, escalated_by=me.id,
                assigned_to=None, created_at=__import__("datetime").datetime(2026, 12, 1),
                esc_first="Me", esc_last="", esc_email="", asgn_first=None, asgn_last=None,
-               escalation_status="pending")
+               escalation_status="pending", entity_location_id=None, location_name=None,
+               sla_state="ok", age_hours=1.0, total_count=2)
     other = dict(row, id=uuid4(), escalated_by=str(uuid4()))
     db = SimpleNamespace(fetch=AsyncMock(return_value=[row, other]))
     with patch.object(sr_routes, "resolve_supervision", AsyncMock(return_value=_sup())):
-        items = await sr_routes.list_escalations(status_filter=None, include_resolved=False, page=1,
-                                                 page_size=50, current_user=me, db=db, _=None)
-    assert [i.escalated_by_me for i in items] == [True, False]
+        out = await sr_routes.list_escalations(status_filter=None, include_resolved=False, page=1,
+                                               page_size=50, workflow_code=None, location_id=None,
+                                               escalated_by=None, priority=None, min_age_hours=None,
+                                               sla_state=None, search=None, current_user=me, db=db, _=None)
+    assert [i.escalated_by_me for i in out.items] == [True, False] and out.total == 2
     assert "sr.workflow_code = ANY(" in db.fetch.await_args.args[0]
 
 

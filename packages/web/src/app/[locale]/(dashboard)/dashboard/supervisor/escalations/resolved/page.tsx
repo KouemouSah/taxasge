@@ -8,9 +8,9 @@
  * @date 2026-02-21
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import {
   Card,
   CardContent,
@@ -47,13 +47,26 @@ import {
   User,
   FileText,
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import apiClient from '@/core/api/client';
+import { getApiErrorMessage } from '@/core/api/errors';
 import Link from 'next/link';
 import { formatDistanceToNow, format } from 'date-fns';
 import { es, fr, enUS } from 'date-fns/locale';
 import type { Escalation } from '../../types';
 import { getPriorityLevel, PRIORITY_COLORS } from '../../types';
+import {
+  EMPTY_ESCALATION_FILTERS,
+  ESCALATION_PAGE_SIZE,
+  escalationQueryParams,
+  pageCount,
+  type EscalationFilters,
+  type EscalationPage,
+} from '../../escalations-query';
+
+const ALL = '__all__';
 
 export default function ResolvedEscalationsPage() {
   const locale = useLocale();
@@ -63,30 +76,34 @@ export default function ResolvedEscalationsPage() {
   const dateLocale = locale === 'es' ? es : locale === 'fr' ? fr : enUS;
 
   const [searchTerm, setSearchTerm] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState<string>('all');
+  const [filters, setFilters] = useState<EscalationFilters>(EMPTY_ESCALATION_FILTERS);
+  const [page, setPage] = useState(1);
   const [selectedEscalation, setSelectedEscalation] = useState<Escalation | null>(null);
 
-  // Fetch resolved escalations
-  const { data: escalations, isLoading, isError, error, refetch } = useQuery<Escalation[]>({
-    queryKey: ['supervisor', 'escalations', 'resolved'],
+  // Search debounced and sent to the server, as every filter (P8-6a)
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setFilters((f) => (f.search === searchTerm ? f : { ...f, search: searchTerm }));
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(id);
+  }, [searchTerm]);
+
+  // Fetch resolved escalations — paginated server-side
+  const { data, isLoading, isError, error, refetch } = useQuery<EscalationPage>({
+    queryKey: ['supervisor', 'escalations', 'resolved', filters, page],
     queryFn: async () => {
       const response = await apiClient.get('/supervisor/escalations', {
-        params: { status_filter: 'resolved', include_resolved: true }
+        params: escalationQueryParams('resolved', filters, page),
       });
       return response.data;
     },
+    placeholderData: keepPreviousData,
   });
 
-  // Filter
-  const filtered = escalations?.filter((esc) => {
-    const matchesSearch =
-      esc.case_reference?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      esc.escalated_by_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      esc.reason?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesPriority =
-      priorityFilter === 'all' || getPriorityLevel(esc.priority_score) === priorityFilter;
-    return matchesSearch && matchesPriority;
-  });
+  const filtered = data?.items;
+  const total = data?.total ?? 0;
+  const pages = pageCount(total, ESCALATION_PAGE_SIZE);
 
   if (isLoading) {
     return (
@@ -108,7 +125,7 @@ export default function ResolvedEscalationsPage() {
             {tCommon('error')}
           </CardTitle>
           <CardDescription>
-            {(error as Error)?.message || tCommon('errorGeneric')}
+            {getApiErrorMessage(error, tCommon('errorGeneric'), tCommon)}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -131,7 +148,7 @@ export default function ResolvedEscalationsPage() {
         </Link>
         <div className="flex-1">
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <CheckCircle className="h-6 w-6 text-green-500" />
+            <CheckCircle className="h-6 w-6 text-success" />
             {t('nav.resolvedEscalations')}
           </h1>
           <p className="text-muted-foreground">
@@ -157,18 +174,32 @@ export default function ResolvedEscalationsPage() {
                 className="pl-9"
               />
             </div>
-            <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-              <SelectTrigger className="w-40">
+            <Select
+              value={filters.priority || ALL}
+              onValueChange={(v) => {
+                setFilters((f) => ({ ...f, priority: v === ALL ? '' : (v as EscalationFilters['priority']) }));
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="w-40" aria-label={t('escalations.priority')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">{t('escalations.priority.all', { defaultValue: 'Todas' })}</SelectItem>
-                <SelectItem value="critical">{t('escalations.priority.critical')}</SelectItem>
-                <SelectItem value="high">{t('escalations.priority.high')}</SelectItem>
-                <SelectItem value="medium">{t('escalations.priority.medium')}</SelectItem>
-                <SelectItem value="low">{t('escalations.priority.low')}</SelectItem>
+                <SelectItem value={ALL}>{t('escalations.priority')}: {tCommon('all')}</SelectItem>
+                {(['URGENT', 'HIGH', 'NORMAL', 'LOW'] as const).map((p) => (
+                  <SelectItem key={p} value={p}>{t(`escalations.priorityValues.${p}`)}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
+            <span className="text-sm text-muted-foreground whitespace-nowrap">
+              {t('escalations.pageInfo', { page, pages, total })}
+            </span>
+            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label={tCommon('previous')}>
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage((p) => p + 1)} aria-label={tCommon('next')}>
+              <ChevronRight className="h-4 w-4" />
+            </Button>
           </div>
         </CardContent>
       </Card>
@@ -180,15 +211,15 @@ export default function ResolvedEscalationsPage() {
           <CardContent className="pt-6">
             {!filtered?.length ? (
               <div className="text-center py-12 text-muted-foreground">
-                <CheckCircle className="h-12 w-12 mx-auto mb-4 text-green-300" />
-                <p>{t('escalations.noResolved', { defaultValue: 'No hay escalaciones resueltas' })}</p>
+                <CheckCircle className="h-12 w-12 mx-auto mb-4 text-success" />
+                <p>{t('escalations.noResolved')}</p>
               </div>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t('escalations.reference')}</TableHead>
-                    <TableHead>{t('escalations.priority.label', { defaultValue: 'Prioridad' })}</TableHead>
+                    <TableHead>{t('escalations.priority')}</TableHead>
                     <TableHead>{t('escalations.escalatedBy')}</TableHead>
                     <TableHead>{t('escalations.escalatedAt')}</TableHead>
                   </TableRow>
@@ -209,7 +240,7 @@ export default function ResolvedEscalationsPage() {
                         </TableCell>
                         <TableCell>
                           <Badge className={PRIORITY_COLORS[priority]}>
-                            {t(`escalations.priority.${priority}`)}
+                            {t(`escalations.${priority}`)}
                           </Badge>
                         </TableCell>
                         <TableCell>
@@ -235,7 +266,7 @@ export default function ResolvedEscalationsPage() {
             {!selectedEscalation ? (
               <div className="text-center py-12 text-muted-foreground">
                 <FileText className="h-12 w-12 mx-auto mb-4 opacity-30" />
-                <p>{t('escalations.selectToView', { defaultValue: 'Seleccionar una escalación para ver detalles' })}</p>
+                <p>{t('escalations.selectToView')}</p>
               </div>
             ) : (
               <div className="space-y-6">
@@ -248,9 +279,9 @@ export default function ResolvedEscalationsPage() {
                 {/* Priority */}
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-sm text-muted-foreground">{t('escalations.priority.label', { defaultValue: 'Prioridad' })}:</span>
+                  <span className="text-sm text-muted-foreground">{t('escalations.priority')}:</span>
                   <Badge className={PRIORITY_COLORS[getPriorityLevel(selectedEscalation.priority_score)]}>
-                    {t(`escalations.priority.${getPriorityLevel(selectedEscalation.priority_score)}`)}
+                    {t(`escalations.${getPriorityLevel(selectedEscalation.priority_score)}`)}
                   </Badge>
                 </div>
 
@@ -283,7 +314,7 @@ export default function ResolvedEscalationsPage() {
                 {/* Assigned to */}
                 {selectedEscalation.assigned_to_name && (
                   <div className="flex items-center gap-2">
-                    <User className="h-4 w-4 text-green-500" />
+                    <User className="h-4 w-4 text-success" />
                     <div>
                       <p className="text-sm font-medium">{t('escalations.assignedTo')}</p>
                       <p className="text-xs text-muted-foreground">{selectedEscalation.assigned_to_name}</p>
@@ -293,8 +324,8 @@ export default function ResolvedEscalationsPage() {
 
                 {/* Status */}
                 <div className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-green-500" />
-                  <span className="text-sm text-green-600 font-medium">{t('escalations.resolved')}</span>
+                  <CheckCircle className="h-4 w-4 text-success" />
+                  <span className="text-sm text-success font-medium">{t('escalations.resolved')}</span>
                 </div>
 
                 {/* Request status */}
