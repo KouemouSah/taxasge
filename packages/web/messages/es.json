@@ -454,7 +454,7 @@
       "selectNewAgent": "Seleccionar Nuevo Agente",
       "selectNewAgentDescription": "Elija un agente disponible para reasignar este ítem.",
       "selectAgent": "Seleccionar un agente...",
-      "noAgentsAvailable": "No hay otros agentes disponibles",
+      "noAgentsAvailable": "Ningún otro agente de su ámbito puede atender esta solicitud",
       "confirmReassign": "Confirmar Reasignación",
       "reasonDescription": "Seleccione el motivo de esta reasignación.",
       "notesDescription": "Añada notas opcionales para esta reasignación.",
@@ -565,7 +565,8 @@
       "invalidUuid": "Introduzca un UUID válido (p. ej. 3f2b8c1e-...)",
       "autoAssignFailed": "La asignación automática ha fallado",
       "autoAssignConflictTitle": "No se pudo asignar ningún agente",
-      "autoAssignConflictDetail": "Ningún agente de la entidad está disponible, o la solicitud no espera un agente (ya asignada, escalada o cerrada). Use la asignación manual desde el centro de supervisión."
+      "autoAssignConflictDetail": "Ningún agente de la entidad está disponible, o la solicitud no espera un agente (ya asignada, escalada o cerrada). Use la asignación manual desde el centro de supervisión.",
+      "recommended": "Recomendado"
     },
     "auditLogs": {
       "action": "Acción",

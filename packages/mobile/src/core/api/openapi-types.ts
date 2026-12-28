@@ -5792,6 +5792,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assignments/{assignment_id}/eligible-agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Eligible Agents
+         * @description Agents an open assignment can be reassigned to: in the caller's scope
+         *     (entity tree, site), active, not the current assignee and, for a service
+         *     request, able to open it - the exact rule PUT /{id}/reassign applies.
+         */
+        get: operations["get_eligible_agents_api_v1_assignments__assignment_id__eligible_agents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assignments/{assignment_id}/reassign": {
         parameters: {
             query?: never;
@@ -36790,6 +36812,29 @@ export interface components {
          * ManualAssignmentRequest
          * @description Assign a service request to an agent (supervisor).
          */
+        /**
+         * EligibleAgent
+         * @description An agent the assignment can be reassigned to (same rule as the write).
+         */
+        EligibleAgent: {
+            /** Format: uuid */
+            agent_profile_id: string;
+            full_name: string;
+            email?: string | null;
+            entity_code?: string | null;
+            /** @default 0 */
+            current_assignments: number;
+            /** @default 10 */
+            max_concurrent_assignments: number;
+            /** @default 0 */
+            capacity_percent: number;
+            /** @default available */
+            workload_status: string;
+            /** @default available */
+            availability: string;
+            /** @default false */
+            is_recommended: boolean;
+        };
         ManualAssignmentRequest: {
             /**
              * Item Id
@@ -57860,6 +57905,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Assignment"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_eligible_agents_api_v1_assignments__assignment_id__eligible_agents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EligibleAgent"][];
                 };
             };
             /** @description Validation Error */

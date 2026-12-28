@@ -454,7 +454,7 @@
       "selectNewAgent": "Sélectionner un Nouvel Agent",
       "selectNewAgentDescription": "Choisissez un agent disponible pour réassigner cet élément.",
       "selectAgent": "Sélectionner un agent...",
-      "noAgentsAvailable": "Aucun autre agent disponible",
+      "noAgentsAvailable": "Aucun autre agent de votre périmètre ne peut traiter cette demande",
       "confirmReassign": "Confirmer la Réassignation",
       "reasonDescription": "Sélectionnez le motif de cette réassignation.",
       "notesDescription": "Ajoutez des notes optionnelles pour cette réassignation.",
@@ -565,7 +565,8 @@
       "invalidUuid": "Saisissez un UUID valide (ex. 3f2b8c1e-...)",
       "autoAssignFailed": "L'assignation automatique a échoué",
       "autoAssignConflictTitle": "Aucun agent n'a pu être assigné",
-      "autoAssignConflictDetail": "Aucun agent de l'entité n'est disponible, ou la demande n'attend pas d'agent (déjà assignée, escaladée ou clôturée). Utilisez l'assignation manuelle depuis le centre de supervision."
+      "autoAssignConflictDetail": "Aucun agent de l'entité n'est disponible, ou la demande n'attend pas d'agent (déjà assignée, escaladée ou clôturée). Utilisez l'assignation manuelle depuis le centre de supervision.",
+      "recommended": "Recommandé"
     },
     "auditLogs": {
       "action": "Action",

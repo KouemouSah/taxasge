@@ -182,6 +182,23 @@ export interface UpdateNotesRequest {
   notes: string
 }
 
+/**
+ * GET /assignments/{id}/eligible-agents - agents the assignment can be
+ * reassigned to (same competence rule as PUT /{id}/reassign)
+ */
+export interface EligibleAgent {
+  agent_profile_id: string
+  full_name: string
+  email: string | null
+  entity_code: string | null
+  current_assignments: number
+  max_concurrent_assignments: number
+  capacity_percent: number
+  workload_status: string
+  availability: string
+  is_recommended: boolean
+}
+
 // =============================================================================
 // FILTER TYPES
 // =============================================================================

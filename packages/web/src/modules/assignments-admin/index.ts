@@ -27,6 +27,7 @@ export type {
   ExtendDeadlineRequest,
   UpdateNotesRequest,
   AssignmentFilters,
+  EligibleAgent,
 } from './types'
 export { OPEN_ASSIGNMENT_STATUSES, isOpenAssignment } from './types'
 

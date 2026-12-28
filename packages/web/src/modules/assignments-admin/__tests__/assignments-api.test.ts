@@ -110,6 +110,13 @@ describe('write payloads', () => {
     expect(patch).toHaveBeenNthCalledWith(2, '/assignments/a1/deadline', { additional_days: 14 });
   });
 
+  it('getEligibleAgents reads the competent targets of the assignment', async () => {
+    get.mockResolvedValue({ data: [{ agent_profile_id: AGENT_ID, is_recommended: true }] });
+    const agents = await assignmentsApi.getEligibleAgents('a1');
+    expect(get).toHaveBeenCalledWith('/assignments/a1/eligible-agents');
+    expect(agents).toEqual([{ agent_profile_id: AGENT_ID, is_recommended: true }]);
+  });
+
   it('cancel calls DELETE /assignments/{id}', async () => {
     await assignmentsApi.cancel('a1');
     expect(del).toHaveBeenCalledWith('/assignments/a1');

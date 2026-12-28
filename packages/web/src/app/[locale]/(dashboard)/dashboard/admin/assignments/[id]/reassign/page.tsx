@@ -19,7 +19,6 @@
 import { useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
-import { useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import {
   Card,
@@ -53,11 +52,11 @@ import {
 import { toast } from 'sonner'
 import {
   useAssignment,
+  useEligibleAgents,
   useReassignAssignment,
   isOpenAssignment,
 } from '@/modules/assignments-admin'
 import type { ReassignmentReason } from '@/modules/assignments-admin'
-import apiClient from '@/core/api/client'
 import { getApiErrorMessage } from '@/core/api/errors'
 
 // Backend ReassignmentRequest.notes max_length
@@ -74,18 +73,6 @@ const REASSIGNMENT_REASONS: ReassignmentReason[] = [
   'supervisor_decision',
   'complexity_change',
 ]
-
-// Row of GET /supervisor/agents (AgentListItem): the agents of the caller's
-// supervision scope (entity tree and site), so every choice is assignable.
-interface ScopedAgent {
-  agent_profile_id: string
-  agent_name: string
-  agent_email: string
-  current_assignments: number
-  capacity_percentage: number
-  workload_status: string
-  availability: string
-}
 
 // Workload status colors
 const workloadColors: Record<string, string> = {
@@ -113,21 +100,11 @@ export default function ReassignPage() {
   // Fetch current assignment
   const { data: assignment, isLoading: assignmentLoading, error: assignmentError } = useAssignment(assignmentId)
 
-  // Agents of the caller's scope, the loaded ones included (the supervisor decides)
-  const { data: agentsResponse, isLoading: agentsLoading } = useQuery({
-    queryKey: ['supervisor', 'agents', 'reassign'],
-    queryFn: async () => {
-      const response = await apiClient.get<ScopedAgent[]>('/supervisor/agents', {
-        params: { include_unavailable: true },
-      })
-      return response.data
-    },
-  })
-
-  // The current assignee is not a target
-  const filteredAgents = (agentsResponse ?? []).filter(
-    (agent) => agent.agent_profile_id !== assignment?.agent_profile_id
-  )
+  // Agents able to take this request (the same rule the reassignment applies),
+  // available and least loaded first; none of them is the current assignee
+  const isOpen = !!assignment && isOpenAssignment(assignment.status)
+  const { data: eligibleAgents, isLoading: agentsLoading } = useEligibleAgents(assignmentId, isOpen)
+  const filteredAgents = eligibleAgents ?? []
 
   // Mutation
   const reassignMutation = useReassignAssignment()
@@ -290,7 +267,10 @@ export default function ReassignPage() {
                     {filteredAgents.map((agent) => (
                       <SelectItem key={agent.agent_profile_id} value={agent.agent_profile_id}>
                         <div className="flex items-center gap-2">
-                          <span className="font-medium">{agent.agent_name || agent.agent_email || 'Agent'}</span>
+                          <span className="font-medium">{agent.full_name}</span>
+                          {agent.is_recommended && (
+                            <Badge variant="outline">{t('recommended')}</Badge>
+                          )}
                           {agent.workload_status && (
                             <Badge className={workloadColors[agent.workload_status] || 'bg-gray-100'} variant="secondary">
                               {agent.workload_status}
@@ -310,15 +290,15 @@ export default function ReassignPage() {
                         <div className="flex items-center gap-2">
                           <User className="h-4 w-4 text-muted-foreground" />
                           <div>
-                            <p className="font-medium">{selectedAgent.agent_name || '-'}</p>
-                            <p className="text-xs text-muted-foreground">{selectedAgent.agent_email}</p>
+                            <p className="font-medium">{selectedAgent.full_name}</p>
+                            <p className="text-xs text-muted-foreground">{selectedAgent.email}</p>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
                           <Target className="h-4 w-4 text-muted-foreground" />
                           <div>
                             <p className="font-medium">
-                              {selectedAgent.current_assignments} · {Math.round(selectedAgent.capacity_percentage)}%
+                              {selectedAgent.current_assignments}/{selectedAgent.max_concurrent_assignments} · {selectedAgent.capacity_percent}%
                             </p>
                             <p className="text-xs text-muted-foreground">{t('workload') || 'Workload'}</p>
                           </div>

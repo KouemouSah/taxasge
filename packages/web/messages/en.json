@@ -454,7 +454,7 @@
       "selectNewAgent": "Select New Agent",
       "selectNewAgentDescription": "Choose an available agent to reassign this item to.",
       "selectAgent": "Select an agent...",
-      "noAgentsAvailable": "No other agents available",
+      "noAgentsAvailable": "No other agent of your scope can take this request",
       "confirmReassign": "Confirm Reassignment",
       "reasonDescription": "Select the reason for this reassignment.",
       "notesDescription": "Add optional notes for this reassignment.",
@@ -565,7 +565,8 @@
       "invalidUuid": "Enter a valid UUID (e.g. 3f2b8c1e-...)",
       "autoAssignFailed": "Auto assignment failed",
       "autoAssignConflictTitle": "No agent could be assigned",
-      "autoAssignConflictDetail": "No agent of the entity is available, or the request is not waiting for an agent (already assigned, escalated or closed). Use manual assignment from the supervision center."
+      "autoAssignConflictDetail": "No agent of the entity is available, or the request is not waiting for an agent (already assigned, escalated or closed). Use manual assignment from the supervision center.",
+      "recommended": "Recommended"
     },
     "auditLogs": {
       "action": "Action",

@@ -31,6 +31,7 @@ export const assignmentsKeys = {
   list: (filters: AssignmentFilters) => [...assignmentsKeys.lists(), filters] as const,
   details: () => [...assignmentsKeys.all, 'detail'] as const,
   detail: (id: string) => [...assignmentsKeys.details(), id] as const,
+  eligibleAgents: (id: string) => [...assignmentsKeys.detail(id), 'eligible-agents'] as const,
 }
 
 // =============================================================================
@@ -51,6 +52,15 @@ export function useAssignment(id: string) {
     queryKey: assignmentsKeys.detail(id),
     queryFn: () => assignmentsApi.getById(id),
     enabled: !!id,
+  })
+}
+
+/** GET /assignments/{id}/eligible-agents (only while the assignment is open) */
+export function useEligibleAgents(id: string, enabled = true) {
+  return useQuery({
+    queryKey: assignmentsKeys.eligibleAgents(id),
+    queryFn: () => assignmentsApi.getEligibleAgents(id),
+    enabled: !!id && enabled,
   })
 }
 

@@ -32,6 +32,7 @@ import type {
   ExtendDeadlineRequest,
   UpdateNotesRequest,
   AssignmentFilters,
+  EligibleAgent,
 } from '../types'
 
 const ASSIGNMENTS_BASE = '/assignments'
@@ -85,6 +86,12 @@ export const assignmentsApi = {
       item_id: data.item_id,
       item_type: data.item_type ?? 'service_request',
     })
+    return res.data
+  },
+
+  /** GET /assignments/{id}/eligible-agents - competent targets, best first */
+  getEligibleAgents: async (id: string): Promise<EligibleAgent[]> => {
+    const res = await apiClient.get<EligibleAgent[]>(`${ASSIGNMENTS_BASE}/${id}/eligible-agents`)
     return res.data
   },
 

@@ -11,6 +11,7 @@ export {
   assignmentsKeys,
   useAssignments,
   useAssignment,
+  useEligibleAgents,
   useAutoAssignment,
   useReassignAssignment,
   useCancelAssignment,

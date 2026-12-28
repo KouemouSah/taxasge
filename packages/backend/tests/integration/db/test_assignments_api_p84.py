@@ -353,3 +353,51 @@ async def test_reassign_page_agent_list_is_the_supervision_scope(scene):
     assert scene.profiles["agent_tesoro_site"] in site
     assert not site & {scene.profiles["agent_tesoro"], scene.profiles["agent_ayunt"]}
     assert scene.profiles["agent_ayunt"] not in await listed("sup_tesoro")
+
+
+async def _eligible(scene, who, aid):
+    rows = await AR.get_eligible_agents.__wrapped__(assignment_id=aid, current_user=scene.users[who],
+                                                    permission_service=None, db=scene.conn)
+    return [r.agent_profile_id for r in rows]
+
+
+async def test_eligible_agents_are_exactly_the_competent_targets(scene):
+    """The reassign page offered every agent of the scope; now the same rule as
+    the write: competent for the request (entity/workflow), compatible site,
+    not the current assignee."""
+    aid = await _assigned(scene, "el", "agent_tesoro")  # request on the TESORO main site
+    admin = await _eligible(scene, "admin", aid)
+    assert scene.profiles["agent_tesoro_2"] in admin
+    assert scene.profiles["agent_tesoro"] not in admin          # current assignee
+    assert scene.profiles["agent_tesoro_site"] not in admin     # bound to another site
+    assert scene.profiles["agent_ayunt"] not in admin           # cannot open a TESORO file
+    # every agent offered is accepted by the write (the list never lies)
+    for profile in admin:
+        target = await transitions.resolve_agent(scene.conn, profile)
+        assert await _handles_el(scene, target)
+    new = await _call(AR.reassign_assignment, assignment_id=aid, current_user=scene.users["admin"], db=scene.conn,
+                      request=AR.ReassignmentRequest(new_agent_profile_id=admin[0],
+                                                     reason=ReassignmentReason.SUPERVISOR_DECISION))
+    assert new.agent_profile_id == admin[0]
+
+
+async def _handles_el(scene, target):
+    from app.modules.assignment.api.supervisor_routes import target_handles_request
+    return await target_handles_request(scene.conn, target, scene.requests["el"])
+
+
+async def test_eligible_agents_follow_the_supervision_scope_and_open_status(scene):
+    aid = await _assigned(scene, "es", "agent_tesoro")
+    sup = await _eligible(scene, "sup_tesoro", aid)
+    assert scene.profiles["agent_tesoro_2"] in sup and scene.profiles["agent_ayunt"] not in sup
+    for who in ("sup_ayunt", "sup_site"):
+        with pytest.raises(HTTPException) as exc:
+            await _eligible(scene, who, aid)
+        assert exc.value.status_code == 404, who
+    with pytest.raises(HTTPException) as exc:
+        await _eligible(scene, "agent_tesoro_2", aid)
+    assert exc.value.error_code is ErrorCode.SUPERVISOR_REQUIRED
+    await _call(AR.cancel_assignment, assignment_id=aid, current_user=scene.users["sup_tesoro"], db=scene.conn)
+    with pytest.raises(HTTPException) as exc:
+        await _eligible(scene, "sup_tesoro", aid)
+    assert exc.value.status_code == 409

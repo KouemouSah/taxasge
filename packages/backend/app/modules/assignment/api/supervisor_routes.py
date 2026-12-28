@@ -337,12 +337,19 @@ async def target_handles_request(db, target: "transitions.AgentRef", request_id)
     )
     if not row:
         return False
+    return await agent_handles(db, row, row["agent_location_id"], target.user_id)
+
+
+async def agent_handles(db, request_row, agent_location_id, agent_user_id) -> bool:
+    """The competence rule of ``target_handles_request`` for a request row
+    already read (entity_code, workflow_code, entity_location_id): shared with
+    the list of eligible agents so the list never offers a refused target."""
     # an agent bound to another site cannot take the file of this site
-    if (row["entity_location_id"] is not None and row["agent_location_id"] is not None
-            and row["agent_location_id"] != row["entity_location_id"]):
+    if (request_row["entity_location_id"] is not None and agent_location_id is not None
+            and agent_location_id != request_row["entity_location_id"]):
         return False
-    target_scope = await resolve_agent_scope_by_user_id(db, target.user_id)
-    return target_scope.allows_request(row["entity_code"], row["workflow_code"])
+    target_scope = await resolve_agent_scope_by_user_id(db, agent_user_id)
+    return target_scope.allows_request(request_row["entity_code"], request_row["workflow_code"])
 
 
 async def require_target_handles(db, target: "transitions.AgentRef", request_id) -> None:

@@ -28,6 +28,7 @@ from app.modules.assignment.api.supervisor_routes import (
     Supervision,
     _assignable_target,
     _actor_agent,
+    agent_handles,
     reassign_assignments,
     require_target_handles,
     resolve_supervision,
@@ -93,6 +94,24 @@ class ExtendDeadlineRequest(BaseModel):
 
 class UpdateNotesRequest(BaseModel):
     notes: str = Field(..., max_length=5000)
+
+
+class EligibleAgent(BaseModel):
+    """An agent the assignment can be reassigned to (same rule as the write)."""
+    agent_profile_id: UUID
+    full_name: str
+    email: Optional[str] = None
+    entity_code: Optional[str] = None
+    current_assignments: int = 0
+    max_concurrent_assignments: int = 10
+    capacity_percent: int = 0
+    workload_status: str = "available"
+    availability: str = "available"
+    is_recommended: bool = False
+
+
+# Candidates examined per call: the competence rule costs a scope query per agent
+ELIGIBLE_AGENTS_LIMIT = 200
 
 
 # ============================================================================
@@ -292,6 +311,70 @@ async def get_available_agents_for_item(
             "is_recommended": i == 0,
         })
     return {"agents": agents, "entity_code": entity_code}
+
+
+@router.get("/{assignment_id}/eligible-agents", response_model=List[EligibleAgent])
+@require_permission("assignment.reassign")
+async def get_eligible_agents(
+    assignment_id: UUID,
+    current_user: UserResponse = Depends(get_current_user),
+    permission_service: PermissionService = Depends(get_permission_service),
+    db=Depends(get_db_connection),
+):
+    """Agents an open assignment can be reassigned to: in the caller's scope
+    (entity tree, site), active, not the current assignee and, for a service
+    request, able to open it (entity or workflow, site) - the exact rule
+    PUT /{id}/reassign applies. Available agents first, least loaded first."""
+    sup = await _require_writable(db, current_user, assignment_id)
+    current = await db.fetchrow(
+        """
+        SELECT a.agent_profile_id, a.status::text AS status,
+               sr.entity_code, sr.workflow_code, sr.entity_location_id, (sr.id IS NOT NULL) AS is_request
+        FROM assignments a
+        LEFT JOIN service_requests sr ON a.item_type = 'service_request' AND sr.id = a.item_id
+        WHERE a.id = $1
+        """,
+        assignment_id,
+    )
+    if not current:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+    if current["status"] not in _OPEN:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Assignment is not open")
+    rows = await db.fetch(
+        """
+        SELECT ap.id, ap.user_id, ap.entity_location_id, e.code AS entity_code,
+               COALESCE(NULLIF(u.full_name, ''), u.email, '-') AS full_name, u.email,
+               COALESCE(aw.current_assignments, 0) AS current_assignments,
+               COALESCE(aw.max_concurrent_assignments, 10) AS max_concurrent_assignments,
+               COALESCE(aw.workload_status::text, 'available') AS workload_status,
+               COALESCE(aw.availability::text, 'available') AS availability
+        FROM agent_profiles ap
+        JOIN users u ON u.id = ap.user_id
+        LEFT JOIN entities e ON e.id = ap.entity_id
+        LEFT JOIN agent_workloads aw ON aw.agent_profile_id = ap.id
+        WHERE ap.is_active = true AND ap.id <> $1
+          AND ($2::uuid[] IS NULL OR ap.entity_id = ANY($2::uuid[]))
+          AND ($3::uuid IS NULL OR ap.entity_location_id IS NULL OR ap.entity_location_id = $3::uuid)
+        ORDER BY (COALESCE(aw.availability::text, 'available') <> 'available'),
+                 COALESCE(aw.current_assignments, 0), u.full_name
+        LIMIT $4
+        """,
+        current["agent_profile_id"], sup.entity_ids, sup.location_id, ELIGIBLE_AGENTS_LIMIT,
+    )
+    agents: List[EligibleAgent] = []
+    for row in rows:
+        if current["is_request"] and not await agent_handles(db, current, row["entity_location_id"], row["user_id"]):
+            continue
+        cap = row["max_concurrent_assignments"] or 10
+        agents.append(EligibleAgent(
+            agent_profile_id=row["id"], full_name=row["full_name"], email=row["email"],
+            entity_code=row["entity_code"], current_assignments=row["current_assignments"],
+            max_concurrent_assignments=cap, capacity_percent=round(row["current_assignments"] / cap * 100),
+            workload_status=row["workload_status"], availability=row["availability"],
+        ))
+    if agents and agents[0].availability == "available":
+        agents[0].is_recommended = True
+    return agents
 
 
 @router.get("/{assignment_id}", response_model=Assignment)
