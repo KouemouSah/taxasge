@@ -50,6 +50,8 @@ async def scene(conn):
     await s.escalated("pas_site", "PASAPORTE_NUEVO", "CNEDOGE_PASAPORTE", by="agent_pas", location=pas_site)
     await s.escalated("dgt", "CONDUCIR_NUEVO", "DGT", by="agent_dgt")
     await s.escalated("tesoro", "CONTRATO_OBRA", "TESORO", by="agent_dgt")
+    # in the passport supervisors' scope by its workflow only (entity elsewhere)
+    await s.escalated("wf_only", "PASAPORTE_NUEVO", "ONRC", by="agent_dgt")
     await s.escalated("ayto_main", "CONTRATO_OBRA", "AYUNTAMIENTO", by="agent_ayto", location=ayto_main)
     await s.escalated("ayto_other", "CONTRATO_OBRA", "AYUNTAMIENTO", by="agent_ayto", location=ayto_other)
     s.sites = {"pas_site": pas_site, "ayto_main": ayto_main}
@@ -99,9 +101,17 @@ async def test_site_rules(scene):
         assert await _recipients(scene, key) & _ids(scene, "sup_ayto_nosite") == set()
 
 
+async def test_a_shared_workflow_reaches_its_supervisors(scene):
+    assert await _recipients(scene, "wf_only") >= _ids(scene, "sup_pas", "sup_parent")
+
+
 async def test_permission_admin_and_escalator_are_excluded(scene, conn):
     got = await _recipients(scene, "pas")
     assert scene.users["sup_pas_noperm"].id not in got
+    # a suspended account is not told
+    await conn.execute("UPDATE users SET status = 'suspended' WHERE id = $1", UUID(scene.users["sup_pas"].id))
+    assert scene.users["sup_pas"].id not in await _recipients(scene, "pas")
+    await conn.execute("UPDATE users SET status = 'active' WHERE id = $1", UUID(scene.users["sup_pas"].id))
     # the escalator never notifies themself, even as a supervisor of the entity
     r = await _request(conn, scene.requests["pas"])
     own = await sn.escalation_recipients(conn, entity_code=r["entity_code"], workflow_code=r["workflow_code"],
