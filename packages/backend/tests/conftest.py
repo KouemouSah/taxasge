@@ -53,6 +53,58 @@ def _no_google_cloud_credentials():
         yield
 
 
+# ---------------------------------------------------------------------------
+# No outbound network from the test suite
+# ---------------------------------------------------------------------------
+# Refusing credentials is not enough: a client built from an explicit key,
+# an anonymous client or a plain HTTP call still leaves the machine (seen:
+# a 403 from the real bucket while billing was suspended). Every socket
+# connection outside loopback fails for the whole session, so a test that
+# relies on the network fails in the same way on a developer machine and
+# in CI. Local services (test Postgres, a local HTTP stub) stay reachable.
+_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+
+
+def _is_loopback(address) -> bool:
+    if not isinstance(address, tuple):
+        return True  # AF_UNIX path or socketpair: never leaves the machine
+    host = str(address[0]).lower()
+    return host in _LOOPBACK_HOSTS or host.startswith("127.") or host == "::ffff:127.0.0.1"
+
+
+class OutboundNetworkBlocked(RuntimeError):
+    pass
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_outbound_network():
+    import socket
+    from unittest.mock import patch
+
+    real_connect = socket.socket.connect
+    real_connect_ex = socket.socket.connect_ex
+
+    def _check(address):
+        if not _is_loopback(address):
+            raise OutboundNetworkBlocked(
+                f"Outbound connection to {address!r} refused in tests (tests/conftest.py): "
+                "mock the client or use a local stub."
+            )
+
+    def _connect(self, address):
+        _check(address)
+        return real_connect(self, address)
+
+    def _connect_ex(self, address):
+        _check(address)
+        return real_connect_ex(self, address)
+
+    with patch.object(socket.socket, "connect", _connect), patch.object(
+        socket.socket, "connect_ex", _connect_ex
+    ):
+        yield
+
+
 @pytest.fixture(scope="session")
 def settings():
     """
