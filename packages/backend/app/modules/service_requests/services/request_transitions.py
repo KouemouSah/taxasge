@@ -45,6 +45,8 @@ ITEM_TYPE = "service_request"
 REVIEW_STATUSES: tuple = ("SUBMITTED", "UNDER_REVIEW")
 REASSIGNABLE_STATUSES: tuple = REVIEW_STATUSES + ("DOCUMENTS_REQUIRED",)
 OPEN_ASSIGNMENT_STATUSES: tuple = ("assigned", "in_progress", "pending_review")
+DEFAULT_MAX_CONCURRENT = 20  # agent_workloads.max_concurrent_assignments default
+AUTO_ASSIGN_ATTEMPTS = 3  # candidates tried when the chosen one filled up meanwhile
 MAX_PRIORITY_BOOST = 50
 # payment_status values meaning nothing is left to pay (free = not_required).
 SETTLED_PAYMENT_STATUSES: tuple = ("completed", "not_required")
@@ -298,11 +300,7 @@ async def _open_assignment(
     assigned_by: Optional[UUID] = None,
     note: Optional[str] = None,
 ) -> UUID:
-    # Serialise assignments per agent: concurrent dispatchers queue up on the
-    # agent's workload row instead of over-filling the same agent.
-    await conn.execute(
-        "SELECT 1 FROM agent_workloads WHERE agent_profile_id = $1 FOR UPDATE", agent.profile_id
-    )
+    await _lock_workload(conn, agent)
     return await conn.fetchval(
         """
         INSERT INTO assignments (item_id, item_type, agent_profile_id, assigned_by_profile_id,
@@ -313,6 +311,34 @@ async def _open_assignment(
         """,
         request_id, agent.profile_id, assigned_by, method, note,
     )
+
+
+async def _lock_workload(conn: asyncpg.Connection, agent: AgentRef) -> int:
+    """Serialise assignments per agent: concurrent dispatchers queue up on the
+    agent's workload row (created when missing, so the lock always exists).
+    Returns the agent's hard capacity."""
+    await conn.execute(
+        """INSERT INTO agent_workloads (agent_profile_id, agent_id) VALUES ($1, $2)
+           ON CONFLICT (agent_profile_id) DO NOTHING""",
+        agent.profile_id, agent.user_id,
+    )
+    return await conn.fetchval(
+        "SELECT COALESCE(max_concurrent_assignments, $2) FROM agent_workloads"
+        " WHERE agent_profile_id = $1 FOR UPDATE",
+        agent.profile_id, DEFAULT_MAX_CONCURRENT,
+    )
+
+
+async def _has_capacity(conn: asyncpg.Connection, agent: AgentRef) -> bool:
+    """Under the workload lock: the agent holds fewer active files than their
+    capacity (the selection reads the load outside the transaction, so two
+    dispatchers could both pick the last free slot)."""
+    capacity = await _lock_workload(conn, agent)
+    active = await conn.fetchval(
+        "SELECT count(*) FROM assignments WHERE agent_profile_id = $1 AND status IN ('assigned', 'in_progress')",
+        agent.profile_id,
+    )
+    return active < capacity
 
 
 async def _history(
@@ -948,41 +974,50 @@ async def auto_assign(conn: asyncpg.Connection, request_id: UUID, *,
         return None
     exclude = await excluded_profiles(conn, request_id)
     preferred = await batch_holders(conn, request_id, sr_row["batch_id"]) if sr_row["batch_id"] else []
-    profile_id = await AutoAssignmentService().select_agent(
-        conn,
-        item_id=request_id,
-        item_type=ITEM_TYPE,
-        item_data={
-            "workflow_code": sr_row["workflow_code"],
-            "entity_code": sr_row["entity_code"],
-            # a site supervisor's rules match on the site (P8-3b)
-            "entity_location_id": str(sr_row["entity_location_id"]) if sr_row["entity_location_id"] else None,
-            "amount": float(sr_row["total_amount"] or 0),
-        },
-        priority_level=PRIORITY_LEVEL.get(sr_row["priority"], PRIORITY_LEVEL["NORMAL"]),
-        entity_code=sr_row["entity_code"],
-        entity_location_id=sr_row["entity_location_id"],
-        complexity_score=complexity_score,
-        exclude_profile_ids=exclude,
-        preferred_profile_ids=preferred,
-    )
-    if not profile_id:
-        return None
-    target = await resolve_agent(conn, profile_id)
-    async with conn.transaction():
-        sr = await lock_request(conn, request_id)
-        if sr.assigned_to is not None or sr.escalated or sr.status not in REVIEW_STATUSES + ("PAID",):
-            return None
-        await _close_assignments(conn, request_id, "reassigned",
-                                 reassigned_to=target.profile_id, reason="supervisor_decision")
-        await _open_assignment(conn, request_id, target, method="auto")
-        await conn.execute(
-            "UPDATE service_requests SET assigned_to = $2, assigned_at = NOW(), updated_at = NOW() WHERE id = $1",
-            request_id, target.user_id,
+    item_data = {
+        "workflow_code": sr_row["workflow_code"],
+        "entity_code": sr_row["entity_code"],
+        # a site supervisor's rules match on the site (P8-3b)
+        "entity_location_id": str(sr_row["entity_location_id"]) if sr_row["entity_location_id"] else None,
+        "amount": float(sr_row["total_amount"] or 0),
+    }
+    for _ in range(AUTO_ASSIGN_ATTEMPTS):
+        profile_id = await AutoAssignmentService().select_agent(
+            conn,
+            item_id=request_id,
+            item_type=ITEM_TYPE,
+            item_data=dict(item_data),
+            priority_level=PRIORITY_LEVEL.get(sr_row["priority"], PRIORITY_LEVEL["NORMAL"]),
+            entity_code=sr_row["entity_code"],
+            entity_location_id=sr_row["entity_location_id"],
+            complexity_score=complexity_score,
+            exclude_profile_ids=exclude,
+            preferred_profile_ids=preferred,
         )
-        await _set_queue(conn, sr, status="assigned", assigned_to=target.user_id)
-    logger.info(f"Auto-assigned SR {request_id} to agent_profile {target.profile_id}")
-    return target
+        if not profile_id:
+            return None
+        target = await resolve_agent(conn, profile_id)
+        async with conn.transaction():
+            sr = await lock_request(conn, request_id)
+            if sr.assigned_to is not None or sr.escalated or sr.status not in REVIEW_STATUSES + ("PAID",):
+                return None
+            if await _has_capacity(conn, target):
+                await _close_assignments(conn, request_id, "reassigned",
+                                         reassigned_to=target.profile_id, reason="supervisor_decision")
+                await _open_assignment(conn, request_id, target, method="auto")
+                await conn.execute(
+                    "UPDATE service_requests SET assigned_to = $2, assigned_at = NOW(), updated_at = NOW()"
+                    " WHERE id = $1",
+                    request_id, target.user_id,
+                )
+                await _set_queue(conn, sr, status="assigned", assigned_to=target.user_id)
+                logger.info(f"Auto-assigned SR {request_id} to agent_profile {target.profile_id}")
+                return target
+        # filled up since the selection: try the next best agent
+        logger.info(f"Agent {target.profile_id} full for SR {request_id}, trying another")
+        exclude = list(exclude) + [target.profile_id]
+        preferred = [p for p in preferred if p != target.profile_id]
+    return None
 
 
 _TRANSLATED = {
