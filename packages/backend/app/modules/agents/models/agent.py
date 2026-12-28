@@ -12,7 +12,7 @@ Based on DATABASE_SCHEMA_REFERENCE.md tables:
 from typing import Optional, List, Dict, Any, Union
 from uuid import UUID
 from pydantic import BaseModel, Field, field_validator, model_validator
-from datetime import datetime, time, date
+from datetime import datetime, time, date, timezone
 from enum import Enum
 from decimal import Decimal
 import json
@@ -316,8 +316,17 @@ class AgentWorkloadUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _until_needs_an_absence(self):
-        if self.unavailable_until is not None and self.availability == AgentAvailability.AVAILABLE:
-            raise ValueError("unavailable_until only applies to an unavailable agent")
+        """An end date describes an absence: it comes with an unavailable
+        status and lies ahead (the availability sweep ends it then)."""
+        if self.unavailable_until is None:
+            return self
+        if self.availability in (None, AgentAvailability.AVAILABLE):
+            raise ValueError("unavailable_until requires an unavailable availability status")
+        until = self.unavailable_until
+        if until.tzinfo is None:
+            until = until.replace(tzinfo=timezone.utc)
+        if until <= datetime.now(timezone.utc):
+            raise ValueError("unavailable_until must be in the future")
         return self
 
 

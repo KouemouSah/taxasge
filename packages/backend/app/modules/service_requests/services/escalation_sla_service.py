@@ -16,7 +16,7 @@ Architecture:
 """
 
 import asyncio
-import json
+from html import escape as html_escape
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, List, Optional
 from loguru import logger
@@ -325,56 +325,57 @@ class EscalationSLAService:
         processing_max = settings.ESCALATION_PROCESSING_MAX_HOURS
         review_max = settings.ESCALATION_PENDING_REVIEW_MAX_HOURS
 
-        # Single query: find all stalled assignments with urgency classification
+        # Claim the due rows atomically (one notice per period, whatever the
+        # number of instances running this job): rows another instance is
+        # claiming are skipped, rows it has just stamped no longer match.
         stalled = await db.fetch("""
-            SELECT
-                a.id as assignment_id,
-                a.item_id,
-                a.item_type,
-                a.status,
-                a.assigned_at,
-                a.started_at,
-                a.deadline,
-                sr.reference,
-                sr.workflow_code,
-                sr.entity_code,
-                u_agent.full_name as agent_name,
-                CASE
-                    WHEN a.deadline IS NOT NULL AND a.deadline < NOW()
-                        THEN 'critical'
-                    WHEN a.status = 'in_progress'
-                        AND a.started_at < NOW() - ($1 * interval '1 hour')
-                        THEN 'high'
-                    WHEN a.status = 'pending_review'
-                        AND a.assigned_at < NOW() - ($2 * interval '1 hour')
-                        THEN 'high'
-                    ELSE NULL
-                END as urgency,
-                CASE
-                    WHEN a.deadline IS NOT NULL AND a.deadline < NOW()
-                        THEN 'SLA deadline violated'
-                    WHEN a.status = 'in_progress'
-                        AND a.started_at < NOW() - ($1 * interval '1 hour')
-                        THEN 'Processing > ' || $1 || 'h'
-                    WHEN a.status = 'pending_review'
-                        AND a.assigned_at < NOW() - ($2 * interval '1 hour')
-                        THEN 'Pending review > ' || $2 || 'h'
-                    ELSE NULL
-                END as reason
-            FROM assignments a
-            JOIN service_requests sr ON sr.id = a.item_id
-            JOIN agent_profiles ap ON ap.id = a.agent_profile_id
-            JOIN users u_agent ON u_agent.id = ap.user_id
-            WHERE a.status IN ('assigned', 'in_progress', 'pending_review')
-            AND (
-                (a.deadline IS NOT NULL AND a.deadline < NOW())
-                OR (a.status = 'in_progress'
-                    AND a.started_at IS NOT NULL
-                    AND a.started_at < NOW() - ($1 * interval '1 hour'))
-                OR (a.status = 'pending_review'
-                    AND a.assigned_at < NOW() - ($2 * interval '1 hour'))
+            WITH due AS (
+                SELECT
+                    a.id as assignment_id,
+                    a.item_id,
+                    a.item_type,
+                    a.status::text as status,
+                    a.assigned_at,
+                    a.started_at,
+                    a.deadline,
+                    sr.reference,
+                    sr.workflow_code,
+                    sr.entity_code,
+                    u_agent.full_name as agent_name,
+                    CASE
+                        WHEN a.deadline IS NOT NULL AND a.deadline < NOW() THEN 'critical'
+                        ELSE 'high'
+                    END as urgency,
+                    CASE
+                        WHEN a.deadline IS NOT NULL AND a.deadline < NOW()
+                            THEN 'SLA deadline violated'
+                        WHEN a.status = 'in_progress'
+                            THEN 'Processing > ' || $1::int || 'h'
+                        ELSE 'Pending review > ' || $2::int || 'h'
+                    END as reason
+                FROM assignments a
+                JOIN service_requests sr ON sr.id = a.item_id
+                JOIN agent_profiles ap ON ap.id = a.agent_profile_id
+                JOIN users u_agent ON u_agent.id = ap.user_id
+                WHERE a.item_type = 'service_request'
+                  AND a.status IN ('assigned', 'in_progress', 'pending_review')
+                  AND (
+                      (a.deadline IS NOT NULL AND a.deadline < NOW())
+                      OR (a.status = 'in_progress'
+                          AND a.started_at IS NOT NULL
+                          AND a.started_at < NOW() - make_interval(hours => $1::int))
+                      OR (a.status = 'pending_review'
+                          AND a.assigned_at < NOW() - make_interval(hours => $2::int))
+                  )
+                  AND (a.stalled_notified_at IS NULL
+                       OR a.stalled_notified_at < NOW() - make_interval(hours => $3::int))
+                FOR UPDATE OF a SKIP LOCKED
             )
-        """, processing_max, review_max)
+            UPDATE assignments a SET stalled_notified_at = NOW()
+            FROM due
+            WHERE a.id = due.assignment_id
+            RETURNING due.*
+        """, processing_max, review_max, settings.ESCALATION_STALLED_RENOTIFY_HOURS)
 
         if not stalled:
             logger.info("Stalled assignment check: no stalled assignments found")
@@ -420,18 +421,13 @@ class EscalationSLAService:
             urgency = a["urgency"] or "normal"
             urgency_color = "#dc2626" if urgency == "critical" else "#f59e0b"
             urgency_label = "CRITICO" if urgency == "critical" else "ALTO"
-            started = (
-                a["started_at"].strftime("%d/%m/%Y %H:%M")
-                if a.get("started_at")
-                else "-"
-            )
             rows_html += f"""
             <tr>
-                <td style="padding:8px;border:1px solid #e5e7eb;">{a['reference']}</td>
-                <td style="padding:8px;border:1px solid #e5e7eb;">{label}</td>
-                <td style="padding:8px;border:1px solid #e5e7eb;">{a['agent_name']}</td>
-                <td style="padding:8px;border:1px solid #e5e7eb;">{a['status']}</td>
-                <td style="padding:8px;border:1px solid #e5e7eb;">{a['reason']}</td>
+                <td style="padding:8px;border:1px solid #e5e7eb;">{html_escape(str(a['reference'] or '-'))}</td>
+                <td style="padding:8px;border:1px solid #e5e7eb;">{html_escape(str(label or '-'))}</td>
+                <td style="padding:8px;border:1px solid #e5e7eb;">{html_escape(str(a['agent_name'] or '-'))}</td>
+                <td style="padding:8px;border:1px solid #e5e7eb;">{html_escape(str(a['status']))}</td>
+                <td style="padding:8px;border:1px solid #e5e7eb;">{html_escape(str(a['reason']))}</td>
                 <td style="padding:8px;border:1px solid #e5e7eb;color:{urgency_color};font-weight:bold;">{urgency_label}</td>
             </tr>"""
 

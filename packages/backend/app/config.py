@@ -382,6 +382,8 @@ class Settings(BaseSettings):
     ESCALATION_SLA_HIGH_HOURS: int = Field(default=6, env="ESCALATION_SLA_HIGH_HOURS")
     ESCALATION_PROCESSING_MAX_HOURS: int = Field(default=24, env="ESCALATION_PROCESSING_MAX_HOURS")
     ESCALATION_PENDING_REVIEW_MAX_HOURS: int = Field(default=12, env="ESCALATION_PENDING_REVIEW_MAX_HOURS")
+    # a stalled assignment is reported once, then reminded at most this often
+    ESCALATION_STALLED_RENOTIFY_HOURS: int = Field(default=24, env="ESCALATION_STALLED_RENOTIFY_HOURS")
     REASSIGNMENT_COOLDOWN_HOURS: float = Field(default=1.0, env="REASSIGNMENT_COOLDOWN_HOURS")
 
     # ========================================================================

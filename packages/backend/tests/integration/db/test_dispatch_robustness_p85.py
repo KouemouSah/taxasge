@@ -246,6 +246,13 @@ async def test_workload_update_writes_configuration_only(scene):
     with pytest.raises(ValidationError):
         AgentWorkloadUpdate(availability=AgentAvailability.AVAILABLE,
                             unavailable_until=datetime.now(timezone.utc) + timedelta(days=1))
+    with pytest.raises(ValidationError):  # an end date alone describes no absence
+        AgentWorkloadUpdate(unavailable_until=datetime.now(timezone.utc) + timedelta(days=1))
+    with pytest.raises(ValidationError):  # already over
+        AgentWorkloadUpdate(availability=AgentAvailability.ON_LEAVE,
+                            unavailable_until=datetime.now(timezone.utc) - timedelta(hours=1))
+    assert AgentWorkloadUpdate(availability=AgentAvailability.ON_LEAVE,
+                               unavailable_until=datetime.now(timezone.utc) + timedelta(days=1))
     with pytest.raises(ValidationError):
         AgentWorkloadUpdate(max_concurrent_assignments=0)
 
@@ -363,3 +370,55 @@ async def test_only_one_rebalance_runs_at_a_time(scene):
     finally:
         await other.execute("SELECT pg_advisory_unlock_all()")
         await other.close()
+
+
+# ─── P8-5e: a stalled assignment is reported once per period ────────────
+
+from app.modules.service_requests.services.escalation_sla_service import EscalationSLAService  # noqa: E402
+
+
+async def test_stalled_assignment_notice_is_sent_once_then_reminded(scene, monkeypatch):
+    """Every run (every 2h, on every instance) re-sent the same notice."""
+    await scene.person("sup", entity="TESORO", supervisor=True)
+    sent = []
+
+    async def fake_send(self, email, subject, html):
+        sent.append((email, subject, html))
+
+    async def fake_supervisors(self, db, entity_code):
+        return ["sup@example.test"] if entity_code == "TESORO" else []
+
+    monkeypatch.setattr(EscalationSLAService, "_send_email_async", fake_send)
+    monkeypatch.setattr(EscalationSLAService, "_get_entity_supervisor_emails", fake_supervisors)
+    slow = await _give(scene, "slow", "a")
+    fresh = await _give(scene, "fresh", "b")
+    for aid, hours in ((slow, 30), (fresh, 1)):
+        await scene.conn.execute(
+            """UPDATE assignments SET status = 'in_progress', assigned_at = NOW() - make_interval(hours => $2 + 1),
+                      started_at = NOW() - make_interval(hours => $2)
+               WHERE id = $1""", aid, hours)
+    # another item type, stalled as well: not a service request, not reported here
+    await scene.conn.execute(
+        """INSERT INTO assignments (item_id, item_type, agent_profile_id, assignment_method, status,
+                                    assigned_at, started_at)
+           VALUES ($1, 'obligation_processing', $2, 'auto', 'in_progress',
+                   NOW() - INTERVAL '31 hours', NOW() - INTERVAL '30 hours')""",
+        uuid4(), scene.profiles["c"])
+    service = EscalationSLAService()
+
+    assert await service._process_stalled_assignments(scene.conn) == 1
+    assert len(sent) == 1 and sent[0][1].startswith("[ALERTA] 1 ")  # one notice, one row
+    assert await service._process_stalled_assignments(scene.conn) == 0  # already reported
+    assert len(sent) == 1
+    await scene.conn.execute(
+        "UPDATE assignments SET stalled_notified_at = NOW() - INTERVAL '25 hours' WHERE id = $1", slow)
+    assert await service._process_stalled_assignments(scene.conn) == 1  # daily reminder
+    assert len(sent) == 2
+
+
+async def test_stalled_notice_escapes_agent_names(scene):
+    html = EscalationSLAService()._build_stalled_assignment_email([{
+        "reference": "R-1", "workflow_code": WF, "agent_name": "<img src=x onerror=alert(1)>",
+        "status": "in_progress", "reason": "Processing > 24h", "urgency": "high", "started_at": None,
+    }])
+    assert "<img" not in html and "&lt;img" in html

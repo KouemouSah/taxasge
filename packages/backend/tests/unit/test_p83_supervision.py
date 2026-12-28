@@ -25,6 +25,7 @@ from uuid import uuid4
 import pytest
 from fastapi import BackgroundTasks, HTTPException
 
+from app.core import agent_scope
 from app.core.agent_scope import AgentScope
 from app.core.errors import ErrorCode, TranslatedException
 from app.modules.assignment.api import supervisor_routes as sr_routes
@@ -122,7 +123,7 @@ async def test_target_bound_to_another_site_cannot_take_the_file():
         "entity_code": "DGT", "workflow_code": "W", "entity_location_id": uuid4(),
         "agent_location_id": uuid4()}))
     resolve = AsyncMock()
-    with patch.object(sr_routes, "resolve_agent_scope_by_user_id", resolve):
+    with patch.object(agent_scope, "resolve_agent_scope_by_user_id", resolve):
         assert await sr_routes.target_handles_request(db, target, uuid4()) is False
     resolve.assert_not_awaited()
 
@@ -314,7 +315,7 @@ async def test_assign_to_an_agent_who_cannot_open_the_request_is_409():
     target_scope = AgentScope(target.user_id, False, frozenset({"CNEDOGE_RESIDENCIA"}),
                               frozenset({"RESIDENCIA_RENOVACION"}))
     with patch.object(sr_routes, "resolve_supervision", AsyncMock(return_value=_sup())), \
-         patch.object(sr_routes, "resolve_agent_scope_by_user_id", AsyncMock(return_value=target_scope)), \
+         patch.object(agent_scope, "resolve_agent_scope_by_user_id", AsyncMock(return_value=target_scope)), \
          patch.object(rt, "resolve_agent", AsyncMock(return_value=target)), \
          patch.object(rt, "assign", assign):
         with pytest.raises(TranslatedException) as exc:
