@@ -2732,6 +2732,658 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/treasury/cash/sessions/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current Session */
+        get: operations["current_session_api_v1_treasury_cash_sessions_current_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/cash/sessions/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open Session */
+        post: operations["open_session_api_v1_treasury_cash_sessions_open_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/cash/sessions/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close Session */
+        post: operations["close_session_api_v1_treasury_cash_sessions_close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/cash/blocks/{agent_id}/lift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lift Block */
+        post: operations["lift_block_api_v1_treasury_cash_blocks__agent_id__lift_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/cash/sessions/{session_id}/remit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remit Session */
+        post: operations["remit_session_api_v1_treasury_cash_sessions__session_id__remit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/cash/sessions/{session_id}/remit-qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Remit Qr */
+        get: operations["remit_qr_api_v1_treasury_cash_sessions__session_id__remit_qr_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/cash/remittances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Remittance Queue */
+        get: operations["remittance_queue_api_v1_treasury_cash_remittances_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/cash/remittances/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remittance Lookup */
+        post: operations["remittance_lookup_api_v1_treasury_cash_remittances_lookup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/cash/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Session Detail
+         * @description Own drawer, or a drawer in the supervisor's scope (same 404 otherwise).
+         */
+        get: operations["session_detail_api_v1_treasury_cash_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/cash/sessions/{session_id}/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Count Session */
+        post: operations["count_session_api_v1_treasury_cash_sessions__session_id__count_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/cash/sessions/{session_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Session */
+        post: operations["resolve_session_api_v1_treasury_cash_sessions__session_id__resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/cash/sessions/{session_id}/arqueo.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Arqueo Pdf
+         * @description Count report of a BOOKED drawer (agent or supervisor in scope).
+         */
+        get: operations["arqueo_pdf_api_v1_treasury_cash_sessions__session_id__arqueo_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/cash/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cash Stats
+         * @description Cash module statistics: period figures (business_date in [from, to],
+         *     default last 30 days) + live risk (unremitted cash, blocked agents).
+         *     Scope: global for admins / treasury.view_all, otherwise the sessions of
+         *     the supervisor's entity and site (same rule as the remittance queue).
+         */
+        get: operations["cash_stats_api_v1_treasury_cash_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/collection/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Collection Overview */
+        get: operations["collection_overview_api_v1_treasury_collection_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/collection/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Account */
+        post: operations["create_account_api_v1_treasury_collection_accounts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/collection/accounts/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Account */
+        patch: operations["update_account_api_v1_treasury_collection_accounts__account_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/treasury/collection/routing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Routing */
+        put: operations["set_routing_api_v1_treasury_collection_routing_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/collection/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Providers */
+        get: operations["list_providers_api_v1_treasury_collection_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/collection/method-routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Method Routes
+         * @description Which providers serve each electronic method, by priority, and
+         *     whether each is ready here (only ready routes reach citizens).
+         */
+        get: operations["get_method_routes_api_v1_treasury_collection_method_routes_get"];
+        /**
+         * Put Method Route
+         * @description Create or update a route. Readiness stays decided by the provider
+         *     profile (enabled + secrets): activating a route to a provider that is
+         *     not ready offers nothing to citizens.
+         */
+        put: operations["put_method_route_api_v1_treasury_collection_method_routes_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pending */
+        get: operations["pending_api_v1_treasury_reversements_pending_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Batches Summary */
+        get: operations["batches_summary_api_v1_treasury_reversements_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Batches */
+        get: operations["list_batches_api_v1_treasury_reversements_batches_get"];
+        put?: never;
+        /** Create Batch */
+        post: operations["create_batch_api_v1_treasury_reversements_batches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Batch Detail */
+        get: operations["batch_detail_api_v1_treasury_reversements_batches__batch_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/batches/{batch_id}/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Batch Lines */
+        get: operations["batch_lines_api_v1_treasury_reversements_batches__batch_id__lines_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/batches/{batch_id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Batch */
+        post: operations["refresh_batch_api_v1_treasury_reversements_batches__batch_id__refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/batches/{batch_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Batch */
+        post: operations["submit_batch_api_v1_treasury_reversements_batches__batch_id__submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/batches/{batch_id}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Return Batch */
+        post: operations["return_batch_api_v1_treasury_reversements_batches__batch_id__return_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/batches/{batch_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Batch */
+        post: operations["approve_batch_api_v1_treasury_reversements_batches__batch_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/batches/{batch_id}/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Execute Batch */
+        post: operations["execute_batch_api_v1_treasury_reversements_batches__batch_id__execute_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/batches/{batch_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Batch */
+        post: operations["confirm_batch_api_v1_treasury_reversements_batches__batch_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/batches/{batch_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Batch */
+        post: operations["cancel_batch_api_v1_treasury_reversements_batches__batch_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/batches/{batch_id}/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Batch Proof */
+        get: operations["batch_proof_api_v1_treasury_reversements_batches__batch_id__proof_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/batches/{batch_id}/transfer-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Transfer Order */
+        get: operations["transfer_order_api_v1_treasury_reversements_batches__batch_id__transfer_order_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/batches/{batch_id}/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Batch Statement */
+        get: operations["batch_statement_api_v1_treasury_reversements_batches__batch_id__statement_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/source-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Source Accounts */
+        get: operations["source_accounts_api_v1_treasury_reversements_source_accounts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Policies */
+        get: operations["list_policies_api_v1_treasury_reversements_policies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/reversements/policies/{entity_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Policy */
+        put: operations["set_policy_api_v1_treasury_reversements_policies__entity_code__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/oms/queue": {
         parameters: {
             query?: never;
@@ -3148,8 +3800,10 @@ export interface paths {
          * @description Create service_request + service_payment + link obligations.
          *
          *     Atomic transaction — all-or-nothing.
-         *     For mobile_money: returns redirect_url (BANGE).
-         *     For cash: returns payment reference for agent validation.
+         *     Electronic methods: served by the ready provider routes (F6b) —
+         *     action_type redirect (redirect_url), wait_confirmation (approve on the
+         *     phone before expires_at) or payer_instructions (merchant code +
+         *     reference). Cash/check: payment reference for agent validation.
          */
         post: operations["initiate_bundle_payment_api_v1_bundle_workflow_initiate_payment_post"];
         delete?: never;
@@ -5664,13 +6318,8 @@ export interface paths {
         };
         /**
          * Get Assignable Items
-         * @description Get items available for assignment/reassignment.
-         *     Scoped to supervisor's entity (non-admin users only see their entity's items).
-         *
-         *     Tabs:
-         *     - unassigned: SUBMITTED requests with no active assignment
-         *     - escalated: Requests flagged escalated=true (pending or in_review)
-         *     - active: Currently assigned requests (for reassignment)
+         * @description Service requests a supervisor can assign (unassigned), assign from the
+         *     escalations view (escalated) or reassign (active), within their scope.
          */
         get: operations["get_assignable_items_api_v1_assignments_assignable_items_get"];
         put?: never;
@@ -5690,9 +6339,9 @@ export interface paths {
         };
         /**
          * Get Available Agents For Item
-         * @description Get available agents for a specific entity_code.
-         *     Returns agents with their workload info, sorted by recommendation score.
-         *     Scoped: non-admin supervisors can only fetch agents for their own entity.
+         * @description Available agents of an entity of the caller's scope, best candidate
+         *     first. A site supervisor gets the agents of their site and those without
+         *     a site (they may receive a file of the site).
          */
         get: operations["get_available_agents_for_item_api_v1_assignments_available_agents_for_item__entity_code__get"];
         put?: never;
@@ -5703,42 +6352,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/assignments/manual": {
+    "/api/v1/assignments/{assignment_id}/eligible-agents": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
         /**
-         * Create Manual Assignment
-         * @description Give a service request of the scope to an agent of the scope able to
-         *     open it. Same path as /supervisor/requests/{id}/reassign.
+         * Get Eligible Agents
+         * @description Agents an open assignment can be reassigned to: in the caller's scope
+         *     (entity tree, site), active, not the current assignee and, for a service
+         *     request, able to open it (entity or workflow, site) - the exact rule
+         *     PUT /{id}/reassign applies. Available agents first, least loaded first.
          */
-        post: operations["create_manual_assignment_api_v1_assignments_manual_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/assignments/auto": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
+        get: operations["get_eligible_agents_api_v1_assignments__assignment_id__eligible_agents_get"];
         put?: never;
-        /**
-         * Create Auto Assignment
-         * @description Dispatch an unassigned service request of the scope: entity rules first,
-         *     then multi-criteria scoring (the same dispatch as on submission).
-         */
-        post: operations["create_auto_assignment_api_v1_assignments_auto_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5792,22 +6422,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/assignments/{assignment_id}/eligible-agents": {
+    "/api/v1/assignments/manual": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Eligible Agents
-         * @description Agents an open assignment can be reassigned to: in the caller's scope
-         *     (entity tree, site), active, not the current assignee and, for a service
-         *     request, able to open it - the exact rule PUT /{id}/reassign applies.
-         */
-        get: operations["get_eligible_agents_api_v1_assignments__assignment_id__eligible_agents_get"];
+        get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Create Manual Assignment
+         * @description Give a service request of the scope to an agent of the scope able to
+         *     open it. Same path as /supervisor/requests/{id}/reassign.
+         */
+        post: operations["create_manual_assignment_api_v1_assignments_manual_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assignments/auto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Auto Assignment
+         * @description Dispatch an unassigned service request of the scope: entity rules first,
+         *     then multi-criteria scoring (the same dispatch as on submission).
+         */
+        post: operations["create_auto_assignment_api_v1_assignments_auto_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5848,9 +6498,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Update Priority
-         */
+        /** Update Priority */
         patch: operations["update_priority_api_v1_assignments__assignment_id__priority_patch"];
         trace?: never;
     };
@@ -5867,9 +6515,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Extend Deadline
-         */
+        /** Extend Deadline */
         patch: operations["extend_deadline_api_v1_assignments__assignment_id__deadline_patch"];
         trace?: never;
     };
@@ -5886,9 +6532,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Update Notes
-         */
+        /** Update Notes */
         patch: operations["update_notes_api_v1_assignments__assignment_id__notes_patch"];
         trace?: never;
     };
@@ -5940,6 +6584,9 @@ export interface paths {
         /**
          * Get Escalation Count
          * @description Lightweight endpoint to get pending escalation count for sidebar badge.
+         *
+         *     Escalations are decided by supervisors only: anyone else gets 0 (the
+         *     sidebar asks for every agent context).
          */
         get: operations["get_escalation_count_api_v1_supervisor_escalations_count_get"];
         put?: never;
@@ -6106,49 +6753,25 @@ export interface paths {
         };
         /**
          * List Rules
-         * @description **List assignment rules (paginated)**
+         * @description **List assignment rules (paginated, priority DESC)**
          *
-         *     Permissions:
-         *     - Requires appropriate RBAC permission (see @require_permission decorator)
-         *
-         *     Returns:
-         *     - Paginated rules for supervisor's entity
-         *     - Sorted by priority (DESC)
-         *
-         *     Query Parameters:
-         *     - status: Filter by status (active, inactive, draft, archived)
-         *     - page: Page number (default: 1)
-         *     - page_size: Items per page (default: 50, max: 100)
-         *
-         *     Migration 048: Uses unified 'agent' role with agent_profiles for filtering
+         *     The rules of the entities the caller supervises plus the global rules
+         *     (every rule for an admin; only the global ones without an agent profile).
          */
         get: operations["list_rules_api_v1_supervisor_rules_get"];
         put?: never;
         /**
          * Create Rule
-         * @description **Create a new assignment rule (Supervisor only)**
+         * @description **Create an assignment rule**
          *
-         *     Permissions:
-         *     - Requires appropriate RBAC permission (see @require_permission decorator)
+         *     - entity_id: CODE of an entity the caller supervises (entities.code);
+         *       null = global rule, admin only. entity_type is derived from the entity.
+         *     - conditions: item_types (workflow codes), min/max_amount, min_priority,
+         *       entity_location_id (a site of the entity); empty = every file of the entity.
+         *       A site supervisor's rule is pinned to their site.
+         *     - actions: selection_strategy, specializations, max_workload_pct (at least one).
          *
-         *     Request Body:
-         *     - name: Rule name (required)
-         *     - description: Rule description
-         *     - priority: Priority 1-100 (lower = higher priority)
-         *     - entity_type: 'ministry' or 'entity'
-         *     - entity_id: Ministry ID or Entity ID (optional for global rules)
-         *     - conditions: List of conditions (AND logic)
-         *     - actions: List of actions to apply
-         *
-         *     Conditions:
-         *     - document_type, document_subtype, sector_id, category_id, amount_range, etc.
-         *     - Operators: equals, not_equals, greater_than, less_than, in_list, etc.
-         *
-         *     Actions:
-         *     - require_specialization, require_experience_level, require_department
-         *     - assign_to_specific_agent, set_priority_level, set_deadline, etc.
-         *
-         *     Created rules start in 'draft' status - must be activated
+         *     The rule applies to the files of its entity only (and a global rule to all).
          */
         post: operations["create_rule_api_v1_supervisor_rules_post"];
         delete?: never;
@@ -6166,12 +6789,13 @@ export interface paths {
         };
         /**
          * Get Rule
-         * @description **Get assignment rule by ID**
+         * @description **Get an assignment rule** (404 outside the caller's scope)
          */
         get: operations["get_rule_api_v1_supervisor_rules__rule_id__get"];
         /**
          * Update Rule
-         * @description **Update assignment rule**
+         * @description **Update an assignment rule** — same entity/site rules as creation; an
+         *     archived rule is frozen and archiving goes through DELETE (409).
          */
         put: operations["update_rule_api_v1_supervisor_rules__rule_id__put"];
         post?: never;
@@ -6196,7 +6820,7 @@ export interface paths {
         put?: never;
         /**
          * Activate Rule
-         * @description **Activate a rule (draft/inactive → active)**
+         * @description **Activate a rule (draft/inactive → active)**; 409 from another status.
          */
         post: operations["activate_rule_api_v1_supervisor_rules__rule_id__activate_post"];
         delete?: never;
@@ -6216,7 +6840,7 @@ export interface paths {
         put?: never;
         /**
          * Deactivate Rule
-         * @description **Deactivate a rule (active → inactive)**
+         * @description **Deactivate a rule (active → inactive)**; 409 when not active.
          */
         post: operations["deactivate_rule_api_v1_supervisor_rules__rule_id__deactivate_post"];
         delete?: never;
@@ -6305,6 +6929,7 @@ export interface paths {
          * @description **Assign an escalated service request to an agent (or self)**
          *
          *     queue_id is actually the service_request.id (frontend compatibility).
+         *     agent_id is an agent_profile_id; omitted = the supervisor takes it.
          */
         post: operations["assign_escalation_api_v1_supervisor_escalations__queue_id__assign_post"];
         delete?: never;
@@ -6327,7 +6952,8 @@ export interface paths {
          * @description **Resolve an escalation on a service request**
          *
          *     queue_id is actually service_request.id (frontend compatibility).
-         *     De-escalates the request and records resolution notes in history.
+         *     Hands the request back to the agent who escalated it, with the
+         *     resolution notes in history (409 if that agent is no longer active).
          */
         post: operations["resolve_escalation_api_v1_supervisor_escalations__queue_id__resolve_post"];
         delete?: never;
@@ -6349,8 +6975,9 @@ export interface paths {
          * Supervisor Approve
          * @description **Supervisor approves an escalated service request directly**
          *
-         *     Bypasses the agent: status → DOSSIER_VALIDE, escalated → false.
-         *     Publishes REQUEST_APPROVED event for citizen notification.
+         *     Same outcome as an agent approval (COMPLETED when paid and no appointment
+         *     is pending, else DOSSIER_VALIDE), escalation cleared, queue and
+         *     assignment closed, citizen notified with the validation certificate.
          */
         post: operations["supervisor_approve_api_v1_supervisor_escalations__queue_id__approve_post"];
         delete?: never;
@@ -6372,8 +6999,8 @@ export interface paths {
          * Supervisor Reject
          * @description **Supervisor rejects an escalated service request directly**
          *
-         *     Bypasses the agent: status → REJECTED, escalated → false.
-         *     Publishes REQUEST_REJECTED event for citizen notification.
+         *     status → REJECTED, escalation cleared, queue and assignment closed,
+         *     citizen notified.
          */
         post: operations["supervisor_reject_api_v1_supervisor_escalations__queue_id__reject_post"];
         delete?: never;
@@ -6435,7 +7062,8 @@ export interface paths {
          *     Query Parameters:
          *     - min_applications: Minimum times_applied (default: 10)
          *
-         *     Migration 048: Uses unified 'agent' role with agent_profiles for filtering
+         *     Returns the active rules of the caller's entities plus the global ones
+         *     (every rule for an admin), sorted by effectiveness score.
          */
         get: operations["get_rules_effectiveness_api_v1_supervisor_rules_effectiveness_report_get"];
         put?: never;
@@ -6458,7 +7086,8 @@ export interface paths {
         /**
          * Rebalance Workload
          * @description Automatically rebalance workload by moving assignments from
-         *     overloaded agents to underloaded agents.
+         *     overloaded agents to underloaded agents of the supervised entities. A
+         *     request only moves to an agent whose own scope covers it.
          */
         post: operations["rebalance_workload_api_v1_supervisor_workload_rebalance_post"];
         delete?: never;
@@ -6580,7 +7209,7 @@ export interface paths {
          * @description Per-agent, per-workflow proficiency for all agents in supervisor scope (paginated).
          *
          *     Uses agent_workflow_proficiency table (populated by feedback loop on completion/escalation).
-         *     Scoped to supervisor's entity via workflow_codes.
+         *     Scoped to the supervised entities (workflows and agents).
          */
         get: operations["get_proficiency_overview_api_v1_supervisor_proficiency_overview_get"];
         put?: never;
@@ -6652,7 +7281,7 @@ export interface paths {
          * @description Get dead-letter outbox items for supervisor visibility.
          *
          *     Dead-letter items have exhausted all retry attempts and need manual
-         *     investigation or retry by a supervisor.
+         *     investigation or retry by a supervisor. Scoped to the supervised entities.
          */
         get: operations["get_dead_letters_api_v1_supervisor_dead_letters_get"];
         put?: never;
@@ -7036,7 +7665,9 @@ export interface paths {
         put?: never;
         /**
          * Deactivate Profile
-         * @description Deactivate agent profile
+         * @description Deactivate an agent profile of the caller's scope; the service requests
+         *     the agent holds go back to dispatch (escalations held and other items are
+         *     reported for a supervisor decision).
          */
         post: operations["deactivate_profile_api_v1_agents_profiles__profile_id__deactivate_post"];
         delete?: never;
@@ -7056,7 +7687,7 @@ export interface paths {
         put?: never;
         /**
          * Reactivate Profile
-         * @description Reactivate agent profile
+         * @description Reactivate an agent profile of the caller's scope
          */
         post: operations["reactivate_profile_api_v1_agents_profiles__profile_id__reactivate_post"];
         delete?: never;
@@ -7326,7 +7957,9 @@ export interface paths {
         get: operations["get_profile_workload_api_v1_agents_profiles__profile_id__workload_get"];
         /**
          * Update Profile Workload
-         * @description Update agent workload by profile ID - Requires agents.manage_workload permission
+         * @description Configure an agent's workload (capacity, availability, specializations).
+         *     Making the agent unavailable sends the service requests they hold back to
+         *     dispatch; they return to the pool when availability is restored.
          */
         put: operations["update_profile_workload_api_v1_agents_profiles__profile_id__workload_put"];
         post?: never;
@@ -8349,16 +8982,18 @@ export interface paths {
          * Initiate payment
          * @description Initiate payment for a service request.
          *
-         *         **Payment Methods:**
-         *         - `mobile_money`: MTN/Orange Mobile Money via BANGE API (requires phone_number)
-         *         - `card`: Bank card via BANGE Gateway (returns redirect_url)
-         *         - `bank_transfer`: Bank transfer via BANGE
-         *         - `cash`: Cash payment (requires agent validation)
-         *         - `check`: Check payment (requires agent validation)
+         *         **Payment Methods:** electronic methods (`mobile_money`, `card`,
+         *         `bank_transfer`) are served by the ready providers of
+         *         payment_method_routes; `cash` / `check` require agent validation.
+         *         When several wallets are offered, send `provider_code`.
          *
-         *         **Response:**
-         *         - For BANGE payments: `redirect_url` to complete payment
-         *         - For cash/check: `action_type='agent_validation'`, wait for agent confirmation
+         *         **Response (`action_type`):**
+         *         - `redirect`: open `redirect_url` (bank checkout page)
+         *         - `wait_confirmation`: approve on the phone before `expires_at`
+         *           (`instructions.payer_phone_masked`), then poll the status
+         *         - `payer_instructions`: pay from the wallet with
+         *           `instructions.merchant_code` + `instructions.payment_reference`
+         *         - `agent_validation`: cash/check, wait for agent confirmation
          */
         post: operations["initiate_payment_api_v1_service_requests__request_id__payment_initiate_post"];
         delete?: never;
@@ -13294,6 +13929,8 @@ export interface paths {
          *     and compute total amount.
          *
          *     Must be called before submit. Stores tariff in session.
+         *     `payment_methods` is the routed method list (F6b) shared by every payment
+         *     screen: providers, requires_provider_choice, requires_phone.
          */
         post: operations["session_prepare_payment_api_v1_batch_requests_sessions__session_id__prepare_payment_post"];
         delete?: never;
@@ -13322,10 +13959,63 @@ export interface paths {
          *
          *     If anything fails, the entire transaction is rolled back.
          *
-         *     Returns batch details + payment instructions (redirect_url for BANGE,
-         *     action_type for manual/cash payments).
+         *     Returns batch details + payment instructions: action_type redirect
+         *     (redirect_url), wait_confirmation / payer_instructions (instructions)
+         *     or manual validation for cash/check.
+         *
+         *     Free batch (total 0): send NO payment_method — no payment is created,
+         *     the requests are SUBMITTED (payment_status not_required), the batch is
+         *     PAID, action_type "none". A method sent for a free batch is refused
+         *     409 NO_PAYMENT_REQUIRED; a paid batch without method 422
+         *     PAYMENT_METHOD_REQUIRED.
          */
         post: operations["session_submit_batch_api_v1_batch_requests_sessions__session_id__submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/batch-requests/{batch_id}/retry-payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay again a batch whose electronic payment failed (F3)
+         * @description Submitter only (404 unknown / 403 foreign, like every batch route).
+         *     The batch must be PAYMENT_FAILED (409 otherwise). Same method / wallet /
+         *     phone contract and same response shape as submit.
+         */
+        post: operations["retry_batch_payment_api_v1_batch_requests__batch_id__retry_payment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/batch-requests/{batch_id}/payment-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payment status of a batch (waiting screen, F3)
+         * @description Submitter only. While an electronic payment is open, the provider is
+         *     re-checked (throttled: one call per batch every 10 s, shared code with
+         *     the sweep and the webhooks). Wallet instructions are rebuilt
+         *     server-side; the routed method list comes with a PAYMENT_FAILED batch
+         *     so the citizen can pay again.
+         */
+        get: operations["get_batch_payment_status_api_v1_batch_requests__batch_id__payment_status_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -13383,8 +14073,15 @@ export interface paths {
         put?: never;
         /**
          * [Agent] Bulk approve/reject items in a batch
-         * @description Bulk approve or reject service requests in a batch.
-         *     If item_ids is None, applies to all pending items.
+         * @description Bulk approve or reject the requests of a batch.
+         *     If item_ids is None, applies to every request of the batch under review.
+         *
+         *     Each request goes through the same transition as a single decision
+         *     (request_transitions.decide: row lock, status re-check, only the agent
+         *     holding it, queue / assignment closed, history) and the same effects
+         *     (appointment, certificate PDF, citizen notification). A request the
+         *     caller does not hold, or that changed meanwhile, is reported in
+         *     ``errors`` with its code; the others are still decided.
          */
         post: operations["agent_bulk_decision_api_v1_batch_requests_agent_entity__entity_code___batch_id__bulk_decision_post"];
         delete?: never;
@@ -15530,14 +16227,8 @@ export interface paths {
         put?: never;
         /**
          * Bange Webhook Callback
-         * @description BANGE webhook callback endpoint (PUBLIC - no authentication)
-         *
-         *     Headers:
-         *         X-Bange-Signature: HMAC-SHA256 signature
-         *
-         *     Body: BangeWebhookPayload (JSON)
-         *
-         *     Idempotency: bank_code + bank_reference UNIQUE constraint
+         * @description BANGE webhook (legacy path). Header X-Bange-Signature: HMAC-SHA256 of
+         *     the raw body (`sha256=<hex>` or `<hex>`). Same pipeline as every bank.
          */
         post: operations["bange_webhook_callback_api_v1_webhooks_bange_post"];
         delete?: never;
@@ -15557,17 +16248,8 @@ export interface paths {
         put?: never;
         /**
          * Generic Webhook Callback
-         * @description Generic webhook receiver for any configured bank gateway.
-         *
-         *     Dispatches to the appropriate gateway based on bank_code path parameter.
-         *     Each gateway handles its own signature validation and payload parsing.
-         *
-         *     Supported bank codes: BANGE, ECOBANK, ECOBANK_MPGS, BGFI, SGBGE, CCEIBANK (if configured).
-         *
-         *     Security:
-         *     - bank_code validated against registered gateways (no SQL injection)
-         *     - HMAC signature validated per bank's algorithm
-         *     - Idempotency via bank_code + bank_reference UNIQUE constraint
+         * @description Webhook receiver for any configured bank gateway (BANGE, ECOBANK,
+         *     ECOBANK_MPGS, ...). bank_code is only a registry key, never SQL.
          */
         post: operations["generic_webhook_callback_api_v1_webhooks__bank_code__post"];
         delete?: never;
@@ -15611,6 +16293,49 @@ export interface paths {
         get: operations["list_unreconciled_transactions_api_v1_webhooks_transactions_unreconciled_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/transactions/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Gateway Reviews
+         * @description Gateway events the system refused to apply alone (amount / currency
+         *     mismatch, late payment, unknown reference), oldest first.
+         */
+        get: operations["list_gateway_reviews_api_v1_webhooks_transactions_review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/transactions/review/{event_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Gateway Review
+         * @description apply: the late payment completes (only if nothing was paid since);
+         *     refund_required: the credit is disputed, an open payment is cancelled;
+         *     link: the credit belongs to another completed payment.
+         */
+        post: operations["resolve_gateway_review_api_v1_webhooks_transactions_review__event_id__resolve_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15668,11 +16393,11 @@ export interface paths {
         put?: never;
         /**
          * Manual Reconcile
-         * @description Manual reconciliation - Requires webhook.update permission
+         * @description Manual link of a bank credit to a COMPLETED payment (webhook.update).
          *
-         *     Liens bidirectionnels:
-         *     - bank_transactions.service_payment_id → service_payments.id
-         *     - service_payments.bank_transaction_id → bank_transactions.id
+         *     Guarded (phase F1): same amount and currency, the credit still
+         *     unreconciled, the payment completed and not linked to another credit.
+         *     Links both ways and closes a review opened on this credit.
          */
         post: operations["manual_reconcile_api_v1_webhooks_transactions_reconcile_post"];
         delete?: never;
@@ -21147,6 +21872,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inspections/missions/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Missions
+         * @description Agent: my missions of today / upcoming (and in-progress ones not yet
+         *     closed), with my zones, target, progress and the team (M2).
+         */
+        get: operations["list_my_missions_api_v1_inspections_missions_mine_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/missions/mine/{mission_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update My Mission Status
+         * @description Agent: start (active) or end (completed) my participation (M2).
+         */
+        put: operations["update_my_mission_status_api_v1_inspections_missions_mine__mission_id__status_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inspections/missions/": {
         parameters: {
             query?: never;
@@ -21214,6 +21980,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inspections/missions/templates/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Template Options
+         * @description Referential of the template form (recurrences of the strict model,
+         *     days of week 0 = Monday, day-of-month bounds): the screen no longer
+         *     hard-codes them.
+         */
+        get: operations["template_options_api_v1_inspections_missions_templates_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inspections/missions/templates": {
         parameters: {
             query?: never;
@@ -21229,7 +22017,7 @@ export interface paths {
         put?: never;
         /**
          * Create Template
-         * @description Create a recurring mission template.
+         * @description Create a recurring mission template (strict body, M7).
          */
         post: operations["create_template_api_v1_inspections_missions_templates_post"];
         delete?: never;
@@ -21248,7 +22036,8 @@ export interface paths {
         get?: never;
         /**
          * Update Template
-         * @description Update a mission template (toggle active, change config).
+         * @description Update a mission template (strict body; the merged template is
+         *     validated again: recurrence fields, zones, default agents of the site).
          */
         put: operations["update_template_api_v1_inspections_missions_templates__template_id__put"];
         post?: never;
@@ -21384,7 +22173,8 @@ export interface paths {
         put?: never;
         /**
          * Complete Mission
-         * @description Complete a mission with optional notes.
+         * @description Complete a mission. Open inspections → 409 with the list unless
+         *     force=true with a reason; pending field cash is returned in warnings.
          */
         post: operations["complete_mission_api_v1_inspections_missions__mission_id__complete_post"];
         delete?: never;
@@ -21413,6 +22203,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inspections/missions/{mission_id}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Mission Stats
+         * @description M6: planned vs visited companies, outcomes, off-site visits, photo
+         *     evidence, MED, seals and field cash of one mission (supervisor, scoped).
+         */
+        get: operations["get_mission_stats_api_v1_inspections_missions__mission_id__stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inspections/missions/{mission_id}/report": {
         parameters: {
             query?: never;
@@ -21425,6 +22236,198 @@ export interface paths {
          * @description Download mission completion report as PDF.
          */
         get: operations["download_mission_report_api_v1_inspections_missions__mission_id__report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/planning/risk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Risk List
+         * @description Licences of the site ranked by risk score, with the reasons.
+         */
+        get: operations["risk_list_api_v1_inspections_planning_risk_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/planning/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Coverage
+         * @description Share of the site's licences controlled within FIELD_COVERAGE_DAYS.
+         */
+        get: operations["coverage_api_v1_inspections_planning_coverage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/planning/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Week Draft
+         * @description The proposal (draft or approved) of the week, or null.
+         */
+        get: operations["get_week_draft_api_v1_inspections_planning_drafts_get"];
+        put?: never;
+        /**
+         * Generate Draft
+         * @description Generate (or return / regenerate) the proposal of a site and week.
+         */
+        post: operations["generate_draft_api_v1_inspections_planning_drafts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/planning/drafts/{draft_id}/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Item */
+        patch: operations["update_item_api_v1_inspections_planning_drafts__draft_id__items__item_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/inspections/planning/drafts/{draft_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Item */
+        post: operations["add_item_api_v1_inspections_planning_drafts__draft_id__items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/planning/drafts/{draft_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Draft
+         * @description Approve: one mission per planned day, agents and ordered targets.
+         *     The agents are notified after commit.
+         */
+        post: operations["approve_draft_api_v1_inspections_planning_drafts__draft_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/planning/drafts/{draft_id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discard Draft */
+        post: operations["discard_draft_api_v1_inspections_planning_drafts__draft_id__discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/planning/absences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Absences */
+        get: operations["list_absences_api_v1_inspections_planning_absences_get"];
+        put?: never;
+        /** Create Absence */
+        post: operations["create_absence_api_v1_inspections_planning_absences_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/planning/absences/{absence_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancel Absence */
+        delete: operations["cancel_absence_api_v1_inspections_planning_absences__absence_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/planning/missions/{mission_id}/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mission Targets
+         * @description Ordered companies of a mission. An assigned agent sees their own
+         *     itinerary; a supervisor in scope sees every agent's.
+         */
+        get: operations["mission_targets_api_v1_inspections_planning_missions__mission_id__targets_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -21565,6 +22568,49 @@ export interface paths {
          * @description Mission analytics: KPIs, trends, top agents, stale zones.
          */
         get: operations["get_mission_analytics_api_v1_inspections_analytics_missions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/analytics/mission-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Field Stats
+         * @description Planned vs visited companies, outcomes, off-site visits, photo
+         *     evidence, MED conversion, seals, field cash and licence coverage of the
+         *     caller's scope; per agent (paginated) and per site (main office).
+         */
+        get: operations["get_field_stats_api_v1_inspections_analytics_mission_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/analytics/mission-stats/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Field Stats Csv
+         * @description Per-agent field statistics as CSV (UTF-8 BOM, ';', formulas
+         *     neutralised), same scope and figures as the statistics tab.
+         */
+        get: operations["export_field_stats_csv_api_v1_inspections_analytics_mission_stats_export_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -21782,10 +22828,15 @@ export interface paths {
         put?: never;
         /**
          * Validate Field Reconciliation
-         * @description Supervisor validates a field cash collection (double validation).
+         * @deprecated
+         * @description Superseded by the cash module (phase E3, decisions 2026-12-19).
          *
-         *     Confirms the agent has reversed the cash to the treasury.
-         *     Transitions: field_collected → completed → on_payment_completed → routing.
+         *     Field cash is no longer certified one payment at a time without a
+         *     count: the inspector hands the whole field drawer over
+         *     (POST /treasury/cash/sessions/{id}/remit, QR) and the site supervisor
+         *     counts it (POST /treasury/cash/sessions/{id}/count). Booking the drawer
+         *     completes its field payments (obligations routed, REC receipts).
+         *     Answers 410 Gone with the coded, translated reason.
          */
         post: operations["validate_field_reconciliation_api_v1_inspections_reconcile_supervisor__payment_id__validate_post"];
         delete?: never;
@@ -21987,6 +23038,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inspections/{inspection_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Inspection
+         * @description Cancel an inspection: its agent while nothing is at stake, a
+         *     supervisor in scope (with a reason) also after a formal notice (M2).
+         */
+        post: operations["cancel_inspection_api_v1_inspections__inspection_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/{inspection_id}/seal/lift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lift Seal
+         * @description Supervisor lifts an approved seal: the licence is reactivated.
+         *     Justification required unless the formal notice debt is settled (M2).
+         */
+        post: operations["lift_seal_api_v1_inspections__inspection_id__seal_lift_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inspections/{inspection_id}/collect": {
         parameters: {
             query?: never;
@@ -22029,11 +23122,13 @@ export interface paths {
         put?: never;
         /**
          * Upload Inspection Photo
-         * @description Upload a photo for an inspection to Firebase Storage.
+         * @description Upload one photo (M3 evidence).
          *
-         *     Photos are uploaded immediately to Firebase (not deferred) to prevent
-         *     data loss if the agent loses connection during field work.
-         *     Registered in uploaded_files table with related_to_type='field_inspection'.
+         *     The server sniffs the bytes (real JPEG/PNG/WebP, the declared type is
+         *     ignored), extracts then strips EXIF, stores the copy under a unique
+         *     server-side path, records SHA-256 + server time in the append-only
+         *     evidence ledger. Uploaded immediately during field work so nothing is
+         *     lost if the connection drops later.
          */
         post: operations["upload_inspection_photo_api_v1_inspections__inspection_id__photos_post"];
         delete?: never;
@@ -22042,7 +23137,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/inspections/{inspection_id}/photos/{photo_index}": {
+    "/api/v1/inspections/{inspection_id}/photos/{evidence_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -22054,9 +23149,72 @@ export interface paths {
         post?: never;
         /**
          * Delete Inspection Photo
-         * @description Delete a photo from an inspection by index (0-based).
+         * @description Withdraw a photo while the inspection is in progress. The evidence
+         *     ledger keeps the row and its hash (soft delete, append-only).
          */
-        delete: operations["delete_inspection_photo_api_v1_inspections__inspection_id__photos__photo_index__delete"];
+        delete: operations["delete_inspection_photo_api_v1_inspections__inspection_id__photos__evidence_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/supervisor/off-site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Off Site Inspections
+         * @description Inspections farther than FIELD_OFFSITE_DISTANCE_M from the recorded
+         *     company position, in the caller's scope (to review / reviewed).
+         */
+        get: operations["list_off_site_inspections_api_v1_inspections_supervisor_off_site_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/{inspection_id}/off-site/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Off Site Inspection
+         * @description Supervisor acknowledges an off-site flag with a justification.
+         */
+        post: operations["review_off_site_inspection_api_v1_inspections__inspection_id__off_site_review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/companies/{company_id}/location/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Company Location
+         * @description Clear a wrong company position (audited); the next precise visit
+         *     captures it again.
+         */
+        post: operations["reset_company_location_api_v1_inspections_companies__company_id__location_reset_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -22369,6 +23527,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/staff/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Notifications
+         * @description The caller's notices, newest first.
+         */
+        get: operations["list_notifications_api_v1_staff_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Unread Count
+         * @description Cheap count for the header bell (partial index on unread rows).
+         */
+        get: operations["unread_count_api_v1_staff_notifications_unread_count_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark All Read */
+        post: operations["mark_all_read_api_v1_staff_notifications_read_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/notifications/{notification_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Read
+         * @description 404 for an unknown notice or one of another user (ids cannot be probed).
+         */
+        post: operations["mark_read_api_v1_staff_notifications__notification_id__read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/legal/versions": {
         parameters: {
             query?: never;
@@ -22462,6 +23697,75 @@ export interface components {
              */
             response_time: number;
         };
+        /** AbsenceCreate */
+        AbsenceCreate: {
+            /**
+             * Agent Id
+             * Format: uuid
+             */
+            agent_id: string;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /**
+             * Reason
+             * @default leave
+             * @enum {string}
+             */
+            reason: "leave" | "sick" | "training" | "mission" | "other";
+            /** Notes */
+            notes?: string | null;
+        };
+        /** AccountCreate */
+        AccountCreate: {
+            /** Entity Code */
+            entity_code: string;
+            /**
+             * Bank Code
+             * @enum {string}
+             */
+            bank_code: "BANGE" | "CCEIBANK" | "SGBGE" | "ECOBANK" | "BGFI";
+            /** Label */
+            label: string;
+            /** Account Number */
+            account_number: string;
+            /** Iban */
+            iban?: string | null;
+            /**
+             * Accepts Collection
+             * @default true
+             */
+            accepts_collection: boolean;
+            /**
+             * Accepts Reversement
+             * @default false
+             */
+            accepts_reversement: boolean;
+            /**
+             * Is Primary Collection
+             * @default false
+             */
+            is_primary_collection: boolean;
+            /**
+             * Is Primary Reversement
+             * @default false
+             */
+            is_primary_reversement: boolean;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Notes */
+            notes?: string | null;
+        };
         /**
          * AccountDeleteRequest
          * @description Request body for `DELETE /users/profile`.
@@ -22482,6 +23786,25 @@ export interface components {
              * @description Must be the exact literal string 'DELETE' to confirm intent.
              */
             confirmation: string;
+        };
+        /** AccountUpdate */
+        AccountUpdate: {
+            /** Label */
+            label?: string | null;
+            /** Iban */
+            iban?: string | null;
+            /** Accepts Collection */
+            accepts_collection?: boolean | null;
+            /** Accepts Reversement */
+            accepts_reversement?: boolean | null;
+            /** Is Primary Collection */
+            is_primary_collection?: boolean | null;
+            /** Is Primary Reversement */
+            is_primary_reversement?: boolean | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Notes */
+            notes?: string | null;
         };
         /**
          * AddEnumValueRequest
@@ -23335,6 +24658,108 @@ export interface components {
              * @description List of document codes to request
              */
             requested_documents?: string[] | null;
+        };
+        /** AgentFieldStats */
+        AgentFieldStats: {
+            /**
+             * Inspections
+             * @default 0
+             */
+            inspections: number;
+            /**
+             * Conforme
+             * @default 0
+             */
+            conforme: number;
+            /**
+             * Non Conforme
+             * @default 0
+             */
+            non_conforme: number;
+            /**
+             * In Progress
+             * @default 0
+             */
+            in_progress: number;
+            /**
+             * Med Issued
+             * @default 0
+             */
+            med_issued: number;
+            /**
+             * Med Settled
+             * @default 0
+             */
+            med_settled: number;
+            /**
+             * Seals Proposed
+             * @default 0
+             */
+            seals_proposed: number;
+            /**
+             * Seals Applied
+             * @default 0
+             */
+            seals_applied: number;
+            /**
+             * Off Site
+             * @default 0
+             */
+            off_site: number;
+            /**
+             * Off Site Unreviewed
+             * @default 0
+             */
+            off_site_unreviewed: number;
+            /**
+             * Photo Required
+             * @default 0
+             */
+            photo_required: number;
+            /**
+             * Photo Ok
+             * @default 0
+             */
+            photo_ok: number;
+            /**
+             * Collections
+             * @default 0
+             */
+            collections: number;
+            /**
+             * Collected Amount
+             * @default 0
+             */
+            collected_amount: number;
+            /** Agent Id */
+            agent_id: string;
+            /** Agent Name */
+            agent_name?: string | null;
+            /** Agent Status */
+            agent_status?: string | null;
+            /** Target Inspections */
+            target_inspections?: number | null;
+            /**
+             * @default {
+             *       "total": 0,
+             *       "due": 0,
+             *       "visited": 0,
+             *       "missed": 0,
+             *       "pending": 0,
+             *       "completion_rate": 0
+             *     }
+             */
+            targets: components["schemas"]["TargetSummary"];
+            /**
+             * @default {
+             *       "off_site_rate": 0,
+             *       "evidence_coverage": 1,
+             *       "med_conversion_rate": 0,
+             *       "seal_rate": 0,
+             *       "non_conformity_rate": 0
+             *     }
+             */
+            kpis: components["schemas"]["FieldKpis"];
         };
         /**
          * AgentGlobalStats
@@ -24578,11 +26003,20 @@ export interface components {
          */
         AgentWorkloadUpdateResult: {
             workload: components["schemas"]["AgentWorkload"];
-            /** @default 0 */
+            /**
+             * Released Requests
+             * @default 0
+             */
             released_requests: number;
-            /** @default 0 */
+            /**
+             * Escalations Kept
+             * @default 0
+             */
             escalations_kept: number;
-            /** @default 0 */
+            /**
+             * Other Items Kept
+             * @default 0
+             */
             other_items_kept: number;
         };
         /**
@@ -26345,7 +27779,9 @@ export interface components {
         BankCode: "BANGE" | "BGFI" | "CCEIBANK" | "SGBGE" | "ECOBANK";
         /**
          * BankConfigurationCreate
-         * @description Create bank configuration (admin only)
+         * @description Create bank configuration (admin only).
+         *
+         *     No webhook secret here: the only source is Secret Manager (phase F1).
          */
         BankConfigurationCreate: {
             bank_code: components["schemas"]["BankCode"];
@@ -26392,11 +27828,6 @@ export interface components {
              * @description Clé API chiffrée
              */
             api_key_encrypted?: string | null;
-            /**
-             * Webhook Secret
-             * @description Secret HMAC webhooks
-             */
-            webhook_secret?: string | null;
             /**
              * Gateway Type
              * @description Type gateway: bange, ecobank, null
@@ -26494,8 +27925,6 @@ export interface components {
             api_version?: string | null;
             /** Api Key Encrypted */
             api_key_encrypted?: string | null;
-            /** Webhook Secret */
-            webhook_secret?: string | null;
             /** Treasury Account Number */
             treasury_account_number?: string | null;
             /** Is Active */
@@ -26678,6 +28107,28 @@ export interface components {
             results: {
                 [key: string]: unknown;
             }[];
+        };
+        /** BatchCreate */
+        BatchCreate: {
+            /**
+             * Debtor Entity Code
+             * @default TESORO
+             */
+            debtor_entity_code: string;
+            /** Beneficiary Entity Code */
+            beneficiary_entity_code: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Notes */
+            notes?: string | null;
         };
         /**
          * BatchCreateItemResult
@@ -27082,6 +28533,54 @@ export interface components {
             active_jobs?: components["schemas"]["BatchJobStatus"][];
         };
         /**
+         * BatchPaymentStatusResponse
+         * @description GET /batch-requests/{id}/payment-status (F3) — the batch waiting
+         *     screen: one provider transaction for every request of the batch.
+         */
+        BatchPaymentStatusResponse: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            batch_status: components["schemas"]["BatchStatus"];
+            /** Status */
+            status: string;
+            /**
+             * Paid
+             * @default false
+             */
+            paid: boolean;
+            /** Last Payment Status */
+            last_payment_status?: string | null;
+            /** Payment Method */
+            payment_method?: string | null;
+            /** Gateway Flow */
+            gateway_flow?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Amount */
+            amount?: string | null;
+            /**
+             * Currency
+             * @default XAF
+             */
+            currency: string;
+            /** Instructions */
+            instructions?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Can Retry
+             * @default false
+             */
+            can_retry: boolean;
+            /** Payment Methods */
+            payment_methods?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /**
          * BatchProcessRequest
          * @description Batch process multiple obligations.
          */
@@ -27405,11 +28904,23 @@ export interface components {
             entity_code?: string | null;
         };
         /**
+         * BatchRetryPaymentRequest
+         * @description POST /batch-requests/{id}/retry-payment — same contract as submit.
+         */
+        BatchRetryPaymentRequest: {
+            /** Payment Method */
+            payment_method: string;
+            /** Phone Number */
+            phone_number?: string | null;
+            /** Provider Code */
+            provider_code?: string | null;
+        };
+        /**
          * BatchStatus
          * @description Status for a batch request.
          * @enum {string}
          */
-        BatchStatus: "DRAFT" | "UPLOADING" | "CLASSIFYING" | "REVIEW" | "PAYMENT_PENDING" | "PAID" | "IN_PROGRESS" | "COMPLETED";
+        BatchStatus: "DRAFT" | "UPLOADING" | "CLASSIFYING" | "REVIEW" | "PAYMENT_PENDING" | "PAYMENT_FAILED" | "PAID" | "IN_PROGRESS" | "COMPLETED";
         /**
          * BatchSubmitItemResult
          * @description Result for a single item in batch submit operation
@@ -27577,6 +29088,23 @@ export interface components {
             /** Error */
             error?: string | null;
         };
+        /**
+         * Billetage
+         * @description Pieces per denomination, e.g. {"notes": {"10000": 3}, "coins": {"500": 2}}.
+         *
+         *     Notes and coins are apart (500 exists as both). Denominations are
+         *     checked against CASH_DENOMINATIONS_XAF.
+         */
+        Billetage: {
+            /** Notes */
+            notes?: {
+                [key: string]: number;
+            };
+            /** Coins */
+            coins?: {
+                [key: string]: number;
+            };
+        };
         /** Body_analyze_document_api_v1_chatbot_analyze_document_post */
         Body_analyze_document_api_v1_chatbot_analyze_document_post: {
             /**
@@ -27629,6 +29157,23 @@ export interface components {
         Body_complete_appointment_by_reservation_api_v1_agent_service_requests_appointments__reservation_id__complete_post: {
             /** Notes */
             notes?: string | null;
+        };
+        /** Body_execute_batch_api_v1_treasury_reversements_batches__batch_id__execute_post */
+        Body_execute_batch_api_v1_treasury_reversements_batches__batch_id__execute_post: {
+            /** Transfer Reference */
+            transfer_reference: string;
+            /**
+             * Value Date
+             * Format: date
+             */
+            value_date: string;
+            /** Source Account Id */
+            source_account_id?: string | null;
+            /**
+             * Proof
+             * Format: binary
+             */
+            proof: string;
         };
         /** Body_import_batch_api_v1_verified_identifiers_import_post */
         Body_import_batch_api_v1_verified_identifiers_import_post: {
@@ -27754,9 +29299,11 @@ export interface components {
         /** Body_session_submit_batch_api_v1_batch_requests_sessions__session_id__submit_post */
         Body_session_submit_batch_api_v1_batch_requests_sessions__session_id__submit_post: {
             /** Payment Method */
-            payment_method: string;
+            payment_method?: string | null;
             /** Phone Number */
             phone_number?: string | null;
+            /** Provider Code */
+            provider_code?: string | null;
             /** User Email */
             user_email?: string | null;
             /** User Phone */
@@ -27861,6 +29408,8 @@ export interface components {
              * Format: binary
              */
             file: string;
+            /** Captured At */
+            captured_at?: string | null;
         };
         /** Body_upload_ministry_image_api_v1_fiscal_services_admin_ministries__ministry_id__image_post */
         Body_upload_ministry_image_api_v1_fiscal_services_admin_ministries__ministry_id__image_post: {
@@ -27979,6 +29528,35 @@ export interface components {
             items: components["schemas"]["BulkImportItem"][];
         };
         /**
+         * BulkReassignRequest
+         * @description Request body for bulk reassignment
+         */
+        BulkReassignRequest: {
+            /** Assignment Ids */
+            assignment_ids: string[];
+            /**
+             * Target Agent Id
+             * Format: uuid
+             */
+            target_agent_id: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * BulkReassignResult
+         * @description Result of bulk reassignment
+         */
+        BulkReassignResult: {
+            /** Reassigned */
+            reassigned: number;
+            /** Failed */
+            failed: number;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            }[];
+        };
+        /**
          * BulkVisibilityRequest
          * @description Bulk toggle description_visible for fiscal services.
          */
@@ -28085,9 +29663,14 @@ export interface components {
             selected_obligation_ids: string[];
             /**
              * Phone Number
-             * @description Required for mobile_money
+             * @description Payer phone (required when the wallet pushes an approval request)
              */
             phone_number?: string | null;
+            /**
+             * Provider Code
+             * @description Wallet chosen when several are offered (F6b)
+             */
+            provider_code?: string | null;
             /**
              * Wizard Session Id
              * @description Wizard session ID for document persistence (Firebase)
@@ -29487,6 +31070,17 @@ export interface components {
              */
             supporting_documents?: string[] | null;
         };
+        /** CloseSessionRequest */
+        CloseSessionRequest: {
+            /**
+             * Kind
+             * @default counter
+             * @enum {string}
+             */
+            kind: "counter" | "field";
+            /** Notes */
+            notes?: string | null;
+        };
         /**
          * CommerceZoneResponse
          * @description Zone géographique pour tarification.
@@ -29731,6 +31325,14 @@ export interface components {
             page: number;
             /** Page Size */
             page_size: number;
+        };
+        /**
+         * CompanyLocationResetRequest
+         * @description Clear a wrong company position (M3), audited.
+         */
+        CompanyLocationResetRequest: {
+            /** Reason */
+            reason: string;
         };
         /**
          * CompanyMember
@@ -30136,6 +31738,11 @@ export interface components {
          * @enum {string}
          */
         ConfigType: "penalty" | "deadline" | "installment" | "processing_mode" | "payment_collection";
+        /** ConfirmBody */
+        ConfirmBody: {
+            /** Note */
+            note?: string | null;
+        };
         /**
          * ConfirmHoldResponse
          * @description Response after confirming appointment hold (called by payment webhook).
@@ -30253,6 +31860,62 @@ export interface components {
          * @enum {string}
          */
         CorrelationStrength: "weak" | "moderate" | "strong";
+        /** CountRequest */
+        CountRequest: {
+            billetage: components["schemas"]["Billetage"];
+            /**
+             * Check Count
+             * @default 0
+             */
+            check_count: number;
+            /**
+             * Check Total
+             * @default 0
+             */
+            check_total: number | string;
+            /** Justification */
+            justification?: string | null;
+        };
+        /** CoverageSummary */
+        CoverageSummary: {
+            /**
+             * Site
+             * @default {}
+             */
+            site: {
+                [key: string]: string | null;
+            };
+            /**
+             * Coverage Days
+             * @default 365
+             */
+            coverage_days: number;
+            /**
+             * Licences Total
+             * @default 0
+             */
+            licences_total: number;
+            /**
+             * Licences Covered
+             * @default 0
+             */
+            licences_covered: number;
+            /**
+             * Licences Never Inspected
+             * @default 0
+             */
+            licences_never_inspected: number;
+            /**
+             * Coverage Rate
+             * @default 0
+             */
+            coverage_rate: number;
+            /**
+             * High Risk
+             * @default 0
+             */
+            high_risk: number;
+        };
         /**
          * CronJobName
          * @enum {string}
@@ -31204,6 +32867,57 @@ export interface components {
              * @default available
              */
             status: string;
+        };
+        /** DeadLetterItem */
+        DeadLetterItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Service Request Id */
+            service_request_id?: string | null;
+            /** Request Reference */
+            request_reference?: string | null;
+            /** Workflow Code */
+            workflow_code?: string | null;
+            /** Entity Code */
+            entity_code?: string | null;
+            /**
+             * Retry Count
+             * @default 0
+             */
+            retry_count: number;
+            /** Max Retries */
+            max_retries?: number | null;
+            /** Last Error */
+            last_error?: string | null;
+            /** Created At */
+            created_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /**
+         * DeadLetterPage
+         * @description Dispatch failures of the caller's scope (newest first, at most
+         *     DEAD_LETTER_LIMIT listed, ``total`` counts all) and the actions the caller
+         *     may take (each re-checked by its route).
+         */
+        DeadLetterPage: {
+            /** Items */
+            items: components["schemas"]["DeadLetterItem"][];
+            /** Total */
+            total: number;
+            /**
+             * Can Retry
+             * @default false
+             */
+            can_retry: boolean;
+            /**
+             * Can Rebalance
+             * @default false
+             */
+            can_rebalance: boolean;
         };
         /**
          * DeadlinePriority
@@ -32758,6 +34472,53 @@ export interface components {
              */
             existing_document_id: string;
         };
+        /**
+         * EligibleAgent
+         * @description An agent the assignment can be reassigned to (same rule as the write).
+         */
+        EligibleAgent: {
+            /**
+             * Agent Profile Id
+             * Format: uuid
+             */
+            agent_profile_id: string;
+            /** Full Name */
+            full_name: string;
+            /** Email */
+            email?: string | null;
+            /** Entity Code */
+            entity_code?: string | null;
+            /**
+             * Current Assignments
+             * @default 0
+             */
+            current_assignments: number;
+            /**
+             * Max Concurrent Assignments
+             * @default 10
+             */
+            max_concurrent_assignments: number;
+            /**
+             * Capacity Percent
+             * @default 0
+             */
+            capacity_percent: number;
+            /**
+             * Workload Status
+             * @default available
+             */
+            workload_status: string;
+            /**
+             * Availability
+             * @default available
+             */
+            availability: string;
+            /**
+             * Is Recommended
+             * @default false
+             */
+            is_recommended: boolean;
+        };
         /** EmailResendResponse */
         EmailResendResponse: {
             /** Message */
@@ -33760,6 +35521,35 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** EscalationFacet */
+        EscalationFacet: {
+            /** Value */
+            value: string;
+            /** Label */
+            label: string;
+            /** Count */
+            count: number;
+        };
+        /**
+         * EscalationFacets
+         * @description Filter options of the caller's escalations, with counts.
+         */
+        EscalationFacets: {
+            /** Workflows */
+            workflows: components["schemas"]["EscalationFacet"][];
+            /** Sites */
+            sites: components["schemas"]["EscalationFacet"][];
+            /** Escalators */
+            escalators: components["schemas"]["EscalationFacet"][];
+            /** Sla */
+            sla: {
+                [key: string]: number;
+            };
+            /** Priorities */
+            priorities: {
+                [key: string]: number;
+            };
+        };
         /**
          * EscalationHistoryEntry
          * @description Single history entry for escalation timeline
@@ -33847,57 +35637,6 @@ export interface components {
              */
             history: components["schemas"]["EscalationHistoryEntry"][];
         };
-        /** DeadLetterItem */
-        DeadLetterItem: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Service Request Id */
-            service_request_id?: string | null;
-            /** Request Reference */
-            request_reference?: string | null;
-            /** Workflow Code */
-            workflow_code?: string | null;
-            /** Entity Code */
-            entity_code?: string | null;
-            /**
-             * Retry Count
-             * @default 0
-             */
-            retry_count: number;
-            /** Max Retries */
-            max_retries?: number | null;
-            /** Last Error */
-            last_error?: string | null;
-            /** Created At */
-            created_at?: string | null;
-            /** Updated At */
-            updated_at?: string | null;
-        };
-        /**
-         * DeadLetterPage
-         * @description Dispatch failures of the caller's scope (newest first, at most
-         *     DEAD_LETTER_LIMIT listed, ``total`` counts all) and the actions the caller
-         *     may take (each re-checked by its route).
-         */
-        DeadLetterPage: {
-            /** Items */
-            items: components["schemas"]["DeadLetterItem"][];
-            /** Total */
-            total: number;
-            /**
-             * Can Retry
-             * @default false
-             */
-            can_retry: boolean;
-            /**
-             * Can Rebalance
-             * @default false
-             */
-            can_rebalance: boolean;
-        };
         /**
          * EscalationListItem
          * @description Escalation item for supervisor list
@@ -33917,6 +35656,11 @@ export interface components {
             reason: string;
             /** Priority Score */
             priority_score: number;
+            /**
+             * Priority
+             * @default NORMAL
+             */
+            priority: string;
             /** Status */
             status: string;
             /** Escalation Status */
@@ -33925,6 +35669,8 @@ export interface components {
             case_reference: string;
             /** Case Type */
             case_type: string;
+            /** Escalated By Id */
+            escalated_by_id?: string | null;
             /** Escalated By Name */
             escalated_by_name: string;
             /** Escalated By Email */
@@ -33941,13 +35687,6 @@ export interface components {
             created_at: string;
             /** Assigned To Name */
             assigned_to_name?: string | null;
-            /**
-             * Priority
-             * @default NORMAL
-             */
-            priority: string;
-            /** Escalated By Id */
-            escalated_by_id?: string | null;
             /** Location Id */
             location_id?: string | null;
             /** Location Name */
@@ -33981,35 +35720,6 @@ export interface components {
             page: number;
             /** Page Size */
             page_size: number;
-        };
-        /** EscalationFacet */
-        EscalationFacet: {
-            /** Value */
-            value: string;
-            /** Label */
-            label: string;
-            /** Count */
-            count: number;
-        };
-        /**
-         * EscalationFacets
-         * @description Filter options of the caller's escalations, with counts.
-         */
-        EscalationFacets: {
-            /** Workflows */
-            workflows: components["schemas"]["EscalationFacet"][];
-            /** Sites */
-            sites: components["schemas"]["EscalationFacet"][];
-            /** Escalators */
-            escalators: components["schemas"]["EscalationFacet"][];
-            /** Sla */
-            sla: {
-                [key: string]: number;
-            };
-            /** Priorities */
-            priorities: {
-                [key: string]: number;
-            };
         };
         /**
          * EscalationRequest
@@ -34060,6 +35770,48 @@ export interface components {
              * @default 0
              */
             high_count: number;
+        };
+        /**
+         * EvidenceItem
+         * @description One stored evidence file (photo or signature) — M3.
+         */
+        EvidenceItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Sha256 */
+            sha256: string;
+            /** Original Sha256 */
+            original_sha256: string;
+            /** Mime Type */
+            mime_type: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /** Exif Taken At */
+            exif_taken_at?: string | null;
+            /** Exif Latitude */
+            exif_latitude?: string | null;
+            /** Exif Longitude */
+            exif_longitude?: string | null;
+            /** Exif Distance M */
+            exif_distance_m?: string | null;
+            /** Device Captured At */
+            device_captured_at?: string | null;
+            /**
+             * Server Received At
+             * Format: date-time
+             */
+            server_received_at: string;
+            /** Url */
+            url?: string | null;
         };
         /**
          * ExecuteConfirmedRequest
@@ -34222,11 +35974,8 @@ export interface components {
          * @description Export type enum matching DB.
          * @enum {string}
          */
-        ExportType: "sage_x3" | "ministry_report" | "bank_central" | "audit_report" | "reconciliation" | "custom";
-        /**
-         * ExtendDeadlineRequest
-         * @description Request to extend assignment deadline
-         */
+        ExportType: "sage_x3" | "ministry_report" | "bank_central" | "audit_report" | "reconciliation" | "cash_journal" | "custom";
+        /** ExtendDeadlineRequest */
         ExtendDeadlineRequest: {
             /** Additional Days */
             additional_days: number;
@@ -34290,6 +36039,46 @@ export interface components {
          * @enum {string}
          */
         FeeTypeScope: "tesoro" | "municipal" | "chamber";
+        /**
+         * FieldCashSummary
+         * @description Field cash sessions (phase E): counted by the site supervisor.
+         */
+        FieldCashSummary: {
+            /**
+             * Sessions
+             * @default 0
+             */
+            sessions: number;
+            /**
+             * Payments
+             * @default 0
+             */
+            payments: number;
+            /**
+             * Expected Cash
+             * @default 0
+             */
+            expected_cash: number;
+            /**
+             * Booked Cash
+             * @default 0
+             */
+            booked_cash: number;
+            /**
+             * Unremitted
+             * @default 0
+             */
+            unremitted: number;
+            /**
+             * With Variance
+             * @default 0
+             */
+            with_variance: number;
+            /** Avg Remittance Hours */
+            avg_remittance_hours?: number | null;
+            /** Max Remittance Hours */
+            max_remittance_hours?: number | null;
+        };
         /**
          * FieldCollectRequest
          * @description Collect payment in the field — cash only (decision 2026-12-18).
@@ -34356,6 +36145,156 @@ export interface components {
              * @description Suggested action for user
              */
             suggestion?: string | null;
+        };
+        /**
+         * FieldInspectionAggregate
+         * @description One aggregate over field_inspections (summary, agent, site, mission).
+         */
+        FieldInspectionAggregate: {
+            /**
+             * Inspections
+             * @default 0
+             */
+            inspections: number;
+            /**
+             * Conforme
+             * @default 0
+             */
+            conforme: number;
+            /**
+             * Non Conforme
+             * @default 0
+             */
+            non_conforme: number;
+            /**
+             * In Progress
+             * @default 0
+             */
+            in_progress: number;
+            /**
+             * Med Issued
+             * @default 0
+             */
+            med_issued: number;
+            /**
+             * Med Settled
+             * @default 0
+             */
+            med_settled: number;
+            /**
+             * Seals Proposed
+             * @default 0
+             */
+            seals_proposed: number;
+            /**
+             * Seals Applied
+             * @default 0
+             */
+            seals_applied: number;
+            /**
+             * Off Site
+             * @default 0
+             */
+            off_site: number;
+            /**
+             * Off Site Unreviewed
+             * @default 0
+             */
+            off_site_unreviewed: number;
+            /**
+             * Photo Required
+             * @default 0
+             */
+            photo_required: number;
+            /**
+             * Photo Ok
+             * @default 0
+             */
+            photo_ok: number;
+            /**
+             * Collections
+             * @default 0
+             */
+            collections: number;
+            /**
+             * Collected Amount
+             * @default 0
+             */
+            collected_amount: number;
+        };
+        /**
+         * FieldKpis
+         * @description Rates in [0, 1] derived from an aggregate.
+         */
+        FieldKpis: {
+            /**
+             * Off Site Rate
+             * @default 0
+             */
+            off_site_rate: number;
+            /**
+             * Evidence Coverage
+             * @default 1
+             */
+            evidence_coverage: number;
+            /**
+             * Med Conversion Rate
+             * @default 0
+             */
+            med_conversion_rate: number;
+            /**
+             * Seal Rate
+             * @default 0
+             */
+            seal_rate: number;
+            /**
+             * Non Conformity Rate
+             * @default 0
+             */
+            non_conformity_rate: number;
+        };
+        /**
+         * FieldStatsResponse
+         * @description GET /inspections/analytics/mission-stats
+         */
+        FieldStatsResponse: {
+            /** Period */
+            period: {
+                [key: string]: string;
+            };
+            /** Entity Location Id */
+            entity_location_id?: string | null;
+            summary: components["schemas"]["FieldInspectionAggregate"];
+            kpis: components["schemas"]["FieldKpis"];
+            missions: components["schemas"]["MissionCounts"];
+            targets: components["schemas"]["TargetSummary"];
+            field_cash: components["schemas"]["FieldCashSummary"];
+            coverage?: components["schemas"]["CoverageSummary"] | null;
+            /**
+             * Agents
+             * @default []
+             */
+            agents: components["schemas"]["AgentFieldStats"][];
+            /**
+             * Agents Total
+             * @default 0
+             */
+            agents_total: number;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /**
+             * Page Size
+             * @default 50
+             */
+            page_size: number;
+            /**
+             * Sites
+             * @default []
+             */
+            sites: components["schemas"]["SiteFieldStats"][];
         };
         /**
          * FilterPresetCreate
@@ -36156,6 +38095,15 @@ export interface components {
          */
         IdentifierType: "dni" | "pasaporte" | "permiso_residencia" | "certificado_conducir" | "matricula_vehiculo" | "nif" | "contrato_ornc" | "registro_civil" | "cuve" | "permiso_circulacion" | "matricula_funcionario" | "numero_nombramiento" | "carnet_funcionario" | "numero_seguridad_social" | "numero_nota";
         /**
+         * InspectionCancelRequest
+         * @description Cancel an inspection (M2). Reason mandatory for a supervisor or
+         *     after a formal notice (checked by the service: >= 10 chars).
+         */
+        InspectionCancelRequest: {
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
          * InspectionCompleteRequest
          * @description Complete an inspection as conforme.
          */
@@ -36363,8 +38311,18 @@ export interface components {
             seal_rejection_reason?: string | null;
             /** Seal Escalated At */
             seal_escalated_at?: string | null;
+            /** Seal Lifted At */
+            seal_lifted_at?: string | null;
+            /** Seal Lift Reason */
+            seal_lift_reason?: string | null;
             /** Med Settled At */
             med_settled_at?: string | null;
+            /** Cancelled At */
+            cancelled_at?: string | null;
+            /** Cancellation Reason */
+            cancellation_reason?: string | null;
+            /** Stale Flagged At */
+            stale_flagged_at?: string | null;
             /**
              * Payment Collected
              * @default false
@@ -36378,6 +38336,32 @@ export interface components {
             payment_amount?: string | null;
             /** Agent Signature */
             agent_signature?: string | null;
+            /** Signature Hash */
+            signature_hash?: string | null;
+            /** Signature Signed At */
+            signature_signed_at?: string | null;
+            /** Signature Sha256 */
+            signature_sha256?: string | null;
+            /** Gps Captured At */
+            gps_captured_at?: string | null;
+            /** Gps Received At */
+            gps_received_at?: string | null;
+            /** Distance M */
+            distance_m?: string | null;
+            /**
+             * Off Site
+             * @default false
+             */
+            off_site: boolean;
+            /** Off Site Reviewed At */
+            off_site_reviewed_at?: string | null;
+            /** Off Site Review Note */
+            off_site_review_note?: string | null;
+            /**
+             * Evidence
+             * @default []
+             */
+            evidence: components["schemas"]["EvidenceItem"][];
             /**
              * Created At
              * Format: date-time
@@ -36474,6 +38458,8 @@ export interface components {
             gps_longitude?: number | string | null;
             /** Gps Accuracy */
             gps_accuracy?: number | string | null;
+            /** Gps Captured At */
+            gps_captured_at?: string | number | null;
             /** Notes */
             notes?: string | null;
             /** Agent Signature */
@@ -36485,6 +38471,8 @@ export interface components {
             payment_method: string;
             /** Phone Number */
             phone_number?: string | null;
+            /** Provider Code */
+            provider_code?: string | null;
         };
         /**
          * InstallmentResponse
@@ -36865,6 +38853,19 @@ export interface components {
              */
             currency: string;
         };
+        /** LiftBlockRequest */
+        LiftBlockRequest: {
+            /**
+             * Kind
+             * @default counter
+             * @enum {string}
+             */
+            kind: "counter" | "field";
+            /** Reason */
+            reason: string;
+            /** Hours */
+            hours?: number | null;
+        };
         /**
          * LocationInfo
          * @description Location info for the widget
@@ -36951,33 +38952,15 @@ export interface components {
             /** Semantictype */
             semanticType?: ("TEXT" | "URL" | "BOOLEAN" | "NUMBER" | "PERCENT" | "CURRENCY_XAF" | "CURRENCY_USD" | "CURRENCY_EUR" | "DURATION" | "YEAR" | "YEAR_MONTH" | "YEAR_MONTH_DAY" | "YEAR_MONTH_DAY_HOUR" | "YEAR_MONTH_DAY_SECOND" | "COUNTRY" | "LATITUDE_LONGITUDE") | null;
         };
+        /** LookupRequest */
+        LookupRequest: {
+            /** Payload */
+            payload: string;
+        };
         /**
          * ManualAssignmentRequest
          * @description Assign a service request to an agent (supervisor).
          */
-        /**
-         * EligibleAgent
-         * @description An agent the assignment can be reassigned to (same rule as the write).
-         */
-        EligibleAgent: {
-            /** Format: uuid */
-            agent_profile_id: string;
-            full_name: string;
-            email?: string | null;
-            entity_code?: string | null;
-            /** @default 0 */
-            current_assignments: number;
-            /** @default 10 */
-            max_concurrent_assignments: number;
-            /** @default 0 */
-            capacity_percent: number;
-            /** @default available */
-            workload_status: string;
-            /** @default available */
-            availability: string;
-            /** @default false */
-            is_recommended: boolean;
-        };
         ManualAssignmentRequest: {
             /**
              * Item Id
@@ -37020,6 +39003,11 @@ export interface components {
              * @description Specific identifier types to verify manually. If None, verifies all.
              */
             identifier_types?: components["schemas"]["IdentifierType"][] | null;
+        };
+        /** MarkedRead */
+        MarkedRead: {
+            /** Updated */
+            updated: number;
         };
         /**
          * MenuActionType
@@ -37228,6 +39216,20 @@ export interface components {
             option_count: number;
             /** Max Depth */
             max_depth: number;
+        };
+        /** MethodRouteUpdate */
+        MethodRouteUpdate: {
+            /**
+             * Payment Method
+             * @enum {string}
+             */
+            payment_method: "mobile_money" | "card" | "bank_transfer";
+            /** Provider Code */
+            provider_code: string;
+            /** Priority */
+            priority: number;
+            /** Is Active */
+            is_active: boolean;
         };
         /**
          * MinistryCreate
@@ -37715,11 +39717,42 @@ export interface components {
         MissionAgentStatus: "assigned" | "active" | "completed" | "absent";
         /**
          * MissionCompleteRequest
-         * @description Complete a mission.
+         * @description Complete a mission. Open inspections block the completion unless a
+         *     supervisor forces it with a reason (>= 10 chars, audited) — M2.
          */
         MissionCompleteRequest: {
             /** Notes */
             notes?: string | null;
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+            /** Force Reason */
+            force_reason?: string | null;
+        };
+        /** MissionCounts */
+        MissionCounts: {
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Completed
+             * @default 0
+             */
+            completed: number;
+            /**
+             * Cancelled
+             * @default 0
+             */
+            cancelled: number;
+            /**
+             * Open
+             * @default 0
+             */
+            open: number;
         };
         /**
          * MissionCreate
@@ -37745,6 +39778,65 @@ export interface components {
          * @enum {string}
          */
         MissionStatus: "planned" | "in_progress" | "completed" | "cancelled";
+        /** MissionTemplateCreate */
+        MissionTemplateCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Recurrence
+             * @enum {string}
+             */
+            recurrence: "daily" | "weekly" | "biweekly" | "monthly";
+            /**
+             * Day Of Week
+             * @description 0 = Monday
+             */
+            day_of_week?: number | null;
+            /** Day Of Month */
+            day_of_month?: number | null;
+            /**
+             * Anchor Date
+             * @description Biweekly: first week of the cycle
+             */
+            anchor_date?: string | null;
+            /** Zone Ids */
+            zone_ids?: string[] | null;
+            /** Default Agent Ids */
+            default_agent_ids?: string[] | null;
+            /**
+             * Target Inspections Per Agent
+             * @default 10
+             */
+            target_inspections_per_agent: number;
+            /** Notes */
+            notes?: string | null;
+        };
+        /**
+         * MissionTemplateUpdate
+         * @description Partial update; the merged result is validated again by the route.
+         */
+        MissionTemplateUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Recurrence */
+            recurrence?: ("daily" | "weekly" | "biweekly" | "monthly") | null;
+            /** Day Of Week */
+            day_of_week?: number | null;
+            /** Day Of Month */
+            day_of_month?: number | null;
+            /** Anchor Date */
+            anchor_date?: string | null;
+            /** Zone Ids */
+            zone_ids?: string[] | null;
+            /** Default Agent Ids */
+            default_agent_ids?: string[] | null;
+            /** Target Inspections Per Agent */
+            target_inspections_per_agent?: number | null;
+            /** Notes */
+            notes?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+        };
         /**
          * MissionUpdate
          * @description Update an existing field mission.
@@ -37757,6 +39849,17 @@ export interface components {
             /** Zone Ids */
             zone_ids?: string[] | null;
             status?: components["schemas"]["MissionStatus"] | null;
+        };
+        /**
+         * MyMissionStatusUpdate
+         * @description The agent starts / ends their own participation in a mission.
+         */
+        MyMissionStatusUpdate: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "completed";
         };
         /**
          * MyVerificationResponse
@@ -38325,6 +40428,25 @@ export interface components {
             penalty_amount?: number | string | null;
         };
         /**
+         * OffSiteReviewRequest
+         * @description Supervisor acknowledgement of an off-site inspection (M3).
+         */
+        OffSiteReviewRequest: {
+            /** Note */
+            note: string;
+        };
+        /** OpenSessionRequest */
+        OpenSessionRequest: {
+            /**
+             * Kind
+             * @default counter
+             * @enum {string}
+             */
+            kind: "counter" | "field";
+            /** Opening Float */
+            opening_float?: number | string | null;
+        };
+        /**
          * OperatingHours
          * @description Operating hours for each day of the week.
          */
@@ -38762,6 +40884,11 @@ export interface components {
              * @description URL to redirect after payment
              */
             return_url?: string | null;
+            /**
+             * Provider Code
+             * @description Wallet chosen when several are offered
+             */
+            provider_code?: string | null;
         };
         /**
          * PaymentInitiateResponse
@@ -38819,6 +40946,30 @@ export interface components {
              * @description Error message if success=false
              */
             error?: string | null;
+            /** @description Next step when there is no checkout page (phone approval / merchant code) */
+            instructions?: components["schemas"]["PaymentInstructions"] | null;
+        };
+        /**
+         * PaymentInstructions
+         * @description What the payer does next when there is no checkout page.
+         *
+         *     push_request: approve the request on the phone before `expires_at`.
+         *     payer_initiated: pay from the wallet with merchant_code + reference.
+         */
+        PaymentInstructions: {
+            /**
+             * Flow
+             * @enum {string}
+             */
+            flow: "redirect" | "push_request" | "payer_initiated";
+            /** Payment Reference */
+            payment_reference?: string | null;
+            /** Payer Phone Masked */
+            payer_phone_masked?: string | null;
+            /** Merchant Code */
+            merchant_code?: string | null;
+            /** Ussd Code */
+            ussd_code?: string | null;
         };
         /**
          * PaymentListResponse
@@ -39042,6 +41193,17 @@ export interface components {
              * @default false
              */
             requires_agent_validation: boolean;
+            /**
+             * Providers
+             * @description Ready providers serving this method
+             */
+            providers?: components["schemas"]["PaymentProviderOption"][];
+            /**
+             * Requires Provider Choice
+             * @description Several wallets: the payer must choose one
+             * @default false
+             */
+            requires_provider_choice: boolean;
         };
         /**
          * PaymentMethodInfoResponse
@@ -39064,6 +41226,13 @@ export interface components {
             requires_redirect: boolean;
             /** Requires Agent Validation */
             requires_agent_validation: boolean;
+            /** Providers */
+            providers?: components["schemas"]["PaymentProviderOption"][];
+            /**
+             * Requires Provider Choice
+             * @default false
+             */
+            requires_provider_choice: boolean;
         };
         /** PaymentMethodKPI */
         PaymentMethodKPI: {
@@ -39174,6 +41343,23 @@ export interface components {
              * @default []
              */
             installments: components["schemas"]["InstallmentResponse"][];
+        };
+        /**
+         * PaymentProviderOption
+         * @description A ready provider serving a method (the payer may have to choose).
+         */
+        PaymentProviderOption: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /**
+             * Flow
+             * @enum {string}
+             */
+            flow: "redirect" | "push_request" | "payer_initiated";
+            /** Push Timeout Seconds */
+            push_timeout_seconds?: number | null;
         };
         /** PaymentReassignRequest */
         PaymentReassignRequest: {
@@ -39352,6 +41538,14 @@ export interface components {
              * @description When payment was completed
              */
             completed_at?: string | null;
+            /** Last Payment Status */
+            last_payment_status?: string | null;
+            /** Gateway Flow */
+            gateway_flow?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** @description Server-side payer instructions of the open wallet payment (reference, merchant/USSD code). The only source the UI may display. */
+            instructions?: components["schemas"]["PaymentInstructions"] | null;
         };
         /**
          * PaymentType
@@ -39971,11 +42165,67 @@ export interface components {
             period_label: string;
         };
         /**
+         * PlanDraftGenerate
+         * @description Generate (or return) the proposal of a site and week.
+         */
+        PlanDraftGenerate: {
+            /**
+             * Week Start
+             * @description Any day of the week; default next week
+             */
+            week_start?: string | null;
+            /** Entity Location Id */
+            entity_location_id?: string | null;
+            /**
+             * Regenerate
+             * @default false
+             */
+            regenerate: boolean;
+        };
+        /** PlanItemAdd */
+        PlanItemAdd: {
+            /**
+             * License Id
+             * Format: uuid
+             */
+            license_id: string;
+            /** Agent Id */
+            agent_id?: string | null;
+            /** Planned Date */
+            planned_date?: string | null;
+        };
+        /**
+         * PlanItemUpdate
+         * @description Move / reorder / remove / restore one company of a draft.
+         */
+        PlanItemUpdate: {
+            /** Agent Id */
+            agent_id?: string | null;
+            /** Planned Date */
+            planned_date?: string | null;
+            /** Planned Order */
+            planned_order?: number | null;
+            /** Removed */
+            removed?: boolean | null;
+            /**
+             * Clear Assignment
+             * @default false
+             */
+            clear_assignment: boolean;
+        };
+        /**
          * PlatformEnum
          * @description Supported push notification platforms
          * @enum {string}
          */
         PlatformEnum: "all" | "ios" | "android" | "web";
+        /** PolicyUpdate */
+        PolicyUpdate: {
+            /** Policy */
+            policy?: ("transfer" | "state_budget") | null;
+            /** Notes */
+            notes?: string | null;
+        };
         /**
          * PredictionPoint
          * @description A prediction point with confidence interval
@@ -41269,6 +43519,11 @@ export interface components {
              */
             can_start: boolean;
         };
+        /** Reason */
+        Reason: {
+            /** Reason */
+            reason: string;
+        };
         /** ReassignRequestBody */
         ReassignRequestBody: {
             /**
@@ -41289,17 +43544,12 @@ export interface components {
          * @enum {string}
          */
         ReassignmentReason: "workload_imbalance" | "agent_unavailable" | "specialization_mismatch" | "quality_issue" | "deadline_missed" | "agent_request" | "supervisor_decision" | "complexity_change";
-        /**
-         * ReassignmentRequest
-         * @description Request to reassign item to new agent
-         *
-         *     Migration 054: Uses agent_profile_id instead of agent_id
-         */
+        /** ReassignmentRequest */
         ReassignmentRequest: {
             /**
              * New Agent Profile Id
              * Format: uuid
-             * @description Reference to agent_profiles.id
+             * @description agent_profiles.id of the new agent
              */
             new_agent_profile_id: string;
             reason: components["schemas"]["ReassignmentReason"];
@@ -41657,6 +43907,22 @@ export interface components {
              * @default
              */
             message: string;
+        };
+        /** RemitRequest */
+        RemitRequest: {
+            billetage: components["schemas"]["Billetage"];
+            /**
+             * Check Count
+             * @default 0
+             */
+            check_count: number;
+            /**
+             * Check Total
+             * @default 0
+             */
+            check_total: number | string;
+            /** Notes */
+            notes?: string | null;
         };
         /**
          * RemovePermissionsFromRoleRequest
@@ -42066,6 +44332,11 @@ export interface components {
             /** Resolution Notes */
             resolution_notes: string;
         };
+        /** ResolveRequest */
+        ResolveRequest: {
+            /** Justification */
+            justification: string;
+        };
         /**
          * RetryConfig
          * @description Retry configuration
@@ -42085,6 +44356,27 @@ export interface components {
              * @default 60
              */
             retry_delay_seconds: number;
+        };
+        /**
+         * ReviewResolveRequest
+         * @description Decision on a gateway event that could not be applied automatically.
+         */
+        ReviewResolveRequest: {
+            /**
+             * Resolution
+             * @description apply (late payment, nothing paid since) | refund_required | link (to a completed payment)
+             */
+            resolution: string;
+            /**
+             * Note
+             * @description Justification
+             */
+            note: string;
+            /**
+             * Payment Id
+             * @description Completed payment (link only)
+             */
+            payment_id?: string | null;
         };
         /**
          * RevokePermissionFromUserRequest
@@ -42467,6 +44759,21 @@ export interface components {
              */
             permissions_count: number;
         };
+        /** RoutingUpdate */
+        RoutingUpdate: {
+            /** Entity Code */
+            entity_code: string;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "counter" | "bank_transfer" | "electronic";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "treasury_collects" | "entity_collects";
+        };
         /**
          * RuleEffectivenessItem
          * @description Rule effectiveness metrics
@@ -42594,6 +44901,15 @@ export interface components {
             approved: boolean;
             /** Notes */
             notes?: string | null;
+        };
+        /**
+         * SealLiftRequest
+         * @description Lift an approved seal (M2). Justification mandatory unless the
+         *     formal notice debt is settled (checked by the service).
+         */
+        SealLiftRequest: {
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * SealProposeRequest
@@ -44366,6 +46682,93 @@ export interface components {
              */
             currency: string;
         };
+        /** SiteFieldStats */
+        SiteFieldStats: {
+            /**
+             * Inspections
+             * @default 0
+             */
+            inspections: number;
+            /**
+             * Conforme
+             * @default 0
+             */
+            conforme: number;
+            /**
+             * Non Conforme
+             * @default 0
+             */
+            non_conforme: number;
+            /**
+             * In Progress
+             * @default 0
+             */
+            in_progress: number;
+            /**
+             * Med Issued
+             * @default 0
+             */
+            med_issued: number;
+            /**
+             * Med Settled
+             * @default 0
+             */
+            med_settled: number;
+            /**
+             * Seals Proposed
+             * @default 0
+             */
+            seals_proposed: number;
+            /**
+             * Seals Applied
+             * @default 0
+             */
+            seals_applied: number;
+            /**
+             * Off Site
+             * @default 0
+             */
+            off_site: number;
+            /**
+             * Off Site Unreviewed
+             * @default 0
+             */
+            off_site_unreviewed: number;
+            /**
+             * Photo Required
+             * @default 0
+             */
+            photo_required: number;
+            /**
+             * Photo Ok
+             * @default 0
+             */
+            photo_ok: number;
+            /**
+             * Collections
+             * @default 0
+             */
+            collections: number;
+            /**
+             * Collected Amount
+             * @default 0
+             */
+            collected_amount: number;
+            /** Entity Location Id */
+            entity_location_id?: string | null;
+            /** Site Name */
+            site_name?: string | null;
+            /**
+             * @default {
+             *       "off_site_rate": 0,
+             *       "evidence_coverage": 1,
+             *       "med_conversion_rate": 0,
+             *       "seal_rate": 0,
+             *       "non_conformity_rate": 0
+             *     }
+             */
+            kpis: components["schemas"]["FieldKpis"];
+        };
         /**
          * SiteSelectionRequest
          * @description Request to save site selection (non-appointment workflows).
@@ -44708,6 +47111,50 @@ export interface components {
          * @enum {string}
          */
         SortOrderEnum: "asc" | "desc";
+        /** StaffNotification */
+        StaffNotification: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "escalation_created" | "request_assigned" | "escalation_decided" | "escalation_expired";
+            /** Service Request Id */
+            service_request_id?: string | null;
+            /**
+             * Payload
+             * @description reference, workflow_code, decision, actor_name, ...
+             */
+            payload?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Read At */
+            read_at?: string | null;
+        };
+        /** StaffNotificationPage */
+        StaffNotificationPage: {
+            /** Items */
+            items: components["schemas"]["StaffNotification"][];
+            /**
+             * Total
+             * @description Notices matching the filter
+             */
+            total: number;
+            /**
+             * Unread
+             * @description Unread notices of the caller (bell badge)
+             */
+            unread: number;
+        };
         /**
          * StatisticsResponse
          * @description Response for statistics endpoint
@@ -45364,6 +47811,42 @@ export interface components {
          */
         TargetRole: "admin" | "agent" | "all";
         /**
+         * TargetSummary
+         * @description Planned companies (mission_targets); missed includes replanned.
+         */
+        TargetSummary: {
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Due
+             * @default 0
+             */
+            due: number;
+            /**
+             * Visited
+             * @default 0
+             */
+            visited: number;
+            /**
+             * Missed
+             * @default 0
+             */
+            missed: number;
+            /**
+             * Pending
+             * @default 0
+             */
+            pending: number;
+            /**
+             * Completion Rate
+             * @default 0
+             */
+            completion_rate: number;
+        };
+        /**
          * TariffBreakdown
          * @description Tariff calculation breakdown
          */
@@ -45705,7 +48188,7 @@ export interface components {
          * @description Status de transaction bancaire
          * @enum {string}
          */
-        TransactionStatus: "unreconciled" | "reconciled" | "disputed";
+        TransactionStatus: "unreconciled" | "reconciled" | "disputed" | "reversed";
         /**
          * TranslatableEntityType
          * @description Entity types that support translations in entity_translations table
@@ -46116,6 +48599,11 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** UnreadCount */
+        UnreadCount: {
+            /** Count */
+            count: number;
+        };
         /**
          * UpcomingDeadlineItem
          * @description Single upcoming deadline item
@@ -46217,23 +48705,12 @@ export interface components {
         UpdateMemberRoleRequest: {
             role: components["schemas"]["CompanyMemberRole"];
         };
-        /**
-         * UpdateNotesRequest
-         * @description Request to update assignment notes
-         */
+        /** UpdateNotesRequest */
         UpdateNotesRequest: {
-            /**
-             * Notes
-             * @description Notes content (max 5000 chars)
-             */
+            /** Notes */
             notes: string;
         };
-        /**
-         * UpdatePriorityRequest
-         * @description Request to update assignment priority
-         *
-         *     Migration 053: priority_level is int (1-10) not string
-         */
+        /** UpdatePriorityRequest */
         UpdatePriorityRequest: {
             /**
              * Priority Level
@@ -48615,9 +51092,14 @@ export interface components {
             payment_method: string;
             /**
              * Phone Number
-             * @description Phone number (required for mobile_money)
+             * @description Payer phone (required when the wallet pushes an approval request)
              */
             phone_number?: string | null;
+            /**
+             * Provider Code
+             * @description Wallet chosen when several are offered
+             */
+            provider_code?: string | null;
             /**
              * Treasury Location Id
              * @description Treasury office location ID for cash/check payments
@@ -48670,6 +51152,7 @@ export interface components {
             message_es?: string | null;
             /** Expires At */
             expires_at?: string | null;
+            instructions?: components["schemas"]["PaymentInstructions"] | null;
             /**
              * Requires Appointment
              * @default false
@@ -49785,35 +52268,6 @@ export interface components {
          * @enum {string}
          */
         app__modules__agents__api__profile_routes__WorkflowSourceType: "predefined" | "dynamic";
-        /**
-         * BulkReassignRequest
-         * @description Request body for bulk reassignment
-         */
-        app__modules__assignment__api__supervisor_routes__BulkReassignRequest: {
-            /** Assignment Ids */
-            assignment_ids: string[];
-            /**
-             * Target Agent Id
-             * Format: uuid
-             */
-            target_agent_id: string;
-            /** Reason */
-            reason?: string | null;
-        };
-        /**
-         * BulkReassignResult
-         * @description Result of bulk reassignment
-         */
-        app__modules__assignment__api__supervisor_routes__BulkReassignResult: {
-            /** Reassigned */
-            reassigned: number;
-            /** Failed */
-            failed: number;
-            /** Details */
-            details: {
-                [key: string]: unknown;
-            }[];
-        };
         /**
          * TwoFactorVerifyRequest
          * @description Request to verify 2FA code and complete login
@@ -54200,6 +56654,1215 @@ export interface operations {
             };
         };
     };
+    current_session_api_v1_treasury_cash_sessions_current_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    open_session_api_v1_treasury_cash_sessions_open_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_session_api_v1_treasury_cash_sessions_close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lift_block_api_v1_treasury_cash_blocks__agent_id__lift_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiftBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remit_session_api_v1_treasury_cash_sessions__session_id__remit_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemitRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remit_qr_api_v1_treasury_cash_sessions__session_id__remit_qr_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remittance_queue_api_v1_treasury_cash_remittances_get: {
+        parameters: {
+            query?: {
+                status?: string[] | null;
+                kind?: ("counter" | "field") | null;
+                site?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remittance_lookup_api_v1_treasury_cash_remittances_lookup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LookupRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    session_detail_api_v1_treasury_cash_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    count_session_api_v1_treasury_cash_sessions__session_id__count_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CountRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_session_api_v1_treasury_cash_sessions__session_id__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    arqueo_pdf_api_v1_treasury_cash_sessions__session_id__arqueo_pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cash_stats_api_v1_treasury_cash_stats_get: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+                site_id?: string | null;
+                entity_code?: string | null;
+                kind?: ("counter" | "field") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    collection_overview_api_v1_treasury_collection_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    create_account_api_v1_treasury_collection_accounts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_account_api_v1_treasury_collection_accounts__account_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_routing_api_v1_treasury_collection_routing_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutingUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_providers_api_v1_treasury_collection_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    get_method_routes_api_v1_treasury_collection_method_routes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    put_method_route_api_v1_treasury_collection_method_routes_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MethodRouteUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pending_api_v1_treasury_reversements_pending_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    batches_summary_api_v1_treasury_reversements_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    list_batches_api_v1_treasury_reversements_batches_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                beneficiary?: string | null;
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_batch_api_v1_treasury_reversements_batches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_detail_api_v1_treasury_reversements_batches__batch_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_lines_api_v1_treasury_reversements_batches__batch_id__lines_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_batch_api_v1_treasury_reversements_batches__batch_id__refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_batch_api_v1_treasury_reversements_batches__batch_id__submit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    return_batch_api_v1_treasury_reversements_batches__batch_id__return_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_batch_api_v1_treasury_reversements_batches__batch_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    execute_batch_api_v1_treasury_reversements_batches__batch_id__execute_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_execute_batch_api_v1_treasury_reversements_batches__batch_id__execute_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_batch_api_v1_treasury_reversements_batches__batch_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_batch_api_v1_treasury_reversements_batches__batch_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_proof_api_v1_treasury_reversements_batches__batch_id__proof_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transfer_order_api_v1_treasury_reversements_batches__batch_id__transfer_order_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_statement_api_v1_treasury_reversements_batches__batch_id__statement_get: {
+        parameters: {
+            query?: {
+                format?: "pdf" | "xlsx";
+            };
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    source_accounts_api_v1_treasury_reversements_source_accounts_get: {
+        parameters: {
+            query?: {
+                entity?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_policies_api_v1_treasury_reversements_policies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    set_policy_api_v1_treasury_reversements_policies__entity_code__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entity_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_agent_queue_api_v1_oms_queue_get: {
         parameters: {
             query?: {
@@ -57831,13 +61494,12 @@ export interface operations {
     get_assignable_items_api_v1_assignments_assignable_items_get: {
         parameters: {
             query?: {
-                /** @description Tab: unassigned | escalated | active */
                 tab?: string;
-                /** @description Filter by entity_code (admin only) */
+                /** @description Narrow to one entity of the scope */
                 entity_code?: string | null;
-                /** @description Filter by site (entity_location_id) */
+                /** @description Narrow to one site */
                 entity_location_id?: string | null;
-                /** @description Search by reference */
+                /** @description Reference or citizen name */
                 search?: string | null;
                 page?: number;
                 page_size?: number;
@@ -57899,59 +61561,24 @@ export interface operations {
             };
         };
     };
-    create_manual_assignment_api_v1_assignments_manual_post: {
+    get_eligible_agents_api_v1_assignments__assignment_id__eligible_agents_get: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                assignment_id: string;
+            };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ManualAssignmentRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Assignment"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_auto_assignment_api_v1_assignments_auto_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AutoAssignmentRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Assignment"];
+                    "application/json": components["schemas"]["EligibleAgent"][];
                 };
             };
             /** @description Validation Error */
@@ -58061,24 +61688,59 @@ export interface operations {
             };
         };
     };
-    get_eligible_agents_api_v1_assignments__assignment_id__eligible_agents_get: {
+    create_manual_assignment_api_v1_assignments_manual_post: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                assignment_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualAssignmentRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EligibleAgent"][];
+                    "application/json": components["schemas"]["Assignment"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_auto_assignment_api_v1_assignments_auto_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutoAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assignment"];
                 };
             };
             /** @description Validation Error */
@@ -59016,7 +62678,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["app__modules__assignment__api__supervisor_routes__BulkReassignRequest"];
+                "application/json": components["schemas"]["BulkReassignRequest"];
             };
         };
         responses: {
@@ -59026,7 +62688,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__modules__assignment__api__supervisor_routes__BulkReassignResult"];
+                    "application/json": components["schemas"]["BulkReassignResult"];
                 };
             };
             /** @description Validation Error */
@@ -69142,7 +72804,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["Body_session_submit_batch_api_v1_batch_requests_sessions__session_id__submit_post"];
             };
@@ -69155,6 +72817,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_batch_payment_api_v1_batch_requests__batch_id__retry_payment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchRetryPaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_batch_payment_status_api_v1_batch_requests__batch_id__payment_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchPaymentStatusResponse"];
                 };
             };
             /** @description Validation Error */
@@ -72044,10 +75772,7 @@ export interface operations {
     bange_webhook_callback_api_v1_webhooks_bange_post: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description BANGE HMAC signature */
-                "x-bange-signature"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -72060,15 +75785,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -72147,6 +75863,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankTransactionListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_gateway_reviews_api_v1_webhooks_transactions_review_get: {
+        parameters: {
+            query?: {
+                /** @description Only events not resolved yet */
+                open_only?: boolean;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_gateway_review_api_v1_webhooks_transactions_review__event_id__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -80399,6 +84184,61 @@ export interface operations {
             };
         };
     };
+    list_my_missions_api_v1_inspections_missions_mine_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    update_my_mission_status_api_v1_inspections_missions_mine__mission_id__status_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mission_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyMissionStatusUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_missions_api_v1_inspections_missions__get: {
         parameters: {
             query?: {
@@ -80522,6 +84362,26 @@ export interface operations {
             };
         };
     };
+    template_options_api_v1_inspections_missions_templates_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     list_templates_api_v1_inspections_missions_templates_get: {
         parameters: {
             query?: never;
@@ -80551,9 +84411,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["MissionTemplateCreate"];
             };
         };
         responses: {
@@ -80588,9 +84446,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["MissionTemplateUpdate"];
             };
         };
         responses: {
@@ -80914,7 +84770,427 @@ export interface operations {
             };
         };
     };
+    get_mission_stats_api_v1_inspections_missions__mission_id__stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mission_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     download_mission_report_api_v1_inspections_missions__mission_id__report_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mission_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    risk_list_api_v1_inspections_planning_risk_get: {
+        parameters: {
+            query?: {
+                entity_location_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    coverage_api_v1_inspections_planning_coverage_get: {
+        parameters: {
+            query?: {
+                entity_location_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_week_draft_api_v1_inspections_planning_drafts_get: {
+        parameters: {
+            query: {
+                /** @description Any day of the week */
+                week_start: string;
+                entity_location_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_draft_api_v1_inspections_planning_drafts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanDraftGenerate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_item_api_v1_inspections_planning_drafts__draft_id__items__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanItemUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_item_api_v1_inspections_planning_drafts__draft_id__items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanItemAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_draft_api_v1_inspections_planning_drafts__draft_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discard_draft_api_v1_inspections_planning_drafts__draft_id__discard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_absences_api_v1_inspections_planning_absences_get: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+                entity_location_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_absence_api_v1_inspections_planning_absences_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AbsenceCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_absence_api_v1_inspections_planning_absences__absence_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                absence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mission_targets_api_v1_inspections_planning_missions__mission_id__targets_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -80952,6 +85228,8 @@ export interface operations {
                 date_to?: string | null;
                 page?: number;
                 page_size?: number;
+                /** @description Site (main-office supervisor) */
+                entity_location_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -81018,6 +85296,7 @@ export interface operations {
             query?: {
                 date_from?: string | null;
                 date_to?: string | null;
+                entity_location_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -81051,6 +85330,7 @@ export interface operations {
                 date_from?: string | null;
                 date_to?: string | null;
                 granularity?: string;
+                entity_location_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -81117,6 +85397,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                entity_location_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -81150,6 +85431,75 @@ export interface operations {
                 date_from?: string | null;
                 date_to?: string | null;
                 /** @description Filter by site */
+                entity_location_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_field_stats_api_v1_inspections_analytics_mission_stats_get: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+                /** @description Site (main-office supervisor) */
+                entity_location_id?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldStatsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_field_stats_csv_api_v1_inspections_analytics_mission_stats_export_get: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
                 entity_location_id?: string | null;
             };
             header?: never;
@@ -81319,6 +85669,7 @@ export interface operations {
                 has_med?: boolean | null;
                 has_seal?: boolean | null;
                 search?: string | null;
+                entity_location_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -81351,6 +85702,7 @@ export interface operations {
             query?: {
                 date_from?: string | null;
                 date_to?: string | null;
+                entity_location_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -81387,6 +85739,7 @@ export interface operations {
                 zone_code?: string | null;
                 result?: string | null;
                 status?: string | null;
+                entity_location_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -81587,7 +85940,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -81928,6 +86281,76 @@ export interface operations {
             };
         };
     };
+    cancel_inspection_api_v1_inspections__inspection_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inspection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InspectionCancelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lift_seal_api_v1_inspections__inspection_id__seal_lift_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inspection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SealLiftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     collect_payment_api_v1_inspections__inspection_id__collect_post: {
         parameters: {
             query?: never;
@@ -81998,13 +86421,13 @@ export interface operations {
             };
         };
     };
-    delete_inspection_photo_api_v1_inspections__inspection_id__photos__photo_index__delete: {
+    delete_inspection_photo_api_v1_inspections__inspection_id__photos__evidence_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 inspection_id: string;
-                photo_index: number;
+                evidence_id: string;
             };
             cookie?: never;
         };
@@ -82030,10 +86453,112 @@ export interface operations {
             };
         };
     };
+    list_off_site_inspections_api_v1_inspections_supervisor_off_site_get: {
+        parameters: {
+            query?: {
+                reviewed?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_off_site_inspection_api_v1_inspections__inspection_id__off_site_review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inspection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OffSiteReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_company_location_api_v1_inspections_companies__company_id__location_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyLocationResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     download_inspection_report_api_v1_inspections__inspection_id__download_report_get: {
         parameters: {
             query?: {
-                language?: string;
+                language?: string | null;
             };
             header?: never;
             path: {
@@ -82066,7 +86591,7 @@ export interface operations {
     download_med_pdf_api_v1_inspections__inspection_id__download_med_get: {
         parameters: {
             query?: {
-                language?: string;
+                language?: string | null;
             };
             header?: never;
             path: {
@@ -82099,7 +86624,7 @@ export interface operations {
     download_seal_pdf_api_v1_inspections__inspection_id__download_seal_get: {
         parameters: {
             query?: {
-                language?: string;
+                language?: string | null;
             };
             header?: never;
             path: {
@@ -82600,6 +87125,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SampleRequestResponse"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_notifications_api_v1_staff_notifications_get: {
+        parameters: {
+            query?: {
+                unread_only?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffNotificationPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unread_count_api_v1_staff_notifications_unread_count_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnreadCount"];
+                };
+            };
+        };
+    };
+    mark_all_read_api_v1_staff_notifications_read_all_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkedRead"];
+                };
+            };
+        };
+    };
+    mark_read_api_v1_staff_notifications__notification_id__read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkedRead"];
                 };
             };
             /** @description Validation Error */
