@@ -105,7 +105,9 @@
         "deactivatedByAdmin": "Desactivado por administrador",
         "invitationSent": "Invitación enviada",
         "error": "Error",
-        "invitationError": "No se pudo enviar la invitación"
+        "invitationError": "No se pudo enviar la invitación",
+        "workReleased": "{released} solicitud(es) devuelta(s) al reparto, {kept} pendiente(s) de decisión del supervisor.",
+        "workloadSaved": "Configuración de carga guardada"
       },
       "alerts": {
         "allNormal": "Todos los indicadores son normales",

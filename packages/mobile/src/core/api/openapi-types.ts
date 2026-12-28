@@ -24533,20 +24533,13 @@ export interface components {
         };
         /**
          * AgentWorkloadUpdate
-         * @description Update agent workload
+         * @description Configure an agent's workload. The counters (current_assignments,
+         *     capacity_percentage, workload_status) are maintained by triggers and are
+         *     not writable.
          */
         AgentWorkloadUpdate: {
-            /** Current Assignments */
-            current_assignments?: number | null;
-            /** Pending Declarations */
-            pending_declarations?: number | null;
-            /** In Progress Declarations */
-            in_progress_declarations?: number | null;
             /** Max Concurrent Assignments */
             max_concurrent_assignments?: number | null;
-            /** Capacity Percentage */
-            capacity_percentage?: number | string | null;
-            workload_status?: components["schemas"]["WorkloadStatus"] | null;
             availability?: components["schemas"]["AgentAvailability"] | null;
             /** Availability Reason */
             availability_reason?: string | null;
@@ -24556,6 +24549,20 @@ export interface components {
             active_specializations?: string[] | null;
             /** Preferred Declaration Types */
             preferred_declaration_types?: string[] | null;
+        };
+        /**
+         * AgentWorkloadUpdateResult
+         * @description Workload after the update, and the work moved because the agent is now
+         *     unavailable (escalations held and non-request items stay: supervisor).
+         */
+        AgentWorkloadUpdateResult: {
+            workload: components["schemas"]["AgentWorkload"];
+            /** @default 0 */
+            released_requests: number;
+            /** @default 0 */
+            escalations_kept: number;
+            /** @default 0 */
+            other_items_kept: number;
         };
         /**
          * AlertItem
@@ -59926,7 +59933,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentWorkload"];
+                    "application/json": components["schemas"]["AgentWorkloadUpdateResult"];
                 };
             };
             /** @description Validation Error */

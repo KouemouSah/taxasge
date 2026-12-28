@@ -214,8 +214,14 @@ export default function AgentsPage() {
   const handleToggleAgentStatus = async (agent: AgentProfile) => {
     try {
       if (agent.is_active) {
-        await deactivateAgentMutation.mutateAsync({ profileId: agent.id, reason: t('toast.deactivatedByAdmin') });
-        toast({ title: t('toast.agentDeactivated') });
+        const res = await deactivateAgentMutation.mutateAsync({ profileId: agent.id, reason: t('toast.deactivatedByAdmin') });
+        toast({
+          title: t('toast.agentDeactivated'),
+          description: t('toast.workReleased', {
+            released: res.released_requests,
+            kept: res.escalations_kept + res.other_items_kept,
+          }),
+        });
       } else {
         await reactivateAgentMutation.mutateAsync(agent.id);
         toast({ title: t('toast.agentReactivated') });

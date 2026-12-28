@@ -105,7 +105,9 @@
         "deactivatedByAdmin": "Désactivé par administrateur",
         "invitationSent": "Invitation envoyée",
         "error": "Erreur",
-        "invitationError": "Impossible d'envoyer l'invitation"
+        "invitationError": "Impossible d'envoyer l'invitation",
+        "workReleased": "{released} demande(s) renvoyée(s) en répartition, {kept} laissée(s) à la décision d'un superviseur.",
+        "workloadSaved": "Configuration de charge enregistrée"
       },
       "alerts": {
         "allNormal": "Tous les indicateurs sont normaux",

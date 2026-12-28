@@ -147,3 +147,149 @@ async def test_the_workload_lock_exists_for_an_agent_without_workload_row(scene)
     await _give(scene, "nw", "c")
     assert await scene.conn.fetchval(
         "SELECT current_assignments FROM agent_workloads WHERE agent_profile_id = $1", scene.profiles["c"]) == 1
+
+
+# ─── P8-5b: the work of an absent or deactivated agent goes back ────────
+
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+from fastapi import HTTPException  # noqa: E402
+from pydantic import ValidationError  # noqa: E402
+
+from app.core.agent_scope import resolve_agent_scope  # noqa: E402
+from app.modules.agents.api import profile_routes as PR  # noqa: E402
+from app.modules.agents.models.agent import AgentAvailability, AgentWorkloadUpdate  # noqa: E402
+from app.modules.assignment.services import agent_availability_service as availability  # noqa: E402
+
+
+async def _holdings(scene):
+    """a holds: one file under review, one waiting for documents, one escalation
+    as decider, and an obligation."""
+    review = await _give(scene, "rev", "a")
+    docs = await _give(scene, "docs", "a")
+    await scene.conn.execute(
+        "UPDATE service_requests SET status = 'DOCUMENTS_REQUIRED' WHERE id = $1", scene.requests["docs"])
+    await scene.conn.execute(
+        "UPDATE agent_work_queue SET status = 'waiting_documents' WHERE item_id = $1", scene.requests["docs"])
+    await _give(scene, "esc", "a")
+    await scene.conn.execute(
+        """UPDATE service_requests SET escalated = true, escalated_at = NOW(), escalated_by = $2,
+                  escalation_reason = 'second opinion' WHERE id = $1""",
+        scene.requests["esc"], UUID(scene.users["b"].id))
+    await scene.conn.execute(
+        """INSERT INTO assignments (item_id, item_type, agent_profile_id, assignment_method, status)
+           VALUES ($1, 'obligation_processing', $2, 'auto', 'assigned')""", uuid4(), scene.profiles["a"])
+    return review, docs
+
+
+async def _assignee(scene, name):
+    return await scene.conn.fetchval("SELECT assigned_to FROM service_requests WHERE id = $1", scene.requests[name])
+
+
+async def test_release_agent_work_sends_files_back_without_barring_the_agent(scene):
+    review, docs = await _holdings(scene)
+    work = await transitions.release_agent_work(scene.conn, scene.profiles["a"], actor_user_id=None,
+                                                reason="on leave")
+    assert set(work.released) == {scene.requests["rev"], scene.requests["docs"]}
+    assert work.escalated_kept == [scene.requests["esc"]] and work.other_items == 1
+    assert await _assignee(scene, "rev") is None and await _assignee(scene, "docs") is None
+    closed = dict(await scene.conn.fetchrow(
+        "SELECT status::text AS status, reassignment_reason::text AS reason FROM assignments WHERE id = $1", review))
+    assert closed == {"status": "reassigned", "reason": "agent_unavailable"}
+    # under review: dispatched again; waiting for the citizen: dispatched on re-submission
+    outbox = {r["service_request_id"] for r in await scene.conn.fetch(
+        "SELECT service_request_id FROM assignment_outbox WHERE status = 'pending'")}
+    assert scene.requests["rev"] in outbox and scene.requests["docs"] not in outbox
+    assert await scene.conn.fetchval(
+        "SELECT status FROM agent_work_queue WHERE item_id = $1", scene.requests["docs"]) == "waiting_documents"
+    assert await scene.conn.fetchval(
+        "SELECT count(*) FROM service_request_history WHERE service_request_id = $1 AND action = 'unassigned'",
+        scene.requests["rev"]) == 1
+    # back from leave, the agent may get these files again (cancelled would bar them)
+    assert scene.profiles["a"] not in await transitions.excluded_profiles(scene.conn, scene.requests["rev"])
+    assert await _assignee(scene, "esc") is not None
+
+
+def _user(scene, who):
+    return scene.users[who]
+
+
+async def _scope(scene, who):
+    return await resolve_agent_scope(scene.conn, scene.users[who])
+
+
+async def test_making_an_agent_unavailable_through_the_api_releases_their_files(scene):
+    """PUT /profiles/{id}/workload always failed (the string 'NOW()' bound as a
+    timestamp) and moved nothing."""
+    await scene.person("admin", role="admin", role_code="admin", profile=False)
+    await _give(scene, "rev", "a")
+    until = datetime.now(timezone.utc) + timedelta(days=3)
+    result = await PR.update_profile_workload(
+        profile_id=str(scene.profiles["a"]), current_user=_user(scene, "admin"), db=scene.conn, _=None,
+        scope=await _scope(scene, "admin"),
+        update_data=AgentWorkloadUpdate(availability=AgentAvailability.ON_LEAVE, unavailable_until=until,
+                                        availability_reason="annual leave"))
+    assert result.workload.availability == AgentAvailability.ON_LEAVE
+    assert result.workload.workload_status.value == "unavailable"  # trigger
+    assert result.released_requests == 1 and await _assignee(scene, "rev") is None
+    back = await PR.update_profile_workload(
+        profile_id=str(scene.profiles["a"]), current_user=_user(scene, "admin"), db=scene.conn, _=None,
+        scope=await _scope(scene, "admin"),
+        update_data=AgentWorkloadUpdate(availability=AgentAvailability.AVAILABLE))
+    assert back.released_requests == 0
+    assert back.workload.unavailable_until is None and back.workload.availability_reason is None
+
+
+async def test_workload_update_writes_configuration_only(scene):
+    assert {"current_assignments", "capacity_percentage", "workload_status"}.isdisjoint(
+        AgentWorkloadUpdate.model_fields)
+    with pytest.raises(ValidationError):
+        AgentWorkloadUpdate(availability=AgentAvailability.AVAILABLE,
+                            unavailable_until=datetime.now(timezone.utc) + timedelta(days=1))
+    with pytest.raises(ValidationError):
+        AgentWorkloadUpdate(max_concurrent_assignments=0)
+
+
+async def test_deactivation_is_scoped_and_releases_the_files(scene):
+    await scene.person("sup_ayunt", entity="AYUNTAMIENTO", supervisor=True)
+    await scene.person("admin", role="admin", role_code="admin", profile=False)
+    await _give(scene, "rev", "a")
+    with pytest.raises(HTTPException) as exc:  # another entity's supervisor
+        await PR.deactivate_profile(profile_id=str(scene.profiles["a"]), reason="x",
+                                    current_user=_user(scene, "sup_ayunt"), db=scene.conn, _=None,
+                                    scope=await _scope(scene, "sup_ayunt"))
+    assert exc.value.status_code == 404
+    with pytest.raises(HTTPException) as exc:
+        await PR.reactivate_profile(profile_id=str(scene.profiles["a"]), current_user=_user(scene, "sup_ayunt"),
+                                    _perm=None, db=scene.conn, scope=await _scope(scene, "sup_ayunt"))
+    assert exc.value.status_code == 404
+    res = await PR.deactivate_profile(profile_id=str(scene.profiles["a"]), reason="left",
+                                      current_user=_user(scene, "admin"), db=scene.conn, _=None,
+                                      scope=await _scope(scene, "admin"))
+    assert res["released_requests"] == 1 and await _assignee(scene, "rev") is None
+
+
+# ─── P8-5c: availability sweep ──────────────────────────────────────────
+
+
+async def test_sweep_ends_past_absences_only(scene):
+    past, future = datetime.now(timezone.utc) - timedelta(hours=1), datetime.now(timezone.utc) + timedelta(days=1)
+    for agent, until in (("a", past), ("b", future)):
+        await scene.conn.execute(
+            """UPDATE agent_workloads SET availability = 'on_leave', unavailable_until = $2,
+                      availability_reason = 'leave' WHERE agent_profile_id = $1""", scene.profiles[agent], until)
+    assert await availability.restore_ended_absences(scene.conn) >= 1
+    rows = dict(await scene.conn.fetch(
+        "SELECT agent_profile_id, availability::text FROM agent_workloads WHERE agent_profile_id = ANY($1::uuid[])",
+        [scene.profiles["a"], scene.profiles["b"]]))
+    assert rows == {scene.profiles["a"]: "available", scene.profiles["b"]: "on_leave"}
+
+
+async def test_sweep_releases_work_still_held_by_an_inactive_agent(scene):
+    """Deactivated outside the API (or a release interrupted): the safety net."""
+    await _give(scene, "rev", "c")
+    await scene.conn.execute("UPDATE agent_profiles SET is_active = false WHERE id = $1", scene.profiles["c"])
+    stats = await availability.run_availability_sweep(scene.conn)
+    assert stats["released"] >= 1 and await _assignee(scene, "rev") is None
+    again = await availability.release_absent_agents_work(scene.conn)
+    assert again == {"agents": 0, "released": 0}  # nothing left: the sweep is idempotent

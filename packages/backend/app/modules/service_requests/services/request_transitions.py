@@ -22,6 +22,7 @@ unassigned      assigned_to NULL     pending, no assignee    none open
 assigned        assigned_to = U      assigned, U             one 'assigned' (P)
 waiting docs    DOCUMENTS_REQUIRED   waiting_documents, U    one 'assigned' (P)
 escalated       escalated, no agent  escalated, no assignee  none open
+docs, released  DOCUMENTS_REQUIRED   waiting_documents, none none open (dispatched on re-submission)
 decided         terminal status      completed / cancelled   'completed' / 'cancelled'
 ==============  ===================  ======================  ==================
 
@@ -840,6 +841,74 @@ async def unassign(conn: asyncpg.Connection, request_id: UUID, *, actor_user_id:
         return sr
 
 
+@dataclass
+class ReleasedWork:
+    """Outcome of ``release_agent_work``."""
+    released: List[UUID]
+    escalated_kept: List[UUID]
+    other_items: int
+
+
+async def release_agent_work(conn: asyncpg.Connection, agent_profile_id: UUID, *,
+                             actor_user_id: Optional[UUID], reason: str) -> ReleasedWork:
+    """The agent left (deactivated) or is unavailable: every service request
+    they hold goes back to the pool. Files under review are dispatched again;
+    a file waiting for the citizen loses its holder and is dispatched on
+    re-submission. The assignments close as reassigned / agent_unavailable,
+    not cancelled, so the agent is not barred from these files on return.
+    Escalations they hold as decider and non-request items (obligations) are
+    reported, not moved: a supervisor decides."""
+    user_id = await conn.fetchval("SELECT user_id FROM agent_profiles WHERE id = $1", agent_profile_id)
+    held = await conn.fetch(
+        """
+        SELECT DISTINCT item_id FROM assignments
+        WHERE agent_profile_id = $1 AND item_type = 'service_request' AND status::text = ANY($2::text[])
+        """,
+        agent_profile_id, list(OPEN_ASSIGNMENT_STATUSES),
+    )
+    released: List[UUID] = []
+    escalated_kept: List[UUID] = []
+    for row in held:
+        request_id = row["item_id"]
+        async with conn.transaction():
+            sr = await lock_request(conn, request_id)
+            if sr.assigned_to != user_id:
+                # stale row (the file moved on): close it, nothing else to do
+                await conn.execute(
+                    """UPDATE assignments SET status = 'cancelled', notes = concat_ws(E'\n', notes, $3::text),
+                              updated_at = NOW()
+                       WHERE item_id = $1 AND agent_profile_id = $2 AND status::text = ANY($4::text[])""",
+                    request_id, agent_profile_id, f"closed: holder changed ({reason})",
+                    list(OPEN_ASSIGNMENT_STATUSES),
+                )
+                continue
+            if sr.escalated:
+                escalated_kept.append(request_id)
+                continue
+            await _close_assignments(conn, request_id, "reassigned", reason="agent_unavailable",
+                                     note=f"agent unavailable: {reason}")
+            await conn.execute(
+                "UPDATE service_requests SET assigned_to = NULL, assigned_at = NULL, updated_at = NOW() WHERE id = $1",
+                request_id,
+            )
+            waiting = sr.status == "DOCUMENTS_REQUIRED"
+            await _set_queue(conn, sr, status="waiting_documents" if waiting else "pending", assigned_to=None)
+            await _history(conn, request_id, "unassigned", sr.status, sr.status, actor_user_id,
+                           f"agent unavailable: {reason}",
+                           {"previous_assignee": str(user_id), "reason": "agent_unavailable"})
+            if sr.status in REVIEW_STATUSES:
+                await request_dispatch(conn, sr)
+            released.append(request_id)
+    other_items = await conn.fetchval(
+        """SELECT count(*) FROM assignments
+           WHERE agent_profile_id = $1 AND item_type <> 'service_request' AND status::text = ANY($2::text[])""",
+        agent_profile_id, list(OPEN_ASSIGNMENT_STATUSES),
+    )
+    logger.info(f"Released {len(released)} requests of agent_profile {agent_profile_id} ({reason}); "
+                f"{len(escalated_kept)} escalations and {other_items} other items kept")
+    return ReleasedWork(released, escalated_kept, other_items)
+
+
 async def escalate(conn: asyncpg.Connection, request_id: UUID, *, agent_user_id: UUID,
                    reason: str, priority_boost: int) -> LockedRequest:
     """Hand the request to the supervisors. Queue priority rises by the
@@ -1049,10 +1118,10 @@ def http_error(exc: TransitionError):
 
 
 __all__: Iterable[str] = (
-    "AgentRef", "DecisionResult", "LockedRequest", "TransitionError",
+    "AgentRef", "DecisionResult", "LockedRequest", "ReleasedWork", "TransitionError",
     "agent_for_user", "assign", "auto_assign", "batch_holders", "close_work",
     "complete_appointment", "compute_approve_status", "decide", "escalate",
     "excluded_profiles", "expire_escalation", "http_error", "is_settled",
-    "release", "request_dispatch", "resolve_agent", "return_to_escalator",
+    "release", "release_agent_work", "request_dispatch", "resolve_agent", "return_to_escalator",
     "submit_for_review", "unassign",
 )
