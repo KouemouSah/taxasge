@@ -103,6 +103,7 @@ import type {
   EnumValueWithTranslation,
 } from '@/modules/translations/types'
 import { ENTITY_TYPE_OPTIONS, LANGUAGE_OPTIONS, MODIFIABLE_ENUM_OPTIONS } from '@/modules/translations/types'
+import { useDialogs } from '@/components/shared/DialogProvider'
 
 // Publishing DB -> messages files runs in GitHub Actions (PR to develop, also
 // nightly). The backend holds no GitHub token since incident 2026-12-14.
@@ -116,6 +117,7 @@ const PUBLISH_TRANSLATIONS_WORKFLOW_URL =
 function EntityTranslationsTab() {
   const locale = useLocale() as LanguageCode
   const t = useTranslations('admin.translations')
+  const { confirm } = useDialogs()
   const { toast } = useToast()
 
   const [entityTypeFilter, setEntityTypeFilter] = useState<TranslatableEntityType | 'all'>('all')
@@ -171,7 +173,7 @@ function EntityTranslationsTab() {
   const upsertMutation = useUpsertEntityTranslation()
 
   const handleDelete = async (tr: EntityTranslation) => {
-    if (!confirm(t('common.deleteConfirm', { entity: `${tr.entity_type}/${tr.entity_code}/${tr.language_code}` }))) return
+    if (!(await confirm({ title: t('common.deleteConfirm', { entity: `${tr.entity_type}/${tr.entity_code}/${tr.language_code}` }), destructive: true }))) return
 
     try {
       await deleteMutation.mutateAsync({
@@ -675,6 +677,7 @@ function EntityTranslationsTab() {
 function SystemTranslationsTab() {
   const locale = useLocale() as LanguageCode
   const t = useTranslations('admin.translations')
+  const { confirm } = useDialogs()
   const { toast } = useToast()
 
   const [groupFilter, setGroupFilter] = useState<string>('all')
@@ -734,7 +737,7 @@ function SystemTranslationsTab() {
   const updateMutation = useUpdateSystemTranslation()
 
   const handleDelete = async (tr: SystemTranslation) => {
-    if (!confirm(t('common.deleteConfirm', { entity: `${tr.category}/${tr.key_code}` }))) return
+    if (!(await confirm({ title: t('common.deleteConfirm', { entity: `${tr.category}/${tr.key_code}` }), destructive: true }))) return
 
     try {
       await deleteMutation.mutateAsync(tr.id)
@@ -1027,6 +1030,7 @@ function SystemTranslationsTab() {
 function EnumManagementTab() {
   const locale = useLocale() as LanguageCode
   const t = useTranslations('admin.translations')
+  const { confirm } = useDialogs()
   const { toast } = useToast()
 
   const [selectedEnum, setSelectedEnum] = useState<ModifiableEnumType | ''>('')
@@ -1116,7 +1120,7 @@ function EnumManagementTab() {
       })
       return
     }
-    if (!confirm(t('enums.archiveConfirm', { value: val.display_value }))) return
+    if (!(await confirm({ title: t('enums.archiveConfirm', { value: val.display_value }), destructive: true }))) return
 
     try {
       await archiveMutation.mutateAsync({
@@ -1132,7 +1136,7 @@ function EnumManagementTab() {
 
   const handleRestore = async (val: EnumValueWithTranslation) => {
     if (!selectedEnum) return
-    if (!confirm(t('enums.restoreConfirm', { value: val.display_value }))) return
+    if (!(await confirm({ title: t('enums.restoreConfirm', { value: val.display_value }) }))) return
 
     try {
       await restoreMutation.mutateAsync({
@@ -1483,6 +1487,7 @@ const NAMESPACE_GROUPS = {
 function FrontendTranslationsTab() {
   const _locale = useLocale() as LanguageCode
   const t = useTranslations('admin.translations')
+  const { confirm } = useDialogs()
   const tCommon = useTranslations('common')
   const { toast } = useToast()
 
@@ -1521,7 +1526,7 @@ function FrontendTranslationsTab() {
   const syncMutation = useSyncFrontendFromJson()
 
   const handleDelete = async (tr: SystemTranslation) => {
-    if (!confirm(t('common.deleteConfirm', { entity: tr.key_code }))) return
+    if (!(await confirm({ title: t('common.deleteConfirm', { entity: tr.key_code }), destructive: true }))) return
 
     try {
       await deleteMutation.mutateAsync(tr.id)
@@ -1579,7 +1584,7 @@ function FrontendTranslationsTab() {
   }
 
   const handleSyncFromJson = async () => {
-    if (!confirm(t('frontend.syncConfirm') || 'Sync all translations from JSON files? This will update existing translations and create new ones.')) {
+    if (!(await confirm({ title: t('frontend.syncConfirm') }))) {
       return
     }
 

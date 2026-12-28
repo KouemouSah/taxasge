@@ -19,6 +19,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
+import { useDialogs } from '@/components/shared/DialogProvider'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -185,6 +186,7 @@ export default function SessionWizardPage() {
   const locale = (params.locale as string) || 'es'
   const sessionId = params.sessionId as string
   const t = useTranslations('service_requests')
+  const { confirm } = useDialogs()
   const tFlow = useTranslations('paymentFlow')
 
   // Wizard session hook
@@ -675,19 +677,14 @@ export default function SessionWizardPage() {
   }, [currentStepIndex])
 
   const handleCancel = useCallback(async () => {
-    if (
-      window.confirm(
-        locale === 'es'
-          ? 'Esta seguro de cancelar? Se perderan todos los datos.'
-          : locale === 'fr'
-            ? 'Etes-vous sur de vouloir annuler ? Toutes les donnees seront perdues.'
-            : 'Are you sure you want to cancel? All data will be lost.'
-      )
-    ) {
+    const confirmed = await confirm({
+      title: t('wizard.cancelConfirm'), confirmLabel: t('wizard.cancelRequest'), destructive: true,
+    })
+    if (confirmed) {
       await cancelSession('User cancelled')
       router.push(`/${locale}/dashboard/service-requests`)
     }
-  }, [locale, cancelSession, router])
+  }, [locale, cancelSession, router, confirm, t])
 
   // ========================================================================
   // DOCUMENT UPLOAD HANDLERS

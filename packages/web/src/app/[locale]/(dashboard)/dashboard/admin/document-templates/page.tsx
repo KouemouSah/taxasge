@@ -34,11 +34,13 @@ import { useToast } from '@/hooks/use-toast'
 import templatesAPI from '@/modules/templates/services/api'
 import type { DocumentTemplate } from '@/types/fiscal-service'
 import { BackendUnavailableAlert } from '@/modules/admin/components'
+import { useDialogs } from '@/components/shared/DialogProvider'
 
 const PAGE_SIZE = 20
 
 export default function DocumentTemplatesPage() {
   const locale = useLocale()
+  const { confirm } = useDialogs()
   const router = useRouter()
   const tAdmin = useTranslations('admin')
   const tCommon = useTranslations('common')
@@ -187,7 +189,7 @@ export default function DocumentTemplatesPage() {
   }
 
   const handleDelete = async (template: DocumentTemplate) => {
-    if (!confirm(t('confirmDeleteDocument', { name: template.documentNameEs }))) return
+    if (!(await confirm({ title: t('confirmDeleteDocument', { name: template.documentNameEs }), destructive: true }))) return
 
     try {
       await templatesAPI.documents.delete(template.id)

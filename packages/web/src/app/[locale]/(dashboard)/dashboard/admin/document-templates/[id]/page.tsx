@@ -16,9 +16,11 @@ import { ArrowLeft, Edit, Trash2, FileText, Calendar, CheckCircle2, XCircle, Ref
 import { useToast } from '@/hooks/use-toast'
 import templatesAPI from '@/modules/templates/services/api'
 import type { DocumentTemplate } from '@/types/fiscal-service'
+import { useDialogs } from '@/components/shared/DialogProvider'
 
 export default function ViewDocumentTemplatePage() {
   const locale = useLocale()
+  const { confirm } = useDialogs()
   const router = useRouter()
   const params = useParams()
   const templateId = params.id as string
@@ -59,7 +61,7 @@ export default function ViewDocumentTemplatePage() {
 
   const handleDelete = async () => {
     if (!template) return
-    if (!confirm(t('confirmDeleteDocument', { name: template.documentNameEs }))) return
+    if (!(await confirm({ title: t('confirmDeleteDocument', { name: template.documentNameEs }), destructive: true }))) return
 
     try {
       await templatesAPI.documents.delete(template.id)

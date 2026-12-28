@@ -1238,7 +1238,14 @@
         "manualBadge": "Creation manuelle",
         "recentSession": "Entreprises creees dans cette session",
         "newButton": "Nouvelle Entreprise"
-      }
+      },
+      "bulkVerifyConfirm": "Vérifier {count} entreprises ?",
+      "bulkUnverifyConfirm": "Révoquer la vérification de {count} entreprises ?",
+      "bulkClassifyConfirm": "Reclassifier {count} entreprises avec l'IA ?",
+      "reclassifyConfirm": "Reclassifier « {name} » avec l'IA ?",
+      "reclassifyHint": "L'agent de classification évalue l'entreprise et attribue le régime approprié (il peut différer de la colonne cible).",
+      "savePreset": "Enregistrer les filtres",
+      "presetName": "Nom du filtre enregistré"
     },
     "serviceBundles": {
       "title": "Bundles de Services Commerciaux",
@@ -5538,7 +5545,15 @@
     "deleteConfirm": "Êtes-vous sûr de vouloir supprimer ?",
     "updated": "Mis à jour",
     "errorSaving": "Erreur lors de la sauvegarde",
-    "errorDeleting": "Erreur lors de la suppression"
+    "errorDeleting": "Erreur lors de la suppression",
+    "dialogs": {
+      "cancel": "Annuler",
+      "confirm": "Confirmer",
+      "required": "Ce champ est obligatoire",
+      "tooShort": "Au moins {min} caractères",
+      "tooLong": "Au plus {max} caractères",
+      "charCount": "{count}/{min} min."
+    }
   },
   "dashboard": {
     "actionRequired": "Action requise sur les demandes suivantes",
@@ -6082,7 +6097,12 @@
       "batchConfirm": "Traiter {count} obligations ?",
       "feeTypeTesoro": "Trésor",
       "feeTypeMunicipal": "Municipal",
-      "feeTypeChamber": "Chambre"
+      "feeTypeChamber": "Chambre",
+      "escalate": "Escalader",
+      "escalateReason": "Motif de l'escalade (min 10 caractères)",
+      "escalated": "Escalade envoyée au superviseur",
+      "processNotesOptional": "Facultatif : document émis, observations",
+      "allPaidVerified": "Paiement vérifié"
     },
     "status": {
       "pending": "En attente",
@@ -6887,6 +6907,38 @@
         "maxSegments": "Segments Maximum",
         "active": "Activo"
       }
+    },
+    "editor": {
+      "undo": "Annuler la saisie",
+      "redo": "Rétablir",
+      "heading1": "Titre 1",
+      "heading2": "Titre 2",
+      "heading3": "Titre 3",
+      "bold": "Gras",
+      "italic": "Italique",
+      "underline": "Souligné",
+      "strikethrough": "Barré",
+      "code": "Code",
+      "textColor": "Couleur du texte",
+      "alignLeft": "Aligner à gauche",
+      "alignCenter": "Centrer",
+      "alignRight": "Aligner à droite",
+      "justify": "Justifier",
+      "bulletList": "Liste à puces",
+      "orderedList": "Liste numérotée",
+      "quote": "Citation",
+      "horizontalRule": "Ligne horizontale",
+      "addLink": "Ajouter un lien",
+      "addImage": "Ajouter une image",
+      "linkUrl": "Adresse du lien (vide pour retirer le lien)",
+      "imageUrl": "Adresse de l'image",
+      "imageFromUrl": "Image depuis une adresse",
+      "placeholder": "Commencez à rédiger le contenu de l'e-mail...",
+      "uploadFromComputer": "Importer depuis l'ordinateur",
+      "or": "ou",
+      "fromUrl": "Depuis une adresse",
+      "enterUrl": "Saisir l'adresse",
+      "chooseFile": "Choisir un fichier"
     }
   },
   "service_requests": {
@@ -7037,7 +7089,9 @@
           "blocking_error": "Erreur bloquante",
           "document_mismatch": "Le numéro de document dans l'autorisation ne correspond pas au document téléchargé"
         }
-      }
+      },
+      "cancelConfirm": "Annuler cette demande ? Toutes les données saisies seront perdues.",
+      "cancelRequest": "Annuler la demande"
     },
     "steps": {
       "identity_verification": "Vérification d'Identité",

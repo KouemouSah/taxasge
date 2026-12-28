@@ -60,9 +60,11 @@ import type {
   DocumentTemplate,
   ProcedureTemplate,
 } from '@/types/fiscal-service'
+import { useDialogs } from '@/components/shared/DialogProvider'
 
 export default function EditFiscalServicePage() {
   const params = useParams()
+  const { confirm } = useDialogs()
   const router = useRouter()
   const locale = useLocale()
   const t = useTranslations('admin.fiscalServices')
@@ -220,7 +222,7 @@ export default function EditFiscalServicePage() {
 
   // Handle unassign document
   const handleUnassignDocument = async (assignmentId: number) => {
-    if (!confirm(t('confirmUnassign'))) return
+    if (!(await confirm({ title: t('confirmUnassign'), destructive: true }))) return
     try {
       await fiscalServicesAPI.documents.unassign(serviceId, assignmentId)
       toast({
@@ -239,7 +241,7 @@ export default function EditFiscalServicePage() {
 
   // Handle unassign procedure
   const handleUnassignProcedure = async (assignmentId: number) => {
-    if (!confirm(t('confirmUnassign'))) return
+    if (!(await confirm({ title: t('confirmUnassign'), destructive: true }))) return
     try {
       await fiscalServicesAPI.procedures.unassign(serviceId, assignmentId)
       toast({

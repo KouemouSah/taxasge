@@ -37,6 +37,7 @@ import { Doughnut, Line } from 'react-chartjs-2'
 import { companiesAdminApi, companyDashboardApi } from "@/modules/companies/services/api"
 import { companyPublicApi } from "@/modules/companies/services/api"
 import apiClient from '@/core/api/client'
+import { useDialogs } from '@/components/shared/DialogProvider'
 import type {
   Company, CompanyAdminListResponse, GlobalStats, CompanyAnalytics, PublicZone,
 } from "@/modules/companies/types"
@@ -208,6 +209,7 @@ export default function AdminCompaniesPage() {
   const router = useRouter()
   const locale = useLocale()
   const t = useTranslations("admin.companies")
+  const { confirm, prompt } = useDialogs()
 
   // --- List state ---
   const [data, setData] = useState<CompanyAdminListResponse | null>(null)
@@ -362,7 +364,7 @@ export default function AdminCompaniesPage() {
   const handleVerify = async (e: React.MouseEvent, companyId: string, currentlyVerified: boolean) => {
     e.stopPropagation()
     const msg = currentlyVerified ? t("unverifyConfirm") : t("verifyConfirm")
-    if (!window.confirm(msg)) return
+    if (!(await confirm({ title: msg, confirmLabel: currentlyVerified ? t("unverify") : t("verify"), destructive: currentlyVerified }))) return
     try {
       await companiesAdminApi.verify(companyId, !currentlyVerified)
       fetchCompanies()
@@ -376,9 +378,9 @@ export default function AdminCompaniesPage() {
   const handleBulkVerify = async (verify: boolean) => {
     if (selected.size === 0) return
     const msg = verify
-      ? `Verificar ${selected.size} empresas?`
-      : `Revocar verificación de ${selected.size} empresas?`
-    if (!window.confirm(msg)) return
+      ? t("bulkVerifyConfirm", { count: selected.size })
+      : t("bulkUnverifyConfirm", { count: selected.size })
+    if (!(await confirm({ title: msg, confirmLabel: verify ? t("verify") : t("unverify"), destructive: !verify }))) return
     setBulkLoading(true)
     try {
       await Promise.all(
@@ -396,7 +398,7 @@ export default function AdminCompaniesPage() {
 
   const handleBulkClassify = async () => {
     if (selected.size === 0) return
-    if (!window.confirm(`Reclasificar ${selected.size} empresas con IA?`)) return
+    if (!(await confirm({ title: t("bulkClassifyConfirm", { count: selected.size }), description: t("reclassifyHint"), confirmLabel: t("classify") }))) return
     setBulkLoading(true)
     try {
       await Promise.all(
@@ -431,8 +433,8 @@ export default function AdminCompaniesPage() {
   }
 
   // --- Filter presets ---
-  const savePreset = () => {
-    const name = window.prompt('Nombre del filtro guardado:')
+  const savePreset = async () => {
+    const name = await prompt({ title: t("savePreset"), label: t("presetName"), maxLength: 60, confirmLabel: t("savePreset") })
     if (!name) return
     const preset: FilterPreset = { name, isActive, isVerified, regimenFiscal, zoneId }
     const next = [...savedPresets.filter(p => p.name !== name), preset]
@@ -540,9 +542,11 @@ export default function AdminCompaniesPage() {
     if (kanbanGroupBy !== 'regimen') return
     if (company.regimen_fiscal === targetCol) return
 
-    const confirmed = window.confirm(
-      `Reclasificar "${company.legal_name}" con IA?\n\nEl agente de clasificación evaluará la empresa y asignará el régimen apropiado (puede diferir de la columna destino).`
-    )
+    const confirmed = await confirm({
+      title: t("reclassifyConfirm", { name: company.legal_name }),
+      description: t("reclassifyHint"),
+      confirmLabel: t("classify"),
+    })
     if (!confirmed) return
 
     try {
@@ -892,7 +896,7 @@ export default function AdminCompaniesPage() {
         <Button variant="outline" size="sm" className="h-9 gap-1 text-xs" onClick={handleExportCSV}>
           <Download className="h-3.5 w-3.5" /> CSV
         </Button>
-        <Button variant="ghost" size="sm" className="h-9 gap-1 text-xs" onClick={savePreset} title="Guardar filtros">
+        <Button variant="ghost" size="sm" className="h-9 gap-1 text-xs" onClick={savePreset} title={t("savePreset")} aria-label={t("savePreset")}>
           <Save className="h-3.5 w-3.5" />
         </Button>
       </div>

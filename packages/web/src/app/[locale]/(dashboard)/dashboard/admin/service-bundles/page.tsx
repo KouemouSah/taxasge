@@ -22,9 +22,11 @@ import { SortableHeader } from "@/components/ui/sortable-header"
 import { useSortState } from "@/hooks/use-sort-state"
 import { bundleApi, bundleAdminApi } from "@/modules/fiscal-services/services/bundle-api"
 import type { BundleListResponse, BundleStats } from "@/types/service-bundle"
+import { useDialogs } from '@/components/shared/DialogProvider'
 
 export default function ServiceBundlesPage() {
   const router = useRouter()
+  const { confirm } = useDialogs()
   const locale = useLocale()
   const t = useTranslations("admin.serviceBundles")
   const [sort, handleSort, sortData] = useSortState()
@@ -78,7 +80,7 @@ export default function ServiceBundlesPage() {
 
   const handleDelete = async (e: React.MouseEvent, bundleId: string, bundleName: string) => {
     e.stopPropagation()
-    if (!window.confirm(`${t("deleteConfirm")} "${bundleName}"?`)) return
+    if (!(await confirm({ title: `${t("deleteConfirm")} "${bundleName}"?`, destructive: true }))) return
     try {
       await bundleAdminApi.deleteBundle(bundleId)
       fetchBundles()

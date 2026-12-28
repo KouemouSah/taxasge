@@ -89,7 +89,7 @@ jobs:
       - name: audit all packages
         env:
           WEB_MAX_ERRORS: '3968'
-          WEB_MAX_WARNINGS: '438'
+          WEB_MAX_WARNINGS: '424'
           MOBILE_MAX_ERRORS: '286'
           MOBILE_MAX_WARNINGS: '1'
           INSPECTOR_MAX_ERRORS: '47'

@@ -34,11 +34,13 @@ import { useToast } from '@/hooks/use-toast'
 import templatesAPI from '@/modules/templates/services/api'
 import type { ProcedureTemplate } from '@/types/fiscal-service'
 import { BackendUnavailableAlert } from '@/modules/admin/components'
+import { useDialogs } from '@/components/shared/DialogProvider'
 
 const PAGE_SIZE = 20
 
 export default function ProcedureTemplatesPage() {
   const locale = useLocale()
+  const { confirm } = useDialogs()
   const router = useRouter()
   const tAdmin = useTranslations('admin')
   const tCommon = useTranslations('common')
@@ -149,7 +151,7 @@ export default function ProcedureTemplatesPage() {
   }
 
   const handleDelete = async (template: ProcedureTemplate) => {
-    if (!confirm(t('confirmDeleteProcedure', { name: template.nameEs }))) return
+    if (!(await confirm({ title: t('confirmDeleteProcedure', { name: template.nameEs }), destructive: true }))) return
 
     try {
       await templatesAPI.procedures.delete(template.id)

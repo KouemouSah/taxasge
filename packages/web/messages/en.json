@@ -1238,7 +1238,14 @@
         "manualBadge": "Manual creation",
         "recentSession": "Companies created this session",
         "newButton": "New Company"
-      }
+      },
+      "bulkVerifyConfirm": "Verify {count} companies?",
+      "bulkUnverifyConfirm": "Revoke the verification of {count} companies?",
+      "bulkClassifyConfirm": "Reclassify {count} companies with AI?",
+      "reclassifyConfirm": "Reclassify \"{name}\" with AI?",
+      "reclassifyHint": "The classification agent assesses the company and assigns the appropriate regime (it may differ from the target column).",
+      "savePreset": "Save filters",
+      "presetName": "Name of the saved filter"
     },
     "serviceBundles": {
       "title": "Commercial Service Bundles",
@@ -5538,7 +5545,15 @@
     "deleteConfirm": "Are you sure you want to delete?",
     "updated": "Updated",
     "errorSaving": "Error saving",
-    "errorDeleting": "Error deleting"
+    "errorDeleting": "Error deleting",
+    "dialogs": {
+      "cancel": "Cancel",
+      "confirm": "Confirm",
+      "required": "This field is required",
+      "tooShort": "At least {min} characters",
+      "tooLong": "At most {max} characters",
+      "charCount": "{count}/{min} min."
+    }
   },
   "dashboard": {
     "actionRequired": "Action required on the following requests",
@@ -6082,7 +6097,12 @@
       "batchConfirm": "Process {count} obligations?",
       "feeTypeTesoro": "Treasury",
       "feeTypeMunicipal": "Municipal",
-      "feeTypeChamber": "Chamber"
+      "feeTypeChamber": "Chamber",
+      "escalate": "Escalate",
+      "escalateReason": "Escalation reason (min 10 characters)",
+      "escalated": "Escalation sent to the supervisor",
+      "processNotesOptional": "Optional: issued document, observations",
+      "allPaidVerified": "Payment verified"
     },
     "status": {
       "pending": "Pending",
@@ -6887,6 +6907,38 @@
         "maxSegments": "Maximum Segments",
         "active": "Activo"
       }
+    },
+    "editor": {
+      "undo": "Undo",
+      "redo": "Redo",
+      "heading1": "Heading 1",
+      "heading2": "Heading 2",
+      "heading3": "Heading 3",
+      "bold": "Bold",
+      "italic": "Italic",
+      "underline": "Underline",
+      "strikethrough": "Strikethrough",
+      "code": "Code",
+      "textColor": "Text color",
+      "alignLeft": "Align left",
+      "alignCenter": "Align center",
+      "alignRight": "Align right",
+      "justify": "Justify",
+      "bulletList": "Bullet list",
+      "orderedList": "Ordered list",
+      "quote": "Quote",
+      "horizontalRule": "Horizontal rule",
+      "addLink": "Add link",
+      "addImage": "Add image",
+      "linkUrl": "Link address (empty to remove the link)",
+      "imageUrl": "Image address",
+      "imageFromUrl": "Image from an address",
+      "placeholder": "Start writing your email content...",
+      "uploadFromComputer": "Upload from computer",
+      "or": "or",
+      "fromUrl": "From an address",
+      "enterUrl": "Enter the address",
+      "chooseFile": "Choose a file"
     }
   },
   "service_requests": {
@@ -7037,7 +7089,9 @@
           "blocking_error": "Blocking error",
           "document_mismatch": "Document number in authorization does not match the uploaded document"
         }
-      }
+      },
+      "cancelConfirm": "Cancel this request? All data entered will be lost.",
+      "cancelRequest": "Cancel the request"
     },
     "steps": {
       "identity_verification": "Identity Verification",

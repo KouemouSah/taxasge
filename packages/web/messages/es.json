@@ -1238,7 +1238,14 @@
         "manualBadge": "Creacion manual",
         "recentSession": "Empresas creadas en esta sesion",
         "newButton": "Nueva Empresa"
-      }
+      },
+      "bulkVerifyConfirm": "¿Verificar {count} empresas?",
+      "bulkUnverifyConfirm": "¿Revocar la verificación de {count} empresas?",
+      "bulkClassifyConfirm": "¿Reclasificar {count} empresas con IA?",
+      "reclassifyConfirm": "¿Reclasificar \"{name}\" con IA?",
+      "reclassifyHint": "El agente de clasificación evaluará la empresa y asignará el régimen apropiado (puede diferir de la columna destino).",
+      "savePreset": "Guardar filtros",
+      "presetName": "Nombre del filtro guardado"
     },
     "serviceBundles": {
       "title": "Bundles de Servicios Comerciales",
@@ -5538,7 +5545,15 @@
     "noResults": "Sin resultados",
     "errorGeneric": "Ocurrió un error inesperado",
     "deleteConfirm": "¿Está seguro de que desea eliminar?",
-    "updated": "Actualizado"
+    "updated": "Actualizado",
+    "dialogs": {
+      "cancel": "Cancelar",
+      "confirm": "Confirmar",
+      "required": "Este campo es obligatorio",
+      "tooShort": "Al menos {min} caracteres",
+      "tooLong": "Como máximo {max} caracteres",
+      "charCount": "{count}/{min} mín."
+    }
   },
   "dashboard": {
     "actionRequired": "Acción requerida en las siguientes solicitudes",
@@ -6082,7 +6097,12 @@
       "batchConfirm": "¿Procesar {count} obligaciones?",
       "feeTypeTesoro": "Tesoro",
       "feeTypeMunicipal": "Municipal",
-      "feeTypeChamber": "Cámara"
+      "feeTypeChamber": "Cámara",
+      "escalate": "Escalar",
+      "escalateReason": "Motivo de la escalación (mín. 10 caracteres)",
+      "escalated": "Escalación enviada al supervisor",
+      "processNotesOptional": "Opcional: documento emitido, observaciones",
+      "allPaidVerified": "Pago verificado"
     },
     "status": {
       "pending": "Pendiente",
@@ -6887,6 +6907,38 @@
       "newTemplateDescription": "Crear una nueva plantilla de mensaje SMS",
       "editTemplate": "Editar Plantilla SMS",
       "editTemplateDescription": "Modificar una plantilla de mensaje SMS existente"
+    },
+    "editor": {
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "heading1": "Título 1",
+      "heading2": "Título 2",
+      "heading3": "Título 3",
+      "bold": "Negrita",
+      "italic": "Cursiva",
+      "underline": "Subrayado",
+      "strikethrough": "Tachado",
+      "code": "Código",
+      "textColor": "Color del texto",
+      "alignLeft": "Alinear a la izquierda",
+      "alignCenter": "Centrar",
+      "alignRight": "Alinear a la derecha",
+      "justify": "Justificar",
+      "bulletList": "Lista con viñetas",
+      "orderedList": "Lista numerada",
+      "quote": "Cita",
+      "horizontalRule": "Línea horizontal",
+      "addLink": "Añadir enlace",
+      "addImage": "Añadir imagen",
+      "linkUrl": "Dirección del enlace (vacía para quitarlo)",
+      "imageUrl": "Dirección de la imagen",
+      "imageFromUrl": "Imagen desde una dirección",
+      "placeholder": "Empiece a escribir el contenido del correo...",
+      "uploadFromComputer": "Subir desde el equipo",
+      "or": "o",
+      "fromUrl": "Desde una dirección",
+      "enterUrl": "Introducir la dirección",
+      "chooseFile": "Elegir un archivo"
     }
   },
   "service_requests": {
@@ -7178,7 +7230,9 @@
       },
       "step_completed": "Paso completado",
       "step_current": "Current step",
-      "step_pending": "Paso pendiente"
+      "step_pending": "Paso pendiente",
+      "cancelConfirm": "¿Cancelar esta solicitud? Se perderán todos los datos introducidos.",
+      "cancelRequest": "Cancelar la solicitud"
     },
     "newRequestDescription": "Iniciar una nueva solicitud de servicio",
     "selectWorkflow": "Seleccionar trámite",

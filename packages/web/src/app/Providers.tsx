@@ -13,6 +13,7 @@ import React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { LogRocketProvider } from '@/components/observability/LogRocketProvider'
+import { DialogProvider } from '@/components/shared/DialogProvider'
 
 /**
  * Create a new QueryClient with default configuration
@@ -67,7 +68,7 @@ export function Providers({ children }: ProvidersProps) {
   return (
     <QueryClientProvider client={queryClient}>
       <LogRocketProvider>
-        {children}
+        <DialogProvider>{children}</DialogProvider>
       </LogRocketProvider>
       {process.env.NODE_ENV === 'development' && (
         <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-right" />
