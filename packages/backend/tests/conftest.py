@@ -22,48 +22,25 @@ sys.path.insert(0, str(backend_root))
 os.environ["DATABASE_URL"] = ""
 os.environ["REDIS_URL"] = ""
 
-from app.config import get_settings
-
-
 # ---------------------------------------------------------------------------
-# No Google Cloud from the test suite
+# No Google Cloud and no outbound network from the test suite
 # ---------------------------------------------------------------------------
-# CI runners have no Application Default Credentials, so every GCP client
-# fails there. A developer machine usually has them (gcloud auth
-# application-default login): an unmocked path then reached the real
-# project, e.g. FirebaseStorageService.initialize() writes and deletes
-# _test/access_test.txt in the bucket. Credential discovery is refused
-# for the whole session, so a test behaves the same everywhere and never
-# touches a real project. Storage, FCM, Secret Manager and Vertex clients
-# all resolve credentials through google.auth.default.
-@pytest.fixture(scope="session", autouse=True)
-def _no_google_cloud_credentials():
-    from unittest.mock import patch
-
-    import google.auth
-    from google.auth.exceptions import DefaultCredentialsError
-
-    def _refuse(*args, **kwargs):
-        raise DefaultCredentialsError(
-            "Google Cloud credentials are disabled in tests (tests/conftest.py): "
-            "mock the client instead of reaching a real project."
-        )
-
-    with patch.object(google.auth, "default", _refuse):
-        yield
-
-
-# ---------------------------------------------------------------------------
-# No outbound network from the test suite
-# ---------------------------------------------------------------------------
-# Refusing credentials is not enough: a client built from an explicit key,
-# an anonymous client or a plain HTTP call still leaves the machine (seen:
-# a 403 from the real bucket while billing was suspended). Every socket
-# connection outside loopback fails for the whole session, so a test that
-# relies on the network fails in the same way on a developer machine and
-# in CI. Local services (test Postgres, a local HTTP stub) stay reachable,
-# and so does the TEST_DATABASE_URL host (e.g. "postgres" in docker compose,
-# a container address), resolved once when the session starts.
+# Both guards are installed HERE, when pytest imports this conftest, before
+# any test module (and so the application) is imported. As session fixtures
+# they came too late: importing app.main at collection loaded the document
+# templates, which downloaded tax-forms/*.json from the real bucket with the
+# developer's Application Default Credentials (seen: 403, billing suspended).
+#
+# Credentials: CI runners have none, a developer machine usually has them
+# (gcloud auth application-default login); discovery is refused so a test
+# behaves the same everywhere. Storage, FCM, Secret Manager and Vertex
+# clients all resolve credentials through google.auth.default.
+#
+# Network: refusing credentials does not cover a client built from an
+# explicit key, an anonymous client or a plain HTTP call. Every socket
+# connection outside loopback fails; local services stay reachable, and so
+# does the TEST_DATABASE_URL host (e.g. "postgres" in docker compose, a
+# container address), resolved once here.
 _LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
 
 
@@ -92,10 +69,19 @@ class OutboundNetworkBlocked(RuntimeError):
     pass
 
 
-@pytest.fixture(scope="session", autouse=True)
-def _no_outbound_network():
+def _install_test_guards() -> None:
     import socket
-    from unittest.mock import patch
+
+    import google.auth
+    from google.auth.exceptions import DefaultCredentialsError
+
+    def _refuse(*args, **kwargs):
+        raise DefaultCredentialsError(
+            "Google Cloud credentials are disabled in tests (tests/conftest.py): "
+            "mock the client instead of reaching a real project."
+        )
+
+    google.auth.default = _refuse
 
     real_connect = socket.socket.connect
     real_connect_ex = socket.socket.connect_ex
@@ -116,10 +102,13 @@ def _no_outbound_network():
         _check(address)
         return real_connect_ex(self, address)
 
-    with patch.object(socket.socket, "connect", _connect), patch.object(
-        socket.socket, "connect_ex", _connect_ex
-    ):
-        yield
+    socket.socket.connect = _connect
+    socket.socket.connect_ex = _connect_ex
+
+
+_install_test_guards()
+
+from app.config import get_settings  # noqa: E402  (after the guards, on purpose)
 
 
 @pytest.fixture(scope="session")
