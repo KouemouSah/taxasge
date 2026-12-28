@@ -307,7 +307,7 @@ class AgentWorkloadUpdate(BaseModel):
     """Configure an agent's workload. The counters (current_assignments,
     capacity_percentage, workload_status) are maintained by triggers and are
     not writable."""
-    max_concurrent_assignments: Optional[int] = Field(None, ge=1, le=200)
+    max_concurrent_assignments: Optional[int] = Field(None, ge=1, le=100)  # web form bound
     availability: Optional[AgentAvailability] = None
     availability_reason: Optional[str] = Field(None, max_length=500)
     unavailable_until: Optional[datetime] = None

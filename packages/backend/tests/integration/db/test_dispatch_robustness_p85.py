@@ -253,8 +253,9 @@ async def test_workload_update_writes_configuration_only(scene):
                             unavailable_until=datetime.now(timezone.utc) - timedelta(hours=1))
     assert AgentWorkloadUpdate(availability=AgentAvailability.ON_LEAVE,
                                unavailable_until=datetime.now(timezone.utc) + timedelta(days=1))
-    with pytest.raises(ValidationError):
-        AgentWorkloadUpdate(max_concurrent_assignments=0)
+    for bad in (0, 101):  # the web form's bounds
+        with pytest.raises(ValidationError):
+            AgentWorkloadUpdate(max_concurrent_assignments=bad)
 
 
 async def test_deactivation_is_scoped_and_releases_the_files(scene):
@@ -326,19 +327,22 @@ async def _holder(scene, request_id):
 
 
 async def test_rebalance_moves_files_only_to_agents_who_may_hold_them(scene):
-    """d (another site, workflow specialist) was the first choice of the old
-    code; the specialist of the site (b) now comes first, then c."""
+    """d (another site, workflow specialist) must never receive a file of the
+    main site; b (specialist of the site, idle) is preferred to c, listed
+    first because underloaded agents come by decreasing load."""
     second = await scene.site("TESORO", main=False)
     await scene.person("d", entity="TESORO", location=second)
     for agent in ("b", "d"):
         await scene.conn.execute("UPDATE agent_profiles SET specializations = $2::jsonb WHERE id = $1",
                                  scene.profiles[agent], _json.dumps([WF]))
-    for i in range(4):
+    for i in range(8):
         await _give(scene, f"load{i}", "a")
+    await _give(scene, "c-own", "c")  # a=8, c=1, b=0, d=0: avg 2.25, underloaded c, b, d
     out = await rebalance.rebalance_entity_workload(None, scene.conn, None,
                                                      agent_condition=_only(scene, "a", "b", "c", "d"))
     holders = [await _holder(scene, d["request_id"]) for d in out["details"]]
-    assert holders == [scene.profiles["b"], scene.profiles["c"]]  # specialist first, never d
+    assert holders and holders[0] == scene.profiles["b"]  # the specialist first
+    assert set(holders) <= {scene.profiles["b"], scene.profiles["c"]}  # never d
     assert await scene.conn.fetchval(
         "SELECT count(*) FROM assignments WHERE agent_profile_id = $1 AND status = 'assigned'",
         scene.profiles["d"]) == 0
