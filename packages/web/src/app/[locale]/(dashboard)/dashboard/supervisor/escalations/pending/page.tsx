@@ -1,23 +1,17 @@
 'use client';
 
 /**
- * Pending Escalations Page - Supervisor View
- * List and manage pending escalations from agents
+ * Pending Escalations Page - Supervisor View (P8-6a)
+ * Server-side pagination and filters (workflow, site, escalating agent,
+ * priority, SLA state), SLA badge, split view: list + detail with actions.
  *
  * @route /[locale]/dashboard/supervisor/escalations/pending
- * @date 2026-01-19
  */
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -57,12 +51,14 @@ import {
   CheckCircle,
   UserCheck,
   Clock,
-  Eye,
   ThumbsUp,
   XCircle,
+  ChevronLeft,
+  ChevronRight,
+  FilterX,
 } from 'lucide-react';
 import apiClient from '@/core/api/client';
-import { getApiErrorMessage } from '@/core/api/errors';
+import { getApiErrorInfo, getApiErrorMessage } from '@/core/api/errors';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { formatDistanceToNow } from 'date-fns';
@@ -74,6 +70,21 @@ import {
   pruneEscalationSelection,
   selectableEscalationIds,
 } from '../../escalation-four-eyes';
+import {
+  EMPTY_ESCALATION_FILTERS,
+  ESCALATION_PAGE_SIZE,
+  SLA_BADGE,
+  activeFilterCount,
+  escalationQueryParams,
+  hoursLeft,
+  isStaleConflict,
+  pageCount,
+  type EscalationFacets,
+  type EscalationFilters,
+  type EscalationPage,
+} from '../../escalations-query';
+
+const ALL = '__all__';
 
 export default function PendingEscalationsPage() {
   const locale = useLocale();
@@ -83,10 +94,10 @@ export default function PendingEscalationsPage() {
 
   const dateLocale = locale === 'es' ? es : locale === 'fr' ? fr : enUS;
 
-  const [searchTerm, setSearchTerm] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState<string>('all');
+  const [searchInput, setSearchInput] = useState('');
+  const [filters, setFilters] = useState<EscalationFilters>(EMPTY_ESCALATION_FILTERS);
+  const [page, setPage] = useState(1);
   const [selectedEscalation, setSelectedEscalation] = useState<Escalation | null>(null);
-  const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false);
   const [isResolveDialogOpen, setIsResolveDialogOpen] = useState(false);
   const [isReassignDialogOpen, setIsReassignDialogOpen] = useState(false);
   const [isApproveDialogOpen, setIsApproveDialogOpen] = useState(false);
@@ -107,16 +118,49 @@ export default function PendingEscalationsPage() {
     requestAnimationFrame(() => refreshBtnRef.current?.focus());
   }, []);
 
-  // Fetch pending escalations - uses GET /supervisor/escalations?status_filter=pending
-  const { data: escalations, isLoading, isError, error, refetch } = useQuery<Escalation[]>({
-    queryKey: ['supervisor', 'escalations', 'pending'],
+  // Search is debounced; any filter change goes back to the first page
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setFilters((f) => (f.search === searchInput ? f : { ...f, search: searchInput }));
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(id);
+  }, [searchInput]);
+
+  const setFilter = <K extends keyof EscalationFilters>(key: K, value: EscalationFilters[K]) => {
+    setFilters((f) => ({ ...f, [key]: value }));
+    setPage(1);
+  };
+
+  const resetFilters = () => {
+    setSearchInput('');
+    setFilters(EMPTY_ESCALATION_FILTERS);
+    setPage(1);
+  };
+
+  // GET /supervisor/escalations — paginated and filtered server-side
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery<EscalationPage>({
+    queryKey: ['supervisor', 'escalations', 'pending', filters, page],
     queryFn: async () => {
       const response = await apiClient.get('/supervisor/escalations', {
-        params: { status_filter: 'pending' }
+        params: escalationQueryParams('pending', filters, page),
       });
       return response.data;
     },
+    placeholderData: keepPreviousData,
     refetchInterval: 30000, // Refresh every 30 seconds
+  });
+
+  // GET /supervisor/escalations/facets — only the values that return something
+  const { data: facets } = useQuery<EscalationFacets>({
+    queryKey: ['supervisor', 'escalations', 'facets', 'pending'],
+    queryFn: async () => {
+      const response = await apiClient.get('/supervisor/escalations/facets', {
+        params: { status_filter: 'pending' },
+      });
+      return response.data;
+    },
+    refetchInterval: 60000,
   });
 
   // Fetch available agents for reassignment - uses GET /supervisor/agents
@@ -131,6 +175,39 @@ export default function PendingEscalationsPage() {
     enabled: isReassignDialogOpen,
   });
 
+  const escalations = data?.items;
+  const total = data?.total ?? 0;
+  const pages = pageCount(total, ESCALATION_PAGE_SIZE);
+
+  // Past the last page after actions: step back
+  useEffect(() => {
+    if (data && page > 1 && data.items.length === 0 && total > 0) setPage(pageCount(total));
+  }, [data, page, total]);
+
+  // Keep the detail pane on a visible row (first one by default)
+  useEffect(() => {
+    if (!escalations) return;
+    if (escalations.length === 0) {
+      if (selectedEscalation) setSelectedEscalation(null);
+      return;
+    }
+    const current = selectedEscalation && escalations.find((e) => e.queue_id === selectedEscalation.queue_id);
+    if (!current) setSelectedEscalation(escalations[0]);
+    else if (current !== selectedEscalation) setSelectedEscalation(current);
+  }, [escalations, selectedEscalation]);
+
+  // A decided or moved escalation (404/409) refreshes the list instead of
+  // leaving a stale row; the backend message is already translated.
+  const onActionError = (err: unknown) => {
+    const info = getApiErrorInfo(err);
+    if (isStaleConflict(info.status)) {
+      queryClient.invalidateQueries({ queryKey: ['supervisor', 'escalations'] });
+      toast.warning(t('escalations.staleRefreshed'), { description: info.message });
+      return;
+    }
+    toast.error(getApiErrorMessage(err, tCommon('error'), tCommon));
+  };
+
   // Resolve escalation mutation - uses POST /supervisor/escalations/{queue_id}/resolve
   const resolveMutation = useMutation({
     mutationFn: async ({ queueId, notes }: { queueId: string; notes: string }) => {
@@ -142,14 +219,11 @@ export default function PendingEscalationsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['supervisor', 'escalations'] });
       setIsResolveDialogOpen(false);
-      setSelectedEscalation(null);
       setResolutionNotes('');
-      toast.success(t('escalations.resolved') || 'Escalation resolved');
+      toast.success(t('escalations.resolved'));
       restoreFocus();
     },
-    onError: (err: unknown) => {
-      toast.error(getApiErrorMessage(err, tCommon('error'), tCommon));
-    },
+    onError: onActionError,
   });
 
   // Assign escalation mutation - uses POST /supervisor/escalations/{queue_id}/assign
@@ -163,14 +237,11 @@ export default function PendingEscalationsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['supervisor', 'escalations'] });
       setIsReassignDialogOpen(false);
-      setSelectedEscalation(null);
       setSelectedAgentId('');
-      toast.success(t('escalations.reassign') || 'Escalation assigned');
+      toast.success(t('escalations.assigned'));
       restoreFocus();
     },
-    onError: (err: unknown) => {
-      toast.error(getApiErrorMessage(err, tCommon('error'), tCommon));
-    },
+    onError: onActionError,
   });
 
   // Approve escalation directly — POST /supervisor/escalations/{queue_id}/approve
@@ -185,14 +256,11 @@ export default function PendingEscalationsPage() {
       queryClient.invalidateQueries({ queryKey: ['supervisor', 'escalations'] });
       queryClient.invalidateQueries({ queryKey: ['supervisor', 'dashboard'] });
       setIsApproveDialogOpen(false);
-      setSelectedEscalation(null);
       setApproveNotes('');
       toast.success(t('escalations.approved'));
       restoreFocus();
     },
-    onError: (err: unknown) => {
-      toast.error(getApiErrorMessage(err, tCommon('error'), tCommon));
-    },
+    onError: onActionError,
   });
 
   // Reject escalation directly — POST /supervisor/escalations/{queue_id}/reject
@@ -207,14 +275,11 @@ export default function PendingEscalationsPage() {
       queryClient.invalidateQueries({ queryKey: ['supervisor', 'escalations'] });
       queryClient.invalidateQueries({ queryKey: ['supervisor', 'dashboard'] });
       setIsRejectDialogOpen(false);
-      setSelectedEscalation(null);
       setRejectionReason('');
       toast.success(t('escalations.rejected'));
       restoreFocus();
     },
-    onError: (err: unknown) => {
-      toast.error(getApiErrorMessage(err, tCommon('error'), tCommon));
-    },
+    onError: onActionError,
   });
 
   // Bulk action mutation
@@ -244,21 +309,11 @@ export default function PendingEscalationsPage() {
       }
       restoreFocus();
     },
-    onError: (err: unknown) => {
-      toast.error(getApiErrorMessage(err, tCommon('error'), tCommon));
-    },
+    onError: onActionError,
   });
 
-  // Filter escalations
-  const filteredEscalations = escalations?.filter((esc) => {
-    const matchesSearch =
-      (esc.case_reference || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (esc.escalated_by_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (esc.reason || '').toLowerCase().includes(searchTerm.toLowerCase());
-    const priorityLevel = getPriorityLevel(esc.priority_score);
-    const matchesPriority = priorityFilter === 'all' || priorityLevel === priorityFilter;
-    return matchesSearch && matchesPriority;
-  });
+  // The server returns the filtered page: what is shown is what is listed
+  const filteredEscalations = escalations;
 
   // Bulk actions cover only the visible rows the caller may handle: never a
   // filtered-out row, never the caller's own escalation (four-eyes, P8-3).
@@ -283,6 +338,17 @@ export default function PendingEscalationsPage() {
     }
   };
 
+  const slaLabel = (esc: Escalation) => {
+    const left = hoursLeft(esc.expires_at);
+    const state = esc.sla_state ?? 'ok';
+    return (
+      <Badge className={SLA_BADGE[state]} title={t('escalations.slaHint')}>
+        {t(`escalations.sla.${state}`)}
+        {left !== null && ` · ${t('escalations.hoursLeft', { hours: left })}`}
+      </Badge>
+    );
+  };
+
   // Loading state
   if (isLoading) {
     return (
@@ -298,376 +364,327 @@ export default function PendingEscalationsPage() {
   // Error state
   if (isError) {
     return (
-      <div className="space-y-6">
-        <Card className="border-destructive/50">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-destructive">
-              <AlertCircle className="h-5 w-5" />
-              {tCommon('error')}
-            </CardTitle>
-            <CardDescription>
-              {(error as Error)?.message || tCommon('errorGeneric')}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button variant="outline" onClick={() => refetch()}>
-              {tCommon('retry')}
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
+      <Card className="border-destructive/50">
+        <CardContent className="pt-6 space-y-3">
+          <p className="flex items-center gap-2 font-semibold text-destructive">
+            <AlertCircle className="h-5 w-5" />
+            {tCommon('error')}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {getApiErrorMessage(error, tCommon('errorGeneric'), tCommon)}
+          </p>
+          <Button variant="outline" onClick={() => refetch()}>
+            {tCommon('retry')}
+          </Button>
+        </CardContent>
+      </Card>
     );
   }
 
+  const selected = selectedEscalation;
+  const canHandleSelected = canHandleEscalation(selected);
+  const nFilters = activeFilterCount({ ...filters, search: searchInput });
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-4">
+    <div className="flex flex-col gap-3 h-[calc(100vh-7rem)] min-h-[520px]">
+      {/* Header + filters (one band) */}
+      <div className="flex flex-wrap items-center gap-2">
         <Link href={`/${locale}/dashboard/supervisor`}>
-          <Button variant="ghost" size="icon">
+          <Button variant="ghost" size="icon" aria-label={tCommon('back')}>
             <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
-        <div className="flex-1">
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <AlertTriangle className="h-6 w-6 text-orange-500" />
-            {t('nav.pendingEscalations')}
-            {(filteredEscalations?.length || 0) > 0 && (
-              <Badge variant="destructive" className="ml-2">
-                {filteredEscalations?.length}
-              </Badge>
-            )}
-          </h1>
-          <p className="text-muted-foreground">{t('escalations.title')}</p>
+        <h1 className="text-xl font-bold tracking-tight flex items-center gap-2 mr-2">
+          <AlertTriangle className="h-5 w-5 text-warning" />
+          {t('nav.pendingEscalations')}
+          <Badge variant={total > 0 ? 'destructive' : 'secondary'}>{total}</Badge>
+          {facets && facets.sla.overdue > 0 && (
+            <Badge className={SLA_BADGE.overdue}>
+              {t('escalations.overdueCount', { count: facets.sla.overdue })}
+            </Badge>
+          )}
+        </h1>
+        <div className="relative flex-1 min-w-[180px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder={t('escalations.searchPlaceholder')}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className="pl-9 h-9"
+            aria-label={t('escalations.searchPlaceholder')}
+          />
         </div>
+        <Select value={filters.slaState || ALL} onValueChange={(v) => setFilter('slaState', v === ALL ? '' : (v as EscalationFilters['slaState']))}>
+          <SelectTrigger className="w-[150px] h-9" aria-label={t('escalations.slaFilter')}>
+            <SelectValue placeholder={t('escalations.slaFilter')} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>{t('escalations.slaFilter')}: {tCommon('all')}</SelectItem>
+            {(['overdue', 'warning', 'ok'] as const).map((s) => (
+              <SelectItem key={s} value={s}>
+                {t(`escalations.sla.${s}`)} ({facets?.sla[s] ?? 0})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={filters.priority || ALL} onValueChange={(v) => setFilter('priority', v === ALL ? '' : (v as EscalationFilters['priority']))}>
+          <SelectTrigger className="w-[140px] h-9" aria-label={t('escalations.priority')}>
+            <SelectValue placeholder={t('escalations.priority')} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>{t('escalations.priority')}: {tCommon('all')}</SelectItem>
+            {(['URGENT', 'HIGH', 'NORMAL', 'LOW'] as const).map((p) => (
+              <SelectItem key={p} value={p}>
+                {t(`escalations.priorityValues.${p}`)} ({facets?.priorities[p] ?? 0})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={filters.workflowCode || ALL} onValueChange={(v) => setFilter('workflowCode', v === ALL ? '' : v)}>
+          <SelectTrigger className="w-[190px] h-9" aria-label={t('escalations.caseType')}>
+            <SelectValue placeholder={t('escalations.caseType')} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>{t('escalations.caseType')}: {tCommon('all')}</SelectItem>
+            {facets?.workflows.map((w) => (
+              <SelectItem key={w.value} value={w.value}>
+                {t.has(`workflowNames.${w.value}`) ? t(`workflowNames.${w.value}`) : w.label} ({w.count})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {(facets?.sites.length ?? 0) > 1 && (
+          <Select value={filters.locationId || ALL} onValueChange={(v) => setFilter('locationId', v === ALL ? '' : v)}>
+            <SelectTrigger className="w-[170px] h-9" aria-label={t('escalations.site')}>
+              <SelectValue placeholder={t('escalations.site')} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>{t('escalations.site')}: {tCommon('all')}</SelectItem>
+              {facets?.sites.map((s) => (
+                <SelectItem key={s.value} value={s.value}>{s.label} ({s.count})</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        <Select value={filters.escalatedBy || ALL} onValueChange={(v) => setFilter('escalatedBy', v === ALL ? '' : v)}>
+          <SelectTrigger className="w-[170px] h-9" aria-label={t('escalations.escalatedBy')}>
+            <SelectValue placeholder={t('escalations.escalatedBy')} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>{t('escalations.escalatedBy')}: {tCommon('all')}</SelectItem>
+            {facets?.escalators.map((a) => (
+              <SelectItem key={a.value} value={a.value}>{a.label} ({a.count})</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {nFilters > 0 && (
+          <Button variant="ghost" size="sm" onClick={resetFilters}>
+            <FilterX className="h-4 w-4 mr-1" />
+            {t('escalations.clearFilters', { count: nFilters })}
+          </Button>
+        )}
+        <Button ref={refreshBtnRef} variant="outline" size="sm" onClick={() => refetch()} aria-label={tCommon('refresh')}>
+          <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
+        </Button>
       </div>
-
-      {/* Search and filters */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex gap-4">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder={tCommon('search')}
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-            <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder={t('escalations.priority')} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{tCommon('all')}</SelectItem>
-                <SelectItem value="critical">{t('escalations.critical')}</SelectItem>
-                <SelectItem value="high">{t('escalations.high')}</SelectItem>
-                <SelectItem value="medium">{t('escalations.medium')}</SelectItem>
-                <SelectItem value="low">{t('escalations.low')}</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button ref={refreshBtnRef} variant="outline" onClick={() => refetch()}>
-              <RefreshCw className="h-4 w-4 mr-2" />
-              {tCommon('refresh')}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
 
       {/* Bulk Action Bar */}
       {activeSelection.size > 0 && (
-        <Card className="border-primary/50 bg-primary/5">
-          <CardContent className="py-3 flex items-center justify-between">
-            <span className="text-sm font-medium">
-              {t('escalations.selected', { count: activeSelection.size })}
-            </span>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => { setBulkAction('resolve'); setBulkNotes(''); setIsBulkDialogOpen(true); }}
-              >
-                <CheckCircle className="h-4 w-4 mr-1" />
-                {t('escalations.bulkResolve')}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="text-green-600 hover:text-green-700 hover:bg-green-50"
-                onClick={() => { setBulkAction('approve'); setBulkNotes(''); setIsBulkDialogOpen(true); }}
-              >
-                <ThumbsUp className="h-4 w-4 mr-1" />
-                {t('escalations.bulkApprove')}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                onClick={() => { setBulkAction('reject'); setBulkNotes(''); setIsBulkDialogOpen(true); }}
-              >
-                <XCircle className="h-4 w-4 mr-1" />
-                {t('escalations.bulkReject')}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setSelectedIds(new Set())}
-              >
-                {tCommon('cancel')}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="flex items-center justify-between rounded-md border border-primary/50 bg-primary/5 px-3 py-2">
+          <span className="text-sm font-medium">
+            {t('escalations.selected', { count: activeSelection.size })}
+          </span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => { setBulkAction('resolve'); setBulkNotes(''); setIsBulkDialogOpen(true); }}>
+              <CheckCircle className="h-4 w-4 mr-1" />
+              {t('escalations.bulkResolve')}
+            </Button>
+            <Button size="sm" variant="outline" className="text-success hover:bg-success-subtle" onClick={() => { setBulkAction('approve'); setBulkNotes(''); setIsBulkDialogOpen(true); }}>
+              <ThumbsUp className="h-4 w-4 mr-1" />
+              {t('escalations.bulkApprove')}
+            </Button>
+            <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive-subtle" onClick={() => { setBulkAction('reject'); setBulkNotes(''); setIsBulkDialogOpen(true); }}>
+              <XCircle className="h-4 w-4 mr-1" />
+              {t('escalations.bulkReject')}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
+              {tCommon('cancel')}
+            </Button>
+          </div>
+        </div>
       )}
 
-      {/* Escalations Table */}
-      <Card>
-        <CardContent className="pt-6">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-10">
-                  <Checkbox
-                    checked={selectableIds.length > 0 && activeSelection.size === selectableIds.length}
-                    disabled={selectableIds.length === 0}
-                    onCheckedChange={toggleSelectAll}
-                    aria-label={t('escalations.selectAll')}
-                  />
-                </TableHead>
-                <TableHead>{t('escalations.priority')}</TableHead>
-                <TableHead>{t('escalations.reference')}</TableHead>
-                <TableHead>{t('escalations.escalatedBy')}</TableHead>
-                <TableHead>{t('escalations.reason')}</TableHead>
-                <TableHead>{t('escalations.escalatedAt')}</TableHead>
-                <TableHead className="text-right">{tCommon('actions')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredEscalations?.length === 0 ? (
+      {/* Split view: list (scrolls inside) + detail */}
+      <div className="grid flex-1 min-h-0 gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Card className="flex min-h-0 flex-col">
+          <div className="flex-1 overflow-auto">
+            <Table>
+              <TableHeader className="sticky top-0 bg-background z-10">
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                    <CheckCircle className="h-8 w-8 mx-auto mb-2 text-green-500" />
-                    {t('escalations.noPending')}
-                  </TableCell>
+                  <TableHead className="w-10">
+                    <Checkbox
+                      checked={selectableIds.length > 0 && activeSelection.size === selectableIds.length}
+                      disabled={selectableIds.length === 0}
+                      onCheckedChange={toggleSelectAll}
+                      aria-label={t('escalations.selectAll')}
+                    />
+                  </TableHead>
+                  <TableHead>{t('escalations.reference')}</TableHead>
+                  <TableHead>{t('escalations.escalatedBy')}</TableHead>
+                  <TableHead>{t('escalations.slaColumn')}</TableHead>
+                  <TableHead>{t('escalations.priority')}</TableHead>
                 </TableRow>
-              ) : (
-                filteredEscalations?.map((esc) => {
-                  const priorityLevel = getPriorityLevel(esc.priority_score);
-                  const canHandle = canHandleEscalation(esc);
-                  return (
-                    <TableRow key={esc.queue_id} className="cursor-pointer hover:bg-muted/50">
-                      <TableCell>
-                        <Checkbox
-                          checked={canHandle && activeSelection.has(esc.queue_id)}
-                          disabled={!canHandle}
-                          onCheckedChange={() => toggleSelect(esc.queue_id)}
-                          aria-label={`Select ${esc.case_reference || esc.queue_id}`}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Badge className={PRIORITY_COLORS[priorityLevel]}>
-                          {t(`escalations.${priorityLevel}`)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <div>
-                          <p className="font-medium">{esc.case_reference || 'N/A'}</p>
-                          <p className="text-xs text-muted-foreground">{t('workflowNames.' + esc.case_type)}</p>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div>
-                          <p>{esc.escalated_by_name}</p>
-                          <p className="text-xs text-muted-foreground">{esc.escalated_by_email}</p>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <p className="truncate max-w-[200px]">{esc.reason}</p>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                          <Clock className="h-3 w-3" />
-                          {formatDistanceToNow(new Date(esc.escalated_at), {
-                            addSuffix: true,
-                            locale: dateLocale,
-                          })}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1 flex-wrap">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`${tCommon('view')} ${esc.case_reference || ''}`}
-                            onClick={() => {
-                              setSelectedEscalation(esc);
-                              setIsDetailsDialogOpen(true);
-                            }}
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                          {!canHandle ? (
-                            <Badge variant="outline" title={t('escalations.ownEscalationHint')}>
+              </TableHeader>
+              <TableBody>
+                {filteredEscalations?.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                      <CheckCircle className="h-8 w-8 mx-auto mb-2 text-success" />
+                      {nFilters > 0 ? t('escalations.noMatch') : t('escalations.noPending')}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredEscalations?.map((esc) => {
+                    const priorityLevel = getPriorityLevel(esc.priority_score);
+                    const canHandle = canHandleEscalation(esc);
+                    const isSelected = selected?.queue_id === esc.queue_id;
+                    return (
+                      <TableRow
+                        key={esc.queue_id}
+                        className={`cursor-pointer ${isSelected ? 'bg-muted' : 'hover:bg-muted/50'}`}
+                        onClick={() => setSelectedEscalation(esc)}
+                        aria-selected={isSelected}
+                      >
+                        <TableCell onClick={(e) => e.stopPropagation()}>
+                          <Checkbox
+                            checked={canHandle && activeSelection.has(esc.queue_id)}
+                            disabled={!canHandle}
+                            onCheckedChange={() => toggleSelect(esc.queue_id)}
+                            aria-label={t('escalations.selectRow', { reference: esc.case_reference || esc.queue_id })}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <p className="font-medium">{esc.case_reference || '—'}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {t('workflowNames.' + esc.case_type)}
+                            {esc.location_name ? ` · ${esc.location_name}` : ''}
+                          </p>
+                        </TableCell>
+                        <TableCell>
+                          <p className="text-sm">{esc.escalated_by_name}</p>
+                          <p className="text-xs text-muted-foreground flex items-center gap-1">
+                            <Clock className="h-3 w-3" />
+                            {formatDistanceToNow(new Date(esc.escalated_at), { addSuffix: true, locale: dateLocale })}
+                          </p>
+                        </TableCell>
+                        <TableCell>{slaLabel(esc)}</TableCell>
+                        <TableCell>
+                          <Badge className={PRIORITY_COLORS[priorityLevel]}>
+                            {t(`escalations.${priorityLevel}`)}
+                          </Badge>
+                          {!canHandle && (
+                            <Badge variant="outline" className="ml-1" title={t('escalations.ownEscalationHint')}>
                               {t('escalations.ownEscalation')}
                             </Badge>
-                          ) : (<>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-green-600 hover:text-green-700 hover:bg-green-50"
-                            aria-label={`${t('escalations.approve')} ${esc.case_reference || ''}`}
-                            onClick={() => {
-                              setSelectedEscalation(esc);
-                              setIsApproveDialogOpen(true);
-                            }}
-                          >
-                            <ThumbsUp className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                            aria-label={`${t('escalations.reject')} ${esc.case_reference || ''}`}
-                            onClick={() => {
-                              setSelectedEscalation(esc);
-                              setIsRejectDialogOpen(true);
-                            }}
-                          >
-                            <XCircle className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            aria-label={`${t('escalations.resolve')} ${esc.case_reference || ''}`}
-                            onClick={() => {
-                              setSelectedEscalation(esc);
-                              setIsResolveDialogOpen(true);
-                            }}
-                          >
-                            <CheckCircle className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            aria-label={`${t('escalations.reassign')} ${esc.case_reference || ''}`}
-                            onClick={() => {
-                              setSelectedEscalation(esc);
-                              setIsReassignDialogOpen(true);
-                            }}
-                          >
-                            <UserCheck className="h-4 w-4" />
-                          </Button>
-                          </>)}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </div>
+          {/* Pagination */}
+          <div className="flex items-center justify-between border-t px-3 py-2 text-sm">
+            <span className="text-muted-foreground">
+              {t('escalations.pageInfo', { page, pages, total })}
+            </span>
+            <div className="flex gap-1">
+              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label={tCommon('previous')}>
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage((p) => p + 1)} aria-label={tCommon('next')}>
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </Card>
 
-      {/* View Details Dialog */}
-      <Dialog open={isDetailsDialogOpen} onOpenChange={(open) => {
-        setIsDetailsDialogOpen(open);
-        if (!open) {
-          setSelectedEscalation(null);
-          restoreFocus();
-        }
-      }}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{t('escalations.details')}</DialogTitle>
-            <DialogDescription>
-              {selectedEscalation?.case_reference || ''}
-            </DialogDescription>
-          </DialogHeader>
-          {selectedEscalation && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+        {/* Detail pane */}
+        <Card className="flex min-h-0 flex-col overflow-auto">
+          {!selected ? (
+            <div className="flex flex-1 items-center justify-center p-6 text-muted-foreground">
+              {t('escalations.selectToView')}
+            </div>
+          ) : (
+            <div className="flex flex-1 flex-col gap-4 p-4">
+              <div className="flex items-start justify-between gap-2">
                 <div>
-                  <Label className="text-muted-foreground">{t('escalations.reference')}</Label>
-                  <p className="font-medium">{selectedEscalation.case_reference || 'N/A'}</p>
+                  <p className="text-lg font-semibold">{selected.case_reference || '—'}</p>
+                  <p className="text-sm text-muted-foreground">{t('workflowNames.' + selected.case_type)}</p>
                 </div>
-                <div>
-                  <Label className="text-muted-foreground">{t('escalations.priority')}</Label>
-                  <Badge className={PRIORITY_COLORS[getPriorityLevel(selectedEscalation.priority_score)]}>
-                    {t(`escalations.${getPriorityLevel(selectedEscalation.priority_score)}`)}
-                  </Badge>
-                </div>
+                {slaLabel(selected)}
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <Label className="text-muted-foreground">{t('escalations.escalatedBy')}</Label>
-                  <p>{selectedEscalation.escalated_by_name}</p>
-                  <p className="text-xs text-muted-foreground">{selectedEscalation.escalated_by_email}</p>
+                  <p>{selected.escalated_by_name}</p>
+                  <p className="text-xs text-muted-foreground">{selected.escalated_by_email}</p>
                 </div>
                 <div>
                   <Label className="text-muted-foreground">{t('escalations.escalatedAt')}</Label>
-                  <p>{new Date(selectedEscalation.escalated_at).toLocaleString(locale)}</p>
+                  <p>{new Date(selected.escalated_at).toLocaleString(locale)}</p>
                 </div>
                 <div>
-                  <Label className="text-muted-foreground">{t('escalations.caseType')}</Label>
-                  <p>{t('workflowNames.' + selectedEscalation.case_type)}</p>
+                  <Label className="text-muted-foreground">{t('escalations.site')}</Label>
+                  <p>{selected.location_name || '—'}</p>
                 </div>
                 <div>
-                  <Label className="text-muted-foreground">{tCommon('status')}</Label>
-                  <Badge variant="outline">{t('escalationStatus.' + selectedEscalation.escalation_status)}</Badge>
+                  <Label className="text-muted-foreground">{t('escalations.priority')}</Label>
+                  <div>
+                    <Badge className={PRIORITY_COLORS[getPriorityLevel(selected.priority_score)]}>
+                      {t(`escalations.${getPriorityLevel(selected.priority_score)}`)}
+                    </Badge>
+                  </div>
                 </div>
+                {selected.assigned_to_name && (
+                  <div className="col-span-2">
+                    <Label className="text-muted-foreground">{t('escalations.assignedTo')}</Label>
+                    <p>{selected.assigned_to_name}</p>
+                  </div>
+                )}
               </div>
               <div>
                 <Label className="text-muted-foreground">{t('escalations.reason')}</Label>
-                <p className="mt-1 p-3 bg-muted rounded-md">{selectedEscalation.reason}</p>
+                <p className="mt-1 whitespace-pre-wrap rounded-md bg-muted p-3 text-sm">{selected.reason}</p>
               </div>
-              {selectedEscalation.assigned_to_name && (
-                <div>
-                  <Label className="text-muted-foreground">{t('escalations.assignedTo')}</Label>
-                  <p className="mt-1">{selectedEscalation.assigned_to_name}</p>
-                </div>
-              )}
+              <div className="mt-auto flex flex-wrap gap-2 border-t pt-3">
+                {!canHandleSelected ? (
+                  <p className="text-sm text-muted-foreground">{t('escalations.ownEscalationHint')}</p>
+                ) : (<>
+                  <Button className="bg-success text-success-foreground hover:bg-success/90" onClick={() => setIsApproveDialogOpen(true)}>
+                    <ThumbsUp className="h-4 w-4 mr-2" />
+                    {t('escalations.approve')}
+                  </Button>
+                  <Button variant="destructive" onClick={() => setIsRejectDialogOpen(true)}>
+                    <XCircle className="h-4 w-4 mr-2" />
+                    {t('escalations.reject')}
+                  </Button>
+                  <Button variant="outline" onClick={() => setIsResolveDialogOpen(true)}>
+                    <CheckCircle className="h-4 w-4 mr-2" />
+                    {t('escalations.resolve')}
+                  </Button>
+                  <Button variant="outline" onClick={() => setIsReassignDialogOpen(true)}>
+                    <UserCheck className="h-4 w-4 mr-2" />
+                    {t('escalations.reassign')}
+                  </Button>
+                </>)}
+              </div>
             </div>
           )}
-          <DialogFooter className="flex-col sm:flex-row gap-2">
-            <Button variant="outline" onClick={() => setIsDetailsDialogOpen(false)}>
-              {tCommon('close')}
-            </Button>
-            {!canHandleEscalation(selectedEscalation) ? (
-              <p className="text-sm text-muted-foreground self-center">{t('escalations.ownEscalationHint')}</p>
-            ) : (<>
-            <Button
-              variant="default"
-              className="bg-green-600 hover:bg-green-700"
-              onClick={() => {
-                setIsDetailsDialogOpen(false);
-                setIsApproveDialogOpen(true);
-              }}
-            >
-              <ThumbsUp className="h-4 w-4 mr-2" />
-              {t('escalations.approve')}
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                setIsDetailsDialogOpen(false);
-                setIsRejectDialogOpen(true);
-              }}
-            >
-              <XCircle className="h-4 w-4 mr-2" />
-              {t('escalations.reject')}
-            </Button>
-            <Button
-              onClick={() => {
-                setIsDetailsDialogOpen(false);
-                setIsResolveDialogOpen(true);
-              }}
-            >
-              {t('escalations.resolve')}
-            </Button>
-            </>)}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        </Card>
+      </div>
 
       {/* Resolve Dialog */}
       <Dialog open={isResolveDialogOpen} onOpenChange={(open) => {
@@ -721,7 +738,7 @@ export default function PendingEscalationsPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <ThumbsUp className="h-5 w-5 text-green-600" />
+              <ThumbsUp className="h-5 w-5 text-success" />
               {t('escalations.approveTitle')}
             </DialogTitle>
             <DialogDescription>
@@ -748,7 +765,7 @@ export default function PendingEscalationsPage() {
               {tCommon('cancel')}
             </Button>
             <Button
-              className="bg-green-600 hover:bg-green-700"
+              className="bg-success text-success-foreground hover:bg-success/90"
               onClick={() => selectedEscalation && approveMutation.mutate({
                 queueId: selectedEscalation.queue_id,
                 notes: approveNotes,
@@ -773,7 +790,7 @@ export default function PendingEscalationsPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <XCircle className="h-5 w-5 text-red-600" />
+              <XCircle className="h-5 w-5 text-destructive" />
               {t('escalations.rejectTitle')}
             </DialogTitle>
             <DialogDescription>
@@ -920,7 +937,7 @@ export default function PendingEscalationsPage() {
                 ((bulkAction === 'resolve' || bulkAction === 'reject') && bulkNotes.trim().length < 5)
               }
               variant={bulkAction === 'reject' ? 'destructive' : bulkAction === 'approve' ? 'default' : 'default'}
-              className={bulkAction === 'approve' ? 'bg-green-600 hover:bg-green-700' : ''}
+              className={bulkAction === 'approve' ? 'bg-success text-success-foreground hover:bg-success/90' : ''}
             >
               {bulkMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               {bulkAction && t(`escalations.bulk${bulkAction.charAt(0).toUpperCase() + bulkAction.slice(1)}`)}

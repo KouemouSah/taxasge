@@ -34,6 +34,7 @@ import type {
   ConfigRuleCreateInput, ConfigRuleUpdateInput,
 } from "@/types/config-rule"
 import type { ServiceBundle } from "@/types/service-bundle"
+import { useDialogs } from '@/components/shared/DialogProvider'
 
 const CONFIG_TYPE_COLORS: Record<ConfigType, string> = {
   penalty: "bg-red-100 text-red-800",
@@ -55,6 +56,7 @@ function getMonthNames(locale: string): string[] {
 
 export default function ConfigRulesPage() {
   const locale = useLocale()
+  const { confirm } = useDialogs()
   const t = useTranslations("admin.configRules")
   const { toast } = useToast()
   const monthNames = getMonthNames(locale)
@@ -303,7 +305,7 @@ export default function ConfigRulesPage() {
   }
 
   const handleDelete = async (rule: ConfigRuleResponse) => {
-    if (!window.confirm(t("deleteConfirm"))) return
+    if (!(await confirm({ title: t("deleteConfirm"), destructive: true }))) return
     try {
       await configRulesAdminApi.deleteRule(rule.id)
       toast({ title: t("deleteSuccess") })

@@ -325,7 +325,7 @@ export default function EditEmailTemplatePage() {
               <RichTextEditor
                 content={formData.htmlContent ?? ''}
                 onChange={(html) => setFormData({ ...formData, htmlContent: html })}
-                placeholder={t('htmlContentPlaceholder') || 'Start writing your email content...'}
+                placeholder={t('htmlContentPlaceholder')}
               />
               <p className="text-xs text-muted-foreground">{t('htmlContentHint')}</p>
             </div>

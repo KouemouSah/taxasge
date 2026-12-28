@@ -88,8 +88,8 @@ jobs:
       # (payment result screens moved to theme tokens).
       - name: audit all packages
         env:
-          WEB_MAX_ERRORS: '3984'
-          WEB_MAX_WARNINGS: '440'
+          WEB_MAX_ERRORS: '3968'
+          WEB_MAX_WARNINGS: '418'
           MOBILE_MAX_ERRORS: '286'
           MOBILE_MAX_WARNINGS: '1'
           INSPECTOR_MAX_ERRORS: '47'

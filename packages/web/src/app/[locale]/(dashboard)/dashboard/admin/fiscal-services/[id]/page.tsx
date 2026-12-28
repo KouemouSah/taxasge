@@ -51,9 +51,11 @@ import type {
   ServiceProcedureAssignment,
 } from '@/types/fiscal-service'
 import { BackendUnavailableAlert } from '@/modules/admin/components'
+import { useDialogs } from '@/components/shared/DialogProvider'
 
 export default function FiscalServiceDetailPage() {
   const params = useParams()
+  const { confirm } = useDialogs()
   const router = useRouter()
   const locale = useLocale()
   const t = useTranslations('admin.fiscalServices')
@@ -157,7 +159,7 @@ export default function FiscalServiceDetailPage() {
 
   const handleDelete = async () => {
     if (!service) return
-    if (!confirm(t('confirmDelete', { name: service.nameEs }))) return
+    if (!(await confirm({ title: t('confirmDelete', { name: service.nameEs }), destructive: true }))) return
 
     try {
       await fiscalServicesAPI.admin.delete(service.id)

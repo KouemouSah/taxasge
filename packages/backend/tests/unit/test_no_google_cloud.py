@@ -33,3 +33,31 @@ async def test_pool_refuses_to_open_without_network() -> None:
 
     with pytest.raises(ValueError, match="DATABASE_URL is not configured"):
         await DatabaseManager().connect()
+
+
+def test_outbound_socket_is_refused() -> None:
+    """Any connection outside loopback fails, whatever library opens it."""
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        with pytest.raises(RuntimeError, match="refused in tests"):
+            s.connect(("8.8.8.8", 443))
+
+
+def test_loopback_socket_is_allowed() -> None:
+    """Local services (test Postgres, local stubs) stay reachable."""
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv:
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as c:
+            c.connect(srv.getsockname())
+
+
+def test_test_database_host_is_allowed() -> None:
+    """The TEST_DATABASE_URL host (e.g. a compose container address) stays reachable."""
+    from tests.conftest import _is_loopback
+
+    assert not _is_loopback(("10.0.0.5", 5432))
+    assert _is_loopback(("10.0.0.5", 5432), frozenset({"10.0.0.5"}))

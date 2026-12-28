@@ -29,6 +29,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import { useToast } from '@/hooks/use-toast'
+import { useDialogs } from '@/components/shared/DialogProvider'
 import apiClient from '@/core/api/client'
 import { omsLicensesApi, omsQueueApi } from '@/modules/oms/services/api'
 import type { LicenseResponse, ObligationResponse, ComplianceEvent } from '@/modules/oms/types'
@@ -43,6 +44,7 @@ export default function LicenseDetailPage() {
   const locale = useLocale()
   const t = useTranslations('oms.licenses')
   const { toast } = useToast()
+  const { confirm, prompt } = useDialogs()
   const licenseId = params.id as string
 
   const OB_PAGE_SIZE = 50
@@ -156,8 +158,11 @@ export default function LicenseDetailPage() {
   }
 
   const handleReject = async (obId: string) => {
-    const reason = window.prompt(t('rejectReason'))
-    if (!reason || reason.length < 5) return
+    const reason = await prompt({
+      title: t('reject'), label: t('rejectReason'), multiline: true,
+      minLength: 5, maxLength: 500, confirmLabel: t('reject'), destructive: true,
+    })
+    if (reason === null) return
     try {
       await omsQueueApi.rejectObligation(obId, { reason })
       toast({ title: t('rejected') })
@@ -183,7 +188,7 @@ export default function LicenseDetailPage() {
 
   const handleRenew = async () => {
     const nextYear = (license?.fiscal_year ?? new Date().getFullYear()) + 1
-    if (!window.confirm(`${t('renewConfirm')} ${nextYear}?`)) return
+    if (!(await confirm({ title: `${t('renewConfirm')} ${nextYear}?`, confirmLabel: t('renew') }))) return
     try {
       const newLicense = await omsLicensesApi.renew(licenseId, { fiscal_year: nextYear })
       toast({ title: `${t('renewed')} ${nextYear}` })

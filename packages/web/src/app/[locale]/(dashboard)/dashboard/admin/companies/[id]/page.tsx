@@ -16,9 +16,11 @@ import {
 } from "lucide-react"
 import { companiesApi, companiesAdminApi, companyMembersApi } from "@/modules/companies/services/api"
 import type { Company, CompanyMember, CompanyClassifyResult } from "@/modules/companies/types"
+import { useDialogs } from '@/components/shared/DialogProvider'
 
 export default function AdminCompanyDetailPage() {
   const router = useRouter()
+  const { confirm } = useDialogs()
   const params = useParams()
   const locale = useLocale()
   const t = useTranslations("admin.companies")
@@ -60,7 +62,7 @@ export default function AdminCompanyDetailPage() {
   const handleVerify = async () => {
     if (!company) return
     const msg = company.is_verified ? t("unverifyConfirm") : t("verifyConfirm")
-    if (!window.confirm(msg)) return
+    if (!(await confirm({ title: msg }))) return
     try {
       await companiesAdminApi.verify(companyId, !company.is_verified)
       fetchCompany()

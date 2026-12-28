@@ -32,6 +32,7 @@ import type {
   ComplianceEventResponse, LicenseStatus, ComplianceEventType,
 } from "@/types/commercial-license"
 import type { FeeType } from "@/types/service-bundle"
+import { useDialogs } from '@/components/shared/DialogProvider'
 
 const STATUS_COLORS: Record<LicenseStatus, string> = {
   open: "bg-blue-100 text-blue-800",
@@ -103,6 +104,7 @@ const EVENTS_PAGE_SIZE = 50
 
 export default function LicenseDetailPage() {
   const params = useParams()
+  const { confirm } = useDialogs()
   const router = useRouter()
   const locale = useLocale()
   const t = useTranslations("admin.licenses")
@@ -187,7 +189,7 @@ export default function LicenseDetailPage() {
   const handleStatusChange = async (newStatus: LicenseStatus) => {
     if (!license) return
     const confirmMsg = newStatus === "suspended" ? t("suspendConfirm") : t("closeConfirm")
-    if (!window.confirm(confirmMsg)) return
+    if (!(await confirm({ title: confirmMsg }))) return
     setActionLoading(true)
     try {
       await licenseAdminApi.updateLicense(licenseId, { status: newStatus })

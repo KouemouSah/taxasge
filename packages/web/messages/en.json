@@ -365,7 +365,93 @@
         "schedule": "Schedule"
       },
       "assistantUnavailable": "The AI assistant is temporarily disabled. Please try again later.",
-      "assistantLimitReached": "You have reached the AI assistant question limit. Please try again later."
+      "assistantLimitReached": "You have reached the AI assistant question limit. Please try again later.",
+      "detail": {
+        "toast": {
+          "siteRequired": "Site required",
+          "siteRequiredDesc": "Department agents must be assigned to a specific site.",
+          "emailChangedNotSent": "Email changed — activation not sent",
+          "activationNotSentDesc": "The activation email could not be sent. Check the SMTP configuration.",
+          "emailChangedNotSentDesc": "The email was changed and the account deactivated, but the activation email could not be sent. Check the SMTP configuration.",
+          "profileUpdated": "Profile updated",
+          "changesSaved": "Your changes have been saved.",
+          "updateError": "Could not update the profile",
+          "deactivateError": "Could not deactivate the agent",
+          "reactivatedDesc": "The agent profile has been reactivated.",
+          "reactivateError": "Could not reactivate the agent",
+          "infoUpdated": "Information updated",
+          "emailChangedDesc": "Email changed. The account has been deactivated and a new activation link has been sent.",
+          "saveError": "The changes could not be saved."
+        },
+        "notFound": "Agent not found",
+        "notFoundDesc": "The requested agent profile does not exist or you do not have the required permissions.",
+        "backToList": "Back to list",
+        "prevAgent": "Previous agent",
+        "noPrevAgent": "No previous agent",
+        "nextAgent": "Next agent",
+        "noNextAgent": "No next agent",
+        "loadFailed": "Failed to load",
+        "deactivateTitle": "Deactivate the agent?",
+        "deactivateDesc": "The agent will no longer be able to process cases. This action is reversible.",
+        "deactivateReasonPlaceholder": "Reason for deactivation (optional)",
+        "phoneShort": "Tel.",
+        "editInfo": "Edit info",
+        "emailChangeWarning": "The account will be deactivated and a new activation link will be sent to the new email.",
+        "tabProfile": "Profile",
+        "tabActivity": "Activity",
+        "profileConfig": "Profile configuration",
+        "profileConfigDesc": "Agent type, permissions and settings",
+        "backupAgent": "Backup agent",
+        "backupAgentDesc": "Receives tasks when the primary agents are unavailable.",
+        "unlimitedApproval": "Unlimited approval",
+        "maxAmount": "Max: {amount} XAF",
+        "noSpecialCapabilities": "No special capabilities",
+        "days": "Days",
+        "dayInitials": {
+          "mon": "M",
+          "tue": "T",
+          "wed": "W",
+          "thu": "T",
+          "fri": "F",
+          "sat": "S",
+          "sun": "S"
+        },
+        "deactivatedTitle": "Profile deactivated",
+        "deactivatedAt": "Deactivated on",
+        "reason": "Reason"
+      },
+      "workloadPage": {
+        "updateError": "Could not update the configuration",
+        "notFoundDesc": "The requested agent profile does not exist.",
+        "availability": {
+          "training": "In training",
+          "mission": "On mission",
+          "temporarilyUnavailable": "Temporarily unavailable"
+        },
+        "workloadStatus": "Workload status",
+        "assignments": "Assignments",
+        "activeOverMax": "active / maximum",
+        "configTitle": "Workload configuration",
+        "configDesc": "Agent availability settings and preferences",
+        "maxConcurrent": "Max concurrent assignments",
+        "maxConcurrentDesc": "Maximum number of cases the agent can handle in parallel",
+        "notDefined": "Not set",
+        "unavailableUntil": "Unavailable until",
+        "activeSpecializations": "Active specializations",
+        "noSpecializations": "None",
+        "preferredDeclarationTypes": "Preferred declaration types",
+        "noDeclarationTypes": "None",
+        "reasonPlaceholder": "Reason for unavailability",
+        "until": "Until",
+        "specializationsPlaceholder": "IVA, IRPF, Petroleum (comma-separated)",
+        "specializationsDesc": "Case types the agent specializes in",
+        "declarationTypesPlaceholder": "iva_destajo, iva_real, irpf (comma-separated)",
+        "declarationTypesDesc": "Declaration types the agent prefers to handle",
+        "activityHistory": "Activity history",
+        "lastAssignment": "Last assignment",
+        "lastCompletion": "Last completion",
+        "oldestPending": "Oldest pending case"
+      }
     },
     "assignments": {
       "title": "Assignments",
@@ -1238,7 +1324,18 @@
         "manualBadge": "Manual creation",
         "recentSession": "Companies created this session",
         "newButton": "New Company"
-      }
+      },
+      "bulkVerifyConfirm": "Verify {count} companies?",
+      "bulkUnverifyConfirm": "Revoke the verification of {count} companies?",
+      "bulkClassifyConfirm": "Reclassify {count} companies with AI?",
+      "reclassifyConfirm": "Reclassify \"{name}\" with AI?",
+      "reclassifyHint": "The classification agent assesses the company and assigns the appropriate regime (it may differ from the target column).",
+      "savePreset": "Save filters",
+      "presetName": "Name of the saved filter",
+      "bulkDone": "{count} company(ies) updated",
+      "bulkPartialFailure": "{failed} of {total} failed; they remain selected",
+      "loadFailed": "Could not load companies",
+      "actionFailed": "The action failed: {message}"
     },
     "serviceBundles": {
       "title": "Commercial Service Bundles",
@@ -5538,7 +5635,15 @@
     "deleteConfirm": "Are you sure you want to delete?",
     "updated": "Updated",
     "errorSaving": "Error saving",
-    "errorDeleting": "Error deleting"
+    "errorDeleting": "Error deleting",
+    "dialogs": {
+      "cancel": "Cancel",
+      "confirm": "Confirm",
+      "required": "This field is required",
+      "tooShort": "At least {min} characters",
+      "tooLong": "At most {max} characters",
+      "charCount": "{count}/{min} min."
+    }
   },
   "dashboard": {
     "actionRequired": "Action required on the following requests",
@@ -6082,7 +6187,12 @@
       "batchConfirm": "Process {count} obligations?",
       "feeTypeTesoro": "Treasury",
       "feeTypeMunicipal": "Municipal",
-      "feeTypeChamber": "Chamber"
+      "feeTypeChamber": "Chamber",
+      "escalate": "Escalate",
+      "escalateReason": "Escalation reason (min 10 characters)",
+      "escalated": "Escalation sent to the supervisor",
+      "processNotesOptional": "Optional: issued document, observations",
+      "allPaidVerified": "Payment verified"
     },
     "status": {
       "pending": "Pending",
@@ -6887,6 +6997,38 @@
         "maxSegments": "Maximum Segments",
         "active": "Activo"
       }
+    },
+    "editor": {
+      "undo": "Undo",
+      "redo": "Redo",
+      "heading1": "Heading 1",
+      "heading2": "Heading 2",
+      "heading3": "Heading 3",
+      "bold": "Bold",
+      "italic": "Italic",
+      "underline": "Underline",
+      "strikethrough": "Strikethrough",
+      "code": "Code",
+      "textColor": "Text color",
+      "alignLeft": "Align left",
+      "alignCenter": "Align center",
+      "alignRight": "Align right",
+      "justify": "Justify",
+      "bulletList": "Bullet list",
+      "orderedList": "Ordered list",
+      "quote": "Quote",
+      "horizontalRule": "Horizontal rule",
+      "addLink": "Add link",
+      "addImage": "Add image",
+      "linkUrl": "Link address (empty to remove the link)",
+      "imageUrl": "Image address",
+      "imageFromUrl": "Image from an address",
+      "placeholder": "Start writing your email content...",
+      "uploadFromComputer": "Upload from computer",
+      "or": "or",
+      "fromUrl": "From an address",
+      "enterUrl": "Enter the address",
+      "chooseFile": "Choose a file"
     }
   },
   "service_requests": {
@@ -7037,7 +7179,9 @@
           "blocking_error": "Blocking error",
           "document_mismatch": "Document number in authorization does not match the uploaded document"
         }
-      }
+      },
+      "cancelConfirm": "Cancel this request? All data entered will be lost.",
+      "cancelRequest": "Cancel the request"
     },
     "steps": {
       "identity_verification": "Identity Verification",
@@ -10595,7 +10739,31 @@
       "noResolved": "No resolved escalations",
       "resolvedAt": "Resolved on",
       "resolvedBy": "Resolved by",
-      "selectToView": "Select an escalation to view details"
+      "selectToView": "Select an escalation to view details",
+      "staleRefreshed": "This escalation was handled or moved meanwhile: list refreshed.",
+      "assigned": "Escalation assigned",
+      "slaHint": "SLA: reminder after 4h, overdue after 24h, sent back to dispatch after 72h",
+      "hoursLeft": "{hours}h left",
+      "overdueCount": "{count} overdue",
+      "searchPlaceholder": "Reference, reason or agent",
+      "slaFilter": "SLA",
+      "site": "Site",
+      "clearFilters": "Clear filters ({count})",
+      "slaColumn": "SLA",
+      "selectRow": "Select {reference}",
+      "noMatch": "No escalation matches these filters",
+      "pageInfo": "Page {page} of {pages} · {total} escalations",
+      "sla": {
+        "ok": "On time",
+        "warning": "Reminder",
+        "overdue": "Overdue"
+      },
+      "priorityValues": {
+        "URGENT": "Urgent",
+        "HIGH": "High",
+        "NORMAL": "Normal",
+        "LOW": "Low"
+      }
     },
     "stats": {
       "teamPending": "Team Pending",
@@ -10783,6 +10951,24 @@
     },
     "anomalies": {
       "title": "System Alerts"
+    },
+    "dispatch": {
+      "rebalance": "Rebalance",
+      "rebalanceTitle": "Rebalance the workload?",
+      "rebalanceDescription": "Files not yet started move from overloaded agents to underloaded agents who may handle them (same site, competent). Escalations stay where they are.",
+      "rebalanceConfirm": "Rebalance now",
+      "rebalanceBusy": "A rebalance is already running: try again in a moment.",
+      "resultTitle": "Rebalance result",
+      "resultMoved": "{count} file(s) moved",
+      "resultNone": "Nothing to move: the workload is already balanced or no competent agent is free.",
+      "failures": "Dispatch failures",
+      "failuresTitle": "Requests the dispatcher could not assign",
+      "failuresDescription": "{total} after every automatic attempt ({shown} shown). Retry once the cause is fixed (agent available, competence granted).",
+      "attempts": "{count} attempts",
+      "retry": "Retry",
+      "retryItem": "Retry {reference}",
+      "retried": "Request queued for dispatch again",
+      "failuresNone": "No dispatch failure left."
     }
   },
   "verification": {

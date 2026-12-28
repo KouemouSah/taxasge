@@ -365,7 +365,93 @@
         "schedule": "Horarios"
       },
       "assistantUnavailable": "El asistente IA está desactivado temporalmente. Vuelva a intentarlo más tarde.",
-      "assistantLimitReached": "Ha alcanzado el límite de consultas al asistente IA. Vuelva a intentarlo más tarde."
+      "assistantLimitReached": "Ha alcanzado el límite de consultas al asistente IA. Vuelva a intentarlo más tarde.",
+      "detail": {
+        "toast": {
+          "siteRequired": "Sitio obligatorio",
+          "siteRequiredDesc": "Los agentes de departamento deben estar asignados a un sitio específico.",
+          "emailChangedNotSent": "Email modificado — activación no enviada",
+          "activationNotSentDesc": "No se pudo enviar el email de activación. Verifique la configuración SMTP.",
+          "emailChangedNotSentDesc": "El email fue modificado y la cuenta desactivada, pero no se pudo enviar el email de activación. Verifique la configuración SMTP.",
+          "profileUpdated": "Perfil actualizado",
+          "changesSaved": "Los cambios han sido guardados.",
+          "updateError": "No se pudo actualizar el perfil",
+          "deactivateError": "No se pudo desactivar al agente",
+          "reactivatedDesc": "El perfil del agente ha sido reactivado.",
+          "reactivateError": "No se pudo reactivar al agente",
+          "infoUpdated": "Información actualizada",
+          "emailChangedDesc": "Email modificado. La cuenta ha sido desactivada y se ha enviado un nuevo enlace de activación.",
+          "saveError": "No se pudieron guardar los cambios."
+        },
+        "notFound": "Agente no encontrado",
+        "notFoundDesc": "El perfil de agente solicitado no existe o no tiene los permisos necesarios.",
+        "backToList": "Volver a la lista",
+        "prevAgent": "Agente anterior",
+        "noPrevAgent": "No hay agente anterior",
+        "nextAgent": "Agente siguiente",
+        "noNextAgent": "No hay agente siguiente",
+        "loadFailed": "Error al cargar",
+        "deactivateTitle": "¿Desactivar al agente?",
+        "deactivateDesc": "El agente ya no podrá tramitar expedientes. Esta acción es reversible.",
+        "deactivateReasonPlaceholder": "Motivo de la desactivación (opcional)",
+        "phoneShort": "Tel.",
+        "editInfo": "Editar info",
+        "emailChangeWarning": "La cuenta será desactivada y se enviará un nuevo enlace de activación al nuevo email.",
+        "tabProfile": "Perfil",
+        "tabActivity": "Actividad",
+        "profileConfig": "Configuración del perfil",
+        "profileConfigDesc": "Tipo, permisos y parámetros del agente",
+        "backupAgent": "Agente de respaldo",
+        "backupAgentDesc": "Recibe las tareas cuando los agentes principales no están disponibles.",
+        "unlimitedApproval": "Aprobación ilimitada",
+        "maxAmount": "Máx.: {amount} XAF",
+        "noSpecialCapabilities": "Ninguna capacidad especial",
+        "days": "Días",
+        "dayInitials": {
+          "mon": "L",
+          "tue": "M",
+          "wed": "X",
+          "thu": "J",
+          "fri": "V",
+          "sat": "S",
+          "sun": "D"
+        },
+        "deactivatedTitle": "Perfil desactivado",
+        "deactivatedAt": "Desactivado el",
+        "reason": "Motivo"
+      },
+      "workloadPage": {
+        "updateError": "No se pudo actualizar la configuración",
+        "notFoundDesc": "El perfil de agente solicitado no existe.",
+        "availability": {
+          "training": "En formación",
+          "mission": "En misión",
+          "temporarilyUnavailable": "Temporalmente no disponible"
+        },
+        "workloadStatus": "Estado de carga",
+        "assignments": "Asignaciones",
+        "activeOverMax": "activas / máximo",
+        "configTitle": "Configuración de la carga",
+        "configDesc": "Parámetros de disponibilidad y preferencias del agente",
+        "maxConcurrent": "Asignaciones simultáneas máx.",
+        "maxConcurrentDesc": "Número máximo de expedientes que el agente puede tramitar en paralelo",
+        "notDefined": "No definida",
+        "unavailableUntil": "No disponible hasta el",
+        "activeSpecializations": "Especializaciones activas",
+        "noSpecializations": "Ninguna",
+        "preferredDeclarationTypes": "Tipos de declaración preferidos",
+        "noDeclarationTypes": "Ninguno",
+        "reasonPlaceholder": "Motivo de la indisponibilidad",
+        "until": "Hasta el",
+        "specializationsPlaceholder": "IVA, IRPF, Petroleum (separados por comas)",
+        "specializationsDesc": "Tipos de expedientes en los que el agente está especializado",
+        "declarationTypesPlaceholder": "iva_destajo, iva_real, irpf (separados por comas)",
+        "declarationTypesDesc": "Tipos de declaración que el agente prefiere tramitar",
+        "activityHistory": "Historial de actividad",
+        "lastAssignment": "Última asignación",
+        "lastCompletion": "Última finalización",
+        "oldestPending": "Expediente pendiente más antiguo"
+      }
     },
     "assignments": {
       "title": "Asignaciones",
@@ -1238,7 +1324,18 @@
         "manualBadge": "Creacion manual",
         "recentSession": "Empresas creadas en esta sesion",
         "newButton": "Nueva Empresa"
-      }
+      },
+      "bulkVerifyConfirm": "¿Verificar {count} empresas?",
+      "bulkUnverifyConfirm": "¿Revocar la verificación de {count} empresas?",
+      "bulkClassifyConfirm": "¿Reclasificar {count} empresas con IA?",
+      "reclassifyConfirm": "¿Reclasificar \"{name}\" con IA?",
+      "reclassifyHint": "El agente de clasificación evaluará la empresa y asignará el régimen apropiado (puede diferir de la columna destino).",
+      "savePreset": "Guardar filtros",
+      "presetName": "Nombre del filtro guardado",
+      "bulkDone": "{count} empresa(s) actualizada(s)",
+      "bulkPartialFailure": "{failed} de {total} fallaron; siguen seleccionadas",
+      "loadFailed": "No se pudieron cargar las empresas",
+      "actionFailed": "La acción falló: {message}"
     },
     "serviceBundles": {
       "title": "Bundles de Servicios Comerciales",
@@ -5538,7 +5635,15 @@
     "noResults": "Sin resultados",
     "errorGeneric": "Ocurrió un error inesperado",
     "deleteConfirm": "¿Está seguro de que desea eliminar?",
-    "updated": "Actualizado"
+    "updated": "Actualizado",
+    "dialogs": {
+      "cancel": "Cancelar",
+      "confirm": "Confirmar",
+      "required": "Este campo es obligatorio",
+      "tooShort": "Al menos {min} caracteres",
+      "tooLong": "Como máximo {max} caracteres",
+      "charCount": "{count}/{min} mín."
+    }
   },
   "dashboard": {
     "actionRequired": "Acción requerida en las siguientes solicitudes",
@@ -6082,7 +6187,12 @@
       "batchConfirm": "¿Procesar {count} obligaciones?",
       "feeTypeTesoro": "Tesoro",
       "feeTypeMunicipal": "Municipal",
-      "feeTypeChamber": "Cámara"
+      "feeTypeChamber": "Cámara",
+      "escalate": "Escalar",
+      "escalateReason": "Motivo de la escalación (mín. 10 caracteres)",
+      "escalated": "Escalación enviada al supervisor",
+      "processNotesOptional": "Opcional: documento emitido, observaciones",
+      "allPaidVerified": "Pago verificado"
     },
     "status": {
       "pending": "Pendiente",
@@ -6887,6 +6997,38 @@
       "newTemplateDescription": "Crear una nueva plantilla de mensaje SMS",
       "editTemplate": "Editar Plantilla SMS",
       "editTemplateDescription": "Modificar una plantilla de mensaje SMS existente"
+    },
+    "editor": {
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "heading1": "Título 1",
+      "heading2": "Título 2",
+      "heading3": "Título 3",
+      "bold": "Negrita",
+      "italic": "Cursiva",
+      "underline": "Subrayado",
+      "strikethrough": "Tachado",
+      "code": "Código",
+      "textColor": "Color del texto",
+      "alignLeft": "Alinear a la izquierda",
+      "alignCenter": "Centrar",
+      "alignRight": "Alinear a la derecha",
+      "justify": "Justificar",
+      "bulletList": "Lista con viñetas",
+      "orderedList": "Lista numerada",
+      "quote": "Cita",
+      "horizontalRule": "Línea horizontal",
+      "addLink": "Añadir enlace",
+      "addImage": "Añadir imagen",
+      "linkUrl": "Dirección del enlace (vacía para quitarlo)",
+      "imageUrl": "Dirección de la imagen",
+      "imageFromUrl": "Imagen desde una dirección",
+      "placeholder": "Empiece a escribir el contenido del correo...",
+      "uploadFromComputer": "Subir desde el equipo",
+      "or": "o",
+      "fromUrl": "Desde una dirección",
+      "enterUrl": "Introducir la dirección",
+      "chooseFile": "Elegir un archivo"
     }
   },
   "service_requests": {
@@ -7178,7 +7320,9 @@
       },
       "step_completed": "Paso completado",
       "step_current": "Current step",
-      "step_pending": "Paso pendiente"
+      "step_pending": "Paso pendiente",
+      "cancelConfirm": "¿Cancelar esta solicitud? Se perderán todos los datos introducidos.",
+      "cancelRequest": "Cancelar la solicitud"
     },
     "newRequestDescription": "Iniciar una nueva solicitud de servicio",
     "selectWorkflow": "Seleccionar trámite",
@@ -10595,7 +10739,31 @@
       "noResolved": "No hay escalaciones resueltas",
       "resolvedAt": "Resuelto el",
       "resolvedBy": "Resuelto por",
-      "selectToView": "Seleccionar una escalación para ver detalles"
+      "selectToView": "Seleccionar una escalación para ver detalles",
+      "staleRefreshed": "Esta escalación fue tratada o movida entretanto: lista actualizada.",
+      "assigned": "Escalación asignada",
+      "slaHint": "SLA: aviso a las 4h, vencida a las 24h, devuelta al reparto a las 72h",
+      "hoursLeft": "quedan {hours}h",
+      "overdueCount": "{count} vencidas",
+      "searchPlaceholder": "Referencia, motivo o agente",
+      "slaFilter": "SLA",
+      "site": "Sede",
+      "clearFilters": "Quitar filtros ({count})",
+      "slaColumn": "SLA",
+      "selectRow": "Seleccionar {reference}",
+      "noMatch": "Ninguna escalación coincide con estos filtros",
+      "pageInfo": "Página {page} de {pages} · {total} escalaciones",
+      "sla": {
+        "ok": "A tiempo",
+        "warning": "Aviso",
+        "overdue": "Vencida"
+      },
+      "priorityValues": {
+        "URGENT": "Urgente",
+        "HIGH": "Alta",
+        "NORMAL": "Normal",
+        "LOW": "Baja"
+      }
     },
     "stats": {
       "teamPending": "Pendientes del Equipo",
@@ -10783,6 +10951,24 @@
     },
     "anomalies": {
       "title": "Alertas del Sistema"
+    },
+    "dispatch": {
+      "rebalance": "Reequilibrar",
+      "rebalanceTitle": "¿Reequilibrar la carga?",
+      "rebalanceDescription": "Los expedientes aún no iniciados pasan de agentes sobrecargados a agentes con menos carga que puedan tratarlos (misma sede, competentes). Las escalaciones no se mueven.",
+      "rebalanceConfirm": "Reequilibrar ahora",
+      "rebalanceBusy": "Ya hay un reequilibrio en curso: inténtelo en un momento.",
+      "resultTitle": "Resultado del reequilibrio",
+      "resultMoved": "{count} expediente(s) movido(s)",
+      "resultNone": "Nada que mover: la carga ya está equilibrada o no hay agente competente disponible.",
+      "failures": "Fallos de reparto",
+      "failuresTitle": "Solicitudes que el reparto no pudo asignar",
+      "failuresDescription": "{total} tras todos los intentos automáticos ({shown} mostradas). Reintente una vez corregida la causa (agente disponible, competencia asignada).",
+      "attempts": "{count} intentos",
+      "retry": "Reintentar",
+      "retryItem": "Reintentar {reference}",
+      "retried": "Solicitud puesta de nuevo en reparto",
+      "failuresNone": "No queda ningún fallo de reparto."
     }
   },
   "verification": {

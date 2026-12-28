@@ -29,9 +29,11 @@ import { ArrowLeft, Save, ListOrdered, Calendar, RefreshCw, AlertTriangle, Plus,
 import { useToast } from '@/hooks/use-toast'
 import templatesAPI from '@/modules/templates/services/api'
 import type { ProcedureTemplate, ProcedureTemplateUpdate, ProcedureStep } from '@/types/fiscal-service'
+import { useDialogs } from '@/components/shared/DialogProvider'
 
 export default function EditProcedureTemplatePage() {
   const locale = useLocale()
+  const { confirm } = useDialogs()
   const router = useRouter()
   const params = useParams()
   const templateId = params.id as string
@@ -115,7 +117,7 @@ export default function EditProcedureTemplatePage() {
   }
 
   const handleDeleteStep = async (stepId: number) => {
-    if (!confirm(t('confirmDeleteStep'))) return
+    if (!(await confirm({ title: t('confirmDeleteStep'), destructive: true }))) return
 
     try {
       await templatesAPI.steps.delete(templateId, stepId)

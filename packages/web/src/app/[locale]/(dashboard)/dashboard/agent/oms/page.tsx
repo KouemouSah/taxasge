@@ -31,6 +31,7 @@ import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription,
 } from '@/components/ui/sheet'
 import { useToast } from '@/hooks/use-toast'
+import { useDialogs } from '@/components/shared/DialogProvider'
 import { omsQueueApi } from '@/modules/oms/services/api'
 import type { AgentQueueItem, AgentQueueStats, ComplianceEvent } from '@/modules/oms/types'
 
@@ -41,6 +42,7 @@ import { OBLIGATION_STATUS_CONFIG as STATUS_CONFIG, fmtXAF } from '@/modules/oms
 
 export default function OMSAgentDashboardPage() {
   const { toast } = useToast()
+  const { confirm, prompt } = useDialogs()
   const t = useTranslations('oms')
   const locale = useLocale()
 
@@ -138,8 +140,17 @@ export default function OMSAgentDashboardPage() {
   // ========== ACTIONS ==========
 
   const handleProcess = async (id: string, notes?: string) => {
-    // If called from table row (no notes), prompt for optional notes
-    const finalNotes = notes ?? window.prompt(t('queue.notesPlaceholder')) ?? undefined
+    // From a table row (no notes): ask for optional notes; cancelling cancels the processing
+    let finalNotes = notes
+    if (finalNotes === undefined) {
+      const answer = await prompt({
+        title: t('queue.processWithNotes'), label: t('queue.processNotes'),
+        placeholder: t('queue.processNotesOptional'), multiline: true, required: false,
+        confirmLabel: t('queue.process'),
+      })
+      if (answer === null) return
+      finalNotes = answer
+    }
     try {
       await omsQueueApi.processObligation(id, { notes: finalNotes || undefined })
       toast({ title: t('queue.processed') })
@@ -152,8 +163,11 @@ export default function OMSAgentDashboardPage() {
   }
 
   const handleReject = async (id: string) => {
-    const reason = window.prompt(t('queue.rejectReason'))
-    if (!reason || reason.length < 5) return
+    const reason = await prompt({
+      title: t('queue.reject'), label: t('queue.rejectReason'), multiline: true,
+      minLength: 5, maxLength: 500, confirmLabel: t('queue.reject'), destructive: true,
+    })
+    if (reason === null) return
     try {
       await omsQueueApi.rejectObligation(id, { reason })
       toast({ title: t('queue.rejected') })
@@ -165,8 +179,11 @@ export default function OMSAgentDashboardPage() {
   }
 
   const handleEscalate = async (item: AgentQueueItem) => {
-    const reason = window.prompt(t('queue.escalateReason', { defaultValue: 'Motivo de la escalación (min 10 caracteres):' }))
-    if (!reason || reason.length < 10) return
+    const reason = await prompt({
+      title: t('queue.escalate'), label: t('queue.escalateReason'), multiline: true,
+      minLength: 10, maxLength: 500, confirmLabel: t('queue.escalate'),
+    })
+    if (reason === null) return
     // Escalate the service_request linked to this obligation's license
     try {
       const { default: apiClient } = await import('@/core/api/client')
@@ -181,7 +198,7 @@ export default function OMSAgentDashboardPage() {
         reason,
         level: 'medium',
       })
-      toast({ title: t('queue.escalated', { defaultValue: 'Escalada enviada al supervisor' }) })
+      toast({ title: t('queue.escalated') })
       fetchAll()
     } catch {
       toast({ title: t('queue.error'), variant: 'destructive' })
@@ -190,7 +207,7 @@ export default function OMSAgentDashboardPage() {
 
   const handleBatchProcess = async () => {
     if (selected.size === 0) return
-    if (!window.confirm(t('queue.batchConfirm', { count: selected.size }))) return
+    if (!(await confirm({ title: t('queue.batchConfirm', { count: selected.size }), confirmLabel: t('queue.batchProcess') }))) return
     setProcessing(true)
     try {
       await omsQueueApi.batchProcess(Array.from(selected))
@@ -343,7 +360,7 @@ export default function OMSAgentDashboardPage() {
             <span className="text-[10px] text-muted-foreground font-mono">{fmtXAF(totalSelected, locale)}</span>
             {allPaid && (
               <span className="flex items-center gap-0.5 text-[10px] text-green-700">
-                <DollarSign className="h-3 w-3" />{t('queue.allPaidVerified', { defaultValue: 'Pago verificado' })}
+                <DollarSign className="h-3 w-3" />{t('queue.allPaidVerified')}
               </span>
             )}
             <Button size="sm" variant="outline" className="h-7 text-xs gap-1 ml-auto"
@@ -436,7 +453,7 @@ export default function OMSAgentDashboardPage() {
                             onClick={() => handleReject(item.id)}>
                             <XCircle className="h-3.5 w-3.5 text-red-500" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-7 w-7" title={t('queue.escalate', { defaultValue: 'Escalar' })}
+                          <Button variant="ghost" size="icon" className="h-7 w-7" title={t('queue.escalate')}
                             onClick={() => openDetail(item)}>
                             <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
                           </Button>
@@ -535,7 +552,7 @@ export default function OMSAgentDashboardPage() {
                                 onClick={() => handleReject(item.id)}>
                                 <XCircle className="h-3.5 w-3.5 text-red-500" />
                               </Button>
-                              <Button variant="ghost" size="icon" className="h-7 w-7" title={t('queue.escalate', { defaultValue: 'Escalar' })}
+                              <Button variant="ghost" size="icon" className="h-7 w-7" title={t('queue.escalate')}
                                 onClick={() => handleEscalate(item)}>
                                 <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
                               </Button>
@@ -617,7 +634,7 @@ export default function OMSAgentDashboardPage() {
                     </Button>
                     <Button size="sm" variant="outline" className="h-8 text-xs gap-1 text-amber-600 border-amber-300"
                       onClick={() => handleEscalate(detailItem)}>
-                      <AlertTriangle className="h-3.5 w-3.5" /> {t('queue.escalate', { defaultValue: 'Escalar' })}
+                      <AlertTriangle className="h-3.5 w-3.5" /> {t('queue.escalate')}
                     </Button>
                   </div>
                 </div>

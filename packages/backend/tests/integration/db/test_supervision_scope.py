@@ -22,6 +22,16 @@ from app.modules.assignment.api import supervisor_routes as routes
 from app.modules.assignment.repositories.workload_repository import get_workload_repository
 from tests.integration.db.scope_scene import Scene
 
+
+class _Perms:
+    """PermissionService stand-in: grants (or denies) every permission."""
+
+    def __init__(self, granted: bool):
+        self.granted = granted
+
+    async def has_permission(self, user_id, permission, user=None):
+        return self.granted
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -47,9 +57,11 @@ async def scene(conn):
 
 
 async def _listed(scene, who) -> set:
-    items = await routes.list_escalations(status_filter=None, include_resolved=False, page=1, page_size=100,
-                                          current_user=scene.users[who], db=scene.conn, _=None)
-    return {i.id for i in items} & set(scene.requests.values())
+    out = await routes.list_escalations(status_filter=None, include_resolved=False, page=1, page_size=100,
+                                        workflow_code=None, location_id=None, escalated_by=None, priority=None,
+                                        min_age_hours=None, sla_state=None, search=None,
+                                        current_user=scene.users[who], db=scene.conn, _=None)
+    return {i.id for i in out.items} & set(scene.requests.values())
 
 
 async def test_escalation_list_follows_the_entity_tree(scene):
@@ -237,8 +249,10 @@ async def test_dead_letters_list_and_retry_are_scoped(scene):
             """INSERT INTO assignment_outbox (service_request_id, workflow_code, entity_code, status, retry_count)
                VALUES ($1, $2, $3, 'dead_letter', 5) RETURNING id""",
             scene.requests[key], wf, ent)
-    listed = {r["id"] for r in await routes.get_dead_letters(current_user=scene.users["sup_pas"],
-                                                             db=scene.conn, _=None)}
+    page = await routes.get_dead_letters(current_user=scene.users["sup_pas"], db=scene.conn, _=None,
+                                         permission_service=_Perms(granted=True))
+    listed = {r.id for r in page.items}
+    assert page.total == len(page.items) and page.can_retry and page.can_rebalance
     assert ids["pas"] in listed and ids["dgt"] not in listed
     with pytest.raises(HTTPException) as exc:
         await routes.retry_dead_letter(item_id=ids["dgt"], current_user=scene.users["sup_pas"],
