@@ -3,7 +3,7 @@
  * opening one marks it read and navigates, "mark all read" clears the badge.
  */
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
 import type { AbstractIntlMessages } from 'next-intl';
@@ -90,6 +90,7 @@ describe('StaffNotificationBell', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Notifications/ }));
     fireEvent.click(await screen.findByText(/Votre escalade PAS-2026-0002/));
     expect(mockPush).toHaveBeenCalledWith('/fr/dashboard/agent/cnedoge-pasaporte/request/sr-2');
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });  // let a mutation start
     expect(mockPost).not.toHaveBeenCalled();
   });
 
