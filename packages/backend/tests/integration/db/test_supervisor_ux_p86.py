@@ -77,6 +77,13 @@ async def test_site_escalator_and_search_filters(scene):
     assert set(_mine(scene, await _list(scene, escalated_by=UUID(scene.users["ag2"].id)))) == {"warn"}
     ref = await scene.conn.fetchval("SELECT reference FROM service_requests WHERE id = $1", scene.requests["warn"])
     assert _mine(scene, await _list(scene, search=ref)) == ["warn"]
+    # the reason and the escalating agent's name are searched too
+    await scene.conn.execute("UPDATE service_requests SET escalation_reason = 'Sello ilegible en el anexo'"
+                             " WHERE id = $1", scene.requests["late"])
+    assert _mine(scene, await _list(scene, search="sello ILEGIBLE")) == ["late"]
+    await scene.conn.execute("UPDATE users SET first_name = 'Zacarias', last_name = 'Obiang'"
+                             " WHERE id = $1", UUID(scene.users["ag2"].id))
+    assert _mine(scene, await _list(scene, search="zacarias obiang")) == ["warn"]
 
 
 async def test_facets_offer_only_values_in_scope(scene):

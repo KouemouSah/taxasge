@@ -8,12 +8,11 @@
  * @date 2025-01-14
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -54,22 +53,8 @@ import {
 } from '@/modules/agents-admin/hooks';
 import { WorkloadStats } from '@/modules/agents-admin/components';
 import { AgentAvailability } from '@/modules/agents-admin/types';
+import { splitList, workloadSchema, workloadToForm, type WorkloadFormData } from './workload-form';
 import type { AgentWorkloadUpdateRequest } from '@/modules/agents-admin/types';
-
-// =============================================================================
-// VALIDATION SCHEMA
-// =============================================================================
-
-const workloadSchema = z.object({
-  max_concurrent_assignments: z.coerce.number().int().min(1).max(100),
-  availability: z.nativeEnum(AgentAvailability),
-  availability_reason: z.string().optional(),
-  unavailable_until: z.string().optional(),
-  active_specializations: z.string().optional(), // comma-separated
-  preferred_declaration_types: z.string().optional(), // comma-separated
-});
-
-type WorkloadFormData = z.infer<typeof workloadSchema>;
 
 // =============================================================================
 // COMPONENT
@@ -77,9 +62,11 @@ type WorkloadFormData = z.infer<typeof workloadSchema>;
 
 export default function AgentWorkloadPage() {
   const router = useRouter();
+  const locale = useLocale();
   const params = useParams();
   const { toast } = useToast();
   const tAgents = useTranslations('admin.agents');
+  const tCommon = useTranslations('common');
   const [isEditing, setIsEditing] = useState(false);
 
   const profileId = params.id as string;
@@ -94,15 +81,16 @@ export default function AgentWorkloadPage() {
   // Form
   const form = useForm<WorkloadFormData>({
     resolver: zodResolver(workloadSchema),
-    defaultValues: {
-      max_concurrent_assignments: workload?.max_concurrent_assignments || 10,
-      availability: (workload?.availability as AgentAvailability) || AgentAvailability.AVAILABLE,
-      availability_reason: workload?.availability_reason || '',
-      unavailable_until: workload?.unavailable_until || '',
-      active_specializations: workload?.active_specializations?.join(', ') || '',
-      preferred_declaration_types: workload?.preferred_declaration_types?.join(', ') || '',
-    },
+    defaultValues: workloadToForm(workload),
   });
+
+  // The workload arrives after the first render: load it into the form, and
+  // drop unsaved edits on cancel (otherwise saving overwrote the agent's real
+  // settings with the defaults).
+  const { reset } = form;
+  useEffect(() => {
+    if (workload && !isEditing) reset(workloadToForm(workload));
+  }, [workload, isEditing, reset]);
 
   const watchAvailability = form.watch('availability');
 
@@ -116,12 +104,8 @@ export default function AgentWorkloadPage() {
           data.availability !== AgentAvailability.AVAILABLE ? data.availability_reason : undefined,
         unavailable_until:
           data.availability !== AgentAvailability.AVAILABLE ? data.unavailable_until : undefined,
-        active_specializations: data.active_specializations
-          ? data.active_specializations.split(',').map((s) => s.trim()).filter(Boolean)
-          : undefined,
-        preferred_declaration_types: data.preferred_declaration_types
-          ? data.preferred_declaration_types.split(',').map((s) => s.trim()).filter(Boolean)
-          : undefined,
+        active_specializations: splitList(data.active_specializations),
+        preferred_declaration_types: splitList(data.preferred_declaration_types),
       };
 
       const res = await updateMutation.mutateAsync({
@@ -143,10 +127,10 @@ export default function AgentWorkloadPage() {
 
       setIsEditing(false);
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Impossible de mettre à jour la configuration';
+      const message = error instanceof Error ? error.message : tAgents('workloadPage.updateError');
       toast({
         variant: 'destructive',
-        title: 'Erreur',
+        title: tAgents('toast.error'),
         description: message,
       });
     }
@@ -174,15 +158,15 @@ export default function AgentWorkloadPage() {
           <Button variant="ghost" size="icon" onClick={() => router.back()}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
-          <h1 className="text-2xl font-bold">Agent non trouvé</h1>
+          <h1 className="text-2xl font-bold">{tAgents('detail.notFound')}</h1>
         </div>
         <Card>
           <CardContent className="pt-6">
             <p className="text-muted-foreground">
-              Le profil agent demandé n&apos;existe pas.
+              {tAgents('workloadPage.notFoundDesc')}
             </p>
-            <Button className="mt-4" onClick={() => router.push('/dashboard/admin/agents')}>
-              Retour à la liste
+            <Button className="mt-4" onClick={() => router.push(`/${locale}/dashboard/admin/agents`)}>
+              {tAgents('detail.backToList')}
             </Button>
           </CardContent>
         </Card>
@@ -192,12 +176,12 @@ export default function AgentWorkloadPage() {
 
   const getAvailabilityBadge = (availability: string) => {
     const variants: Record<string, { variant: 'default' | 'secondary' | 'destructive' | 'outline'; label: string }> = {
-      available: { variant: 'default', label: 'Disponible' },
-      on_leave: { variant: 'secondary', label: 'En congé' },
-      sick_leave: { variant: 'destructive', label: 'Arrêt maladie' },
-      training: { variant: 'outline', label: 'En formation' },
-      mission: { variant: 'outline', label: 'En mission' },
-      temporarily_unavailable: { variant: 'secondary', label: 'Temporairement indisponible' },
+      available: { variant: 'default', label: tAgents('availability.available') },
+      on_leave: { variant: 'secondary', label: tAgents('availability.onLeave') },
+      sick_leave: { variant: 'destructive', label: tAgents('availability.sickLeave') },
+      training: { variant: 'outline', label: tAgents('workloadPage.availability.training') },
+      mission: { variant: 'outline', label: tAgents('workloadPage.availability.mission') },
+      temporarily_unavailable: { variant: 'secondary', label: tAgents('workloadPage.availability.temporarilyUnavailable') },
     };
     const config = variants[availability] || { variant: 'outline', label: availability };
     return <Badge variant={config.variant}>{config.label}</Badge>;
@@ -225,7 +209,7 @@ export default function AgentWorkloadPage() {
           <div>
             <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
               <Briefcase className="h-8 w-8" />
-              Charge de Travail
+              {tAgents('tabs.workload')}
             </h1>
             <p className="text-muted-foreground mt-1">
               {profile.user_full_name} - {profile.ministry_name || profile.entity_name}
@@ -239,7 +223,7 @@ export default function AgentWorkloadPage() {
         <div className="grid gap-4 md:grid-cols-4">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">Disponibilité</CardTitle>
+              <CardTitle className="text-sm font-medium">{tAgents('table.availability')}</CardTitle>
             </CardHeader>
             <CardContent>
               {getAvailabilityBadge(workload.availability)}
@@ -251,18 +235,20 @@ export default function AgentWorkloadPage() {
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">Statut Charge</CardTitle>
+              <CardTitle className="text-sm font-medium">{tAgents('workloadPage.workloadStatus')}</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className={`text-lg font-semibold capitalize ${getWorkloadStatusColor(workload.workload_status)}`}>
-                {workload.workload_status}
+              <p className={`text-lg font-semibold ${getWorkloadStatusColor(workload.workload_status)}`}>
+                {tAgents.has(`status.${workload.workload_status}`)
+                  ? tAgents(`status.${workload.workload_status}`)
+                  : workload.workload_status}
               </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">Capacité</CardTitle>
+              <CardTitle className="text-sm font-medium">{tAgents('table.capacity')}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-2">
@@ -274,13 +260,13 @@ export default function AgentWorkloadPage() {
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">Assignations</CardTitle>
+              <CardTitle className="text-sm font-medium">{tAgents('workloadPage.assignments')}</CardTitle>
             </CardHeader>
             <CardContent>
               <p className="text-2xl font-bold">
                 {workload.current_assignments}/{workload.max_concurrent_assignments}
               </p>
-              <p className="text-xs text-muted-foreground">actives / maximum</p>
+              <p className="text-xs text-muted-foreground">{tAgents('workloadPage.activeOverMax')}</p>
             </CardContent>
           </Card>
         </div>
@@ -293,18 +279,18 @@ export default function AgentWorkloadPage() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
-            <CardTitle>Configuration de la charge</CardTitle>
+            <CardTitle>{tAgents('workloadPage.configTitle')}</CardTitle>
             <CardDescription>
-              Paramètres de disponibilité et préférences de l&apos;agent
+              {tAgents('workloadPage.configDesc')}
             </CardDescription>
           </div>
           {!isEditing ? (
             <Button onClick={() => setIsEditing(true)}>
-              Modifier
+              {tAgents('modify')}
             </Button>
           ) : (
             <Button variant="ghost" onClick={() => setIsEditing(false)}>
-              Annuler
+              {tCommon('cancel')}
             </Button>
           )}
         </CardHeader>
@@ -314,24 +300,24 @@ export default function AgentWorkloadPage() {
             <div className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
-                  <p className="text-sm text-muted-foreground">Assignations max simultanées</p>
+                  <p className="text-sm text-muted-foreground">{tAgents('workloadPage.maxConcurrent')}</p>
                   <p className="font-medium">{workload?.max_concurrent_assignments || '-'}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Disponibilité</p>
-                  <p className="font-medium capitalize">{workload?.availability || 'Non définie'}</p>
+                  <p className="text-sm text-muted-foreground">{tAgents('table.availability')}</p>
+                  <div className="font-medium">{workload?.availability ? getAvailabilityBadge(workload.availability) : tAgents('workloadPage.notDefined')}</div>
                 </div>
               </div>
 
               {workload?.unavailable_until && (
                 <div>
-                  <p className="text-sm text-muted-foreground">Indisponible jusqu&apos;au</p>
+                  <p className="text-sm text-muted-foreground">{tAgents('workloadPage.unavailableUntil')}</p>
                   <p className="font-medium">{new Date(workload.unavailable_until).toLocaleDateString()}</p>
                 </div>
               )}
 
               <div>
-                <p className="text-sm text-muted-foreground">Spécialisations actives</p>
+                <p className="text-sm text-muted-foreground">{tAgents('workloadPage.activeSpecializations')}</p>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {workload?.active_specializations?.length ? (
                     workload.active_specializations.map((spec) => (
@@ -340,13 +326,13 @@ export default function AgentWorkloadPage() {
                       </Badge>
                     ))
                   ) : (
-                    <span className="text-muted-foreground">Aucune</span>
+                    <span className="text-muted-foreground">{tAgents('workloadPage.noSpecializations')}</span>
                   )}
                 </div>
               </div>
 
               <div>
-                <p className="text-sm text-muted-foreground">Types de déclarations préférés</p>
+                <p className="text-sm text-muted-foreground">{tAgents('workloadPage.preferredDeclarationTypes')}</p>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {workload?.preferred_declaration_types?.length ? (
                     workload.preferred_declaration_types.map((type) => (
@@ -355,7 +341,7 @@ export default function AgentWorkloadPage() {
                       </Badge>
                     ))
                   ) : (
-                    <span className="text-muted-foreground">Aucun</span>
+                    <span className="text-muted-foreground">{tAgents('workloadPage.noDeclarationTypes')}</span>
                   )}
                 </div>
               </div>
@@ -370,12 +356,12 @@ export default function AgentWorkloadPage() {
                     name="max_concurrent_assignments"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Assignations max simultanées</FormLabel>
+                        <FormLabel>{tAgents('workloadPage.maxConcurrent')}</FormLabel>
                         <FormControl>
                           <Input type="number" min={1} max={100} {...field} />
                         </FormControl>
                         <FormDescription>
-                          Nombre maximum de dossiers que l&apos;agent peut traiter en parallèle
+                          {tAgents('workloadPage.maxConcurrentDesc')}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -387,7 +373,7 @@ export default function AgentWorkloadPage() {
                     name="availability"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Disponibilité</FormLabel>
+                        <FormLabel>{tAgents('table.availability')}</FormLabel>
                         <Select onValueChange={field.onChange} value={field.value}>
                           <FormControl>
                             <SelectTrigger>
@@ -395,13 +381,13 @@ export default function AgentWorkloadPage() {
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value={AgentAvailability.AVAILABLE}>Disponible</SelectItem>
-                            <SelectItem value={AgentAvailability.ON_LEAVE}>En congé</SelectItem>
-                            <SelectItem value={AgentAvailability.SICK_LEAVE}>Arrêt maladie</SelectItem>
-                            <SelectItem value={AgentAvailability.TRAINING}>En formation</SelectItem>
-                            <SelectItem value={AgentAvailability.MISSION}>En mission</SelectItem>
+                            <SelectItem value={AgentAvailability.AVAILABLE}>{tAgents('availability.available')}</SelectItem>
+                            <SelectItem value={AgentAvailability.ON_LEAVE}>{tAgents('availability.onLeave')}</SelectItem>
+                            <SelectItem value={AgentAvailability.SICK_LEAVE}>{tAgents('availability.sickLeave')}</SelectItem>
+                            <SelectItem value={AgentAvailability.TRAINING}>{tAgents('workloadPage.availability.training')}</SelectItem>
+                            <SelectItem value={AgentAvailability.MISSION}>{tAgents('workloadPage.availability.mission')}</SelectItem>
                             <SelectItem value={AgentAvailability.TEMPORARILY_UNAVAILABLE}>
-                              Temporairement indisponible
+                              {tAgents('workloadPage.availability.temporarilyUnavailable')}
                             </SelectItem>
                           </SelectContent>
                         </Select>
@@ -418,9 +404,9 @@ export default function AgentWorkloadPage() {
                       name="availability_reason"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Raison</FormLabel>
+                          <FormLabel>{tAgents('detail.reason')}</FormLabel>
                           <FormControl>
-                            <Input placeholder="Raison de l'indisponibilité" {...field} />
+                            <Input placeholder={tAgents('workloadPage.reasonPlaceholder')} {...field} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -432,7 +418,7 @@ export default function AgentWorkloadPage() {
                       name="unavailable_until"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Jusqu&apos;au</FormLabel>
+                          <FormLabel>{tAgents('workloadPage.until')}</FormLabel>
                           <FormControl>
                             <Input type="date" {...field} />
                           </FormControl>
@@ -448,12 +434,12 @@ export default function AgentWorkloadPage() {
                   name="active_specializations"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Spécialisations actives</FormLabel>
+                      <FormLabel>{tAgents('workloadPage.activeSpecializations')}</FormLabel>
                       <FormControl>
-                        <Input placeholder="IVA, IRPF, Petroleum (séparés par virgule)" {...field} />
+                        <Input placeholder={tAgents('workloadPage.specializationsPlaceholder')} {...field} />
                       </FormControl>
                       <FormDescription>
-                        Types de dossiers pour lesquels l&apos;agent est spécialisé
+                        {tAgents('workloadPage.specializationsDesc')}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -465,12 +451,12 @@ export default function AgentWorkloadPage() {
                   name="preferred_declaration_types"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Types de déclarations préférés</FormLabel>
+                      <FormLabel>{tAgents('workloadPage.preferredDeclarationTypes')}</FormLabel>
                       <FormControl>
-                        <Input placeholder="iva_destajo, iva_real, irpf (séparés par virgule)" {...field} />
+                        <Input placeholder={tAgents('workloadPage.declarationTypesPlaceholder')} {...field} />
                       </FormControl>
                       <FormDescription>
-                        Types de déclarations que l&apos;agent préfère traiter
+                        {tAgents('workloadPage.declarationTypesDesc')}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -479,11 +465,11 @@ export default function AgentWorkloadPage() {
 
                 <div className="flex justify-end gap-3 pt-4">
                   <Button type="button" variant="outline" onClick={() => setIsEditing(false)}>
-                    Annuler
+                    {tCommon('cancel')}
                   </Button>
                   <Button type="submit" disabled={updateMutation.isPending}>
                     {updateMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Enregistrer
+                    {tCommon('save')}
                   </Button>
                 </div>
               </form>
@@ -498,7 +484,7 @@ export default function AgentWorkloadPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Calendar className="h-5 w-5" />
-              Historique d&apos;activité
+              {tAgents('workloadPage.activityHistory')}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -506,7 +492,7 @@ export default function AgentWorkloadPage() {
               <div className="flex items-center gap-3">
                 <Clock className="h-5 w-5 text-muted-foreground" />
                 <div>
-                  <p className="text-sm text-muted-foreground">Dernière assignation</p>
+                  <p className="text-sm text-muted-foreground">{tAgents('workloadPage.lastAssignment')}</p>
                   <p className="font-medium">
                     {workload.last_assignment_at
                       ? new Date(workload.last_assignment_at).toLocaleString()
@@ -518,7 +504,7 @@ export default function AgentWorkloadPage() {
               <div className="flex items-center gap-3">
                 <CheckCircle2 className="h-5 w-5 text-green-500" />
                 <div>
-                  <p className="text-sm text-muted-foreground">Dernière complétion</p>
+                  <p className="text-sm text-muted-foreground">{tAgents('workloadPage.lastCompletion')}</p>
                   <p className="font-medium">
                     {workload.last_completion_at
                       ? new Date(workload.last_completion_at).toLocaleString()
@@ -530,7 +516,7 @@ export default function AgentWorkloadPage() {
               <div className="flex items-center gap-3">
                 <AlertCircle className="h-5 w-5 text-orange-500" />
                 <div>
-                  <p className="text-sm text-muted-foreground">Plus ancien dossier en attente</p>
+                  <p className="text-sm text-muted-foreground">{tAgents('workloadPage.oldestPending')}</p>
                   <p className="font-medium">
                     {workload.oldest_pending_assignment_date
                       ? new Date(workload.oldest_pending_assignment_date).toLocaleDateString()
@@ -542,7 +528,7 @@ export default function AgentWorkloadPage() {
               <div className="flex items-center gap-3">
                 <TrendingUp className="h-5 w-5 text-blue-500" />
                 <div>
-                  <p className="text-sm text-muted-foreground">Mise à jour</p>
+                  <p className="text-sm text-muted-foreground">{tCommon('updated')}</p>
                   <p className="font-medium">
                     {workload.last_updated_at
                       ? new Date(workload.last_updated_at).toLocaleString()

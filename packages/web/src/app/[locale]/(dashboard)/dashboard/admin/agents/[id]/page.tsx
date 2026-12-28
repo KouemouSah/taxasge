@@ -122,10 +122,12 @@ type ProfileFormData = z.infer<typeof profileSchema>;
 // =============================================================================
 
 export default function AgentDetailPage() {
+  const locale = useLocale();
   // --- Data fetching ---
+  // name_es carries the name translated into the requested language
   const { data: ministriesData, isLoading: isLoadingMinistries } = useQuery({
-    queryKey: ['ministries', 'list'],
-    queryFn: () => hierarchyApi.ministries.list('es'),
+    queryKey: ['ministries', 'list', locale],
+    queryFn: () => hierarchyApi.ministries.list(locale),
     staleTime: 5 * 60 * 1000,
   });
 
@@ -147,10 +149,10 @@ export default function AgentDetailPage() {
 
   const router = useRouter();
   const params = useParams();
-  const locale = useLocale();
   const searchParams = useSearchParams();
   const { toast } = useToast();
   const tAgents = useTranslations('admin.agents');
+  const tCommon = useTranslations('common');
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('profile');
   // Edit / (de)activation are administrator-only on the backend (BOLA 4b-3);
@@ -257,14 +259,27 @@ export default function AgentDetailPage() {
   // --- Submit handlers ---
   const handleSubmit = async (data: ProfileFormData) => {
     try {
+      // Unified save: an organisation / site changed in the info bar (vs the
+      // saved profile) wins over the form's copy, which only mirrors the saved
+      // value unless edited; it used to be dropped silently.
+      const isEntityAgent = data.agent_type === AgentType.ENTITY_AGENT;
+      const formLocationId =
+        data.entity_location_id && data.entity_location_id !== 'ALL_SITES' ? data.entity_location_id : null;
+      const infoEntityChanged =
+        editingInfo && !!profile && !!infoEntityId && infoEntityId !== (profile.entity_id || '');
+      const infoLocationChanged =
+        editingInfo && !!profile && (infoLocationId || null) !== (profile.entity_location_id || null);
+      const entityId = infoEntityChanged ? infoEntityId : data.entity_id;
+      const locationId = infoEntityChanged || infoLocationChanged ? infoLocationId || null : formLocationId;
+
       // Validate: department entities MUST have a location
-      if (data.agent_type === AgentType.ENTITY_AGENT && data.entity_id) {
-        const entity = entities.find(e => e.id === data.entity_id);
-        if (entity?.entity_type === 'department' && !data.entity_location_id) {
+      if (isEntityAgent && entityId) {
+        const entity = entities.find(e => e.id === entityId);
+        if (entity?.entity_type === 'department' && !locationId) {
           toast({
             variant: 'destructive',
-            title: 'Site obligatoire',
-            description: 'Les agents de département doivent être assignés à un site spécifique.',
+            title: tAgents('detail.toast.siteRequired'),
+            description: tAgents('detail.toast.siteRequiredDesc'),
           });
           return;
         }
@@ -279,13 +294,8 @@ export default function AgentDetailPage() {
         agent_type: data.agent_type,
         is_supervisor: data.is_supervisor,
         ministry_id: data.agent_type === AgentType.MINISTRY_AGENT ? data.ministry_id ?? undefined : undefined,
-        entity_id: data.agent_type === AgentType.ENTITY_AGENT && data.entity_id ? data.entity_id : undefined,
-        entity_location_id:
-          data.agent_type === AgentType.ENTITY_AGENT &&
-          data.entity_location_id &&
-          data.entity_location_id !== 'ALL_SITES'
-            ? data.entity_location_id
-            : null,
+        entity_id: isEntityAgent && entityId ? entityId : undefined,
+        entity_location_id: isEntityAgent ? locationId : null,
         rbac_role_id: data.rbac_role_id || undefined,
         ...capabilities,
         can_approve_unlimited: data.can_approve_unlimited,
@@ -310,8 +320,8 @@ export default function AgentDetailPage() {
           if (result?._email_changed && !result?._email_sent) {
             toast({
               variant: 'destructive',
-              title: 'Email modifié — activation non envoyée',
-              description: "L'email d'activation n'a pas pu être envoyé. Vérifiez la configuration SMTP.",
+              title: tAgents('detail.toast.emailChangedNotSent'),
+              description: tAgents('detail.toast.activationNotSentDesc'),
             });
           }
         }
@@ -321,15 +331,15 @@ export default function AgentDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['agent-profile', profileId] });
 
       toast({
-        title: 'Profil mis à jour',
-        description: 'Les modifications ont été enregistrées.',
+        title: tAgents('detail.toast.profileUpdated'),
+        description: tAgents('detail.toast.changesSaved'),
       });
       setIsEditing(false);
     } catch (error: unknown) {
       toast({
         variant: 'destructive',
-        title: 'Erreur',
-        description: (error instanceof Error ? error.message : '') || 'Impossible de mettre à jour le profil',
+        title: tAgents('toast.error'),
+        description: (error instanceof Error ? error.message : '') || tAgents('detail.toast.updateError'),
       });
     }
   };
@@ -351,8 +361,8 @@ export default function AgentDetailPage() {
     } catch (error: unknown) {
       toast({
         variant: 'destructive',
-        title: 'Erreur',
-        description: (error instanceof Error ? error.message : '') || "Impossible de désactiver l'agent",
+        title: tAgents('toast.error'),
+        description: (error instanceof Error ? error.message : '') || tAgents('detail.toast.deactivateError'),
       });
     }
   };
@@ -360,12 +370,12 @@ export default function AgentDetailPage() {
   const handleReactivate = async () => {
     try {
       await reactivateMutation.mutateAsync(profileId);
-      toast({ title: 'Agent réactivé', description: 'Le profil agent a été réactivé.' });
+      toast({ title: tAgents('toast.agentReactivated'), description: tAgents('detail.toast.reactivatedDesc') });
     } catch (error: unknown) {
       toast({
         variant: 'destructive',
-        title: 'Erreur',
-        description: (error instanceof Error ? error.message : '') || "Impossible de réactiver l'agent",
+        title: tAgents('toast.error'),
+        description: (error instanceof Error ? error.message : '') || tAgents('detail.toast.reactivateError'),
       });
     }
   };
@@ -450,15 +460,15 @@ export default function AgentDetailPage() {
       if (emailChanged && !emailSentOk) {
         toast({
           variant: 'destructive',
-          title: 'Email modifié — activation non envoyée',
-          description: "L'email a été modifié et le compte désactivé, mais l'email d'activation n'a pas pu être envoyé. Vérifiez la configuration SMTP.",
+          title: tAgents('detail.toast.emailChangedNotSent'),
+          description: tAgents('detail.toast.emailChangedNotSentDesc'),
         });
       } else {
         toast({
-          title: 'Información actualizada',
+          title: tAgents('detail.toast.infoUpdated'),
           description: emailChanged
-            ? 'Email modificado. La cuenta ha sido desactivada y se ha enviado un nuevo enlace de activación.'
-            : 'Los cambios han sido guardados.',
+            ? tAgents('detail.toast.emailChangedDesc')
+            : tAgents('detail.toast.changesSaved'),
         });
       }
       setEditingInfo(false);
@@ -466,8 +476,8 @@ export default function AgentDetailPage() {
       const message = error instanceof Error ? error.message : '';
       toast({
         variant: 'destructive',
-        title: 'Error',
-        description: message || 'No se pudieron guardar los cambios.',
+        title: tAgents('toast.error'),
+        description: message || tAgents('detail.toast.saveError'),
       });
     } finally {
       setSavingInfo(false);
@@ -498,15 +508,15 @@ export default function AgentDetailPage() {
           <Button variant="ghost" size="icon" onClick={() => router.back()}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
-          <h1 className="text-2xl font-bold">Agent non trouvé</h1>
+          <h1 className="text-2xl font-bold">{tAgents('detail.notFound')}</h1>
         </div>
         <Card>
           <CardContent className="pt-6">
             <p className="text-muted-foreground">
-              Le profil agent demandé n&apos;existe pas ou vous n&apos;avez pas les permissions nécessaires.
+              {tAgents('detail.notFoundDesc')}
             </p>
-            <Button className="mt-4" onClick={() => router.push('/dashboard/admin/agents')}>
-              Retour à la liste
+            <Button className="mt-4" onClick={() => router.push(`/${locale}/dashboard/admin/agents`)}>
+              {tAgents('detail.backToList')}
             </Button>
           </CardContent>
         </Card>
@@ -514,7 +524,7 @@ export default function AgentDetailPage() {
     );
   }
 
-  const agentTypeLabel = profile.agent_type === AgentType.MINISTRY_AGENT ? 'Agent Ministère' : 'Agent Entité';
+  const agentTypeLabel = profile.agent_type === AgentType.MINISTRY_AGENT ? tAgents('form.agentMinistry') : tAgents('form.agentEntity');
   const organizationName = profile.ministry_name || profile.entity_name || '-';
 
   return (
@@ -528,16 +538,16 @@ export default function AgentDetailPage() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
               <UserCog className="h-6 w-6" />
-              {profile.user_full_name || 'Agent'}
+              {profile.user_full_name || tAgents('card.agent')}
             </h1>
             <div className="flex items-center gap-2 mt-1">
               <Badge variant={profile.is_active ? 'default' : 'secondary'}>
-                {profile.is_active ? 'Actif' : 'Inactif'}
+                {profile.is_active ? tAgents('status.active') : tAgents('status.inactive')}
               </Badge>
               <Badge variant="outline">{agentTypeLabel}</Badge>
               {profile.is_supervisor && (
                 <Badge variant="outline" className="bg-purple-100 text-purple-800">
-                  Superviseur
+                  {tAgents('status.supervisor')}
                 </Badge>
               )}
             </div>
@@ -552,7 +562,7 @@ export default function AgentDetailPage() {
               size="icon"
               onClick={() => prevAgentId && router.push(`/${locale}/dashboard/admin/agents/${prevAgentId}`)}
               disabled={!prevAgentId || neighborsLoading}
-              title={prevAgentId ? 'Agent précédent' : "Pas d'agent précédent"}
+              title={prevAgentId ? tAgents('detail.prevAgent') : tAgents('detail.noPrevAgent')}
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
@@ -560,7 +570,7 @@ export default function AgentDetailPage() {
               {neighborsLoading ? (
                 <Loader2 className="h-3 w-3 animate-spin inline" />
               ) : neighborsError ? (
-                <span className="text-destructive" title="Échec du chargement">!</span>
+                <span className="text-destructive" title={tAgents('detail.loadFailed')}>!</span>
               ) : neighbors ? (
                 `${neighbors.position}/${neighbors.total}`
               ) : (
@@ -572,7 +582,7 @@ export default function AgentDetailPage() {
               size="icon"
               onClick={() => nextAgentId && router.push(`/${locale}/dashboard/admin/agents/${nextAgentId}`)}
               disabled={!nextAgentId || neighborsLoading}
-              title={nextAgentId ? 'Agent suivant' : "Pas d'agent suivant"}
+              title={nextAgentId ? tAgents('detail.nextAgent') : tAgents('detail.noNextAgent')}
             >
               <ChevronRight className="h-4 w-4" />
             </Button>
@@ -583,25 +593,25 @@ export default function AgentDetailPage() {
               <AlertDialogTrigger asChild>
                 <Button variant="outline" className="text-red-600">
                   <PowerOff className="h-4 w-4 mr-2" />
-                  Désactiver
+                  {tAgents('deactivate')}
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Désactiver l&apos;agent ?</AlertDialogTitle>
+                  <AlertDialogTitle>{tAgents('detail.deactivateTitle')}</AlertDialogTitle>
                   <AlertDialogDescription>
-                    L&apos;agent ne pourra plus traiter de dossiers. Cette action est réversible.
+                    {tAgents('detail.deactivateDesc')}
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <div className="py-4">
                   <Input
-                    placeholder="Raison de la désactivation (optionnel)"
+                    placeholder={tAgents('detail.deactivateReasonPlaceholder')}
                     value={deactivateReason}
                     onChange={(e) => setDeactivateReason(e.target.value)}
                   />
                 </div>
                 <AlertDialogFooter>
-                  <AlertDialogCancel>Annuler</AlertDialogCancel>
+                  <AlertDialogCancel>{tCommon('cancel')}</AlertDialogCancel>
                   <AlertDialogAction
                     onClick={handleDeactivate}
                     className="bg-red-600 hover:bg-red-700"
@@ -609,7 +619,7 @@ export default function AgentDetailPage() {
                     {deactivateMutation.isPending ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
-                      'Désactiver'
+                      tAgents('deactivate')
                     )}
                   </AlertDialogAction>
                 </AlertDialogFooter>
@@ -627,7 +637,7 @@ export default function AgentDetailPage() {
               ) : (
                 <Power className="h-4 w-4 mr-2" />
               )}
-              Réactiver
+              {tAgents('reactivate')}
             </Button>
           )}
         </div>
@@ -639,25 +649,25 @@ export default function AgentDetailPage() {
           /* ---- READ MODE ---- */
           <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
             <span className="text-muted-foreground">
-              Email: <span className="font-medium text-foreground">{profile.user_email}</span>
+              {tAgents('form.email')}: <span className="font-medium text-foreground">{profile.user_email}</span>
             </span>
             <span className="text-muted-foreground">
-              Tél: <span className="font-medium text-foreground">{profile.user_phone || '-'}</span>
+              {tAgents('detail.phoneShort')}: <span className="font-medium text-foreground">{profile.user_phone || '-'}</span>
             </span>
             <span className="text-muted-foreground">
-              Organisation: <span className="font-medium text-foreground">{organizationName}</span>
+              {tAgents('table.organization')}: <span className="font-medium text-foreground">{organizationName}</span>
             </span>
             {profile.agent_type === AgentType.ENTITY_AGENT && (
               <span className="text-muted-foreground">
-                Site: <span className="font-medium text-foreground">
-                  {profile.location_name || 'Todas las ubicaciones'}
+                {tAgents('table.site')}: <span className="font-medium text-foreground">
+                  {profile.location_name || tAgents('form.selectSiteOptional')}
                 </span>
               </span>
             )}
             {isAdmin && (
               <Button variant="outline" size="sm" className="ml-auto h-8 px-3 text-primary border-primary/30 hover:bg-primary/5" onClick={startEditingInfo}>
                 <Pencil className="h-3.5 w-3.5 mr-1.5" />
-                Editar info
+                {tAgents('detail.editInfo')}
               </Button>
             )}
           </div>
@@ -667,18 +677,18 @@ export default function AgentDetailPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {/* Email */}
               <div className="space-y-1">
-                <label className="text-xs font-medium text-muted-foreground">Email</label>
+                <label className="text-xs font-medium text-muted-foreground">{tAgents('form.email')}</label>
                 <Input
                   type="email"
                   value={infoEmail}
                   onChange={(e) => setInfoEmail(e.target.value)}
-                  placeholder="email@ejemplo.com"
+                  placeholder={tAgents('form.emailPlaceholder')}
                   className="h-8 text-sm"
                 />
               </div>
               {/* Teléfono */}
               <div className="space-y-1">
-                <label className="text-xs font-medium text-muted-foreground">Teléfono</label>
+                <label className="text-xs font-medium text-muted-foreground">{tAgents('form.phone')}</label>
                 <Input
                   value={infoPhone}
                   onChange={(e) => setInfoPhone(e.target.value)}
@@ -688,10 +698,10 @@ export default function AgentDetailPage() {
               </div>
               {/* Organisation (Entity) */}
               <div className="space-y-1">
-                <label className="text-xs font-medium text-muted-foreground">Organisation</label>
+                <label className="text-xs font-medium text-muted-foreground">{tAgents('table.organization')}</label>
                 <Select value={infoEntityId} onValueChange={(v) => setInfoEntityId(v)}>
                   <SelectTrigger className="h-8 text-sm">
-                    <SelectValue placeholder="Seleccionar entidad" />
+                    <SelectValue placeholder={tAgents('form.selectEntity')} />
                   </SelectTrigger>
                   <SelectContent>
                     {entities.map((e) => (
@@ -704,17 +714,17 @@ export default function AgentDetailPage() {
               </div>
               {/* Site (Location) */}
               <div className="space-y-1">
-                <label className="text-xs font-medium text-muted-foreground">Site</label>
+                <label className="text-xs font-medium text-muted-foreground">{tAgents('table.site')}</label>
                 <Select
                   value={infoLocationId || 'ALL_SITES'}
                   onValueChange={(v) => setInfoLocationId(v === 'ALL_SITES' ? '' : v)}
                   disabled={!infoEntityId || isLoadingInfoLocations}
                 >
                   <SelectTrigger className="h-8 text-sm">
-                    <SelectValue placeholder={isLoadingInfoLocations ? 'Cargando...' : 'Todas las ubicaciones'} />
+                    <SelectValue placeholder={isLoadingInfoLocations ? tCommon('loading') : tAgents('form.selectSiteOptional')} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="ALL_SITES">Todas las ubicaciones</SelectItem>
+                    <SelectItem value="ALL_SITES">{tAgents('form.selectSiteOptional')}</SelectItem>
                     {infoEntityLocations?.map((loc) => (
                       <SelectItem key={loc.id} value={loc.id}>
                         {loc.location_name} — {loc.city}
@@ -730,7 +740,7 @@ export default function AgentDetailPage() {
               <Alert variant="destructive" className="py-2">
                 <AlertTriangle className="h-4 w-4" />
                 <AlertDescription className="text-xs">
-                  La cuenta será desactivada y se enviará un nuevo enlace de activación al nuevo email.
+                  {tAgents('detail.emailChangeWarning')}
                 </AlertDescription>
               </Alert>
             )}
@@ -738,11 +748,11 @@ export default function AgentDetailPage() {
             {/* Actions */}
             <div className="flex items-center gap-2 justify-end">
               <Button variant="ghost" size="sm" className="h-7" onClick={cancelEditingInfo} disabled={savingInfo}>
-                Cancelar
+                {tCommon('cancel')}
               </Button>
               <Button size="sm" className="h-7" onClick={handleSaveInfo} disabled={savingInfo}>
                 {savingInfo ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : <Save className="h-3.5 w-3.5 mr-1" />}
-                Guardar
+                {tCommon('save')}
               </Button>
             </div>
           </div>
@@ -754,11 +764,11 @@ export default function AgentDetailPage() {
         <TabsList className="grid w-full grid-cols-2">
           <TabsTrigger value="profile" className="flex items-center gap-2">
             <Settings className="h-4 w-4" />
-            Profil
+            {tAgents('detail.tabProfile')}
           </TabsTrigger>
           <TabsTrigger value="activity" className="flex items-center gap-2">
             <Activity className="h-4 w-4" />
-            Activité
+            {tAgents('detail.tabActivity')}
           </TabsTrigger>
         </TabsList>
 
@@ -767,15 +777,15 @@ export default function AgentDetailPage() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
-                <CardTitle>Configuration du profil</CardTitle>
+                <CardTitle>{tAgents('detail.profileConfig')}</CardTitle>
                 <CardDescription>
-                  Type, permissions et paramètres de l&apos;agent
+                  {tAgents('detail.profileConfigDesc')}
                 </CardDescription>
               </div>
               {!isAdmin ? null : !isEditing ? (
-                <Button onClick={() => { setIsEditing(true); if (!editingInfo) startEditingInfo(); }}>Modifier</Button>
+                <Button onClick={() => { setIsEditing(true); if (!editingInfo) startEditingInfo(); }}>{tAgents('modify')}</Button>
               ) : (
-                <Button variant="ghost" onClick={() => setIsEditing(false)}>Annuler</Button>
+                <Button variant="ghost" onClick={() => setIsEditing(false)}>{tCommon('cancel')}</Button>
               )}
             </CardHeader>
             <CardContent>
@@ -786,31 +796,31 @@ export default function AgentDetailPage() {
                   <div className="pb-3 space-y-2">
                     <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
                       <span className="text-muted-foreground">
-                        Type: <span className="font-medium text-foreground">{agentTypeLabel}</span>
+                        {tAgents('table.type')}: <span className="font-medium text-foreground">{agentTypeLabel}</span>
                       </span>
                       <span className="text-muted-foreground">
-                        Superviseur: <span className={`font-medium ${profile.is_supervisor ? 'text-green-600' : 'text-foreground'}`}>
-                          {profile.is_supervisor ? 'Oui' : 'Non'}
+                        {tAgents('status.supervisor')}: <span className={`font-medium ${profile.is_supervisor ? 'text-green-600' : 'text-foreground'}`}>
+                          {profile.is_supervisor ? tCommon('yes') : tCommon('no')}
                         </span>
                       </span>
                     </div>
                     <div className="text-sm">
                       <span className="text-muted-foreground">
-                        {profile.agent_type === AgentType.MINISTRY_AGENT ? 'Ministère' : 'Entité'}:{' '}
+                        {profile.agent_type === AgentType.MINISTRY_AGENT ? tAgents('form.ministry') : tAgents('form.entity')}:{' '}
                       </span>
                       <span className="font-medium text-foreground">{organizationName}</span>
                     </div>
                     {profile.agent_type === AgentType.ENTITY_AGENT && (
                       <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
                         <span className="text-muted-foreground">
-                          Site: <span className="font-medium text-foreground">
+                          {tAgents('table.site')}: <span className="font-medium text-foreground">
                             {profile.location_name
                               ? `${profile.location_name} — ${profile.location_city || ''}`
-                              : 'Todas las ubicaciones'}
+                              : tAgents('form.selectSiteOptional')}
                           </span>
                         </span>
                         <span className="text-muted-foreground">
-                          Créé le: <span className="font-medium text-foreground">
+                          {tAgents('table.createdAt')}: <span className="font-medium text-foreground">
                             {new Date(profile.created_at).toLocaleDateString()}
                           </span>
                         </span>
@@ -818,7 +828,7 @@ export default function AgentDetailPage() {
                     )}
                     {profile.agent_type !== AgentType.ENTITY_AGENT && (
                       <div className="text-sm text-muted-foreground">
-                        Créé le: <span className="font-medium text-foreground">
+                        {tAgents('table.createdAt')}: <span className="font-medium text-foreground">
                           {new Date(profile.created_at).toLocaleDateString()}
                         </span>
                       </div>
@@ -830,22 +840,22 @@ export default function AgentDetailPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       {profile.is_supervisor && (
                         <>
-                          {profile.can_escalate && <Badge variant="outline" className="text-xs">Peut escalader</Badge>}
-                          {profile.can_assign_tasks && <Badge variant="outline" className="text-xs">Peut assigner</Badge>}
-                          {profile.can_reassign && <Badge variant="outline" className="text-xs">Peut réassigner</Badge>}
-                          {profile.is_backup_agent && <Badge variant="outline" className="text-xs">Agent de backup</Badge>}
+                          {profile.can_escalate && <Badge variant="outline" className="text-xs">{tAgents('form.canEscalate')}</Badge>}
+                          {profile.can_assign_tasks && <Badge variant="outline" className="text-xs">{tAgents('review.canAssign')}</Badge>}
+                          {profile.can_reassign && <Badge variant="outline" className="text-xs">{tAgents('form.canReassign')}</Badge>}
+                          {profile.is_backup_agent && <Badge variant="outline" className="text-xs">{tAgents('detail.backupAgent')}</Badge>}
                         </>
                       )}
                       {profile.can_approve_unlimited && (
-                        <Badge variant="outline" className="text-xs bg-green-50 border-green-200">Approbation illimitée</Badge>
+                        <Badge variant="outline" className="text-xs bg-green-50 border-green-200">{tAgents('detail.unlimitedApproval')}</Badge>
                       )}
                       {!profile.can_approve_unlimited && profile.max_approval_amount && (
                         <Badge variant="outline" className="text-xs">
-                          Max: {profile.max_approval_amount.toLocaleString()} XAF
+                          {tAgents('detail.maxAmount', { amount: profile.max_approval_amount.toLocaleString() })}
                         </Badge>
                       )}
                       {!profile.is_supervisor && !profile.can_approve_unlimited && !profile.max_approval_amount && (
-                        <span className="text-xs text-muted-foreground italic">Aucune capacité spéciale</span>
+                        <span className="text-xs text-muted-foreground italic">{tAgents('detail.noSpecialCapabilities')}</span>
                       )}
                     </div>
                   </div>
@@ -854,21 +864,21 @@ export default function AgentDetailPage() {
                   <div className="pt-3">
                     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
                       <span className="text-muted-foreground">
-                        Horaires: <span className="font-medium text-foreground">
+                        {tAgents('review.schedule')}: <span className="font-medium text-foreground">
                           {profile.working_hours_start || '08:00'} - {profile.working_hours_end || '17:00'}
                         </span>
                       </span>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-muted-foreground">Jours:</span>
+                        <span className="text-muted-foreground">{tAgents('detail.days')}:</span>
                         <div className="flex gap-0.5">
                           {[
-                            { value: 1, label: 'L' },
-                            { value: 2, label: 'M' },
-                            { value: 3, label: 'M' },
-                            { value: 4, label: 'J' },
-                            { value: 5, label: 'V' },
-                            { value: 6, label: 'S' },
-                            { value: 0, label: 'D' },
+                            { value: 1, label: tAgents('detail.dayInitials.mon') },
+                            { value: 2, label: tAgents('detail.dayInitials.tue') },
+                            { value: 3, label: tAgents('detail.dayInitials.wed') },
+                            { value: 4, label: tAgents('detail.dayInitials.thu') },
+                            { value: 5, label: tAgents('detail.dayInitials.fri') },
+                            { value: 6, label: tAgents('detail.dayInitials.sat') },
+                            { value: 0, label: tAgents('detail.dayInitials.sun') },
                           ].map((day) => (
                             <Badge
                               key={day.value}
@@ -913,7 +923,7 @@ export default function AgentDetailPage() {
                       <>
                         <Separator />
                         <div>
-                          <h4 className="text-sm font-medium mb-3">Capacités superviseur</h4>
+                          <h4 className="text-sm font-medium mb-3">{tAgents('sections.supervisorCapabilities')}</h4>
                           <AgentCapabilitiesFields form={form} />
                           {/* Backup agent — edit-only field */}
                           <div className="mt-4">
@@ -927,9 +937,9 @@ export default function AgentDetailPage() {
                                     onCheckedChange={field.onChange}
                                   />
                                   <div className="space-y-1 leading-none">
-                                    <label className="text-sm font-medium leading-none">Agent de backup</label>
+                                    <label className="text-sm font-medium leading-none">{tAgents('detail.backupAgent')}</label>
                                     <p className="text-xs text-muted-foreground">
-                                      Reçoit les tâches quand les agents principaux sont indisponibles.
+                                      {tAgents('detail.backupAgentDesc')}
                                     </p>
                                   </div>
                                   <FormMessage />
@@ -946,7 +956,7 @@ export default function AgentDetailPage() {
                       <>
                         <Separator />
                         <div>
-                          <h4 className="text-sm font-medium mb-3">Limites d&apos;approbation</h4>
+                          <h4 className="text-sm font-medium mb-3">{tAgents('sections.approvalLimits')}</h4>
                           <AgentApprovalFields form={form} />
                         </div>
                       </>
@@ -956,17 +966,17 @@ export default function AgentDetailPage() {
 
                     {/* Schedule */}
                     <div>
-                      <h4 className="text-sm font-medium mb-3">Horaires de travail</h4>
+                      <h4 className="text-sm font-medium mb-3">{tAgents('form.workingHours')}</h4>
                       <AgentScheduleFields form={form} />
                     </div>
 
                     <div className="flex justify-end gap-3 pt-4">
                       <Button type="button" variant="outline" onClick={() => setIsEditing(false)}>
-                        Annuler
+                        {tCommon('cancel')}
                       </Button>
                       <Button type="submit" disabled={updateMutation.isPending}>
                         {updateMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Enregistrer
+                        {tCommon('save')}
                       </Button>
                     </div>
                   </form>
@@ -981,18 +991,18 @@ export default function AgentDetailPage() {
               <CardHeader>
                 <CardTitle className="text-orange-800 flex items-center gap-2">
                   <XCircle className="h-5 w-5" />
-                  Profil désactivé
+                  {tAgents('detail.deactivatedTitle')}
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="grid gap-2 md:grid-cols-2 text-sm">
                   <div>
-                    <p className="text-muted-foreground">Désactivé le</p>
+                    <p className="text-muted-foreground">{tAgents('detail.deactivatedAt')}</p>
                     <p className="font-medium">{new Date(profile.deactivated_at).toLocaleString()}</p>
                   </div>
                   {profile.deactivation_reason && (
                     <div>
-                      <p className="text-muted-foreground">Raison</p>
+                      <p className="text-muted-foreground">{tAgents('detail.reason')}</p>
                       <p className="font-medium">{profile.deactivation_reason}</p>
                     </div>
                   )}
