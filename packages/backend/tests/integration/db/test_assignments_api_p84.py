@@ -47,20 +47,20 @@ async def scene(conn):
     return s
 
 
-async def _request(s: Scene, name, entity="TESORO", location=None, status="UNDER_REVIEW"):
+async def _request(s: Scene, name, entity="TESORO", location=None, status="UNDER_REVIEW", workflow=WF):
     rid = uuid4()
     citizen = await s.person(f"cit-{name}", profile=False, role="citizen")
     await s.conn.execute(
         """INSERT INTO service_requests (id, user_id, workflow_code, entity_code, status, payment_status,
                                          entity_location_id)
            VALUES ($1, $2, $3, $4, $5::service_request_status_enum, 'completed', $6)""",
-        rid, UUID(citizen.id), WF, entity, status, location if location else s.tesoro_main,
+        rid, UUID(citizen.id), workflow, entity, status, location if location else s.tesoro_main,
     )
     await s.conn.execute(
         """INSERT INTO agent_work_queue (item_type, item_id, entity_code, declaration_type, priority_score,
                                          sla_deadline, status)
            VALUES ('service_request', $1, $2, $3, 0, NOW() + INTERVAL '2 days', 'pending')""",
-        rid, entity, WF,
+        rid, entity, workflow,
     )
     s.requests[name] = rid
     return rid
@@ -401,3 +401,18 @@ async def test_eligible_agents_follow_the_supervision_scope_and_open_status(scen
     with pytest.raises(HTTPException) as exc:
         await _eligible(scene, "sup_tesoro", aid)
     assert exc.value.status_code == 409
+
+
+async def test_eligible_agents_never_leave_the_supervisors_entities(scene):
+    """An agent of another entity may be competent through the workflow (here
+    AYUNTAMIENTO is given the request's workflow, rolled back with the test):
+    the admin is offered them, a TESORO supervisor is not (they could not
+    assign them either)."""
+    await scene.conn.execute(
+        """UPDATE entities SET workflow_codes = COALESCE(workflow_codes, '[]'::jsonb) || to_jsonb($1::text)
+           WHERE code = 'AYUNTAMIENTO'""", WF)
+    await scene.person("agent_ayunt_nosite", entity="AYUNTAMIENTO")
+    aid = await _assigned(scene, "bp", "agent_tesoro")
+    outsider = scene.profiles["agent_ayunt_nosite"]
+    assert outsider in await _eligible(scene, "admin", aid)
+    assert outsider not in await _eligible(scene, "sup_tesoro", aid)
