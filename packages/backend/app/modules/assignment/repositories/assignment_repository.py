@@ -9,17 +9,12 @@ Based on DATABASE_SCHEMA_REFERENCE.md (2026-01-18):
 
 from typing import Optional, List
 from uuid import UUID
-from datetime import datetime
 from loguru import logger
 
 from app.modules.assignment.models.assignment_history import (
     Assignment,
     AssignmentCreate,
-    AssignmentUpdate,
     AssignmentStatus,
-    AssignmentMethod,
-    ReassignmentCreate,
-    ReassignmentReason,
 )
 
 # Shared column lists to keep all methods consistent
@@ -114,97 +109,30 @@ class AssignmentRepository:
         row = await db.fetchrow(query, assignment_id)
         return Assignment(**dict(row)) if row else None
 
-    async def update(
+    async def update_open(
         self,
         db,
         assignment_id: UUID,
-        data: AssignmentUpdate
+        *,
+        priority_level: Optional[int] = None,
+        notes: Optional[str] = None,
+        extend_days: Optional[int] = None,
     ) -> Optional[Assignment]:
-        """Update assignment"""
-        updates = []
-        values = []
-        param_count = 1
-
-        if data.status:
-            updates.append(f"status = ${param_count}")
-            values.append(data.status.value)
-            param_count += 1
-
-            # Auto-update timestamps based on status
-            if data.status == AssignmentStatus.IN_PROGRESS:
-                updates.append("started_at = COALESCE(started_at, NOW())")
-            elif data.status == AssignmentStatus.COMPLETED:
-                updates.append("completed_at = NOW()")
-                updates.append("""
-                    processing_duration_hours = EXTRACT(EPOCH FROM (NOW() - COALESCE(started_at, assigned_at))) / 3600
-                """)
-
-        if data.priority_level is not None:
-            updates.append(f"priority_level = ${param_count}")
-            values.append(data.priority_level)
-            param_count += 1
-
-        if data.notes is not None:
-            updates.append(f"notes = ${param_count}")
-            values.append(data.notes)
-            param_count += 1
-
-        if data.validation_status is not None:
-            updates.append(f"validation_status = ${param_count}")
-            values.append(data.validation_status)
-            param_count += 1
-
-        if data.quality_score is not None:
-            updates.append(f"quality_score = ${param_count}")
-            values.append(data.quality_score)
-            param_count += 1
-
-        if not updates:
-            return await self.get_by_id(db, assignment_id)
-
-        updates.append("updated_at = NOW()")
-        values.append(assignment_id)
-
-        query = f"""
-            UPDATE assignments
-            SET {', '.join(updates)}
-            WHERE id = ${param_count}
-            {_RETURNING_COLS}
-        """
-        row = await db.fetchrow(query, *values)
-        return Assignment(**dict(row)) if row else None
-
-    async def reassign(
-        self,
-        db,
-        data: ReassignmentCreate,
-        reassigned_by_profile_id: UUID
-    ) -> Optional[Assignment]:
-        """Reassign to another agent
-
-        Args:
-            db: Database connection
-            data: ReassignmentCreate with assignment_id, new_agent_profile_id, reason
-            reassigned_by_profile_id: UUID of supervisor's agent_profile who is doing the reassignment
-        """
-        query = f"""
-            UPDATE assignments
-            SET reassigned_to_profile_id = $1,
-                reassignment_reason = $2,
-                reassignment_notes = $3,
-                reassigned_at = NOW(),
-                status = $4,
-                updated_at = NOW()
-            WHERE id = $5
-            {_RETURNING_COLS}
-        """
+        """Change the metadata of an OPEN assignment (None when it is closed or
+        unknown). The deadline moves from the current one, or from now when
+        the assignment had none."""
         row = await db.fetchrow(
-            query,
-            data.new_agent_profile_id,
-            data.reason.value,
-            data.notes,
-            AssignmentStatus.REASSIGNED.value,
-            data.assignment_id
+            f"""
+            UPDATE assignments
+            SET priority_level = COALESCE($2, priority_level),
+                notes = COALESCE($3, notes),
+                deadline = CASE WHEN $4::int IS NULL THEN deadline
+                                ELSE COALESCE(deadline, NOW()) + make_interval(days => $4::int) END,
+                updated_at = NOW()
+            WHERE id = $1 AND status IN ('assigned', 'in_progress', 'pending_review')
+            {_RETURNING_COLS}
+            """,
+            assignment_id, priority_level, notes, extend_days,
         )
         return Assignment(**dict(row)) if row else None
 
@@ -213,103 +141,49 @@ class AssignmentRepository:
         db,
         agent_profile_id: Optional[UUID] = None,
         status: Optional[str] = None,
+        item_id: Optional[UUID] = None,
         item_type: Optional[str] = None,
         limit: int = 50,
         offset: int = 0,
-        entity_id: Optional[UUID] = None,
+        entity_ids: Optional[List[UUID]] = None,
+        location_id: Optional[str] = None,
     ) -> List[Assignment]:
-        """List assignments with optional filters
+        """List assignments, newest first.
 
-        Args:
-            db: Database connection
-            agent_profile_id: Filter by agent_profile.id
-            status: Filter by assignment status
-            item_type: Filter by item type (declaration type or workflow code)
-            limit: Max results
-            offset: Pagination offset
-            entity_id: Filter by agent's entity_id (supervisor scoping)
+        entity_ids / location_id: the supervision scope of the caller (agents
+        of those entities, and of that site); entity_ids None = no entity
+        filter (admin, or an agent listing their own assignments).
         """
         conditions = []
-        values = []
-        param_count = 1
+        values: list = []
+
+        def add(sql: str, value) -> None:
+            values.append(value)
+            conditions.append(sql.format(n=len(values)))
 
         if agent_profile_id:
-            conditions.append(f"a.agent_profile_id = ${param_count}")
-            values.append(agent_profile_id)
-            param_count += 1
-
+            add("a.agent_profile_id = ${n}", agent_profile_id)
         if status:
-            conditions.append(f"a.status = ${param_count}")
-            values.append(status)
-            param_count += 1
-
+            add("a.status = ${n}::assignment_status_enum", status)
+        if item_id:
+            add("a.item_id = ${n}", item_id)
         if item_type:
-            conditions.append(f"a.item_type = ${param_count}")
-            values.append(item_type)
-            param_count += 1
-
-        if entity_id:
-            conditions.append(f"ap_agent.entity_id = ${param_count}")
-            values.append(entity_id)
-            param_count += 1
+            add("a.item_type = ${n}", item_type)
+        if entity_ids is not None:
+            add("ap_agent.entity_id = ANY(${n}::uuid[])", entity_ids)
+        if location_id:
+            add("ap_agent.entity_location_id = ${n}::uuid", location_id)
 
         where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-
-        values.extend([limit, offset])
         query = f"""
             SELECT {_ASSIGNMENT_COLS},
                    {_NAME_COLS}
             {_ASSIGNMENT_JOINS}
             {where_clause}
             ORDER BY a.assigned_at DESC
-            LIMIT ${param_count} OFFSET ${param_count + 1}
+            LIMIT ${len(values) + 1} OFFSET ${len(values) + 2}
         """
-        rows = await db.fetch(query, *values)
-        return [Assignment(**dict(row)) for row in rows]
-
-    async def get_active_assignments(
-        self,
-        db,
-        agent_profile_id: Optional[UUID] = None
-    ) -> List[Assignment]:
-        """Get active (non-completed) assignments
-
-        Args:
-            db: Database connection
-            agent_profile_id: Filter by agent_profile.id (optional)
-        """
-        conditions = ["a.status NOT IN ('completed', 'cancelled', 'rejected')"]
-        values = []
-        param_count = 1
-
-        if agent_profile_id:
-            conditions.append(f"a.agent_profile_id = ${param_count}")
-            values.append(agent_profile_id)
-            param_count += 1
-
-        where_clause = f"WHERE {' AND '.join(conditions)}"
-
-        query = f"""
-            SELECT {_ASSIGNMENT_COLS},
-                   {_NAME_COLS}
-            {_ASSIGNMENT_JOINS}
-            {where_clause}
-            ORDER BY a.priority_level DESC, a.assigned_at ASC
-        """
-        rows = await db.fetch(query, *values)
-        return [Assignment(**dict(row)) for row in rows]
-
-    async def get_overdue_assignments(self, db) -> List[Assignment]:
-        """Get assignments past their deadline"""
-        query = f"""
-            SELECT {_ASSIGNMENT_COLS},
-                   {_NAME_COLS}
-            {_ASSIGNMENT_JOINS}
-            WHERE a.deadline < NOW()
-            AND a.status NOT IN ('completed', 'cancelled', 'rejected')
-            ORDER BY a.deadline ASC
-        """
-        rows = await db.fetch(query)
+        rows = await db.fetch(query, *values, limit, offset)
         return [Assignment(**dict(row)) for row in rows]
 
     async def get_agent_stats(

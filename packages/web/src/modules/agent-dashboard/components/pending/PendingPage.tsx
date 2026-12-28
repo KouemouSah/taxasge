@@ -234,18 +234,6 @@ export function PendingPage({ entityCode, action = 'pending' }: PendingPageProps
     }
   }, [selectedId, afterAction]);
 
-  // Handle resolve escalation (de-escalate)
-  const handleResolveEscalation = useCallback(async () => {
-    if (!selectedId || actionInFlightRef.current) return;
-    actionInFlightRef.current = true;
-    try {
-      await agentRequestsApi.resolveEscalation(selectedId);
-      afterAction();
-    } finally {
-      actionInFlightRef.current = false;
-    }
-  }, [selectedId, afterAction]);
-
   // Handle appointment created - refresh preview
   const handleAppointmentCreated = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['request-preview'] });
@@ -518,7 +506,6 @@ export function PendingPage({ entityCode, action = 'pending' }: PendingPageProps
               onReject={handleReject}
               onRequestDocuments={handleRequestDocuments}
               onEscalate={handleEscalate}
-              onResolveEscalation={action === 'escalations' ? handleResolveEscalation : undefined}
               onNavigate={handleNavigate}
               canNavigatePrev={selectedIndex > 0}
               canNavigateNext={selectedIndex < requests.length - 1}

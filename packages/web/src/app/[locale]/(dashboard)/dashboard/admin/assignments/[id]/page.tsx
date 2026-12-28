@@ -9,7 +9,13 @@
  * Redesigned: no scrolling on 1080p, actions in header,
  * agent names from JOINs, conditional Performance section.
  * All labels from i18n (no hardcoded language strings).
+ *
+ * Supervisor actions on an OPEN assignment only: reassign, edit, cancel
+ * (confirmed; the service request goes back to automatic dispatch).
+ * Starting and completing belong to the assigned agent's workflow screens.
  */
+
+import { useState } from 'react'
 
 import { useParams, useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
@@ -22,6 +28,16 @@ import {
 } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import {
   Loader2,
   AlertCircle,
@@ -45,11 +61,11 @@ import { toast } from 'sonner'
 import {
   useAssignment,
   useAssignments,
-  useStartAssignment,
-  useCompleteAssignment,
   useCancelAssignment,
+  isOpenAssignment,
 } from '@/modules/assignments-admin'
 import type { AssignmentStatus, PriorityLevel } from '@/modules/assignments-admin'
+import { getApiErrorMessage } from '@/core/api/errors'
 
 // Status configuration — labels are i18n keys, used as fallback only
 const statusConfig: Record<AssignmentStatus, { color: string; icon: typeof Clock }> = {
@@ -103,52 +119,28 @@ export default function AssignmentDetailPage() {
   // Fetch assignments for navigation
   const { data: allAssignments = [] } = useAssignments({ limit: 100 })
 
-  // Mutations
-  const startMutation = useStartAssignment()
-  const completeMutation = useCompleteAssignment()
   const cancelMutation = useCancelAssignment()
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
 
   // Find current index and prev/next
   const currentIndex = allAssignments.findIndex((a) => a.id === assignmentId)
   const prevAssignment = currentIndex > 0 ? allAssignments[currentIndex - 1] : null
   const nextAssignment = currentIndex < allAssignments.length - 1 ? allAssignments[currentIndex + 1] : null
 
-  // Handlers
-  const handleStart = async () => {
-    try {
-      await startMutation.mutateAsync({ id: assignmentId })
-      toast.success(t('startSuccess'))
-      refetch()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Error')
-    }
-  }
-
-  const handleComplete = async () => {
-    try {
-      await completeMutation.mutateAsync({
-        id: assignmentId,
-        data: { validation_status: 'approved' },
-      })
-      toast.success(t('completedSuccess'))
-      refetch()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Error')
-    }
-  }
-
+  // Cancel (confirmed): the service request goes back to automatic dispatch
   const handleCancel = async () => {
+    setCancelDialogOpen(false)
     try {
       await cancelMutation.mutateAsync(assignmentId)
       toast.success(t('cancelSuccess'))
       refetch()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Error')
+      toast.error(getApiErrorMessage(err, t('actionFailed')))
     }
   }
 
   // Format date helper — short format for compact layout
-  const fmtDate = (dateString?: string) => {
+  const fmtDate = (dateString?: string | null) => {
     if (!dateString) return null
     try {
       return format(new Date(dateString), 'dd/MM/yyyy HH:mm', { locale: dateLocale })
@@ -157,7 +149,7 @@ export default function AssignmentDetailPage() {
     }
   }
 
-  const fmtRelative = (dateString?: string) => {
+  const fmtRelative = (dateString?: string | null) => {
     if (!dateString) return null
     try {
       return formatDistanceToNow(new Date(dateString), { addSuffix: true, locale: dateLocale })
@@ -191,7 +183,7 @@ export default function AssignmentDetailPage() {
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 text-destructive">
               <AlertCircle className="h-5 w-5" />
-              <span>{error instanceof Error ? error.message : t('notFound')}</span>
+              <span>{error ? getApiErrorMessage(error, t('notFound')) : t('notFound')}</span>
             </div>
             <Button variant="outline" className="mt-4" onClick={() => router.back()}>
               {tCommon('back')}
@@ -206,11 +198,8 @@ export default function AssignmentDetailPage() {
   const StatusIcon = statusInfo.icon
   const priorityKey = getPriorityKey(assignment.priority_level)
 
-  const canStart = assignment.status === 'assigned'
-  const canComplete = assignment.status === 'in_progress'
-  const canReassign = !['completed', 'cancelled', 'rejected'].includes(assignment.status)
-  const canCancel = !['completed', 'cancelled', 'rejected'].includes(assignment.status)
-  const canEdit = !['completed', 'cancelled', 'rejected'].includes(assignment.status)
+  // The backend only reassigns, cancels and edits open assignments
+  const isOpen = isOpenAssignment(assignment.status)
 
   // Show Performance card only when there's meaningful data (not just a rule UUID)
   const hasPerformance =
@@ -245,20 +234,8 @@ export default function AssignmentDetailPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Quick Actions */}
-          {canStart && (
-            <Button size="sm" onClick={handleStart} disabled={startMutation.isPending}>
-              {startMutation.isPending ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Play className="mr-1 h-3 w-3" />}
-              {t('start')}
-            </Button>
-          )}
-          {canComplete && (
-            <Button size="sm" onClick={handleComplete} disabled={completeMutation.isPending} className="bg-green-600 hover:bg-green-700">
-              {completeMutation.isPending ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <CheckCircle2 className="mr-1 h-3 w-3" />}
-              {t('complete')}
-            </Button>
-          )}
-          {canReassign && (
+          {/* Quick Actions (open assignments only) */}
+          {isOpen && (
             <Link href={`/${locale}/dashboard/admin/assignments/${assignmentId}/reassign`}>
               <Button size="sm" variant="outline">
                 <ArrowRightLeft className="mr-1 h-3 w-3" />
@@ -266,7 +243,7 @@ export default function AssignmentDetailPage() {
               </Button>
             </Link>
           )}
-          {canEdit && (
+          {isOpen && (
             <Link href={`/${locale}/dashboard/admin/assignments/${assignmentId}/edit`}>
               <Button size="sm" variant="outline">
                 <Pencil className="mr-1 h-3 w-3" />
@@ -274,8 +251,8 @@ export default function AssignmentDetailPage() {
               </Button>
             </Link>
           )}
-          {canCancel && (
-            <Button size="sm" onClick={handleCancel} disabled={cancelMutation.isPending} variant="destructive">
+          {isOpen && (
+            <Button size="sm" onClick={() => setCancelDialogOpen(true)} disabled={cancelMutation.isPending} variant="destructive">
               {cancelMutation.isPending ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <XCircle className="mr-1 h-3 w-3" />}
               {t('cancel')}
             </Button>
@@ -318,12 +295,12 @@ export default function AssignmentDetailPage() {
             </div>
             <InfoRow label={tCommon('type')}>
               <Badge variant="outline" className="text-xs">
-                {t(`itemType.${assignment.item_type}`) || assignment.item_type}
+                {t(`itemTypes.${assignment.item_type}`)}
               </Badge>
             </InfoRow>
             <InfoRow label={tCommon('id')} mono>{assignment.item_id}</InfoRow>
             <InfoRow label={t('assignmentMethod')}>
-              {t(assignment.assignment_method)}
+              {t(`methods.${assignment.assignment_method}`)}
             </InfoRow>
             <InfoRow label={t('priority')}>
               {t(`priorities.${priorityKey}`)} ({assignment.priority_level})
@@ -348,7 +325,7 @@ export default function AssignmentDetailPage() {
               {assignment.agent_name || assignment.agent_profile_id}
             </InfoRow>
             {assignment.agent_name && (
-              <InfoRow label="Profile ID" mono>{assignment.agent_profile_id}</InfoRow>
+              <InfoRow label={t('profileId')} mono>{assignment.agent_profile_id}</InfoRow>
             )}
             <InfoRow label={t('assignedBy')}>
               {assignment.assigned_by_name || (assignment.assigned_by_profile_id || null)}
@@ -362,7 +339,7 @@ export default function AssignmentDetailPage() {
                 {assignment.reassignment_reason && (
                   <InfoRow label={t('reason')}>
                     <Badge variant="outline" className="text-xs">
-                      {t(`reasons.${assignment.reassignment_reason}`) || assignment.reassignment_reason}
+                      {t(`reasons.${assignment.reassignment_reason}`)}
                     </Badge>
                   </InfoRow>
                 )}
@@ -440,7 +417,7 @@ export default function AssignmentDetailPage() {
               {assignment.quality_score != null && (
                 <div>
                   <span className="text-xs text-muted-foreground">{t('qualityScore')}</span>
-                  <p className="text-lg font-semibold">{assignment.quality_score}/100</p>
+                  <p className="text-lg font-semibold">{assignment.quality_score}/10</p>
                 </div>
               )}
               {assignment.auto_assignment_score != null && (
@@ -469,6 +446,25 @@ export default function AssignmentDetailPage() {
           </CardContent>
         </Card>
       )}
+
+      {/* Cancel confirmation: the request returns to automatic dispatch */}
+      <AlertDialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('bulkCancelTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('bulkCancelDescription', { count: 1 })}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{tCommon('cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleCancel}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {t('confirmBulkCancel')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

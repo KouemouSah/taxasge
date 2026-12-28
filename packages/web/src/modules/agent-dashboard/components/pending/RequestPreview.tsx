@@ -91,7 +91,6 @@ interface RequestPreviewProps {
   onReject: (reason: string) => Promise<void>;
   onRequestDocuments: (requestedDocuments: string[], comments: string) => Promise<void>;
   onEscalate?: (reason: string, priorityBoost: number) => Promise<void>;
-  onResolveEscalation?: () => Promise<void>;
   onNavigate: (direction: 'prev' | 'next') => void;
   canNavigatePrev: boolean;
   canNavigateNext: boolean;
@@ -120,7 +119,6 @@ export function RequestPreview({
   onReject,
   onRequestDocuments,
   onEscalate,
-  onResolveEscalation,
   onNavigate,
   canNavigatePrev,
   canNavigateNext,
@@ -156,7 +154,6 @@ export function RequestPreview({
   const [isRejecting, setIsRejecting] = useState(false);
   const [isRequestingDocs, setIsRequestingDocs] = useState(false);
   const [isEscalating, setIsEscalating] = useState(false);
-  const [isResolving, setIsResolving] = useState(false);
   const [internalShowRejectDialog, setInternalShowRejectDialog] = useState(false);
   const [internalShowRequestDocsDialog, setInternalShowRequestDocsDialog] = useState(false);
   const [showEscalateDialog, setShowEscalateDialog] = useState(false);
@@ -352,32 +349,6 @@ export function RequestPreview({
                 </p>
               )}
             </div>
-            {onResolveEscalation && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="border-orange-300 text-orange-700 hover:bg-orange-100 flex-shrink-0"
-                onClick={async () => {
-                  setIsResolving(true);
-                  try {
-                    await onResolveEscalation();
-                    toast.success(t('escalationBanner.resolved'));
-                  } catch {
-                    toast.error(t('escalationBanner.resolveError'));
-                  } finally {
-                    setIsResolving(false);
-                  }
-                }}
-                disabled={isResolving}
-              >
-                {isResolving ? (
-                  <Loader2 className="h-3 w-3 animate-spin mr-1" />
-                ) : (
-                  <Check className="h-3 w-3 mr-1" />
-                )}
-                {t('escalationBanner.resolve')}
-              </Button>
-            )}
           </div>
         </div>
       )}

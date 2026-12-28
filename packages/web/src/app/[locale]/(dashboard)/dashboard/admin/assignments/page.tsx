@@ -13,11 +13,14 @@
  * - AssignmentStatus: assigned, in_progress, pending_review, completed, reassigned, cancelled, rejected
  *
  * FEATURES:
- * - Multi-select with checkbox column
- * - Bulk actions (reassign, cancel)
+ * - Multi-select with checkbox column (open assignments only)
+ * - Cancel (single or bulk, confirmed): the service request goes back to
+ *   automatic dispatch
  * - Navigation to view/edit/reassign pages
- * - Status and priority filters
- * - Responsive table
+ * - Status and priority filters, server pages of ASSIGNMENTS_MAX_LIMIT rows
+ *
+ * Starting and completing an assignment belong to the assigned agent's own
+ * workflow screens, not to this page.
  */
 
 import { useState, useMemo } from 'react'
@@ -81,16 +84,20 @@ import {
   Edit3,
   Trash2,
   Users,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatDistanceToNow, type Locale } from 'date-fns'
 import { es, fr, enUS } from 'date-fns/locale'
 import {
   useAssignments,
-  useStartAssignment,
   useCancelAssignment,
+  isOpenAssignment,
+  ASSIGNMENTS_MAX_LIMIT,
 } from '@/modules/assignments-admin'
 import type { AssignmentStatus, PriorityLevel } from '@/modules/assignments-admin'
+import { getApiErrorMessage } from '@/core/api/errors'
 import { SortableHeader } from '@/components/ui/sortable-header'
 import { useSortState } from '@/hooks/use-sort-state'
 
@@ -122,13 +129,6 @@ function getPriorityConfig(level: PriorityLevel): { color: string; label: string
   return { color: 'bg-red-100 text-red-600', label: 'Urgent' }
 }
 
-/**
- * Check if an assignment can be modified (not in terminal state)
- */
-function canModifyAssignment(status: AssignmentStatus): boolean {
-  return !['completed', 'cancelled', 'rejected'].includes(status)
-}
-
 export default function AssignmentsPage() {
   const t = useTranslations('admin.assignments')
   const tCommon = useTranslations('common')
@@ -141,22 +141,22 @@ export default function AssignmentsPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [priorityFilter, setPriorityFilter] = useState<string>('all')
+  const [page, setPage] = useState(0)
 
   // Selection state
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
-  // Bulk action confirmation
-  const [bulkCancelDialogOpen, setBulkCancelDialogOpen] = useState(false)
+  // Assignments waiting for the cancel confirmation (one row or the selection)
+  const [cancelIds, setCancelIds] = useState<string[] | null>(null)
 
-  // Queries - load all assignments without limit
+  // One server page (the backend caps `limit` at ASSIGNMENTS_MAX_LIMIT)
   const { data: assignments = [], isLoading, error, refetch } = useAssignments({
     status: statusFilter === 'all' ? undefined : (statusFilter as AssignmentStatus),
-    limit: 500,  // Load all data - user requirement
-    offset: 0,
+    limit: ASSIGNMENTS_MAX_LIMIT,
+    offset: page * ASSIGNMENTS_MAX_LIMIT,
   })
+  const hasNextPage = assignments.length === ASSIGNMENTS_MAX_LIMIT
 
-  // Mutations
-  const startMutation = useStartAssignment()
   const cancelMutation = useCancelAssignment()
 
   // Filter assignments
@@ -188,7 +188,7 @@ export default function AssignmentsPage() {
 
   // Selectable assignments (only those that can be modified)
   const selectableAssignments = useMemo(() => {
-    return filteredAssignments.filter((a) => canModifyAssignment(a.status))
+    return filteredAssignments.filter((a) => isOpenAssignment(a.status))
   }, [filteredAssignments])
 
   // Stats
@@ -222,30 +222,34 @@ export default function AssignmentsPage() {
     setSelectedIds(new Set())
   }
 
-  // Action handlers
-  const handleStartAssignment = async (id: string) => {
-    try {
-      await startMutation.mutateAsync({ id })
-      toast.success(t('startSuccess') || 'Assignment started')
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to start assignment')
-    }
+  const changeStatusFilter = (value: string) => {
+    setStatusFilter(value)
+    setPage(0)
+    clearSelection()
   }
 
-  const handleCancelAssignment = async (id: string) => {
-    try {
-      await cancelMutation.mutateAsync(id)
-      toast.success(t('cancelSuccess') || 'Assignment cancelled')
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to cancel assignment')
-    }
+  const changePage = (next: number) => {
+    setPage(next)
+    clearSelection()
   }
 
-  const handleBulkCancel = async () => {
-    const ids = Array.from(selectedIds)
+  // Cancel the confirmed assignments: each service request goes back to dispatch
+  const handleConfirmCancel = async () => {
+    const ids = cancelIds ?? []
+    setCancelIds(null)
+    if (ids.length === 1) {
+      try {
+        await cancelMutation.mutateAsync(ids[0])
+        toast.success(t('cancelSuccess'))
+      } catch (err) {
+        toast.error(getApiErrorMessage(err, t('actionFailed')))
+      }
+      clearSelection()
+      return
+    }
+
     let successCount = 0
     let failCount = 0
-
     for (const id of ids) {
       try {
         await cancelMutation.mutateAsync(id)
@@ -254,16 +258,13 @@ export default function AssignmentsPage() {
         failCount++
       }
     }
-
     if (successCount > 0) {
-      toast.success(`${successCount} assignment(s) cancelled`)
+      toast.success(t('bulkCancelSuccess', { count: successCount }))
     }
     if (failCount > 0) {
-      toast.error(`${failCount} assignment(s) failed to cancel`)
+      toast.error(t('bulkCancelFailed', { count: failCount }))
     }
-
     clearSelection()
-    setBulkCancelDialogOpen(false)
   }
 
   // Format date helper
@@ -297,7 +298,7 @@ export default function AssignmentsPage() {
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 text-destructive">
               <AlertCircle className="h-5 w-5" />
-              <span>{error instanceof Error ? error.message : 'Error loading assignments'}</span>
+              <span>{getApiErrorMessage(error, t('errorLoading'))}</span>
             </div>
             <Button variant="outline" className="mt-4" onClick={() => refetch()}>
               {tCommon('retry') || 'Retry'}
@@ -408,7 +409,7 @@ export default function AssignmentsPage() {
                 className="pl-9"
               />
             </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Select value={statusFilter} onValueChange={changeStatusFilter}>
               <SelectTrigger className="w-[180px]">
                 <SelectValue placeholder="Filter by status" />
               </SelectTrigger>
@@ -453,7 +454,7 @@ export default function AssignmentsPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setBulkCancelDialogOpen(true)}
+                  onClick={() => setCancelIds(Array.from(selectedIds))}
                   disabled={cancelMutation.isPending}
                 >
                   <Trash2 className="mr-2 h-4 w-4" />
@@ -501,7 +502,7 @@ export default function AssignmentsPage() {
                     const statusInfo = statusConfig[assignment.status] || statusConfig.assigned
                     const priorityInfo = getPriorityConfig(assignment.priority_level)
                     const StatusIcon = statusInfo.icon
-                    const isSelectable = canModifyAssignment(assignment.status)
+                    const isSelectable = isOpenAssignment(assignment.status)
                     const isSelected = selectedIds.has(assignment.id)
 
                     return (
@@ -594,17 +595,6 @@ export default function AssignmentsPage() {
 
                               <DropdownMenuSeparator />
 
-                              {/* Start - only for assigned status */}
-                              {assignment.status === 'assigned' && (
-                                <DropdownMenuItem
-                                  onClick={() => handleStartAssignment(assignment.id)}
-                                  disabled={startMutation.isPending}
-                                >
-                                  <Play className="mr-2 h-4 w-4" />
-                                  {t('start') || 'Start'}
-                                </DropdownMenuItem>
-                              )}
-
                               {/* Reassign - link to dedicated page */}
                               {isSelectable && (
                                 <DropdownMenuItem asChild>
@@ -615,10 +605,10 @@ export default function AssignmentsPage() {
                                 </DropdownMenuItem>
                               )}
 
-                              {/* Cancel */}
+                              {/* Cancel: back to automatic dispatch (confirmed) */}
                               {isSelectable && (
                                 <DropdownMenuItem
-                                  onClick={() => handleCancelAssignment(assignment.id)}
+                                  onClick={() => setCancelIds([assignment.id])}
                                   disabled={cancelMutation.isPending}
                                   className="text-destructive"
                                 >
@@ -637,28 +627,53 @@ export default function AssignmentsPage() {
             </Table>
           </div>
 
-          {/* Results count */}
-          <div className="text-sm text-muted-foreground mt-4">
-            {t('showingResults', { count: filteredAssignments.length, total: assignments.length }) ||
-              `Showing ${filteredAssignments.length} of ${assignments.length} assignments`}
+          {/* Results count + server pages */}
+          <div className="flex items-center justify-between mt-4">
+            <div className="text-sm text-muted-foreground">
+              {t('showingResults', { count: filteredAssignments.length, total: assignments.length })}
+            </div>
+            {(page > 0 || hasNextPage) && (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8"
+                  disabled={page === 0}
+                  onClick={() => changePage(page - 1)}
+                  aria-label={t('previousPage')}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <span className="text-xs text-muted-foreground">{t('pageNumber', { page: page + 1 })}</span>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8"
+                  disabled={!hasNextPage}
+                  onClick={() => changePage(page + 1)}
+                  aria-label={t('nextPage')}
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
 
-      {/* Bulk Cancel Confirmation Dialog */}
-      <AlertDialog open={bulkCancelDialogOpen} onOpenChange={setBulkCancelDialogOpen}>
+      {/* Cancel Confirmation Dialog (one row or the selection) */}
+      <AlertDialog open={cancelIds !== null} onOpenChange={(open) => !open && setCancelIds(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t('bulkCancelTitle') || 'Cancel Assignments'}</AlertDialogTitle>
+            <AlertDialogTitle>{t('bulkCancelTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('bulkCancelDescription', { count: selectedIds.size }) ||
-                `Are you sure you want to cancel ${selectedIds.size} assignment(s)? This action cannot be undone.`}
+              {t('bulkCancelDescription', { count: cancelIds?.length ?? 0 })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{tCommon('cancel') || 'Cancel'}</AlertDialogCancel>
+            <AlertDialogCancel>{tCommon('cancel')}</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleBulkCancel}
+              onClick={handleConfirmCancel}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {cancelMutation.isPending ? (
@@ -666,7 +681,7 @@ export default function AssignmentsPage() {
               ) : (
                 <Trash2 className="mr-2 h-4 w-4" />
               )}
-              {t('confirmBulkCancel') || 'Cancel Assignments'}
+              {t('confirmBulkCancel')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -11,16 +11,14 @@ import hashlib
 from dataclasses import dataclass
 from typing import List, Literal, Optional, Dict, Any
 from uuid import UUID
-from datetime import datetime, timedelta
+from datetime import datetime
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, Query
 from pydantic import BaseModel, Field
 
 from app.modules.auth.middleware.auth_middleware import get_current_user
 from app.modules.users.models.user import UserResponse
 from app.modules.assignment.models.assignment_history import (
-    Assignment,
     AgentAssignmentStats,
-    AssignmentStatus
 )
 from app.modules.assignment.models.assignment_rule import (
     AssignmentRule,
@@ -29,20 +27,16 @@ from app.modules.assignment.models.assignment_rule import (
     RuleStatus
 )
 from app.modules.assignment.models.agent_workload import (
-    AgentWorkload,
     WorkloadBalanceReport,
     AgentCapacityForecast
 )
 from app.modules.assignment.repositories.assignment_repository import (
-    AssignmentRepository,
     get_assignment_repository
 )
 from app.modules.assignment.repositories.workload_repository import (
-    WorkloadRepository,
     get_workload_repository
 )
 from app.modules.assignment.repositories.rules_repository import (
-    RulesRepository,
     get_rules_repository
 )
 from app.core.agent_scope import NO_SITE, AgentScope, resolve_agent_scope, resolve_agent_scope_by_user_id
@@ -343,12 +337,19 @@ async def target_handles_request(db, target: "transitions.AgentRef", request_id)
     )
     if not row:
         return False
+    return await agent_handles(db, row, row["agent_location_id"], target.user_id)
+
+
+async def agent_handles(db, request_row, agent_location_id, agent_user_id) -> bool:
+    """The competence rule of ``target_handles_request`` for a request row
+    already read (entity_code, workflow_code, entity_location_id): shared with
+    the list of eligible agents so the list never offers a refused target."""
     # an agent bound to another site cannot take the file of this site
-    if (row["entity_location_id"] is not None and row["agent_location_id"] is not None
-            and row["agent_location_id"] != row["entity_location_id"]):
+    if (request_row["entity_location_id"] is not None and agent_location_id is not None
+            and agent_location_id != request_row["entity_location_id"]):
         return False
-    target_scope = await resolve_agent_scope_by_user_id(db, target.user_id)
-    return target_scope.allows_request(row["entity_code"], row["workflow_code"])
+    target_scope = await resolve_agent_scope_by_user_id(db, agent_user_id)
+    return target_scope.allows_request(request_row["entity_code"], request_row["workflow_code"])
 
 
 async def require_target_handles(db, target: "transitions.AgentRef", request_id) -> None:
@@ -2135,6 +2136,73 @@ async def get_agent_assignments(
     return [dict(row) for row in rows]
 
 
+async def reassign_assignments(
+    db, sup: Supervision, current_user, assignment_ids: List[UUID], target_agent_id: UUID, *,
+    comment: Optional[str], default_label: str = "Reassigned", history_action: str = "reassigned",
+    reason: str = "supervisor_decision",
+) -> "tuple[transitions.AgentRef, List[Dict[str, str]]]":
+    """Move open assignments to ``target_agent_id`` (shared by /supervisor/bulk/reassign
+    and /assignments/{id}/reassign). Every assignment and the target must be in
+    the caller's entity scope and site. A service request goes through the
+    transition service (new assignment, request row, queue, history, four-eyes);
+    another item (obligation processing) has no request row: its assignment
+    moves. Returns the target and one status per assignment."""
+    # BOLA 4b-2: every assignment and the target agent in the caller's entity scope
+    await require_assignment_scope(db, current_user, assignment_ids, target_agent_id)
+    # ... and in the caller's site (P8-3)
+    await sup.require_assignments(db, assignment_ids)
+    await sup.require_agent(db, target_agent_id, as_target=True)
+
+    try:
+        target = await transitions.resolve_agent(db, target_agent_id)
+    except transitions.TransitionError:
+        raise TranslatedException(ErrorCode.AGENT_NOT_FOUND)
+
+    actor = await _actor_agent(db, current_user)
+    performer_id = UUID(str(current_user.id))
+    note = comment or f"{default_label} to {target.name}"
+
+    rows = await db.fetch("""
+        SELECT a.id, a.item_id, sr.id IS NOT NULL AS is_request
+        FROM assignments a
+        LEFT JOIN service_requests sr ON sr.id = a.item_id  -- by id: item_type is free text
+        WHERE a.id = ANY($1::uuid[]) AND a.status IN ('assigned', 'in_progress', 'pending_review')
+    """, assignment_ids)
+    by_id = {row['id']: row for row in rows}
+
+    details: List[Dict[str, str]] = []
+    for aid in assignment_ids:
+        row = by_id.get(aid)
+        if not row:
+            details.append({"assignment_id": str(aid), "status": "not_found_or_completed"})
+            continue
+        try:
+            if row['is_request']:
+                if not await target_handles_request(db, target, row['item_id']):
+                    details.append({"assignment_id": str(aid), "status": "target_out_of_scope"})
+                    continue
+                await transitions.assign(
+                    db, row['item_id'], target=target, actor_user_id=performer_id,
+                    actor_profile_id=actor.profile_id if actor else None, reason=reason,
+                    history_action=history_action, comment=note,
+                )
+            else:
+                # Non service-request items (e.g. obligation processing) have
+                # no queue / request row: move the assignment itself.
+                await db.execute("""
+                    UPDATE assignments
+                    SET agent_profile_id = $2, reassigned_at = NOW(),
+                        reassignment_reason = $5::reassignment_reason_enum,
+                        reassignment_notes = $3, reassigned_to_profile_id = $2,
+                        assigned_by_profile_id = $4, updated_at = NOW()
+                    WHERE id = $1 AND status IN ('assigned', 'in_progress', 'pending_review')
+                """, aid, target.profile_id, note, actor.profile_id if actor else None, reason)
+            details.append({"assignment_id": str(aid), "status": "reassigned"})
+        except transitions.TransitionError as exc:
+            details.append({"assignment_id": str(aid), "status": exc.code})
+    return target, details
+
+
 @router.post("/bulk/reassign", response_model=BulkReassignResult)
 async def bulk_reassign(
     body: BulkReassignRequest,
@@ -2150,62 +2218,11 @@ async def bulk_reassign(
 
     sup = await resolve_supervision(db, current_user)
     sup.require_supervisor()
-
-    # BOLA 4b-2: every assignment and the target agent in the caller's entity scope
-    await require_assignment_scope(db, current_user, body.assignment_ids, body.target_agent_id)
-    # ... and in the caller's site (P8-3)
-    await sup.require_assignments(db, body.assignment_ids)
-    await sup.require_agent(db, body.target_agent_id, as_target=True)
-
-    try:
-        target = await transitions.resolve_agent(db, body.target_agent_id)
-    except transitions.TransitionError:
-        raise TranslatedException(ErrorCode.AGENT_NOT_FOUND)
-
-    actor = await _actor_agent(db, current_user)
-    performer_id = UUID(str(current_user.id))
-    comment = body.reason or f"Bulk reassigned to {target.name}"
-
-    rows = await db.fetch("""
-        SELECT a.id, a.item_id, sr.id IS NOT NULL AS is_request
-        FROM assignments a
-        LEFT JOIN service_requests sr ON sr.id = a.item_id  -- by id: item_type is free text
-        WHERE a.id = ANY($1::uuid[]) AND a.status IN ('assigned', 'in_progress', 'pending_review')
-    """, body.assignment_ids)
-    by_id = {row['id']: row for row in rows}
-
-    details = []
-    reassigned = 0
-    for aid in body.assignment_ids:
-        row = by_id.get(aid)
-        if not row:
-            details.append({"assignment_id": str(aid), "status": "not_found_or_completed"})
-            continue
-        try:
-            if row['is_request']:
-                if not await target_handles_request(db, target, row['item_id']):
-                    details.append({"assignment_id": str(aid), "status": "target_out_of_scope"})
-                    continue
-                await transitions.assign(
-                    db, row['item_id'], target=target, actor_user_id=performer_id,
-                    actor_profile_id=actor.profile_id if actor else None,
-                    history_action="bulk_reassigned", comment=comment,
-                )
-            else:
-                # Non service-request items (e.g. obligation processing) have
-                # no queue / request row: move the assignment itself.
-                await db.execute("""
-                    UPDATE assignments
-                    SET agent_profile_id = $2, reassigned_at = NOW(),
-                        reassignment_reason = 'supervisor_decision'::reassignment_reason_enum,
-                        reassignment_notes = $3, reassigned_to_profile_id = $2,
-                        assigned_by_profile_id = $4, updated_at = NOW()
-                    WHERE id = $1 AND status IN ('assigned', 'in_progress', 'pending_review')
-                """, aid, target.profile_id, comment, actor.profile_id if actor else None)
-            details.append({"assignment_id": str(aid), "status": "reassigned"})
-            reassigned += 1
-        except transitions.TransitionError as exc:
-            details.append({"assignment_id": str(aid), "status": exc.code})
+    _, details = await reassign_assignments(
+        db, sup, current_user, body.assignment_ids, body.target_agent_id,
+        comment=body.reason, default_label="Bulk reassigned", history_action="bulk_reassigned",
+    )
+    reassigned = sum(1 for d in details if d["status"] == "reassigned")
     failed = len(body.assignment_ids) - reassigned
 
     logger.info(f"Bulk reassign by {current_user.email}: {reassigned} reassigned, {failed} failed")

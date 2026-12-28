@@ -5714,18 +5714,8 @@ export interface paths {
         put?: never;
         /**
          * Create Manual Assignment
-         * @description **Manually assign a declaration to an agent (Supervisor only)**
-         *
-         *     Permissions:
-         *     - Requires: assignment.create
-         *
-         *     Validates:
-         *     - Agent availability
-         *     - Agent capacity
-         *     - Agent role matches declaration type
-         *
-         *     Returns:
-         *     - Created assignment with status 'assigned'
+         * @description Give a service request of the scope to an agent of the scope able to
+         *     open it. Same path as /supervisor/requests/{id}/reassign.
          */
         post: operations["create_manual_assignment_api_v1_assignments_manual_post"];
         delete?: never;
@@ -5745,27 +5735,8 @@ export interface paths {
         put?: never;
         /**
          * Create Auto Assignment
-         * @description **Automatically assign declaration to best agent using intelligent algorithm**
-         *
-         *     Permissions:
-         *     - Requires: assignment.auto_assign
-         *
-         *     Algorithm:
-         *     1. Apply assignment rules to find filters
-         *     2. Get eligible agents based on filters
-         *     3. Score agents using multi-criteria algorithm (6 criteria)
-         *     4. Select best agent (highest score)
-         *     5. Create assignment and update workload
-         *
-         *     Scoring Criteria:
-         *     - Workload (30%): Current assignments
-         *     - Speed (20%): Avg processing time
-         *     - Success Rate (25%): Validation success rate
-         *     - Specialization (15%): Type match
-         *     - Pending Duration (10%): Age of pending assignments
-         *
-         *     Returns:
-         *     - Created assignment with auto_assignment_score
+         * @description Dispatch an unassigned service request of the scope: entity rules first,
+         *     then multi-criteria scoring (the same dispatch as on submission).
          */
         post: operations["create_auto_assignment_api_v1_assignments_auto_post"];
         delete?: never;
@@ -5783,28 +5754,15 @@ export interface paths {
         };
         /**
          * Get Assignment
-         * @description **Get assignment details by ID**
-         *
-         *     Permissions:
-         *     - Requires: assignment.view
-         *     - Assigned agent can view own assignments
-         *     - Supervisors can view all assignments under supervision
-         *     - Admin can view all
+         * @description The assigned agent, or a supervisor of the assignment (entity and site).
          */
         get: operations["get_assignment_api_v1_assignments__assignment_id__get"];
         put?: never;
         post?: never;
         /**
          * Cancel Assignment
-         * @description **Cancel an assignment (Supervisor only)**
-         *
-         *     Permissions:
-         *     - Requires: assignment.cancel (critical permission)
-         *
-         *     State Transition:
-         *     - any → cancelled
-         *     - Decrements agent workload
-         *     - Declaration becomes unassigned (can be reassigned)
+         * @description Take an open assignment away from its agent. A service request goes
+         *     back to dispatch (another agent); another item's assignment is cancelled.
          */
         delete: operations["cancel_assignment_api_v1_assignments__assignment_id__delete"];
         options?: never;
@@ -5821,23 +5779,9 @@ export interface paths {
         };
         /**
          * List Assignments
-         * @description **List assignments with filters**
-         *
-         *     Permissions:
-         *     - Requires: assignment.list
-         *     - Agents can only list their own assignments
-         *     - Supervisors can list all assignments under supervision
-         *     - Admin can list all
-         *
-         *     Query Parameters:
-         *     - agent_profile_id: Filter by agent_profile.id (Migration 054)
-         *     - status: Filter by status (assigned, in_progress, completed, etc.)
-         *     - item_id: Get assignment for specific item (Migration 053)
-         *     - item_type: Filter by item type
-         *     - limit: Max results (default 50, max 200)
-         *     - offset: Pagination offset
-         *
-         *     Migration 053/054: Uses item_id/item_type and agent_profile_id
+         * @description An agent lists their own assignments; a supervisor those of the agents
+         *     of their scope (entity tree and site); anyone else is refused (accounts
+         *     without an agent profile used to receive every assignment).
          */
         get: operations["list_assignments_api_v1_assignments__get"];
         put?: never;
@@ -5848,63 +5792,21 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/assignments/{assignment_id}/start": {
+    "/api/v1/assignments/{assignment_id}/eligible-agents": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
         /**
-         * Start Processing
-         * @description **Start processing an assignment (Agent action)**
-         *
-         *     Permissions:
-         *     - Requires: assignment.start
-         *     - Assigned agent only
-         *
-         *     State Transition:
-         *     - assigned → in_progress
-         *     - Sets started_at timestamp
-         *     - Moves from pending_declarations to in_progress_declarations in workload
+         * Get Eligible Agents
+         * @description Agents an open assignment can be reassigned to: in the caller's scope
+         *     (entity tree, site), active, not the current assignee and, for a service
+         *     request, able to open it - the exact rule PUT /{id}/reassign applies.
          */
-        put: operations["start_processing_api_v1_assignments__assignment_id__start_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/assignments/{assignment_id}/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Complete Assignment
-         * @description **Complete an assignment (Agent action)**
-         *
-         *     Permissions:
-         *     - Requires: assignment.complete
-         *     - Assigned agent only
-         *
-         *     State Transition:
-         *     - in_progress → completed
-         *     - Sets completed_at timestamp
-         *     - Auto-calculates processing_duration_hours (trigger)
-         *     - Decrements agent workload
-         *     - Updates agent performance metrics
-         *
-         *     Request Body:
-         *     - validation_status: "approved" or "rejected"
-         *     - quality_score: 0-10 (optional)
-         */
-        put: operations["complete_assignment_api_v1_assignments__assignment_id__complete_put"];
+        get: operations["get_eligible_agents_api_v1_assignments__assignment_id__eligible_agents_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -5922,28 +5824,8 @@ export interface paths {
         get?: never;
         /**
          * Reassign Assignment
-         * @description **Reassign declaration to a new agent (Supervisor only)**
-         *
-         *     Permissions:
-         *     - Requires: assignment.reassign (critical permission)
-         *     - For in-progress assignments: requires assignment.reassign_in_progress
-         *
-         *     Workflow:
-         *     1. Mark current assignment as 'reassigned'
-         *     2. Validate new agent eligibility
-         *     3. Create new assignment for new agent
-         *     4. Update workloads (decrement old, increment new)
-         *     5. Record reassignment reason
-         *
-         *     Allowed Reasons:
-         *     - workload_rebalance
-         *     - agent_unavailable
-         *     - specialization_mismatch
-         *     - performance_issues
-         *     - agent_request
-         *     - deadline_risk
-         *     - quality_concerns
-         *     - other
+         * @description Move an open assignment to another agent of the scope. A service
+         *     request gets a new assignment (the old one is closed as reassigned).
          */
         put: operations["reassign_assignment_api_v1_assignments__assignment_id__reassign_put"];
         post?: never;
@@ -5968,16 +5850,6 @@ export interface paths {
         head?: never;
         /**
          * Update Priority
-         * @description **Update assignment priority (Supervisor only)**
-         *
-         *     Permissions:
-         *     - Requires: assignment.update_priority
-         *
-         *     Priority Levels (Migration 053):
-         *     - 1-3: Low priority
-         *     - 4-6: Medium priority (default: 5)
-         *     - 7-8: High priority
-         *     - 9-10: Urgent
          */
         patch: operations["update_priority_api_v1_assignments__assignment_id__priority_patch"];
         trace?: never;
@@ -5997,13 +5869,6 @@ export interface paths {
         head?: never;
         /**
          * Extend Deadline
-         * @description **Extend assignment deadline (Supervisor only)**
-         *
-         *     Permissions:
-         *     - Requires: assignment.extend_deadline
-         *
-         *     Parameters:
-         *     - additional_days: Number of days to add (1-90)
          */
         patch: operations["extend_deadline_api_v1_assignments__assignment_id__deadline_patch"];
         trace?: never;
@@ -6023,84 +5888,8 @@ export interface paths {
         head?: never;
         /**
          * Update Notes
-         * @description **Update assignment notes (Agent/Supervisor)**
-         *
-         *     Permissions:
-         *     - Requires: assignment.update_notes
-         *
-         *     Notes can be updated by the assigned agent or a supervisor.
-         *     Maximum length: 5000 characters.
          */
         patch: operations["update_notes_api_v1_assignments__assignment_id__notes_patch"];
-        trace?: never;
-    };
-    "/api/v1/assignments/bulk/reassign": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Bulk Reassign
-         * @description **Bulk reassign multiple assignments to a new agent (Supervisor only)**
-         *
-         *     Permissions:
-         *     - Requires: assignment.reassign
-         *
-         *     Request Body:
-         *     - assignment_ids: List of assignment UUIDs (max 50)
-         *     - new_agent_profile_id: Target agent
-         *     - reason: Reassignment reason (from reassignment_reason_enum)
-         *     - notes: Optional notes
-         *
-         *     Returns:
-         *     - successful: List of successfully reassigned assignment IDs
-         *     - failed: List of failed assignments with error messages
-         *     - total_processed, success_count, failure_count
-         */
-        post: operations["bulk_reassign_api_v1_assignments_bulk_reassign_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/assignments/stats/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Assignment Stats
-         * @description **Get assignment statistics summary**
-         *
-         *     Permissions:
-         *     - Requires: assignment.view_stats
-         *
-         *     Query Parameters:
-         *     - agent_profile_id: Filter by specific agent (optional)
-         *     - item_type: Filter by item type (optional)
-         *     - days: Period in days (default: 30, max: 365)
-         *
-         *     Returns:
-         *     - Counts by status
-         *     - Average processing time
-         *     - On-time completion rate
-         *     - Breakdown by item_type
-         *     - Breakdown by assignment_method
-         */
-        get: operations["get_assignment_stats_api_v1_assignments_stats_summary_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/v1/supervisor/dashboard": {
@@ -26172,67 +25961,6 @@ export interface components {
             status?: components["schemas"]["RuleStatus"] | null;
         };
         /**
-         * AssignmentStatsResponse
-         * @description Assignment statistics response
-         *
-         *     Provides aggregate statistics for assignments.
-         */
-        AssignmentStatsResponse: {
-            /**
-             * Total Assigned
-             * @default 0
-             */
-            total_assigned: number;
-            /**
-             * Total In Progress
-             * @default 0
-             */
-            total_in_progress: number;
-            /**
-             * Total Pending Review
-             * @default 0
-             */
-            total_pending_review: number;
-            /**
-             * Total Completed
-             * @default 0
-             */
-            total_completed: number;
-            /**
-             * Total Cancelled
-             * @default 0
-             */
-            total_cancelled: number;
-            /**
-             * Total Reassigned
-             * @default 0
-             */
-            total_reassigned: number;
-            /**
-             * Total Rejected
-             * @default 0
-             */
-            total_rejected: number;
-            /** Average Processing Time Hours */
-            average_processing_time_hours?: number | null;
-            /** On Time Completion Rate */
-            on_time_completion_rate?: number | null;
-            /**
-             * By Item Type
-             * @default {}
-             */
-            by_item_type: {
-                [key: string]: number;
-            };
-            /**
-             * By Assignment Method
-             * @default {}
-             */
-            by_assignment_method: {
-                [key: string]: number;
-            };
-        };
-        /**
          * AssignmentStatus
          * @description Assignment status enum - aligned with assignment_status_enum in DB
          * @enum {string}
@@ -26367,34 +26095,20 @@ export interface components {
         AuthType: "none" | "api_key" | "bearer" | "basic";
         /**
          * AutoAssignmentRequest
-         * @description Request for automatic assignment
-         *
-         *     Migration 053: Uses item_id + item_type instead of declaration_id + declaration_type
+         * @description Dispatch a service request to the best agent (rules, then scoring).
          */
         AutoAssignmentRequest: {
             /**
              * Item Id
              * Format: uuid
-             * @description UUID of the item (tax_declaration, service_request, etc.)
+             * @description service_requests.id
              */
             item_id: string;
             /**
              * Item Type
-             * @description Type: declaration type or workflow code
+             * @default service_request
              */
             item_type: string;
-            /**
-             * Item Data
-             * @description Item data for rule evaluation
-             */
-            item_data: {
-                [key: string]: unknown;
-            };
-            /**
-             * Entity Id
-             * @description Entity UUID: agents and rules of that entity
-             */
-            entity_id?: string | null;
         };
         /**
          * AvailableColumn
@@ -30216,16 +29930,6 @@ export interface components {
         CompanyVerifyRequest: {
             /** Is Verified */
             is_verified: boolean;
-        };
-        /**
-         * CompleteAssignmentRequest
-         * @description Request to complete an assignment
-         */
-        CompleteAssignmentRequest: {
-            /** Validation Status */
-            validation_status: string;
-            /** Quality Score */
-            quality_score?: number | null;
         };
         /**
          * ComplianceEventListResponse
@@ -37106,39 +36810,57 @@ export interface components {
         };
         /**
          * ManualAssignmentRequest
-         * @description Request to manually assign an item to an agent
-         *
-         *     Migration 053: Uses item_id + item_type instead of declaration_id + declaration_type
-         *     Migration 054: Uses agent_profile_id instead of agent_id
+         * @description Assign a service request to an agent (supervisor).
          */
+        /**
+         * EligibleAgent
+         * @description An agent the assignment can be reassigned to (same rule as the write).
+         */
+        EligibleAgent: {
+            /** Format: uuid */
+            agent_profile_id: string;
+            full_name: string;
+            email?: string | null;
+            entity_code?: string | null;
+            /** @default 0 */
+            current_assignments: number;
+            /** @default 10 */
+            max_concurrent_assignments: number;
+            /** @default 0 */
+            capacity_percent: number;
+            /** @default available */
+            workload_status: string;
+            /** @default available */
+            availability: string;
+            /** @default false */
+            is_recommended: boolean;
+        };
         ManualAssignmentRequest: {
             /**
              * Item Id
              * Format: uuid
-             * @description UUID of the item (tax_declaration, service_request, etc.)
+             * @description service_requests.id
              */
             item_id: string;
             /**
              * Item Type
-             * @description Type: declaration type or workflow code
+             * @description Only service requests are assigned by hand
+             * @default service_request
              */
             item_type: string;
             /**
              * Agent Profile Id
              * Format: uuid
-             * @description Reference to agent_profiles.id
+             * @description agent_profiles.id of the target agent
              */
             agent_profile_id: string;
-            /** Notes */
-            notes?: string | null;
             /**
              * Priority Level
-             * @description Priority 1-10
-             * @default 5
+             * @description 1 (lowest) to 10 (highest)
              */
-            priority_level: number;
-            /** Deadline Days */
-            deadline_days?: number | null;
+            priority_level?: number | null;
+            /** Notes */
+            notes?: string | null;
         };
         /**
          * ManualVerificationRequest
@@ -44844,11 +44566,6 @@ export interface components {
          */
         SortOrderEnum: "asc" | "desc";
         /**
-         * StartProcessingRequest
-         * @description Request to start processing an assignment
-         */
-        StartProcessingRequest: Record<string, never>;
-        /**
          * StatisticsResponse
          * @description Response for statistics endpoint
          */
@@ -49925,58 +49642,6 @@ export interface components {
          * @enum {string}
          */
         app__modules__agents__api__profile_routes__WorkflowSourceType: "predefined" | "dynamic";
-        /**
-         * BulkReassignRequest
-         * @description Request to bulk reassign multiple assignments
-         *
-         *     Migration 054: Uses agent_profile_id
-         */
-        app__modules__assignment__api__assignment_routes__BulkReassignRequest: {
-            /** Assignment Ids */
-            assignment_ids: string[];
-            /**
-             * New Agent Profile Id
-             * Format: uuid
-             * @description Reference to agent_profiles.id
-             */
-            new_agent_profile_id: string;
-            reason: components["schemas"]["ReassignmentReason"];
-            /** Notes */
-            notes?: string | null;
-        };
-        /**
-         * BulkReassignResult
-         * @description Result of bulk reassignment operation
-         */
-        app__modules__assignment__api__assignment_routes__BulkReassignResult: {
-            /**
-             * Successful
-             * @default []
-             */
-            successful: string[];
-            /**
-             * Failed
-             * @default []
-             */
-            failed: {
-                [key: string]: string;
-            }[];
-            /**
-             * Total Processed
-             * @default 0
-             */
-            total_processed: number;
-            /**
-             * Success Count
-             * @default 0
-             */
-            success_count: number;
-            /**
-             * Failure Count
-             * @default 0
-             */
-            failure_count: number;
-        };
         /**
          * BulkReassignRequest
          * @description Request body for bulk reassignment
@@ -58220,13 +57885,9 @@ export interface operations {
     list_assignments_api_v1_assignments__get: {
         parameters: {
             query?: {
-                /** @description Filter by agent_profile_id */
                 agent_profile_id?: string | null;
-                /** @description Filter by status */
                 status_filter?: components["schemas"]["AssignmentStatus"] | null;
-                /** @description Filter by item_id */
                 item_id?: string | null;
-                /** @description Filter by item_type */
                 item_type?: string | null;
                 limit?: number;
                 offset?: number;
@@ -58257,7 +57918,7 @@ export interface operations {
             };
         };
     };
-    start_processing_api_v1_assignments__assignment_id__start_put: {
+    get_eligible_agents_api_v1_assignments__assignment_id__eligible_agents_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -58266,11 +57927,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StartProcessingRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -58278,42 +57935,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Assignment"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    complete_assignment_api_v1_assignments__assignment_id__complete_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                assignment_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CompleteAssignmentRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Assignment"];
+                    "application/json": components["schemas"]["EligibleAgent"][];
                 };
             };
             /** @description Validation Error */
@@ -58454,75 +58076,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Assignment"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    bulk_reassign_api_v1_assignments_bulk_reassign_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["app__modules__assignment__api__assignment_routes__BulkReassignRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["app__modules__assignment__api__assignment_routes__BulkReassignResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_assignment_stats_api_v1_assignments_stats_summary_get: {
-        parameters: {
-            query?: {
-                /** @description Filter by agent */
-                agent_profile_id?: string | null;
-                /** @description Filter by item type */
-                item_type?: string | null;
-                /** @description Period in days */
-                days?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AssignmentStatsResponse"];
                 };
             };
             /** @description Validation Error */
