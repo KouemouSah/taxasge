@@ -4,6 +4,7 @@
 Each test runs in the rolled-back transaction of the ``conn`` fixture.
 """
 
+from datetime import timedelta
 from uuid import UUID
 
 import pytest
@@ -52,7 +53,8 @@ async def test_page_carries_the_total_and_sla_state(scene):
     full = {i.id: i for i in (await _list(scene)).items}
     late, warn, fresh = (full[scene.requests[n]] for n in ("late", "warn", "fresh"))
     assert (late.sla_state, warn.sla_state, fresh.sla_state) == ("overdue", "warning", "ok")
-    assert late.age_hours >= 29.9 and late.expires_at is not None
+    assert late.age_hours >= 29.9
+    assert late.expires_at - late.escalated_at == timedelta(hours=72)  # back to dispatch after 72h
     assert warn.location_id == scene.second and late.priority == "URGENT"
     assert late.escalated_by_id == UUID(scene.users["ag1"].id)
     past = await _list(scene, page=999)
@@ -88,3 +90,28 @@ async def test_facets_offer_only_values_in_scope(scene):
     other = await routes.get_escalation_facets(status_filter=None, current_user=scene.users["sup_dgt"],
                                                db=scene.conn, _=None)
     assert not ({str(scene.main), str(scene.second)} & {x.value for x in other.sites})
+
+
+class _RecordingPerms:
+    """PermissionService stand-in granting only ``granted``; records what was asked."""
+
+    def __init__(self, *granted):
+        self.granted, self.asked = set(granted), []
+
+    async def has_permission(self, user_id, permission, user=None):
+        self.asked.append(permission)
+        return permission in self.granted
+
+
+async def test_dead_letters_total_beyond_the_cap_and_actions_per_permission(scene, monkeypatch):
+    for name, wf in (("fresh", WF), ("warn", WF2)):
+        await scene.conn.execute(
+            """INSERT INTO assignment_outbox (service_request_id, workflow_code, entity_code, status, retry_count)
+               VALUES ($1, $2, $3, 'dead_letter', 5)""", scene.requests[name], wf, ENTITY)
+    monkeypatch.setattr(routes, "DEAD_LETTER_LIMIT", 1)
+    perms = _RecordingPerms("agent.manage_workload")
+    out = await routes.get_dead_letters(current_user=scene.users["sup"], db=scene.conn, _=None,
+                                        permission_service=perms)
+    assert len(out.items) == 1 and out.total == 2  # the list is capped, the total is not
+    assert (out.can_retry, out.can_rebalance) == (False, True)
+    assert set(perms.asked) == {"assignment.reassign", "agent.manage_workload"}

@@ -1404,8 +1404,8 @@ async def list_escalations(
 ):
     """
     **Escalated service requests of the supervisor's scope, paginated and
-    filtered server-side** (oldest SLA first is the caller's choice through
-    ``sla_state``; the list is newest first). ``total`` counts every match.
+    filtered server-side**, newest first (filter on ``sla_state`` for the
+    overdue ones). ``total`` counts every match.
     """
     sup = await resolve_supervision(db, current_user)
     sup.require_supervisor()
