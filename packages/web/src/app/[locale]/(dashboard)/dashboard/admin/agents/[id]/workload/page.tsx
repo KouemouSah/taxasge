@@ -10,6 +10,7 @@
 
 import { useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -78,6 +79,7 @@ export default function AgentWorkloadPage() {
   const router = useRouter();
   const params = useParams();
   const { toast } = useToast();
+  const tAgents = useTranslations('admin.agents');
   const [isEditing, setIsEditing] = useState(false);
 
   const profileId = params.id as string;
@@ -122,14 +124,21 @@ export default function AgentWorkloadPage() {
           : undefined,
       };
 
-      await updateMutation.mutateAsync({
+      const res = await updateMutation.mutateAsync({
         profileId,
         data: updateData,
       });
 
       toast({
-        title: 'Configuration mise à jour',
-        description: 'Les paramètres de charge de travail ont été enregistrés.',
+        title: tAgents('toast.workloadSaved'),
+        // an unavailable agent's requests went back to dispatch
+        description:
+          data.availability !== AgentAvailability.AVAILABLE
+            ? tAgents('toast.workReleased', {
+                released: res.released_requests,
+                kept: res.escalations_kept + res.other_items_kept,
+              })
+            : undefined,
       });
 
       setIsEditing(false);

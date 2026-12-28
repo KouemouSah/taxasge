@@ -382,6 +382,8 @@ class Settings(BaseSettings):
     ESCALATION_SLA_HIGH_HOURS: int = Field(default=6, env="ESCALATION_SLA_HIGH_HOURS")
     ESCALATION_PROCESSING_MAX_HOURS: int = Field(default=24, env="ESCALATION_PROCESSING_MAX_HOURS")
     ESCALATION_PENDING_REVIEW_MAX_HOURS: int = Field(default=12, env="ESCALATION_PENDING_REVIEW_MAX_HOURS")
+    # a stalled assignment is reported once, then reminded at most this often
+    ESCALATION_STALLED_RENOTIFY_HOURS: int = Field(default=24, env="ESCALATION_STALLED_RENOTIFY_HOURS")
     REASSIGNMENT_COOLDOWN_HOURS: float = Field(default=1.0, env="REASSIGNMENT_COOLDOWN_HOURS")
 
     # ========================================================================
@@ -413,6 +415,7 @@ class Settings(BaseSettings):
     SCHEDULER_ENABLED: bool = Field(default=True, env="SCHEDULER_ENABLED")
     SCHEDULER_OUTBOX_INTERVAL: int = Field(default=60, env="SCHEDULER_OUTBOX_INTERVAL")
     SCHEDULER_HEALTH_CHECK_INTERVAL: int = Field(default=300, env="SCHEDULER_HEALTH_CHECK_INTERVAL")
+    SCHEDULER_AVAILABILITY_INTERVAL: int = Field(default=300, env="SCHEDULER_AVAILABILITY_INTERVAL")
     SCHEDULER_EXPIRED_HOLDS_INTERVAL: int = Field(default=900, env="SCHEDULER_EXPIRED_HOLDS_INTERVAL")
     SCHEDULER_ESCALATION_SLA_INTERVAL: int = Field(default=7200, env="SCHEDULER_ESCALATION_SLA_INTERVAL")
     SCHEDULER_QUEUE_PRIORITY_INTERVAL: int = Field(default=21600, env="SCHEDULER_QUEUE_PRIORITY_INTERVAL")

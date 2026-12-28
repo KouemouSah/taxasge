@@ -3,7 +3,7 @@
 from typing import Optional, List, Dict, Any
 from loguru import logger
 import asyncpg
-from datetime import date
+from uuid import UUID
 
 from app.modules.agents.models import AgentWorkloadUpdate
 
@@ -93,19 +93,24 @@ class WorkloadRepository:
         params = [agent_profile_id]
         param_idx = 2
 
-        for field, value in update_data.dict(exclude_unset=True).items():
+        for field, value in update_data.model_dump(exclude_unset=True).items():
             if value is not None:
-                if field in ["workload_status", "availability"]:
+                if field == "availability":
                     value = value.value if hasattr(value, "value") else value
-                updates.append(f"{field} = ${param_idx}")
+                    cast = "::agent_availability_enum"
+                else:
+                    cast = ""
+                updates.append(f"{field} = ${param_idx}{cast}")
                 params.append(value)
                 param_idx += 1
 
         if not updates:
             return await self.get_workload_by_profile_id(conn, agent_profile_id)
-
-        updates.append(f"last_updated_at = ${param_idx}")
-        params.append("NOW()")
+        if getattr(update_data, "availability", None) is not None and \
+                getattr(update_data.availability, "value", update_data.availability) == "available":
+            # back at work: the absence details no longer apply
+            updates += ["availability_reason = NULL", "unavailable_until = NULL"]
+        # last_updated_at, capacity_percentage and workload_status: trigger
 
         query = f"""
             UPDATE agent_workloads
@@ -121,7 +126,7 @@ class WorkloadRepository:
         conn: asyncpg.Connection,
         ministry_id: int,
         max_capacity_percentage: float = 80.0,
-        entity_location_id: Optional["UUID"] = None,
+        entity_location_id: Optional[UUID] = None,
     ) -> List[Dict[str, Any]]:
         """Get agents with available capacity.
 

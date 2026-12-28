@@ -31,6 +31,8 @@ import type {
   AdminCreateResponse,
   AgentProfileUpdateRequest,
   AgentWorkloadUpdateRequest,
+  AgentWorkloadUpdateResult,
+  AgentDeactivateResult,
   AgentListFilters,
   AgentListResponse,
   AgentStats,
@@ -236,8 +238,11 @@ export const agentProfilesApi = {
    * Deactivate agent profile
    * BACKEND: POST /api/v1/agents/profiles/{profile_id}/deactivate
    */
-  deactivate: async (profileId: string, reason?: string): Promise<{ message: string; profile_id: string }> => {
-    return fetchClient.post(`${AGENTS_BASE}/profiles/${profileId}/deactivate`, { reason });
+  deactivate: async (profileId: string, reason?: string): Promise<AgentDeactivateResult> => {
+    // the backend reads the reason from the query string (a body was ignored)
+    return fetchClient.post<AgentDeactivateResult>(`${AGENTS_BASE}/profiles/${profileId}/deactivate`, undefined, {
+      reason,
+    });
   },
 
   /**
@@ -311,8 +316,8 @@ export const agentWorkloadApi = {
    * Update agent workload
    * BACKEND: PUT /api/v1/agents/profiles/{agent_profile_id}/workload
    */
-  updateWorkload: async (profileId: string, data: AgentWorkloadUpdateRequest): Promise<AgentWorkload> => {
-    return fetchClient.put<AgentWorkload>(`${AGENTS_BASE}/profiles/${profileId}/workload`, data);
+  updateWorkload: async (profileId: string, data: AgentWorkloadUpdateRequest): Promise<AgentWorkloadUpdateResult> => {
+    return fetchClient.put<AgentWorkloadUpdateResult>(`${AGENTS_BASE}/profiles/${profileId}/workload`, data);
   },
 
   /**

@@ -39,12 +39,13 @@ from app.modules.assignment.repositories.workload_repository import (
 from app.modules.assignment.repositories.rules_repository import (
     get_rules_repository
 )
-from app.core.agent_scope import NO_SITE, AgentScope, resolve_agent_scope, resolve_agent_scope_by_user_id
+from app.core.agent_scope import NO_SITE, AgentScope, agent_handles, resolve_agent_scope
 from app.core.database import get_db_connection
 from app.core.cache import get_cache
 
 # Permission middleware - use permission_required dependency instead of decorator
 from app.modules.assignment.services.assignment_scope import require_assignment_scope
+from app.modules.assignment.services.workload_rebalance_service import rebalance_entity_workload
 from app.modules.permissions.middleware import permission_required
 from app.core.errors import TranslatedException, ErrorCode
 
@@ -338,18 +339,6 @@ async def target_handles_request(db, target: "transitions.AgentRef", request_id)
     if not row:
         return False
     return await agent_handles(db, row, row["agent_location_id"], target.user_id)
-
-
-async def agent_handles(db, request_row, agent_location_id, agent_user_id) -> bool:
-    """The competence rule of ``target_handles_request`` for a request row
-    already read (entity_code, workflow_code, entity_location_id): shared with
-    the list of eligible agents so the list never offers a refused target."""
-    # an agent bound to another site cannot take the file of this site
-    if (request_row["entity_location_id"] is not None and agent_location_id is not None
-            and agent_location_id != request_row["entity_location_id"]):
-        return False
-    target_scope = await resolve_agent_scope_by_user_id(db, agent_user_id)
-    return target_scope.allows_request(request_row["entity_code"], request_row["workflow_code"])
 
 
 async def require_target_handles(db, target: "transitions.AgentRef", request_id) -> None:
@@ -1822,145 +1811,25 @@ async def rebalance_workload(
     """
     sup = await resolve_supervision(db, current_user)
     sup.require_supervisor()
+    actor = await _actor_agent(db, current_user)
+    result = await rebalance_entity_workload(
+        None, db, UUID(str(current_user.id)),
+        agent_condition=sup.agent_condition,
+        actor_profile_id=actor.profile_id if actor else None,
+        method="manual",  # supervisor-initiated
+    )
+    if result.get("busy"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="A workload rebalance is already running, retry in a moment")
+    logger.info(f"Workload rebalanced: {result['reassignments_made']} reassignments by supervisor {current_user.email}")
+    return RebalanceResult(
+        reassignments_made=result["reassignments_made"],
+        details=[RebalanceDetail(from_agent_name=d["from_agent"], to_agent_name=d["to_agent"],
+                                 request_id=d["request_id"], workflow_code=d["workflow_code"])
+                 for d in result["details"]],
+        message=result["message"],
+    )
 
-    try:
-        # Get current workload distribution
-        # availability is on agent_workloads, not agent_profiles
-        query = """
-            SELECT
-                ap.id as agent_profile_id,
-                ap.user_id,
-                u.full_name as agent_name,
-                COUNT(a.id) FILTER (WHERE a.status IN ('assigned', 'in_progress', 'pending_review')) as active_count
-            FROM agent_profiles ap
-            JOIN users u ON ap.user_id = u.id
-            LEFT JOIN agent_workloads aw ON aw.agent_profile_id = ap.id
-            LEFT JOIN assignments a ON a.agent_profile_id = ap.id
-                AND a.status IN ('assigned', 'in_progress', 'pending_review')
-            WHERE ap.is_active = true
-                AND ap.is_supervisor = false
-                AND COALESCE(aw.availability::text, 'available') = 'available'
-        """
-        params: list = []
-        query += f" AND {sup.agent_condition('ap', params)}"
-
-        query += " GROUP BY ap.id, ap.user_id, u.full_name ORDER BY active_count DESC"
-        agents = await db.fetch(query, *params)
-
-        if len(agents) < 2:
-            return RebalanceResult(reassignments_made=0, details=[], message="Not enough agents for rebalancing")
-
-        # Find overloaded and underloaded agents
-        avg_load = sum(a['active_count'] for a in agents) / len(agents)
-        overloaded = [a for a in agents if a['active_count'] > avg_load + 1]
-        underloaded = [a for a in agents if a['active_count'] < avg_load - 0.5]
-
-        if not overloaded or not underloaded:
-            return RebalanceResult(reassignments_made=0, details=[], message="Workload is already balanced")
-
-        # Build mutable load tracker for underloaded agents
-        under_loads = {a['agent_profile_id']: a['active_count'] for a in underloaded}
-
-        # Phase 1: Planning — collect (assignment_id, target_agent_id) pairs in Python
-        reassignment_plan = []  # [(assignment_id, item_id, target_profile_id, from_name, to_name, wf_code)]
-        details = []
-
-        for over_agent in overloaded:
-            excess = int(over_agent['active_count'] - avg_load)
-            if excess <= 0:
-                continue
-
-            # Read-only query per overloaded agent (few agents, read-only)
-            movable = await db.fetch("""
-                SELECT a.id, a.item_id, a.item_type,
-                       sr.workflow_code, sr.priority::text as priority,
-                       CASE
-                           WHEN sr.priority::text = 'URGENT' THEN 100
-                           WHEN sr.priority::text = 'HIGH' THEN 70
-                           WHEN sr.submitted_at IS NOT NULL AND w.sla_hours IS NOT NULL
-                                AND sr.submitted_at + (w.sla_hours * interval '1 hour') < NOW() + INTERVAL '4 hours' THEN 80
-                           WHEN sr.priority::text = 'NORMAL' THEN 30
-                           ELSE 10
-                       END as mobility_score
-                FROM assignments a
-                LEFT JOIN service_requests sr ON a.item_id = sr.id
-                LEFT JOIN workflows w ON w.code = sr.workflow_code
-                WHERE a.agent_profile_id = $1
-                    AND a.status = 'assigned'
-                    AND a.item_type = 'service_request'
-                    AND COALESCE(sr.escalated, false) = false
-                ORDER BY mobility_score ASC, a.assigned_at ASC
-                LIMIT $2
-            """, over_agent['agent_profile_id'], excess)
-
-            for assignment in movable:
-                best_target = None
-                for ua in underloaded:
-                    current_load = under_loads.get(ua['agent_profile_id'], ua['active_count'])
-                    if current_load < avg_load:
-                        best_target = ua
-                        break
-
-                if not best_target:
-                    break
-
-                reassignment_plan.append((
-                    assignment['id'],
-                    assignment['item_id'],
-                    best_target['agent_profile_id'],
-                    over_agent['agent_name'],
-                    best_target['agent_name'],
-                    assignment.get('workflow_code') or assignment.get('item_type') or 'unknown'
-                ))
-
-                under_loads[best_target['agent_profile_id']] = under_loads.get(
-                    best_target['agent_profile_id'], best_target['active_count']
-                ) + 1
-
-        # Phase 2: one short transition per move (row lock + status guard): a
-        # request decided or moved meanwhile is skipped, never overwritten.
-        actor = await _actor_agent(db, current_user)
-        performer = UUID(str(current_user.id))
-        for (_asgn_id, item_id, target_profile_id, from_name, to_name, wf_code) in reassignment_plan:
-            try:
-                target_ref = await transitions.resolve_agent(db, target_profile_id)
-                if not await target_handles_request(db, target_ref, item_id):
-                    logger.info(f"Rebalance skipped {item_id}: {to_name} cannot handle its entity")
-                    continue
-                await transitions.assign(
-                    db, item_id, target=target_ref, actor_user_id=performer,
-                    actor_profile_id=actor.profile_id if actor else None,
-                    reason="workload_imbalance", history_action="rebalanced",
-                    comment=f"Workload rebalance: {from_name} → {to_name}",
-                )
-            except transitions.TransitionError as exc:
-                logger.info(f"Rebalance skipped {item_id}: {exc.detail}")
-                continue
-            details.append(RebalanceDetail(
-                from_agent_name=from_name,
-                to_agent_name=to_name,
-                request_id=str(item_id),
-                workflow_code=wf_code
-            ))
-
-        logger.info(
-            f"Workload rebalanced: {len(details)} reassignments by supervisor {current_user.email}"
-        )
-
-        return RebalanceResult(
-            reassignments_made=len(details),
-            details=details,
-            message=f"{len(details)} assignments rebalanced successfully"
-        )
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error rebalancing workload: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to rebalance workload"
-        )
 
 
 # ============================================================================

@@ -48,6 +48,7 @@ from app.modules.auth.middleware.auth_middleware import get_current_user
 from app.modules.permissions.middleware.permission_middleware import permission_required
 from app.database.connection import get_database
 from app.core.agent_scope import AgentScope, get_agent_scope
+from app.modules.service_requests.services import request_transitions as transitions
 
 router = APIRouter(tags=["Agent Profiles"])
 
@@ -559,9 +560,13 @@ async def deactivate_profile(
     reason: Optional[str] = None,
     current_user: Dict[str, Any] = Depends(get_current_user),
     db = Depends(get_database),
-    _: None = Depends(permission_required("agent.deactivate"))
+    _: None = Depends(permission_required("agent.deactivate")),
+    scope: AgentScope = Depends(get_agent_scope),
 ):
-    """Deactivate agent profile"""
+    """Deactivate an agent profile of the caller's scope; the service requests
+    the agent holds go back to dispatch (escalations held and other items are
+    reported for a supervisor decision)."""
+    await _require_profile_in_scope(db, scope, profile_id=profile_id)
     user_id = current_user.id if hasattr(current_user, 'id') else current_user.get("sub")
 
     success = await profile_repository.deactivate(db, UUID(profile_id), UUID(user_id), reason)
@@ -571,9 +576,17 @@ async def deactivate_profile(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Agent profile not found"
         )
+    work = await transitions.release_agent_work(
+        db, UUID(profile_id), actor_user_id=UUID(str(user_id)), reason="deactivated")
 
     logger.info(f"Agent profile {profile_id} deactivated by {user_id}")
-    return {"message": "Agent profile deactivated successfully", "profile_id": profile_id}
+    return {
+        "message": "Agent profile deactivated successfully",
+        "profile_id": profile_id,
+        "released_requests": len(work.released),
+        "escalations_kept": len(work.escalated_kept),
+        "other_items_kept": work.other_items,
+    }
 
 
 @router.post("/profiles/{profile_id}/reactivate", status_code=status.HTTP_200_OK)
@@ -582,8 +595,10 @@ async def reactivate_profile(
     current_user: Dict[str, Any] = Depends(get_current_user),
     _perm: None = Depends(permission_required("agent.deactivate")),
     db = Depends(get_database),
+    scope: AgentScope = Depends(get_agent_scope),
 ):
-    """Reactivate agent profile"""
+    """Reactivate an agent profile of the caller's scope"""
+    await _require_profile_in_scope(db, scope, profile_id=profile_id)
     success = await profile_repository.reactivate(db, UUID(profile_id))
 
     if not success:
@@ -768,13 +783,6 @@ async def create_agent_complete(
     This old endpoint creates accounts with email_verified=False,
     which requires a separate email verification step.
     """
-    from app.modules.agents.services.agent_profile_service import AgentProfileService
-
-    user_id = current_user.id if hasattr(current_user, 'id') else current_user.get("sub")
-
-    service = AgentProfileService()
-    # Note: This uses the old flow, not the invitation flow
-    # For backward compatibility only
     raise HTTPException(
         status_code=status.HTTP_410_GONE,
         detail="This endpoint is deprecated. Use POST /agents/invite and POST /agents/activate instead."
@@ -983,7 +991,9 @@ async def list_available_by_entity(
 # WORKLOAD & PERFORMANCE (for agent profiles)
 # ============================================================================
 
-from app.modules.agents.models.agent import AgentWorkload, AgentWorkloadUpdate, AgentPerformanceStats
+from app.modules.agents.models.agent import (
+    AgentPerformanceStats, AgentWorkload, AgentWorkloadUpdate, AgentWorkloadUpdateResult,
+)
 from app.modules.agents.repositories.workload_repository import WorkloadRepository
 
 workload_repository = WorkloadRepository()
@@ -1014,7 +1024,7 @@ async def get_profile_workload(
     return AgentWorkload(**workload)
 
 
-@router.put("/profiles/{profile_id}/workload", response_model=AgentWorkload)
+@router.put("/profiles/{profile_id}/workload", response_model=AgentWorkloadUpdateResult)
 async def update_profile_workload(
     profile_id: str,
     update_data: AgentWorkloadUpdate,
@@ -1023,7 +1033,9 @@ async def update_profile_workload(
     _: None = Depends(permission_required("agent.manage_workload")),
     scope: AgentScope = Depends(get_agent_scope),
 ):
-    """Update agent workload by profile ID - Requires agents.manage_workload permission"""
+    """Configure an agent's workload (capacity, availability, specializations).
+    Making the agent unavailable sends the service requests they hold back to
+    dispatch; they return to the pool when availability is restored."""
     await _require_profile_in_scope(db, scope, profile_id=profile_id)
     # First check if workload exists
     existing = await workload_repository.get_workload_by_profile_id(db, profile_id)
@@ -1041,8 +1053,17 @@ async def update_profile_workload(
             detail="Failed to update workload"
         )
 
+    result = AgentWorkloadUpdateResult(workload=AgentWorkload(**updated))
+    if str(updated.get("availability")) != "available":
+        user_id = current_user.id if hasattr(current_user, 'id') else current_user.get("sub")
+        work = await transitions.release_agent_work(
+            db, UUID(str(profile_id)), actor_user_id=UUID(str(user_id)),
+            reason=f"unavailable ({updated.get('availability')})")
+        result.released_requests = len(work.released)
+        result.escalations_kept = len(work.escalated_kept)
+        result.other_items_kept = work.other_items
     logger.info(f"Workload updated for agent profile {profile_id}")
-    return AgentWorkload(**updated)
+    return result
 
 
 @router.get("/profiles/{profile_id}/performance", response_model=AgentPerformanceStats)

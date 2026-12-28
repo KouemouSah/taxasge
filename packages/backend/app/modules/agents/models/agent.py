@@ -11,8 +11,8 @@ Based on DATABASE_SCHEMA_REFERENCE.md tables:
 
 from typing import Optional, List, Dict, Any, Union
 from uuid import UUID
-from pydantic import BaseModel, Field, field_validator
-from datetime import datetime, time, date
+from pydantic import BaseModel, Field, field_validator, model_validator
+from datetime import datetime, time, date, timezone
 from enum import Enum
 from decimal import Decimal
 import json
@@ -304,18 +304,39 @@ class AgentWorkloadBase(BaseModel):
 
 
 class AgentWorkloadUpdate(BaseModel):
-    """Update agent workload"""
-    current_assignments: Optional[int] = None
-    pending_declarations: Optional[int] = None
-    in_progress_declarations: Optional[int] = None
-    max_concurrent_assignments: Optional[int] = None
-    capacity_percentage: Optional[Decimal] = None
-    workload_status: Optional[WorkloadStatus] = None
+    """Configure an agent's workload. The counters (current_assignments,
+    capacity_percentage, workload_status) are maintained by triggers and are
+    not writable."""
+    max_concurrent_assignments: Optional[int] = Field(None, ge=1, le=100)  # web form bound
     availability: Optional[AgentAvailability] = None
-    availability_reason: Optional[str] = None
+    availability_reason: Optional[str] = Field(None, max_length=500)
     unavailable_until: Optional[datetime] = None
     active_specializations: Optional[List[str]] = None
     preferred_declaration_types: Optional[List[str]] = None
+
+    @model_validator(mode="after")
+    def _until_needs_an_absence(self):
+        """An end date describes an absence: it comes with an unavailable
+        status and lies ahead (the availability sweep ends it then)."""
+        if self.unavailable_until is None:
+            return self
+        if self.availability in (None, AgentAvailability.AVAILABLE):
+            raise ValueError("unavailable_until requires an unavailable availability status")
+        until = self.unavailable_until
+        if until.tzinfo is None:
+            until = until.replace(tzinfo=timezone.utc)
+        if until <= datetime.now(timezone.utc):
+            raise ValueError("unavailable_until must be in the future")
+        return self
+
+
+class AgentWorkloadUpdateResult(BaseModel):
+    """Workload after the update, and the work moved because the agent is now
+    unavailable (escalations held and non-request items stay: supervisor)."""
+    workload: "AgentWorkload"
+    released_requests: int = 0
+    escalations_kept: int = 0
+    other_items_kept: int = 0
 
 
 class AgentWorkload(AgentWorkloadBase):
@@ -377,3 +398,7 @@ class AdminAlertsDashboard(BaseModel):
     workload_by_entity: Optional[List[Dict[str, Any]]] = None
     llm_briefing: Optional[str] = None
     llm_priority: str = "normal"
+
+
+# AgentWorkloadUpdateResult references AgentWorkload, defined after it
+AgentWorkloadUpdateResult.model_rebuild()

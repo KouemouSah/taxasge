@@ -283,18 +283,37 @@ export interface AgentProfileUpdateRequest {
  * Agent workload update request
  * BACKEND: AgentWorkloadUpdate in agent.py
  */
+/**
+ * PUT /agents/profiles/{id}/workload - configuration only (the counters,
+ * capacity_percentage and workload_status are maintained by triggers)
+ */
 export interface AgentWorkloadUpdateRequest {
-  current_assignments?: number;
-  pending_declarations?: number;
-  in_progress_declarations?: number;
   max_concurrent_assignments?: number;
-  capacity_percentage?: number;
-  workload_status?: WorkloadStatus;
   availability?: AgentAvailability;
   availability_reason?: string;
   unavailable_until?: string;
   active_specializations?: string[];
   preferred_declaration_types?: string[];
+}
+
+/**
+ * Work moved when an agent becomes unavailable or is deactivated: the service
+ * requests they held go back to dispatch; escalations and other items stay
+ * for a supervisor decision.
+ */
+export interface ReleasedWorkSummary {
+  released_requests: number;
+  escalations_kept: number;
+  other_items_kept: number;
+}
+
+export interface AgentWorkloadUpdateResult extends ReleasedWorkSummary {
+  workload: AgentWorkload;
+}
+
+export interface AgentDeactivateResult extends ReleasedWorkSummary {
+  message: string;
+  profile_id: string;
 }
 
 // =============================================================================

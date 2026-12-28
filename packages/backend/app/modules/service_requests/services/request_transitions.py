@@ -22,6 +22,7 @@ unassigned      assigned_to NULL     pending, no assignee    none open
 assigned        assigned_to = U      assigned, U             one 'assigned' (P)
 waiting docs    DOCUMENTS_REQUIRED   waiting_documents, U    one 'assigned' (P)
 escalated       escalated, no agent  escalated, no assignee  none open
+docs, released  DOCUMENTS_REQUIRED   waiting_documents, none none open (dispatched on re-submission)
 decided         terminal status      completed / cancelled   'completed' / 'cancelled'
 ==============  ===================  ======================  ==================
 
@@ -45,6 +46,8 @@ ITEM_TYPE = "service_request"
 REVIEW_STATUSES: tuple = ("SUBMITTED", "UNDER_REVIEW")
 REASSIGNABLE_STATUSES: tuple = REVIEW_STATUSES + ("DOCUMENTS_REQUIRED",)
 OPEN_ASSIGNMENT_STATUSES: tuple = ("assigned", "in_progress", "pending_review")
+DEFAULT_MAX_CONCURRENT = 20  # agent_workloads.max_concurrent_assignments default
+AUTO_ASSIGN_ATTEMPTS = 3  # candidates tried when the chosen one filled up meanwhile
 MAX_PRIORITY_BOOST = 50
 # payment_status values meaning nothing is left to pay (free = not_required).
 SETTLED_PAYMENT_STATUSES: tuple = ("completed", "not_required")
@@ -298,11 +301,7 @@ async def _open_assignment(
     assigned_by: Optional[UUID] = None,
     note: Optional[str] = None,
 ) -> UUID:
-    # Serialise assignments per agent: concurrent dispatchers queue up on the
-    # agent's workload row instead of over-filling the same agent.
-    await conn.execute(
-        "SELECT 1 FROM agent_workloads WHERE agent_profile_id = $1 FOR UPDATE", agent.profile_id
-    )
+    await _lock_workload(conn, agent)
     return await conn.fetchval(
         """
         INSERT INTO assignments (item_id, item_type, agent_profile_id, assigned_by_profile_id,
@@ -313,6 +312,34 @@ async def _open_assignment(
         """,
         request_id, agent.profile_id, assigned_by, method, note,
     )
+
+
+async def _lock_workload(conn: asyncpg.Connection, agent: AgentRef) -> int:
+    """Serialise assignments per agent: concurrent dispatchers queue up on the
+    agent's workload row (created when missing, so the lock always exists).
+    Returns the agent's hard capacity."""
+    await conn.execute(
+        """INSERT INTO agent_workloads (agent_profile_id, agent_id) VALUES ($1, $2)
+           ON CONFLICT (agent_profile_id) DO NOTHING""",
+        agent.profile_id, agent.user_id,
+    )
+    return await conn.fetchval(
+        "SELECT COALESCE(max_concurrent_assignments, $2) FROM agent_workloads"
+        " WHERE agent_profile_id = $1 FOR UPDATE",
+        agent.profile_id, DEFAULT_MAX_CONCURRENT,
+    )
+
+
+async def _has_capacity(conn: asyncpg.Connection, agent: AgentRef) -> bool:
+    """Under the workload lock: the agent holds fewer active files than their
+    capacity (the selection reads the load outside the transaction, so two
+    dispatchers could both pick the last free slot)."""
+    capacity = await _lock_workload(conn, agent)
+    active = await conn.fetchval(
+        "SELECT count(*) FROM assignments WHERE agent_profile_id = $1 AND status IN ('assigned', 'in_progress')",
+        agent.profile_id,
+    )
+    return active < capacity
 
 
 async def _history(
@@ -814,6 +841,74 @@ async def unassign(conn: asyncpg.Connection, request_id: UUID, *, actor_user_id:
         return sr
 
 
+@dataclass
+class ReleasedWork:
+    """Outcome of ``release_agent_work``."""
+    released: List[UUID]
+    escalated_kept: List[UUID]
+    other_items: int
+
+
+async def release_agent_work(conn: asyncpg.Connection, agent_profile_id: UUID, *,
+                             actor_user_id: Optional[UUID], reason: str) -> ReleasedWork:
+    """The agent left (deactivated) or is unavailable: every service request
+    they hold goes back to the pool. Files under review are dispatched again;
+    a file waiting for the citizen loses its holder and is dispatched on
+    re-submission. The assignments close as reassigned / agent_unavailable,
+    not cancelled, so the agent is not barred from these files on return.
+    Escalations they hold as decider and non-request items (obligations) are
+    reported, not moved: a supervisor decides."""
+    user_id = await conn.fetchval("SELECT user_id FROM agent_profiles WHERE id = $1", agent_profile_id)
+    held = await conn.fetch(
+        """
+        SELECT DISTINCT item_id FROM assignments
+        WHERE agent_profile_id = $1 AND item_type = 'service_request' AND status::text = ANY($2::text[])
+        """,
+        agent_profile_id, list(OPEN_ASSIGNMENT_STATUSES),
+    )
+    released: List[UUID] = []
+    escalated_kept: List[UUID] = []
+    for row in held:
+        request_id = row["item_id"]
+        async with conn.transaction():
+            sr = await lock_request(conn, request_id)
+            if sr.assigned_to != user_id:
+                # stale row (the file moved on): close it, nothing else to do
+                await conn.execute(
+                    """UPDATE assignments SET status = 'cancelled', notes = concat_ws(E'\n', notes, $3::text),
+                              updated_at = NOW()
+                       WHERE item_id = $1 AND agent_profile_id = $2 AND status::text = ANY($4::text[])""",
+                    request_id, agent_profile_id, f"closed: holder changed ({reason})",
+                    list(OPEN_ASSIGNMENT_STATUSES),
+                )
+                continue
+            if sr.escalated:
+                escalated_kept.append(request_id)
+                continue
+            await _close_assignments(conn, request_id, "reassigned", reason="agent_unavailable",
+                                     note=f"agent unavailable: {reason}")
+            await conn.execute(
+                "UPDATE service_requests SET assigned_to = NULL, assigned_at = NULL, updated_at = NOW() WHERE id = $1",
+                request_id,
+            )
+            waiting = sr.status == "DOCUMENTS_REQUIRED"
+            await _set_queue(conn, sr, status="waiting_documents" if waiting else "pending", assigned_to=None)
+            await _history(conn, request_id, "unassigned", sr.status, sr.status, actor_user_id,
+                           f"agent unavailable: {reason}",
+                           {"previous_assignee": str(user_id), "reason": "agent_unavailable"})
+            if sr.status in REVIEW_STATUSES:
+                await request_dispatch(conn, sr)
+            released.append(request_id)
+    other_items = await conn.fetchval(
+        """SELECT count(*) FROM assignments
+           WHERE agent_profile_id = $1 AND item_type <> 'service_request' AND status::text = ANY($2::text[])""",
+        agent_profile_id, list(OPEN_ASSIGNMENT_STATUSES),
+    )
+    logger.info(f"Released {len(released)} requests of agent_profile {agent_profile_id} ({reason}); "
+                f"{len(escalated_kept)} escalations and {other_items} other items kept")
+    return ReleasedWork(released, escalated_kept, other_items)
+
+
 async def escalate(conn: asyncpg.Connection, request_id: UUID, *, agent_user_id: UUID,
                    reason: str, priority_boost: int) -> LockedRequest:
     """Hand the request to the supervisors. Queue priority rises by the
@@ -948,41 +1043,50 @@ async def auto_assign(conn: asyncpg.Connection, request_id: UUID, *,
         return None
     exclude = await excluded_profiles(conn, request_id)
     preferred = await batch_holders(conn, request_id, sr_row["batch_id"]) if sr_row["batch_id"] else []
-    profile_id = await AutoAssignmentService().select_agent(
-        conn,
-        item_id=request_id,
-        item_type=ITEM_TYPE,
-        item_data={
-            "workflow_code": sr_row["workflow_code"],
-            "entity_code": sr_row["entity_code"],
-            # a site supervisor's rules match on the site (P8-3b)
-            "entity_location_id": str(sr_row["entity_location_id"]) if sr_row["entity_location_id"] else None,
-            "amount": float(sr_row["total_amount"] or 0),
-        },
-        priority_level=PRIORITY_LEVEL.get(sr_row["priority"], PRIORITY_LEVEL["NORMAL"]),
-        entity_code=sr_row["entity_code"],
-        entity_location_id=sr_row["entity_location_id"],
-        complexity_score=complexity_score,
-        exclude_profile_ids=exclude,
-        preferred_profile_ids=preferred,
-    )
-    if not profile_id:
-        return None
-    target = await resolve_agent(conn, profile_id)
-    async with conn.transaction():
-        sr = await lock_request(conn, request_id)
-        if sr.assigned_to is not None or sr.escalated or sr.status not in REVIEW_STATUSES + ("PAID",):
-            return None
-        await _close_assignments(conn, request_id, "reassigned",
-                                 reassigned_to=target.profile_id, reason="supervisor_decision")
-        await _open_assignment(conn, request_id, target, method="auto")
-        await conn.execute(
-            "UPDATE service_requests SET assigned_to = $2, assigned_at = NOW(), updated_at = NOW() WHERE id = $1",
-            request_id, target.user_id,
+    item_data = {
+        "workflow_code": sr_row["workflow_code"],
+        "entity_code": sr_row["entity_code"],
+        # a site supervisor's rules match on the site (P8-3b)
+        "entity_location_id": str(sr_row["entity_location_id"]) if sr_row["entity_location_id"] else None,
+        "amount": float(sr_row["total_amount"] or 0),
+    }
+    for _ in range(AUTO_ASSIGN_ATTEMPTS):
+        profile_id = await AutoAssignmentService().select_agent(
+            conn,
+            item_id=request_id,
+            item_type=ITEM_TYPE,
+            item_data=dict(item_data),
+            priority_level=PRIORITY_LEVEL.get(sr_row["priority"], PRIORITY_LEVEL["NORMAL"]),
+            entity_code=sr_row["entity_code"],
+            entity_location_id=sr_row["entity_location_id"],
+            complexity_score=complexity_score,
+            exclude_profile_ids=exclude,
+            preferred_profile_ids=preferred,
         )
-        await _set_queue(conn, sr, status="assigned", assigned_to=target.user_id)
-    logger.info(f"Auto-assigned SR {request_id} to agent_profile {target.profile_id}")
-    return target
+        if not profile_id:
+            return None
+        target = await resolve_agent(conn, profile_id)
+        async with conn.transaction():
+            sr = await lock_request(conn, request_id)
+            if sr.assigned_to is not None or sr.escalated or sr.status not in REVIEW_STATUSES + ("PAID",):
+                return None
+            if await _has_capacity(conn, target):
+                await _close_assignments(conn, request_id, "reassigned",
+                                         reassigned_to=target.profile_id, reason="supervisor_decision")
+                await _open_assignment(conn, request_id, target, method="auto")
+                await conn.execute(
+                    "UPDATE service_requests SET assigned_to = $2, assigned_at = NOW(), updated_at = NOW()"
+                    " WHERE id = $1",
+                    request_id, target.user_id,
+                )
+                await _set_queue(conn, sr, status="assigned", assigned_to=target.user_id)
+                logger.info(f"Auto-assigned SR {request_id} to agent_profile {target.profile_id}")
+                return target
+        # filled up since the selection: try the next best agent
+        logger.info(f"Agent {target.profile_id} full for SR {request_id}, trying another")
+        exclude = list(exclude) + [target.profile_id]
+        preferred = [p for p in preferred if p != target.profile_id]
+    return None
 
 
 _TRANSLATED = {
@@ -1014,10 +1118,10 @@ def http_error(exc: TransitionError):
 
 
 __all__: Iterable[str] = (
-    "AgentRef", "DecisionResult", "LockedRequest", "TransitionError",
+    "AgentRef", "DecisionResult", "LockedRequest", "ReleasedWork", "TransitionError",
     "agent_for_user", "assign", "auto_assign", "batch_holders", "close_work",
     "complete_appointment", "compute_approve_status", "decide", "escalate",
     "excluded_profiles", "expire_escalation", "http_error", "is_settled",
-    "release", "request_dispatch", "resolve_agent", "return_to_escalator",
+    "release", "release_agent_work", "request_dispatch", "resolve_agent", "return_to_escalator",
     "submit_for_review", "unassign",
 )

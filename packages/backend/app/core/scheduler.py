@@ -50,6 +50,11 @@ class InternalScheduler:
                 settings.SCHEDULER_HEALTH_CHECK_INTERVAL,
             ),
             (
+                "agent-availability-sweep",
+                self._agent_availability_sweep,
+                settings.SCHEDULER_AVAILABILITY_INTERVAL,
+            ),
+            (
                 "cleanup-expired-holds",
                 self._cleanup_expired_holds,
                 settings.SCHEDULER_EXPIRED_HOLDS_INTERVAL,
@@ -343,6 +348,24 @@ class InternalScheduler:
                     f"{results['stale_processing_reset']} stale resets"
                 )
                 return results
+        return None
+
+    async def _agent_availability_sweep(self):
+        """Ended absences restored, work of absent/deactivated agents sent back
+        to dispatch (session advisory lock: one instance at a time)."""
+        from app.database.connection import db_manager
+        from app.modules.assignment.services.agent_availability_service import run_availability_sweep
+
+        async with db_manager.get_connection() as db:
+            if not await db.fetchval("SELECT pg_try_advisory_lock(hashtext('agent-availability-sweep'))"):
+                return None
+            try:
+                stats = await run_availability_sweep(db)
+            finally:
+                await db.execute("SELECT pg_advisory_unlock(hashtext('agent-availability-sweep'))")
+            if any(stats.values()):
+                logger.info(f"Availability sweep: {stats}")
+                return stats
         return None
 
     async def _cleanup_expired_holds(self):

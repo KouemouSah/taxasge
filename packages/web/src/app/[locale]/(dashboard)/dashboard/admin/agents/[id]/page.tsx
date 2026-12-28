@@ -11,7 +11,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -150,6 +150,7 @@ export default function AgentDetailPage() {
   const locale = useLocale();
   const searchParams = useSearchParams();
   const { toast } = useToast();
+  const tAgents = useTranslations('admin.agents');
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('profile');
   // Edit / (de)activation are administrator-only on the backend (BOLA 4b-3);
@@ -335,11 +336,17 @@ export default function AgentDetailPage() {
 
   const handleDeactivate = async () => {
     try {
-      await deactivateMutation.mutateAsync({
+      const res = await deactivateMutation.mutateAsync({
         profileId,
         reason: deactivateReason || undefined,
       });
-      toast({ title: 'Agent désactivé', description: 'Le profil agent a été désactivé.' });
+      toast({
+        title: tAgents('toast.agentDeactivated'),
+        description: tAgents('toast.workReleased', {
+          released: res.released_requests,
+          kept: res.escalations_kept + res.other_items_kept,
+        }),
+      });
       setDeactivateReason('');
     } catch (error: unknown) {
       toast({

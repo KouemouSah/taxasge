@@ -105,7 +105,9 @@
         "deactivatedByAdmin": "Deactivated by administrator",
         "invitationSent": "Invitation sent",
         "error": "Error",
-        "invitationError": "Failed to send the invitation"
+        "invitationError": "Failed to send the invitation",
+        "workReleased": "{released} request(s) sent back to dispatch, {kept} kept for a supervisor decision.",
+        "workloadSaved": "Workload settings saved"
       },
       "alerts": {
         "allNormal": "All indicators are normal",
