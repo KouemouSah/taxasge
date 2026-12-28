@@ -42,6 +42,8 @@ from uuid import UUID
 import asyncpg
 from loguru import logger
 
+from app.modules.staff_notifications import service as staff_notifications
+
 ITEM_TYPE = "service_request"
 REVIEW_STATUSES: tuple = ("SUBMITTED", "UNDER_REVIEW")
 REASSIGNABLE_STATUSES: tuple = REVIEW_STATUSES + ("DOCUMENTS_REQUIRED",)
@@ -157,15 +159,16 @@ async def _open_escalators(conn: asyncpg.Connection, sr: LockedRequest) -> set:
 async def _check_escalation_handler(conn: asyncpg.Connection, sr: LockedRequest,
                                     actor_user_id: Optional[UUID],
                                     target_user_id: Optional[UUID] = None,
-                                    automatic: bool = False) -> None:
+                                    automatic: bool = False) -> set:
     """Four-eyes: whoever escalated a request, and nobody else took charge
     since, never handles it (decide, assign, resolve; 403), even as a
     supervisor or admin, nor gets it back from an automatic move (409: system
     actor or workload rebalance). A person who assigns it back to them takes
-    charge of the escalation, as a resolution does."""
+    charge of the escalation, as a resolution does. Returns the escalators
+    (they are told of the outcome, P8-6c)."""
     escalators = await _open_escalators(conn, sr)
     if not escalators:
-        return
+        return escalators
     if actor_user_id is not None and str(actor_user_id) in escalators:
         raise TransitionError("own_escalation",
                               "You escalated this request: another supervisor must handle it", 403)
@@ -173,6 +176,13 @@ async def _check_escalation_handler(conn: asyncpg.Connection, sr: LockedRequest,
             and str(target_user_id) in escalators:
         raise TransitionError("escalator_excluded",
                               "The agent who escalated this request cannot get it back automatically")
+    return escalators
+
+
+def _notice(sr: LockedRequest, **extra: Any) -> Dict[str, Any]:
+    """Display data of a staff notification (the client renders the text)."""
+    return {"reference": sr.reference, "workflow_code": sr.workflow_code,
+            **{k: v for k, v in extra.items() if v is not None}}
 
 
 def _require_status(sr: LockedRequest, allowed: Sequence[str]) -> None:
@@ -642,10 +652,11 @@ async def decide(
     async with conn.transaction():
         sr = await lock_request(conn, request_id)
         _require_status(sr, REVIEW_STATUSES)
+        escalators: set = set()
         if as_supervisor:
             if not sr.escalated:
                 raise TransitionError("not_escalated", "Service request is not escalated")
-            await _check_escalation_handler(conn, sr, actor_user_id)
+            escalators = await _check_escalation_handler(conn, sr, actor_user_id)
         else:
             if sr.escalated:
                 raise TransitionError("escalated", "Cannot process escalated request. Awaiting supervisor decision.")
@@ -719,6 +730,11 @@ async def decide(
         if not as_supervisor:
             await _record_feedback(conn, "completion", actor_user_id, sr.workflow_code,
                                    float(processing_hours or 0))
+        else:
+            await staff_notifications.notify(
+                conn, escalators, "escalation_decided", request_id=request_id, exclude=[actor_user_id],
+                payload=_notice(sr, decision=decision, new_status=new_status,
+                                actor_name=await staff_notifications.user_name(conn, actor_user_id)))
         return DecisionResult(sr, previous, new_status)
 
 
@@ -746,8 +762,8 @@ async def assign(
             raise TransitionError("not_escalated", "Service request is not escalated")
         if escalated is False and sr.escalated:
             raise TransitionError("escalated", "Escalated request: assign it from the escalations view")
-        await _check_escalation_handler(conn, sr, actor_user_id, target.user_id,
-                                        automatic=reason == "workload_imbalance")
+        escalators = await _check_escalation_handler(conn, sr, actor_user_id, target.user_id,
+                                                     automatic=reason == "workload_imbalance")
 
         waiting = sr.status == "DOCUMENTS_REQUIRED"
         await _close_assignments(conn, request_id, "reassigned",
@@ -770,6 +786,17 @@ async def assign(
                        comment or history_action,
                        {"assigned_to": str(target.user_id), "agent_profile_id": str(target.profile_id),
                         "previous_assignee": str(sr.assigned_to) if sr.assigned_to else None})
+        # deliberate moves only: auto_assign does not come through here
+        actor_name = await staff_notifications.user_name(conn, actor_user_id)
+        await staff_notifications.notify(
+            conn, [target.user_id], "request_assigned", request_id=request_id, exclude=[actor_user_id],
+            payload=_notice(sr, actor_name=actor_name, escalated=sr.escalated or None,
+                            returned=(history_action == "escalation_resolved") or None))
+        if sr.escalated:
+            await staff_notifications.notify(
+                conn, escalators, "escalation_decided", request_id=request_id,
+                exclude=[actor_user_id, target.user_id],
+                payload=_notice(sr, decision="assigned", actor_name=actor_name, assignee_name=target.name))
         return assignment_id
 
 
@@ -942,6 +969,13 @@ async def escalate(conn: asyncpg.Connection, request_id: UUID, *, agent_user_id:
         await _history(conn, request_id, "escalated", sr.status, sr.status, agent_user_id, reason,
                        {"priority_boost": extra, "queue_boost": boost})
         await _record_feedback(conn, "escalation", agent_user_id, sr.workflow_code)
+        recipients = await staff_notifications.escalation_recipients(
+            conn, entity_code=sr.entity_code, workflow_code=sr.workflow_code,
+            location_id=sr.entity_location_id, escalated_by=agent_user_id)
+        await staff_notifications.notify(
+            conn, recipients, "escalation_created", request_id=request_id,
+            payload=_notice(sr, reason=(reason or "")[:200] or None,
+                            actor_name=await staff_notifications.user_name(conn, agent_user_id)))
         return sr
 
 
@@ -968,6 +1002,8 @@ async def expire_escalation(conn: asyncpg.Connection, request_id: UUID, *,
                        f"Escalation expired after {hours}h without resolution",
                        {"original_escalated_by": str(sr.escalated_by) if sr.escalated_by else None})
         await request_dispatch(conn, sr)
+        await staff_notifications.notify(conn, [sr.escalated_by], "escalation_expired", request_id=request_id,
+                                         payload=_notice(sr, hours=hours))
         return sr
 
 

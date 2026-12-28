@@ -86,6 +86,7 @@ import { useToast } from '@/hooks/use-toast';
 import type { DynamicMenuItem, SubMenuItem } from '../types/menu-config';
 import { isDynamicMenuGroup, isDynamicMenuLink } from '../types/menu-config';
 import { useAgentDashboard } from '../hooks';
+import { StaffNotificationBell } from '@/modules/staff-notifications/StaffNotificationBell';
 
 // =============================================================================
 // ICON MAPPING
@@ -341,6 +342,7 @@ export function GenericAgentSidebar({
         {collapsed && (
           <EntityIcon className="h-6 w-6 text-primary mx-auto" />
         )}
+        {!collapsed && <StaffNotificationBell className="ml-auto" />}
         {collapsible && (
           <Button
             variant="ghost"

@@ -2118,6 +2118,16 @@ except Exception as e:
     logger.error(f"❌ Menu configuration router failed: {e}")
     logger.error(traceback.format_exc())
 
+# Staff notifications (P8-6c): in-app notices to agents and supervisors
+try:
+    from app.modules.staff_notifications.api.routes import router as staff_notifications_router
+    app.include_router(staff_notifications_router, prefix="/api/v1", tags=["staff-notifications"])
+    routers_loaded.append("staff-notifications")
+    logger.info("✅ Staff notifications router loaded")
+except Exception as e:
+    logger.error(f"❌ Staff notifications router failed: {e}")
+    logger.error(traceback.format_exc())
+
 # Try to load legal router (Phase 10/B — Privacy Policy + Terms versions + acceptance)
 try:
     from app.modules.legal.api.legal_routes import router as legal_router
