@@ -253,6 +253,12 @@ class InternalScheduler:
                 21600,  # 6 hours
             ),
             (
+                # P8-6c — staff notifications retention (read > 30 d, any > 90 d)
+                "staff-notifications-cleanup",
+                self._staff_notifications_cleanup,
+                settings.SCHEDULER_DAILY_INTERVAL,
+            ),
+            (
                 # Phase C.4 — refresh MaxMind GeoLite2-City.mmdb monthly.
                 # No-op when MAXMIND_LICENSE_KEY is not set.
                 "geolite-refresh",
@@ -2147,6 +2153,21 @@ class InternalScheduler:
                 return {"sessions": sessions, "tokens": tokens, "registrations": regs}
         except Exception as e:
             logger.error(f"Auth cleanup failed: {e}")
+        return None
+
+    async def _staff_notifications_cleanup(self):
+        """Retention of staff notifications (P8-6c): read rows after 30 days,
+        any row after 90. Idempotent, safe on every instance."""
+        from app.database.connection import db_manager
+        from app.modules.staff_notifications.service import purge
+        try:
+            async with db_manager.get_connection() as db:
+                deleted = await purge(db)
+                if deleted:
+                    logger.info(f"Staff notifications cleanup: {deleted} rows deleted")
+                return {"deleted_rows": deleted}
+        except Exception as e:
+            logger.error(f"Staff notifications cleanup failed: {e}")
         return None
 
     async def _cleanup_abandoned_requests(self):

@@ -60,6 +60,7 @@ import {
 import apiClient from '@/core/api/client';
 import { getApiErrorInfo, getApiErrorMessage } from '@/core/api/errors';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { formatDistanceToNow } from 'date-fns';
 import { es, fr, enUS } from 'date-fns/locale';
@@ -94,8 +95,13 @@ export default function PendingEscalationsPage() {
 
   const dateLocale = locale === 'es' ? es : locale === 'fr' ? fr : enUS;
 
-  const [searchInput, setSearchInput] = useState('');
-  const [filters, setFilters] = useState<EscalationFilters>(EMPTY_ESCALATION_FILTERS);
+  // ?search= opens the list on one file (link of a staff notification, P8-6c)
+  const urlSearch = useSearchParams()?.get('search') ?? '';
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const [filters, setFilters] = useState<EscalationFilters>({ ...EMPTY_ESCALATION_FILTERS, search: urlSearch });
+  useEffect(() => {
+    if (urlSearch) setSearchInput(urlSearch);
+  }, [urlSearch]);
   const [page, setPage] = useState(1);
   const [selectedEscalation, setSelectedEscalation] = useState<Escalation | null>(null);
   const [isResolveDialogOpen, setIsResolveDialogOpen] = useState(false);

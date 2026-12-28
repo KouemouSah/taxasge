@@ -13164,5 +13164,27 @@
       "PROVIDER_NOT_AVAILABLE": "The chosen wallet is not available at the moment. Choose another one.",
       "PHONE_INVALID": "Invalid number: 9 digits starting with 222, 333, 551 or 555 (with or without +240)."
     }
+  },
+  "staffNotifications": {
+    "title": "Notifications",
+    "bell": "Notifications",
+    "bellUnread": "Notifications: {count} unread",
+    "markAllRead": "Mark all read",
+    "empty": "No notifications",
+    "loading": "Loading",
+    "loadError": "Could not load notifications",
+    "retry": "Retry",
+    "unread": "Unread",
+    "text": {
+      "escalationCreated": "{actor} escalated request {reference}: {reason}",
+      "requestAssigned": "Request {reference} was assigned to you",
+      "escalationAssignedToYou": "Escalated request {reference} was given to you",
+      "escalationReturned": "Your escalation {reference} was handed back to you",
+      "escalationApproved": "Your escalation {reference} was approved by {actor}",
+      "escalationRejected": "Your escalation {reference} was rejected by {actor}",
+      "escalationAssigned": "Your escalation {reference} was given to {assignee}",
+      "escalationExpired": "Your escalation {reference} expired after {hours} h without a decision: the request goes back to dispatch",
+      "unknown": "Notification about request {reference}"
+    }
   }
 }

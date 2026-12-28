@@ -13164,5 +13164,27 @@
       "PROVIDER_NOT_AVAILABLE": "Le portefeuille choisi n'est pas disponible pour le moment. Choisissez-en un autre.",
       "PHONE_INVALID": "Numéro invalide : 9 chiffres commençant par 222, 333, 551 ou 555 (avec ou sans +240)."
     }
+  },
+  "staffNotifications": {
+    "title": "Notifications",
+    "bell": "Notifications",
+    "bellUnread": "Notifications : {count} non lue(s)",
+    "markAllRead": "Tout marquer lu",
+    "empty": "Aucune notification",
+    "loading": "Chargement",
+    "loadError": "Impossible de charger les notifications",
+    "retry": "Réessayer",
+    "unread": "Non lue",
+    "text": {
+      "escalationCreated": "{actor} a escaladé le dossier {reference} : {reason}",
+      "requestAssigned": "Le dossier {reference} vous a été attribué",
+      "escalationAssignedToYou": "Le dossier escaladé {reference} vous a été confié",
+      "escalationReturned": "Votre escalade {reference} vous est renvoyée",
+      "escalationApproved": "Votre escalade {reference} a été approuvée par {actor}",
+      "escalationRejected": "Votre escalade {reference} a été rejetée par {actor}",
+      "escalationAssigned": "Votre escalade {reference} a été confiée à {assignee}",
+      "escalationExpired": "Votre escalade {reference} a expiré après {hours} h sans décision : le dossier repart en répartition",
+      "unknown": "Notification sur le dossier {reference}"
+    }
   }
 }

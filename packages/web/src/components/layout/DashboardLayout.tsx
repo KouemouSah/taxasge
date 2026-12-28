@@ -25,6 +25,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
 import { Menu } from 'lucide-react'
+import { StaffNotificationBell } from '@/modules/staff-notifications/StaffNotificationBell'
 
 interface DashboardLayoutProps {
   children: React.ReactNode
@@ -154,6 +155,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           {getMobileSidebar()}
           <Image src="/logo.png" alt="Facil" width={76} height={32} className="h-8 w-auto" />
           <h1 className="text-lg font-semibold">{getTitle()}</h1>
+          {isAgent && <StaffNotificationBell className="ml-auto" />}
         </header>
 
         {/* Content Area */}
