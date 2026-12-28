@@ -1331,7 +1331,11 @@
       "reclassifyConfirm": "¿Reclasificar \"{name}\" con IA?",
       "reclassifyHint": "El agente de clasificación evaluará la empresa y asignará el régimen apropiado (puede diferir de la columna destino).",
       "savePreset": "Guardar filtros",
-      "presetName": "Nombre del filtro guardado"
+      "presetName": "Nombre del filtro guardado",
+      "bulkDone": "{count} empresa(s) actualizada(s)",
+      "bulkPartialFailure": "{failed} de {total} fallaron; siguen seleccionadas",
+      "loadFailed": "No se pudieron cargar las empresas",
+      "actionFailed": "La acción falló: {message}"
     },
     "serviceBundles": {
       "title": "Bundles de Servicios Comerciales",

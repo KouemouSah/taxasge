@@ -1331,7 +1331,11 @@
       "reclassifyConfirm": "Reclassifier « {name} » avec l'IA ?",
       "reclassifyHint": "L'agent de classification évalue l'entreprise et attribue le régime approprié (il peut différer de la colonne cible).",
       "savePreset": "Enregistrer les filtres",
-      "presetName": "Nom du filtre enregistré"
+      "presetName": "Nom du filtre enregistré",
+      "bulkDone": "{count} entreprise(s) mise(s) à jour",
+      "bulkPartialFailure": "{failed} sur {total} ont échoué ; elles restent sélectionnées",
+      "loadFailed": "Impossible de charger les entreprises",
+      "actionFailed": "L'action a échoué : {message}"
     },
     "serviceBundles": {
       "title": "Bundles de Services Commerciaux",

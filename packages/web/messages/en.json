@@ -1331,7 +1331,11 @@
       "reclassifyConfirm": "Reclassify \"{name}\" with AI?",
       "reclassifyHint": "The classification agent assesses the company and assigns the appropriate regime (it may differ from the target column).",
       "savePreset": "Save filters",
-      "presetName": "Name of the saved filter"
+      "presetName": "Name of the saved filter",
+      "bulkDone": "{count} company(ies) updated",
+      "bulkPartialFailure": "{failed} of {total} failed; they remain selected",
+      "loadFailed": "Could not load companies",
+      "actionFailed": "The action failed: {message}"
     },
     "serviceBundles": {
       "title": "Commercial Service Bundles",
