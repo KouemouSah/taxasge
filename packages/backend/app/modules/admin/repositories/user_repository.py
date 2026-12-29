@@ -247,22 +247,6 @@ class UserRepository:
             "by_status": by_status,
         }
 
-    async def reset_password(
-        self,
-        conn: asyncpg.Connection,
-        user_id: str,
-        new_password_hash: str,
-    ) -> bool:
-        """Reset user password (admin operation)"""
-        query = """
-            UPDATE users
-            SET password_hash = $2,
-                updated_at = NOW()
-            WHERE id = $1
-        """
-        result = await conn.execute(query, user_id, new_password_hash)
-        return result == "UPDATE 1"
-
     async def unlock_account(
         self,
         conn: asyncpg.Connection,

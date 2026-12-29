@@ -94,6 +94,22 @@ async def list_sms_templates(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# Declared before "/{template_id}": routes match in declaration order, so the path parameter captured this path.
+@router.get("/health")
+async def health_check():
+    """
+    Health check endpoint for SMS templates service
+
+    Returns:
+    - Service status
+    """
+    return {
+        "status": "healthy",
+        "service": "sms-templates",
+        "version": "1.0.0"
+    }
+
+
 @router.get("/{template_id}", response_model=SmsTemplateResponse)
 async def get_sms_template(
     template_id: int,
@@ -415,16 +431,3 @@ async def calculate_character_count(
 # HEALTHCHECK
 # ============================================================================
 
-@router.get("/health")
-async def health_check():
-    """
-    Health check endpoint for SMS templates service
-
-    Returns:
-    - Service status
-    """
-    return {
-        "status": "healthy",
-        "service": "sms-templates",
-        "version": "1.0.0"
-    }

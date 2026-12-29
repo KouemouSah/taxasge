@@ -50,6 +50,9 @@ class ErrorCode(str, Enum):
     PASSWORD_CHANGE_SESSION_EXPIRED = "ERR_PASSWORD_CHANGE_SESSION_EXPIRED"
     WEAK_PASSWORD = "ERR_WEAK_PASSWORD"
     PASSWORD_REUSED = "ERR_PASSWORD_REUSED"
+    # A signed-in user cannot change their own e-mail or account status: with
+    # a stolen token, e-mail change + password reset was an account takeover.
+    SELF_EMAIL_CHANGE_FORBIDDEN = "ERR_SELF_EMAIL_CHANGE"
 
     # --- Entity ---
     USER_NOT_FOUND = "ERR_USER_NOT_FOUND"
@@ -190,6 +193,11 @@ ERROR_CATALOG: dict[ErrorCode, _T] = {
         "es": "La contraseña no cumple los requisitos de seguridad",
         "fr": "Le mot de passe ne respecte pas les exigences de sécurité",
         "en": "The password does not meet the security requirements",
+    },
+    ErrorCode.SELF_EMAIL_CHANGE_FORBIDDEN: {
+        "es": "El correo electrónico de una cuenta solo lo puede cambiar el soporte, tras verificar tu identidad.",
+        "fr": "L'adresse e-mail d'un compte ne peut être changée que par le support, après vérification de votre identité.",
+        "en": "An account's e-mail address can only be changed by support, after verifying your identity.",
     },
     ErrorCode.PASSWORD_REUSED: {
         "es": "La nueva contraseña debe ser diferente de la actual",
@@ -504,6 +512,7 @@ _CODE_TO_STATUS: dict[ErrorCode, int] = {
     ErrorCode.PASSWORD_CHANGE_SESSION_EXPIRED: 401,
     ErrorCode.WEAK_PASSWORD: 400,
     ErrorCode.PASSWORD_REUSED: 400,
+    ErrorCode.SELF_EMAIL_CHANGE_FORBIDDEN: 403,
     ErrorCode.TOO_MANY_ATTEMPTS: 429,
     ErrorCode.ACCOUNT_SUSPENDED: 403,
     ErrorCode.ACCOUNT_EXISTS: 409,

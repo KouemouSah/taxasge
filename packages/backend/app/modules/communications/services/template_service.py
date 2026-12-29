@@ -174,10 +174,28 @@ class TemplateService:
 
         return html, plain_text
 
+    def render_email_changed_email(
+        self,
+        user_name: Optional[str],
+        masked_new_email: str,
+        language: str = "es",
+    ) -> tuple[str, str]:
+        """Notice to the PREVIOUS address that the account e-mail changed.
+
+        Same layout as the password-reset confirmation (a security notice
+        with a sign-in button and a warning line).
+        """
+        return self.render_password_reset_confirmation_email(
+            user_name, language, content_key="email_changed",
+            message_vars={"new_email": masked_new_email},
+        )
+
     def render_password_reset_confirmation_email(
         self,
         user_name: Optional[str],
         language: str = "es",
+        content_key: str = "password_reset_confirmation",
+        message_vars: Optional[dict] = None,
     ) -> tuple[str, str]:
         """
         Render password reset confirmation template
@@ -191,7 +209,7 @@ class TemplateService:
         """
         from app.modules.communications.services.email_content import get_email_content
 
-        content = get_email_content("password_reset_confirmation", language)
+        content = get_email_content(content_key, language)
 
         greeting = content["greeting"].format(user_name=user_name) if user_name else content["greeting_default"]
 
@@ -210,7 +228,7 @@ class TemplateService:
             "subject": content["subject"],
             "title": content["title"],
             "greeting": greeting,
-            "message": content["message"],
+            "message": content["message"].format(**(message_vars or {})),
             "login_message": content["login_message"],
             "login_url": login_url,
             "button_text": content["button_text"],

@@ -73,10 +73,20 @@ import functools
 from typing import Any, Optional, Dict, TypeVar, Generic, Callable, Awaitable, Union
 from datetime import datetime, timedelta, timezone
 import asyncio
+import time
 from loguru import logger
 
 T = TypeVar('T')
 F = TypeVar('F', bound=Callable[..., Awaitable[Any]])
+
+
+class CacheUnavailable(Exception):
+    """The shared (Redis) cache could not answer.
+
+    Raised only by the ``*_shared`` / ``incr_window`` paths so that callers
+    whose correctness depends on state shared across instances (token
+    revocation, rate limits) can tell "no value" from "could not ask".
+    """
 
 
 # =============================================================================
@@ -177,6 +187,16 @@ class InMemoryCache:
             entry.expires_at = datetime.now(timezone.utc) + timedelta(seconds=ttl)
             return True
 
+    async def incr_window(self, key: str, window_seconds: int) -> int:
+        """Count one hit in a fixed window that starts at the first hit."""
+        async with self._lock:
+            entry = self._cache.get(key)
+            if entry is None or entry.is_expired():
+                self._cache[key] = CacheEntry(1, window_seconds)
+                return 1
+            entry.value = (entry.value or 0) + 1
+            return entry.value
+
     async def mget(self, keys: list[str]) -> list[Optional[Any]]:
         """Get multiple keys at once."""
         results = []
@@ -199,14 +219,25 @@ class InMemoryCache:
 class RedisCache:
     """Redis cache with Upstash TLS support."""
 
+    # After a connection failure Redis is skipped for this long, so an outage
+    # costs one timeout per instance per cooldown instead of one per call.
+    FAILURE_COOLDOWN_SECONDS = 10.0
+
     def __init__(self, redis_url: str, default_ttl: int = 300):
         self._redis_url = redis_url
         self._default_ttl = default_ttl
         self._client = None
         self._connected = False
+        self._down_until = 0.0
+
+    def _mark_down(self) -> None:
+        self._connected = False
+        self._down_until = time.monotonic() + self.FAILURE_COOLDOWN_SECONDS
 
     async def _get_client(self):
-        """Lazy initialization of Redis client."""
+        """Lazy initialization of Redis client (skipped while cooling down)."""
+        if time.monotonic() < self._down_until:
+            raise CacheUnavailable("Redis cooling down after a failure")
         if self._client is None:
             try:
                 import redis.asyncio as aioredis
@@ -226,19 +257,45 @@ class RedisCache:
             except Exception as e:
                 logger.error(f"Failed to connect to Redis: {e}")
                 self._client = None
-                self._connected = False
+                self._mark_down()
                 raise
         return self._client
 
-    async def get(self, key: str) -> Optional[Any]:
+    async def get_strict(self, key: str) -> Optional[Any]:
+        """GET that raises CacheUnavailable instead of answering None."""
         try:
             client = await self._get_client()
             value = await client.get(key)
-            if value is None:
-                return None
-            # Deserialize JSON
-            return json.loads(value)
+        except CacheUnavailable:
+            raise
         except Exception as e:
+            self._mark_down()
+            raise CacheUnavailable(str(e)) from e
+        return None if value is None else json.loads(value)
+
+    async def incr_window(self, key: str, window_seconds: int) -> int:
+        """Atomic fixed-window counter: the TTL is set with the first hit.
+
+        SET NX EX + INCR in one MULTI, so a failure between the two can no
+        longer leave a counter without expiry (a permanently blocked key).
+        """
+        try:
+            client = await self._get_client()
+            async with client.pipeline(transaction=True) as pipe:
+                pipe.set(key, 0, ex=window_seconds, nx=True)
+                pipe.incr(key)
+                _, count = await pipe.execute()
+            return int(count)
+        except CacheUnavailable:
+            raise
+        except Exception as e:
+            self._mark_down()
+            raise CacheUnavailable(str(e)) from e
+
+    async def get(self, key: str) -> Optional[Any]:
+        try:
+            return await self.get_strict(key)
+        except CacheUnavailable as e:
             logger.warning(f"Redis GET failed for key {key}: {e}")
             return None
 
@@ -496,6 +553,31 @@ class HybridCache:
     def is_redis_enabled(self) -> bool:
         """Check if Redis is enabled."""
         return self._use_redis
+
+    async def get_shared(self, key: str) -> Optional[Any]:
+        """Read state that must be shared by every instance.
+
+        Without Redis configured (local, tests) the process memory is the
+        only store and is authoritative. With Redis configured, a failure
+        raises CacheUnavailable: a per-instance copy would be silently stale.
+        """
+        if self._use_redis and self._redis_cache:
+            return await self._redis_cache.get_strict(key)
+        return await self._memory_cache.get(key)
+
+    async def incr_window(self, key: str, window_seconds: int) -> int:
+        """Fixed-window counter; per-instance fallback while Redis is down.
+
+        The fallback keeps every limit enforced on each instance (looser
+        across instances) instead of refusing every request during an
+        outage, which used to take login, refresh and reset down with Redis.
+        """
+        if self._use_redis and self._redis_cache:
+            try:
+                return await self._redis_cache.incr_window(key, window_seconds)
+            except CacheUnavailable as e:
+                logger.warning(f"Rate-limit counter on local fallback (Redis unavailable: {e})")
+        return await self._memory_cache.incr_window(key, window_seconds)
 
     async def health_check(self) -> Dict[str, Any]:
         """Check cache health status."""
@@ -924,18 +1006,7 @@ async def check_rate_limit(
     """
     cache = get_cache()
     key = CacheKeys.rate_limit(identifier, endpoint)
-
-    # Increment counter
-    count = await cache.incr(key)
-
-    # Fail-closed: if cache returns 0 (failure), deny the request
-    if count == 0:
-        logger.warning(f"Rate limit cache failure for {identifier}:{endpoint} — denying request (fail-closed)")
-        return False, 0
-
-    # Set expiry on first request
-    if count == 1:
-        await cache.expire(key, window_seconds)
+    count = await cache.incr_window(key, window_seconds)
 
     is_allowed = count <= max_requests
     remaining = max(0, max_requests - count)

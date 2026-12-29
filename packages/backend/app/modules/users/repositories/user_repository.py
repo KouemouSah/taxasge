@@ -810,78 +810,6 @@ class UserRepository(BaseRepository[UserResponse]):
     # EMAIL VERIFICATION METHODS (MODULE_02)
     # =========================================================================
 
-    async def update_email_verification_code(
-        self,
-        user_id: str,
-        verification_code: str,
-        expires_at: datetime
-    ) -> bool:
-        """
-        Update user's email verification code and expiration
-
-        Args:
-            user_id: User UUID
-            verification_code: 6-digit verification code
-            expires_at: Code expiration timestamp (15 minutes)
-
-        Returns:
-            bool: True if update successful, False otherwise
-
-        Source: migrations/module_02/001_add_auth_advanced_columns.sql
-        """
-        try:
-            now = datetime.now(timezone.utc)
-            query = """
-                UPDATE users
-                SET email_verification_code = $1,
-                    email_verification_expires_at = $2,
-                    updated_at = $3
-                WHERE id = $4
-            """
-            result = await self.db_manager.execute_command(
-                query, verification_code, expires_at, now, user_id
-            )
-            success = "UPDATE 1" in result
-            if success:
-                logger.info(f"✅ Email verification code set for user {user_id}")
-            return success
-
-        except Exception as e:
-            logger.error(f"❌ Error setting email verification code for user {user_id}: {e}")
-            return False
-
-    async def find_by_verification_code(self, verification_code: str) -> Optional[Dict[str, Any]]:
-        """
-        Find user by email verification code (with expiration check)
-
-        Args:
-            verification_code: 6-digit verification code
-
-        Returns:
-            Optional[Dict]: User data if code valid and not expired, None otherwise
-
-        Source: migrations/module_02/001_add_auth_advanced_columns.sql
-        """
-        try:
-            now = datetime.now(timezone.utc)
-            query = """
-                SELECT *
-                FROM users
-                WHERE email_verification_code = $1
-                AND email_verification_expires_at > $2
-            """
-            result = await self.db_manager.execute_single(query, verification_code, now)
-            if result:
-                logger.info(f"✅ Valid email verification code found")
-                return dict(result)
-            else:
-                logger.warning(f"⚠️ Email verification code not found or expired")
-                return None
-
-        except Exception as e:
-            logger.error(f"❌ Error finding user by verification code: {e}")
-            return None
-
     async def mark_email_verified(self, user_id: str) -> bool:
         """
         Mark user's email as verified and clear verification code
@@ -1078,19 +1006,35 @@ class UserRepository(BaseRepository[UserResponse]):
             # other (the former read-then-write lost increments), and the counter
             # is per account only. It used to restart at 1 whenever the source IP
             # changed, so alternating two IPs never reached the lockout threshold.
-            # Exponential backoff: 5 → 1 min, 6 → 5 min, 7 → 15 min, 8 → 1 h, 9+ → 24 h.
+            # Backoff: 5 → 1 min, 6 → 5 min, 7 → 15 min, 8+ → 1 h each.
+            # The counter survives an expired lock (migration 371) and restarts
+            # only after 24 h without a failure, so the backoff really climbs.
+            # Capped at 1 h (NIST SP 800-63B: throttle, do not lock for days):
+            # about 24 guesses a day per account, and a stranger who knows an
+            # agent's e-mail can no longer shut them out for 24 h.
             query = """
+                WITH prev AS (
+                    SELECT CASE
+                        WHEN last_failed_login_at IS NULL
+                          OR last_failed_login_at < NOW() - INTERVAL '24 hours' THEN 0
+                        ELSE COALESCE(failed_login_attempts, 0)
+                    END AS attempts
+                    FROM users WHERE id = $1
+                    FOR UPDATE
+                )
                 UPDATE users
-                SET failed_login_attempts = COALESCE(failed_login_attempts, 0) + 1,
+                SET failed_login_attempts = prev.attempts + 1,
                     last_failed_ip = $2,
+                    last_failed_login_at = NOW(),
                     locked_until = CASE
-                        WHEN COALESCE(failed_login_attempts, 0) + 1 < 5 THEN locked_until
-                        ELSE NOW() + make_interval(mins => CASE COALESCE(failed_login_attempts, 0) + 1
-                            WHEN 5 THEN 1 WHEN 6 THEN 5 WHEN 7 THEN 15 WHEN 8 THEN 60 ELSE 1440 END)
+                        WHEN prev.attempts + 1 < 5 THEN NULL
+                        ELSE NOW() + make_interval(mins => CASE prev.attempts + 1
+                            WHEN 5 THEN 1 WHEN 6 THEN 5 WHEN 7 THEN 15 ELSE 60 END)
                     END,
                     updated_at = NOW()
-                WHERE id = $1
-                RETURNING failed_login_attempts, locked_until
+                FROM prev
+                WHERE users.id = $1
+                RETURNING users.failed_login_attempts, users.locked_until
             """
             row = await self.db_manager.execute_single(query, user_id, ip_address)
             if not row:
@@ -1132,6 +1076,7 @@ class UserRepository(BaseRepository[UserResponse]):
                 UPDATE users
                 SET failed_login_attempts = 0,
                     last_failed_ip = NULL,
+                    last_failed_login_at = NULL,
                     locked_until = NULL,
                     updated_at = $1
                 WHERE id = $2
@@ -1174,11 +1119,9 @@ class UserRepository(BaseRepository[UserResponse]):
             if not locked_until:
                 return None
 
-            # Check if lock has expired
+            # An expired lock no longer resets the counter (that kept the
+            # backoff at its first step); increment_failed_login decays it.
             if datetime.now(timezone.utc) >= locked_until:
-                # Auto-unlock (lock expired)
-                await self.reset_failed_login(user_id)
-                logger.info(f"🔓 Auto-unlocked expired lock for user {user_id}")
                 return None
 
             # Still locked

@@ -5,6 +5,7 @@ Handles password hashing and verification using bcrypt
 
 import asyncio
 import bcrypt
+import secrets
 from functools import partial
 from typing import Optional
 from loguru import logger
@@ -30,6 +31,7 @@ class PasswordService:
             raise ValueError("Bcrypt rounds must be between 4 and 31")
 
         self.rounds = rounds
+        self._dummy_hash: Optional[str] = None
         logger.info(f"PasswordService initialized with {rounds} bcrypt rounds")
 
     def _hash_password_sync(self, password: str) -> str:
@@ -131,6 +133,17 @@ class PasswordService:
         except Exception as e:
             logger.error(f"Error verifying password: {str(e)}")
             return False
+
+    async def verify_against_dummy(self, password: str) -> None:
+        """Spend one bcrypt verification when there is no account to check.
+
+        Login answered an unknown e-mail before any bcrypt work, about 300 ms
+        faster than a wrong password, which told an attacker which e-mails
+        have an account. The dummy hash uses the same cost as real hashes.
+        """
+        if self._dummy_hash is None:
+            self._dummy_hash = await self.hash_password(secrets.token_urlsafe(16))
+        await self.verify_password(password, self._dummy_hash)
 
     def check_password_strength(self, password: str) -> dict:
         """

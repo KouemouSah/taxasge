@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from loguru import logger
 
 from app.core.ids import same_id
+from app.modules.users.services.self_update import strip_self_protected_fields
 from pydantic import BaseModel, Field, field_validator
 
 security = HTTPBearer()
@@ -215,6 +216,55 @@ async def get_user_stats(
         )
 
 
+# Declared before "/{user_id}": routes match in declaration order, so the path parameter captured this path.
+@router.get("/search", response_model=List[UserResponse])
+async def search_users(
+    q: Optional[str] = Query(None, description="Search query"),
+    role: Optional[UserRole] = Query(None, description="Filter by role"),
+    status: Optional[UserStatus] = Query(None, description="Filter by status"),
+    country: Optional[str] = Query(None, description="Filter by country"),
+    limit: int = Query(20, ge=1, le=100, description="Maximum results"),
+    current_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("user.search"))
+):
+    """Search users - Requires users.search permission"""
+    try:
+
+        search_filter = UserSearchFilter(
+            search_query=q,
+            role=role,
+            status=status,
+            country=country
+        )
+
+        users = await user_repository.search_users(search_filter)
+
+        # Limit results
+        if len(users) > limit:
+            users = users[:limit]
+
+        # Log activity
+        activity = UserActivity(
+            user_id=current_user.id,
+            action="search_users",
+            resource="users",
+            metadata={"query": q, "filters": search_filter.dict(exclude_none=True)},
+            timestamp=datetime.now(timezone.utc)
+        )
+        await user_repository.log_user_activity(activity)
+
+        return users
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"L Error searching users: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Error searching users"
+        )
+
+
 @router.get("/{user_id}", response_model=UserResponse)
 async def get_user(
     user_id: str = Path(..., description="User ID", pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"),
@@ -288,31 +338,26 @@ async def update_user(
     **Source:** UC-USER-002 (.github/docs-internal/Documentations/Backend/use_cases/02_USERS.md)
     """
     try:
-        # Users can update their own profile without special permission
-        # For updating other users, check permission
-        if not same_id(current_user.id, user_id):
+        is_self = same_id(current_user.id, user_id)
+        if is_self:
+            # Same rules as PUT /users/profile: no own status, no own e-mail
+            # (the status check used to run only when the target was someone
+            # else, so anyone could set their own status here).
+            update_data = strip_self_protected_fields(
+                user_update.dict(exclude_unset=True), current_user.email,
+            )
+        else:
             from app.modules.permissions.services.permission_service import create_permission_service
             perm_service = create_permission_service(db)
-            has_perm = await perm_service.has_permission(current_user.id, "user.update_any")
-            if not has_perm:
+            if not await perm_service.has_permission(current_user.id, "user.update_any"):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Access denied"
                 )
-
-        # Only users with users.update_any can update status
-        update_data = {
-            k: v for k, v in user_update.dict(exclude_unset=True).items()
-            if v is not None
-        }
-
-        # Check if user can modify protected fields
-        if not same_id(current_user.id, user_id) and "status" in update_data:
-            from app.modules.permissions.services.permission_service import create_permission_service
-            perm_service = create_permission_service(db)
-            has_perm = await perm_service.has_permission(current_user.id, "user.update_any")
-            if not has_perm:
-                del update_data["status"]
+            update_data = {
+                k: v for k, v in user_update.dict(exclude_unset=True).items()
+                if v is not None
+            }
 
         # Get target user for email comparison
         target_user = await user_repository.find_by_id(user_id)
@@ -338,10 +383,11 @@ async def update_user(
         if not update_data:
             return target_user
 
-        # If email changed → set pending_verification (regardless of current status)
-        target_status = getattr(target_user, 'status', None) or (target_user.get('status') if isinstance(target_user, dict) else None)
+        # E-mail changed by support: the account stays active (pending_verification
+        # cannot sign in, and verification needs a session, so the account used to
+        # be locked out for good). The new address is marked unverified and gets a
+        # code for POST /auth/email/verify; the previous address is warned.
         if email_changed:
-            update_data["status"] = "pending_verification"
             update_data["email_verified"] = False
 
         updated_user = await user_repository.update(user_id, update_data)
@@ -351,36 +397,19 @@ async def update_user(
                 detail="User not found"
             )
 
-        # If email changed → generate verification code + send activation email
         email_sent = False
         if email_changed and new_email:
+            from app.modules.users.services.email_verification import (
+                notify_previous_address, send_email_verification_code,
+            )
+            first_name = getattr(target_user, "first_name", None)
+            language = getattr(target_user, "preferred_language", None) or "es"
             try:
-                import secrets
-                from app.repositories.pending_registration_repository import PendingRegistrationRepository
-                from app.modules.communications.services.email_service import EmailService
-                from app.config import get_settings
-
-                verification_code = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
-                pending_repo = PendingRegistrationRepository()
-                await pending_repo.create(new_email, verification_code, expires_in_minutes=15)
-
-                settings = get_settings()
-                email_service = EmailService(
-                    smtp_host=settings.SMTP_HOST,
-                    smtp_port=settings.SMTP_PORT,
-                    smtp_username=settings.SMTP_USERNAME,
-                    smtp_password=settings.SMTP_PASSWORD,
-                    smtp_use_tls=settings.SMTP_USE_TLS,
-                    smtp_from_email=settings.SMTP_FROM_EMAIL,
-                    smtp_from_name=settings.SMTP_FROM_NAME,
-                )
-                user_name = getattr(target_user, 'full_name', None) or (target_user.get('full_name') if isinstance(target_user, dict) else None)
-                email_service.send_verification_code(new_email, verification_code, user_name)
-                email_sent = True
-                logger.info(f"Email changed for user {user_id}: sent verification to {new_email}")
+                email_sent = await send_email_verification_code(new_email, first_name)
             except Exception as email_err:
-                logger.error(f"Failed to send verification email for user {user_id}: {email_err}")
-                # Don't fail the update, but warn in response
+                logger.error(f"Verification code for the new e-mail of user {user_id} failed: {type(email_err).__name__}")
+            notify_previous_address(target_user.email, new_email, first_name, language)
+            logger.info(f"E-mail changed for user {user_id} by {current_user.id} (code sent: {email_sent})")
 
         # Log activity
         activity = UserActivity(
@@ -560,54 +589,6 @@ async def force_password_change(
         timestamp=datetime.now(timezone.utc),
     ))
     return {"flagged": 1, "sessions_revoked": revoked}
-
-
-@router.get("/search", response_model=List[UserResponse])
-async def search_users(
-    q: Optional[str] = Query(None, description="Search query"),
-    role: Optional[UserRole] = Query(None, description="Filter by role"),
-    status: Optional[UserStatus] = Query(None, description="Filter by status"),
-    country: Optional[str] = Query(None, description="Filter by country"),
-    limit: int = Query(20, ge=1, le=100, description="Maximum results"),
-    current_user: UserResponse = Depends(get_current_user),
-    _: None = Depends(permission_required("user.search"))
-):
-    """Search users - Requires users.search permission"""
-    try:
-
-        search_filter = UserSearchFilter(
-            search_query=q,
-            role=role,
-            status=status,
-            country=country
-        )
-
-        users = await user_repository.search_users(search_filter)
-
-        # Limit results
-        if len(users) > limit:
-            users = users[:limit]
-
-        # Log activity
-        activity = UserActivity(
-            user_id=current_user.id,
-            action="search_users",
-            resource="users",
-            metadata={"query": q, "filters": search_filter.dict(exclude_none=True)},
-            timestamp=datetime.now(timezone.utc)
-        )
-        await user_repository.log_user_activity(activity)
-
-        return users
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"L Error searching users: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error searching users"
-        )
 
 
 @router.get("/{user_id}/activities", response_model=List[UserActivity])

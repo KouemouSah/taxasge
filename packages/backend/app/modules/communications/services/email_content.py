@@ -159,6 +159,51 @@ EMAIL_CONTENT: Dict[str, Dict[str, Dict[str, str]]] = {
     },
 
     # ========================================================================
+    # E-MAIL ADDRESS CHANGED (sent to the PREVIOUS address)
+    # ========================================================================
+    "email_changed": {
+        "es": {
+            "subject": "Facil - Se ha cambiado el correo de tu cuenta",
+            "title": "Correo electrónico cambiado",
+            "greeting": "Hola {user_name},",
+            "greeting_default": "Hola,",
+            "message": "El correo electrónico de tu cuenta Facil se ha cambiado a {new_email}. Este mensaje se envía a tu dirección anterior.",
+            "login_message": "A partir de ahora inicia sesión con la nueva dirección.",
+            "button_text": "Iniciar sesión en Facil",
+            "warning_text": "Si no solicitaste este cambio, contacta inmediatamente con el soporte: alguien podría intentar tomar el control de tu cuenta.",
+            "footer_text": "Este es un mensaje automático de la plataforma Facil. Por favor no respondas a este correo.",
+            "support_text": "Soporte",
+            "rights_reserved": "Todos los derechos reservados",
+        },
+        "fr": {
+            "subject": "Facil - L'adresse e-mail de votre compte a été modifiée",
+            "title": "Adresse e-mail modifiée",
+            "greeting": "Bonjour {user_name},",
+            "greeting_default": "Bonjour,",
+            "message": "L'adresse e-mail de votre compte Facil a été remplacée par {new_email}. Ce message est envoyé à votre ancienne adresse.",
+            "login_message": "Connectez-vous désormais avec la nouvelle adresse.",
+            "button_text": "Se connecter à Facil",
+            "warning_text": "Si vous n'avez pas demandé ce changement, contactez immédiatement le support : quelqu'un tente peut-être de prendre le contrôle de votre compte.",
+            "footer_text": "Ceci est un message automatique de la plateforme Facil. Veuillez ne pas répondre à cet e-mail.",
+            "support_text": "Support",
+            "rights_reserved": "Tous droits réservés",
+        },
+        "en": {
+            "subject": "Facil - Your account e-mail was changed",
+            "title": "E-mail address changed",
+            "greeting": "Hello {user_name},",
+            "greeting_default": "Hello,",
+            "message": "The e-mail address of your Facil account was changed to {new_email}. This message is sent to your previous address.",
+            "login_message": "From now on, sign in with the new address.",
+            "button_text": "Log In to Facil",
+            "warning_text": "If you did not ask for this change, contact support immediately: someone may be trying to take over your account.",
+            "footer_text": "This is an automated message from Facil Platform. Please do not reply to this email.",
+            "support_text": "Support",
+            "rights_reserved": "All rights reserved",
+        },
+    },
+
+    # ========================================================================
     # 2FA CODE
     # ========================================================================
     "2fa_code": {

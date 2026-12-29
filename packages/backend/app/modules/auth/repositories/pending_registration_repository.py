@@ -31,6 +31,14 @@ def _timing_safe_compare(a: str, b: str) -> bool:
     return hmac.compare_digest(a.encode(), b.encode())
 
 
+# Rows only an invitation may replace while they are valid.
+INVITATION_TYPES = ("agent", "admin")
+
+
+class InvitationPending(Exception):
+    """A valid agent/admin invitation exists for this e-mail; it was kept."""
+
+
 class PendingRegistrationRepository:
     """Repository for managing pending email verifications"""
 
@@ -57,8 +65,12 @@ class PendingRegistrationRepository:
             str: Created record ID
 
         Raises:
-            Exception: If email already has pending verification
+            InvitationPending: a valid agent/admin invitation exists for the
+                e-mail and this is not an invitation. The anonymous
+                /auth/request-verification-code used to replace the
+                invitation's metadata, destroying it.
         """
+        reg_type = (metadata or {}).get('registration_type', 'user')
         try:
             expires_at = datetime.now(timezone.utc) + timedelta(minutes=expires_in_minutes)
             metadata_json = json.dumps(metadata or {})
@@ -74,20 +86,24 @@ class PendingRegistrationRepository:
                     metadata = $4::jsonb,
                     created_at = NOW(),
                     verification_attempts = 0
+                WHERE $5::boolean
+                   OR pending_registrations.expires_at < NOW()
+                   OR COALESCE(pending_registrations.metadata->>'registration_type', 'user') <> ALL($6::text[])
                 RETURNING id
             """
 
             row = await self.db_manager.execute_single(
-                query, email, hashed_code, expires_at, metadata_json
+                query, email, hashed_code, expires_at, metadata_json,
+                reg_type in INVITATION_TYPES, list(INVITATION_TYPES),
             )
-
-            reg_type = (metadata or {}).get('registration_type', 'user')
-            logger.info(f"Pending registration created/updated for {email} (type={reg_type}), expires {expires_at}")
-            return str(row['id'])
-
         except Exception as e:
-            logger.error(f"Error creating pending registration for {email}: {e}")
+            logger.error(f"Error creating pending registration (type={reg_type}): {type(e).__name__}")
             raise
+        if row is None:
+            logger.warning(f"Pending registration (type={reg_type}) refused: a valid invitation exists")
+            raise InvitationPending()
+        logger.info(f"Pending registration created/updated (type={reg_type}), expires {expires_at}")
+        return str(row['id'])
 
     async def create_agent_invitation(
         self,
@@ -275,9 +291,7 @@ class PendingRegistrationRepository:
                 return None
 
             # Success - return metadata (parse JSON if needed)
-            logger.info(f"Verification code valid for {email}, returning metadata")
             raw_metadata = pending.get('metadata', {})
-            logger.info(f"Raw metadata type: {type(raw_metadata)}, value: {raw_metadata}")
 
             # asyncpg may return JSONB as string depending on pool config
             metadata = raw_metadata
@@ -293,7 +307,7 @@ class PendingRegistrationRepository:
                         metadata = json.loads(metadata)
                         max_depth -= 1
                 except json.JSONDecodeError as e:
-                    logger.error(f"Failed to parse metadata JSON: {e}, raw: {raw_metadata}")
+                    logger.error(f"Failed to parse metadata JSON: {e}")
                     raise ValueError(f"Corrupted invitation metadata — cannot parse JSON: {e}")
 
             if not isinstance(metadata, dict):

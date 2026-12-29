@@ -287,6 +287,22 @@ async def search_translations(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# Declared before "/{translation_id}": routes match in declaration order, so the path parameter captured this path.
+@router.get("/languages")
+async def list_supported_languages():
+    """
+    Get list of supported languages
+
+    Returns:
+        List of language information
+    """
+    language_service = LanguageService()
+    return {
+        "languages": language_service.get_language_info(),
+        "default": language_service.get_default_language().value,
+    }
+
+
 @router.get("/{translation_id}", response_model=TranslationResponse)
 async def get_translation(
     translation_id: int,
@@ -392,16 +408,3 @@ async def delete_translation(
 # LANGUAGE DETECTION (reuse from previous implementation)
 # ============================================================================
 
-@router.get("/languages")
-async def list_supported_languages():
-    """
-    Get list of supported languages
-
-    Returns:
-        List of language information
-    """
-    language_service = LanguageService()
-    return {
-        "languages": language_service.get_language_info(),
-        "default": language_service.get_default_language().value,
-    }

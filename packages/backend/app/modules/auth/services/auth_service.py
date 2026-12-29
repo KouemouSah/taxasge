@@ -189,6 +189,8 @@ class AuthService:
             # Find user by email WITH password hash (for authentication)
             user_data = await self.user_repo.find_by_email_with_password(email)
             if not user_data:
+                # Same bcrypt cost as a wrong password: no e-mail enumeration by timing.
+                await self.password_service.verify_against_dummy(password)
                 raise Exception("Invalid email or password")
 
             user_id = user_data.get("id")
@@ -726,18 +728,19 @@ class AuthService:
             if not payload:
                 return None
 
-            # Step 2: Check Redis revocation cache (O(1) — no DB query)
+            # Step 2: revocation check on the shared cache (O(1), no DB query).
+            # get_shared raises when Redis cannot answer: the per-instance
+            # memory copy would not hold revocations written by other
+            # instances, so the session row is checked instead (fail closed).
+            from app.core.cache import get_cache, CacheUnavailable
+            cache = get_cache()
             token_hash = hashlib.sha256(access_token.encode()).hexdigest()
             try:
-                from app.core.cache import get_cache
-                cache = get_cache()
-                is_revoked = await cache.get(f"revoked:{token_hash}")
-                if is_revoked:
+                if await cache.get_shared(f"revoked:{token_hash}"):
                     logger.warning("Token is revoked (Redis cache hit)")
                     return None
-            except Exception as e:
-                # Redis down: fall back to DB check (graceful degradation)
-                logger.warning(f"Redis revocation check failed, falling back to DB: {e}")
+            except CacheUnavailable as e:
+                logger.warning(f"Redis revocation check unavailable, checking the session row: {e}")
                 session = await self.session_repo.find_by_access_token(access_token)
                 if not session or session.status != "active":
                     logger.warning("Session not found or not active (DB fallback)")
@@ -763,7 +766,7 @@ class AuthService:
                         # Check JWT iat: if token was issued recently, allow (first request)
                         iat = payload.get("iat")
                         if iat:
-                            token_age = (datetime.now(timezone.utc) - datetime.utcfromtimestamp(iat)).total_seconds()
+                            token_age = (datetime.now(timezone.utc) - datetime.fromtimestamp(iat, tz=timezone.utc)).total_seconds()
                             if token_age > idle_ttl:
                                 logger.warning(f"Session idle timeout for user {user_id} (age={token_age:.0f}s, limit={idle_ttl}s)")
                                 return None
@@ -1056,45 +1059,6 @@ class AuthService:
     # NOTE: send_verification_email() method removed - email verification now handled
     # BEFORE user creation in two-step registration flow (pending_registrations table)
     # =========================================================================
-
-    async def verify_email_code(self, verification_code: str) -> bool:
-        """
-        Verify email with 6-digit code
-
-        Business Rules:
-            1. Code must be valid and not expired (15 minutes)
-            2. Email marked as verified
-            3. Code cleared after successful verification
-
-        Args:
-            verification_code: 6-digit verification code
-
-        Returns:
-            bool: True if verification successful, False otherwise
-
-        Source: .github/docs-internal/Documentations/Backend/API_REFERENCE.md
-        """
-        try:
-            # Find user by verification code (with expiration check)
-            user_data = await self.user_repo.find_by_verification_code(verification_code)
-            if not user_data:
-                raise Exception("Invalid or expired verification code")
-
-            user_id = user_data["id"]
-            email = user_data["email"]
-
-            # Mark email as verified
-            success = await self.user_repo.mark_email_verified(user_id)
-
-            if not success:
-                raise Exception("Failed to verify email")
-
-            logger.info(f"Email verified successfully for user {user_id}")
-            return True
-
-        except Exception as e:
-            logger.error(f"Email verification failed: {str(e)}")
-            raise
 
     async def verify_2fa_login(
         self,

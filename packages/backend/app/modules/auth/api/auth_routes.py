@@ -57,13 +57,18 @@ def _set_refresh_cookie(response: JSONResponse, refresh_token: str, max_age: int
     )
 
 
+# Single name for the access-token cookie: logout read "access_token" while
+# login set "taxasge_auth_token", so the cookie fallback never matched.
+ACCESS_COOKIE_NAME = "taxasge_auth_token"
+
+
 def _set_access_cookie(response: JSONResponse, access_token: str, max_age: int = 35 * 60) -> None:
     """Set access_token as HttpOnly Secure cookie for middleware JWT verification.
     Path=/ so middleware on all routes can read it. 35min aligned with JWT lifetime + grace."""
     settings = get_settings()
     is_prod = settings.ENVIRONMENT not in ("development", "test")
     response.set_cookie(
-        key="taxasge_auth_token",
+        key=ACCESS_COOKIE_NAME,
         value=access_token,
         httponly=True,
         secure=is_prod,
@@ -85,7 +90,7 @@ def _clear_refresh_cookie(response: JSONResponse) -> None:
         path="/api/v1/auth",
     )
     response.delete_cookie(
-        key="taxasge_auth_token",
+        key=ACCESS_COOKIE_NAME,
         httponly=True,
         secure=is_prod,
         samesite="strict",
@@ -493,9 +498,18 @@ async def request_verification_code(request: RequestVerificationRequest, req: Re
         # 3. Generate 6-digit code (cryptographically secure)
         code = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
 
-        # 4. Store in pending_registrations (replaces existing if any)
+        # 4. Store in pending_registrations (replaces a previous self-sign-up
+        # code, never a valid agent/admin invitation: same answer, no e-mail)
+        from app.modules.auth.repositories.pending_registration_repository import InvitationPending
         pending_repo = PendingRegistrationRepository()
-        await pending_repo.create(request.email, code, expires_in_minutes=15)
+        try:
+            await pending_repo.create(request.email, code, expires_in_minutes=15)
+        except InvitationPending:
+            return RequestVerificationResponse(
+                message="Code de vérification envoyé à votre email",
+                email=request.email,
+                expires_in=900
+            )
 
         # 5. Send email
         email_service = EmailService(
@@ -970,7 +984,7 @@ async def logout(
         auth_header = req.headers.get("authorization") or ""
         access_tok = (
             auth_header[7:].strip() if auth_header.lower().startswith("bearer ")
-            else req.cookies.get("access_token")
+            else req.cookies.get(ACCESS_COOKIE_NAME)
         )
         result = await auth_service.logout(
             refresh_token=refresh_tok,
@@ -1402,58 +1416,46 @@ async def forced_password_change_confirm(body: ForcedPasswordChangeConfirm, req:
 # EMAIL VERIFICATION ENDPOINTS (MODULE_02)
 # =============================================================================
 
+async def _verified_account(current_user: Dict[str, Any]) -> Dict[str, Any]:
+    """Current account row (the e-mail in the JWT can predate a support change)."""
+    from app.repositories.user_repository import get_user_repository
+    user = await get_user_repository().get_by_id(current_user.get("sub"))
+    if not user:
+        raise TranslatedException(ErrorCode.UNAUTHORIZED)
+    return user
+
+
 @router.post("/email/verify", response_model=EmailVerifyResponse)
-async def verify_email(request: EmailVerifyRequest, req: Request = None):
+async def verify_email(
+    request: EmailVerifyRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
     """
-    Verify email address with 6-digit code
+    Verify the signed-in account's e-mail with the code from /email/resend.
 
-    **Public endpoint** (no authentication required)
-
-    Args:
-        request: Email verification code (6 digits)
-
-    Returns:
-        EmailVerifyResponse: Confirmation message
-
-    Raises:
-        HTTPException: If code invalid/expired or verification fails
-
-    Business Rules:
-        - Code must be valid and not expired (15 minutes validity)
-        - Email marked as verified in database
-        - Code cleared after successful verification
-        - Rate limited: 5 per 5 min per IP
-
-    Source: .github/docs-internal/Documentations/Backend/API_REFERENCE.md
+    **Authenticated.** The code is single-purpose (``email_verify``), bound to
+    the account's current address, valid 15 minutes, 5 attempts. Rate limited
+    to 5 tries per 5 minutes per account.
     """
-    # Rate limit: 5 per 5 min per IP (brute-force 6-digit codes)
-    if req:
-        ip = (get_client_ip(req) or "unknown")
-        is_allowed, remaining = await check_rate_limit(
-            identifier=ip, endpoint="/auth/email/verify", max_requests=5, window_seconds=300
-        )
-        if not is_allowed:
-            raise TranslatedException(ErrorCode.TOO_MANY_ATTEMPTS)
+    from app.modules.users.services.email_verification import consume_email_verification_code
 
-    try:
-        # Verify email via AuthService
-        auth_service = get_auth_service()
-        success = await auth_service.verify_email_code(
-            verification_code=request.verification_code
-        )
+    user = await _verified_account(current_user)
+    if user.get("email_verified"):
+        return EmailVerifyResponse(message="Email already verified.")
 
-        if not success:
-            raise TranslatedException(ErrorCode.INVALID_VERIFICATION)
+    is_allowed, _ = await check_rate_limit(
+        identifier=str(user["id"]), endpoint="/auth/email/verify", max_requests=5, window_seconds=300
+    )
+    if not is_allowed:
+        raise TranslatedException(ErrorCode.TOO_MANY_ATTEMPTS)
 
-        return EmailVerifyResponse(
-            message="Email verified successfully."
-        )
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Email verification error: {str(e)}")
+    if not await consume_email_verification_code(user["email"], request.verification_code):
         raise TranslatedException(ErrorCode.INVALID_VERIFICATION)
+
+    from app.modules.users.repositories.user_repository import UserRepository
+    if not await UserRepository().mark_email_verified(str(user["id"])):
+        raise TranslatedException(ErrorCode.SERVER_ERROR)
+    return EmailVerifyResponse(message="Email verified successfully.")
 
 
 @router.post("/email/resend", response_model=EmailResendResponse)
@@ -1461,88 +1463,26 @@ async def resend_verification_email(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """
-    Resend email verification code
+    Send a fresh verification code to the signed-in account's address.
 
-    **Authenticated endpoint** (requires valid access token)
-
-    Args:
-        current_user: Current authenticated user
-
-    Returns:
-        EmailResendResponse: Confirmation message with email
-
-    Raises:
-        HTTPException: If email sending fails
-
-    Business Rules:
-        - User must be authenticated
-        - New 6-digit code generated
-        - Code valid for 15 minutes
-        - Email sent with verification code
-
-    Source: .github/docs-internal/Documentations/Backend/API_REFERENCE.md
+    **Authenticated.** Every call issues a new code (the previous one stops
+    working). Rate limited to 3 per 15 minutes per account.
     """
-    try:
-        user_id = current_user.id if hasattr(current_user, 'id') else current_user.get("sub")
-        email = current_user.email if hasattr(current_user, 'email') else current_user.get("email")
+    from app.modules.users.services.email_verification import send_email_verification_code
 
-        # Get existing verification code from pending_registrations
-        from app.repositories.pending_registration_repository import PendingRegistrationRepository
-        pending_repo = PendingRegistrationRepository()
-        pending_record = await pending_repo.find_by_email(email)
+    user = await _verified_account(current_user)
+    if user.get("email_verified"):
+        return EmailResendResponse(message="Email already verified.", email=user["email"])
 
-        if not pending_record:
-            # No pending verification code - generate a new one
-            import secrets
-            verification_code = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
-            await pending_repo.create(email, verification_code, expires_in_minutes=15)
-        else:
-            # Use existing code
-            verification_code = pending_record.get("verification_code")
+    is_allowed, _ = await check_rate_limit(
+        identifier=str(user["id"]), endpoint="/auth/email/resend", max_requests=3, window_seconds=900
+    )
+    if not is_allowed:
+        raise TranslatedException(ErrorCode.TOO_MANY_ATTEMPTS)
 
-        # Resend verification email
-        from app.modules.communications.services.email_service import EmailService
-        from app.config import get_settings
-        settings = get_settings()
-
-        email_service = EmailService(
-            smtp_host=settings.SMTP_HOST,
-            smtp_port=settings.SMTP_PORT,
-            smtp_username=settings.SMTP_USERNAME,
-            smtp_password=settings.SMTP_PASSWORD,
-            smtp_use_tls=settings.SMTP_USE_TLS,
-            smtp_from_email=settings.SMTP_FROM_EMAIL,
-            smtp_from_name=settings.SMTP_FROM_NAME
-        )
-
-        # Get user info for personalization
-        from app.repositories.user_repository import UserRepository
-        user_repo = UserRepository()
-        user = await user_repo.get_by_id(user_id)
-
-        success = email_service.send_verification_code(
-            to_email=email,
-            verification_code=verification_code,
-            user_name=user.get("first_name") if user else email.split('@')[0]
-        )
-
-        if not success:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Failed to send verification email",
-            )
-
-        return EmailResendResponse(
-            message="Verification code sent successfully.",
-            email=email
-        )
-
-    except Exception as e:
-        logger.error(f"Email resend error: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Failed to resend verification email",
-        )
+    if not await send_email_verification_code(user["email"], user.get("first_name")):
+        raise TranslatedException(ErrorCode.SERVICE_UNAVAILABLE)
+    return EmailResendResponse(message="Verification code sent successfully.", email=user["email"])
 
 
 # === TASK-M01-008: Sessions Management ===

@@ -351,6 +351,43 @@ async def list_documents(
         )
 
 
+# Declared before "/{document_id}": routes match in declaration order, so the path parameter captured this path.
+@router.get("/stats", response_model=DocumentProcessingStats)
+async def get_processing_stats(
+    current_user: UserResponse = Depends(get_current_user)
+):
+    """Get document processing statistics for current user"""
+    try:
+        stats = await document_repository.get_user_stats(current_user.id)
+        return stats
+
+    except Exception as e:
+        logger.error(f"Get stats failed: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve statistics"
+        )
+
+
+# Declared before "/{document_id}": routes match in declaration order, so the path parameter captured this path.
+@router.get("/stats/admin", response_model=Dict[str, Any])
+async def get_admin_stats(
+    current_user: UserResponse = Depends(get_current_user),
+    _: None = Depends(permission_required("document.view_stats"))
+):
+    """Get global processing statistics - Requires documents.view_stats permission"""
+    try:
+        stats = await document_repository.get_global_stats()
+        return stats
+
+    except Exception as e:
+        logger.error(f"Get admin stats failed: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve statistics"
+        )
+
+
 @router.get("/{document_id}", response_model=DocumentResponse)
 async def get_document(
     document_id: UUID = Path(..., description="Document ID"),
@@ -969,40 +1006,6 @@ def _get_target_form_type(document_type: str) -> str:
 # ============================================================================
 # STATISTICS & MONITORING
 # ============================================================================
-
-@router.get("/stats", response_model=DocumentProcessingStats)
-async def get_processing_stats(
-    current_user: UserResponse = Depends(get_current_user)
-):
-    """Get document processing statistics for current user"""
-    try:
-        stats = await document_repository.get_user_stats(current_user.id)
-        return stats
-
-    except Exception as e:
-        logger.error(f"Get stats failed: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to retrieve statistics"
-        )
-
-
-@router.get("/stats/admin", response_model=Dict[str, Any])
-async def get_admin_stats(
-    current_user: UserResponse = Depends(get_current_user),
-    _: None = Depends(permission_required("document.view_stats"))
-):
-    """Get global processing statistics - Requires documents.view_stats permission"""
-    try:
-        stats = await document_repository.get_global_stats()
-        return stats
-
-    except Exception as e:
-        logger.error(f"Get admin stats failed: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to retrieve statistics"
-        )
 
 
 # ============================================================================
