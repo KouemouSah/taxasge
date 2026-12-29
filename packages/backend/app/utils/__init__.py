@@ -1,10 +1,11 @@
 """
 TaxasGE Utilities Package
 
-Centralized utilities for validation, helpers, logging, dates, and enums.
+Centralized utilities for validation, helpers, dates, and enums.
+Logging is configured once by app/core/log_safety.py (use loguru's logger).
 
 Usage:
-    from app.utils import validate_nif, format_currency, logger
+    from app.utils import validate_nif, format_currency
     from app.utils.date_utils import get_current_fiscal_year
     from app.utils.validators import validate_amount
 """
@@ -77,39 +78,6 @@ from .helpers import (
     # Formatting
     format_currency,
     format_file_size,
-)
-
-# ========================================================================
-# LOGGER
-# ========================================================================
-from .logger import (
-    # Logger setup
-    setup_logger,
-    logger,
-
-    # Context logging
-    log_with_context,
-
-    # Request tracing
-    RequestLogger,
-
-    # Module logger
-    get_module_logger,
-
-    # Performance logging
-    log_performance,
-
-    # Database logging
-    log_db_query,
-
-    # Error logging
-    log_exception,
-
-    # Security logging
-    log_security_event,
-
-    # Audit logging
-    log_audit,
 )
 
 # ========================================================================
@@ -211,16 +179,6 @@ from .enum_utils import (
     validate_enum_value_verbose,
 )
 
-# ========================================================================
-# EMAIL VALIDATOR (existing)
-# ========================================================================
-try:
-    from .email_validator import validate_email, normalize_email
-except ImportError:
-    # email_validator might not exist yet or might have different exports
-    pass
-
-
 __all__ = [
     # Validators
     "validate_nif",
@@ -258,17 +216,6 @@ __all__ = [
     "format_currency",
     "format_file_size",
 
-    # Logger
-    "setup_logger",
-    "logger",
-    "log_with_context",
-    "RequestLogger",
-    "get_module_logger",
-    "log_performance",
-    "log_db_query",
-    "log_exception",
-    "log_security_event",
-    "log_audit",
 
     # Date utilities
     "FiscalPeriodType",

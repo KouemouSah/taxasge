@@ -26,47 +26,131 @@ from app.core.events.event_types import EventType
 from app.core.ws_manager import ws_manager
 
 
+CHANNEL = "rbac_changes"
+# A half-open TCP connection (NAT/LB idle drop) fires no termination callback:
+# probe it this often. Reconnect backoff doubles from 1 s up to the cap.
+WATCHDOG_INTERVAL_SECONDS = 30.0
+PROBE_TIMEOUT_SECONDS = 5.0
+MAX_BACKOFF_SECONDS = 60.0
+
+
 class RBACListener:
-    """Listens to PostgreSQL NOTIFY for RBAC changes and invalidates caches."""
+    """Listens to PostgreSQL NOTIFY for RBAC changes and invalidates caches.
+
+    The LISTEN connection used to be acquired once at startup: when it dropped
+    (database restart, failover, idle network cut) the listener stopped for
+    good, silently, and permission changes waited for the cache TTL. A
+    supervisor task now watches the connection (termination callback +
+    periodic probe), reconnects with backoff, and on every reconnection
+    invalidates all permission caches - the NOTIFYs sent while disconnected
+    are lost.
+    """
 
     def __init__(self):
         self._conn: Optional[asyncpg.Connection] = None
+        self._pool: Optional[asyncpg.Pool] = None
         self._task: Optional[asyncio.Task] = None
-        self._running = False
+        self._lost: Optional[asyncio.Event] = None
+        self._stopping = False
+
+    @property
+    def connected(self) -> bool:
+        return self._conn is not None and not self._conn.is_closed()
 
     async def start(self, pool: asyncpg.Pool) -> None:
-        """Start listening for RBAC changes on a dedicated connection."""
-        if self._running:
+        """Start listening and supervising the LISTEN connection."""
+        if self._task is not None:
             return
-
-        try:
-            # Acquire a dedicated connection for LISTEN (not from pool — long-lived)
-            self._conn = await pool.acquire()
-            await self._conn.add_listener('rbac_changes', self._on_notification)
-            self._running = True
-            logger.info("RBAC cache listener started on channel 'rbac_changes'")
-        except Exception as e:
-            logger.warning(f"Failed to start RBAC listener (cache TTL fallback active): {e}")
-            if self._conn:
-                try:
-                    await pool.release(self._conn)
-                except Exception:
-                    pass
-                self._conn = None
+        self._pool = pool
+        self._stopping = False
+        self._lost = asyncio.Event()
+        if await self._connect():
+            logger.info(f"RBAC cache listener started on channel '{CHANNEL}'")
+        else:
+            logger.warning("RBAC listener not connected yet (cache TTL fallback active); retrying in background")
+        self._task = asyncio.create_task(self._supervise(), name="rbac-listener-supervisor")
 
     async def stop(self, pool: Optional[asyncpg.Pool] = None) -> None:
-        """Stop listening and release the dedicated connection."""
-        self._running = False
-        if self._conn:
+        """Stop the supervisor and release the dedicated connection."""
+        self._stopping = True
+        task, self._task = self._task, None
+        if task is not None:
+            task.cancel()
             try:
-                await self._conn.remove_listener('rbac_changes', self._on_notification)
-                if pool:
-                    await pool.release(self._conn)
-            except Exception as e:
-                logger.debug(f"Error stopping RBAC listener: {e}")
-            finally:
-                self._conn = None
-            logger.info("RBAC cache listener stopped")
+                await task
+            except (asyncio.CancelledError, Exception):
+                pass
+        await self._drop()
+        logger.info("RBAC cache listener stopped")
+
+    async def _connect(self) -> bool:
+        conn = None
+        try:
+            # Held for the process lifetime: one pool slot, never returned
+            # while listening.
+            conn = await self._pool.acquire()
+            await conn.add_listener(CHANNEL, self._on_notification)
+            conn.add_termination_listener(self._on_terminated)
+            self._conn = conn
+            self._lost.clear()
+            return True
+        except Exception as e:
+            logger.warning(f"RBAC listener connection failed: {type(e).__name__}: {e}")
+            if conn is not None:
+                self._conn = conn
+                await self._drop()
+            return False
+
+    def _on_terminated(self, connection: asyncpg.Connection) -> None:
+        if self._lost is not None:
+            self._lost.set()
+
+    async def _drop(self) -> None:
+        conn, self._conn = self._conn, None
+        if conn is None:
+            return
+        try:
+            conn.remove_termination_listener(self._on_terminated)
+        except Exception:
+            pass
+        try:
+            if not conn.is_closed():
+                await conn.remove_listener(CHANNEL, self._on_notification)
+        except Exception:
+            pass
+        try:
+            await self._pool.release(conn)
+        except Exception:
+            try:
+                conn.terminate()
+            except Exception:
+                pass
+
+    async def _supervise(self) -> None:
+        backoff = 1.0
+        while not self._stopping:
+            if not self.connected:
+                await self._drop()
+                if not await self._connect():
+                    await asyncio.sleep(backoff)
+                    backoff = min(backoff * 2, MAX_BACKOFF_SECONDS)
+                    continue
+                backoff = 1.0
+                try:
+                    await invalidate_all_permissions_cache()
+                except Exception as e:
+                    logger.error(f"RBAC listener: cache invalidation after reconnect failed: {e}")
+                logger.warning("RBAC listener reconnected; all permission caches invalidated (missed NOTIFYs)")
+            try:
+                await asyncio.wait_for(self._lost.wait(), timeout=WATCHDOG_INTERVAL_SECONDS)
+                logger.warning("RBAC listener connection terminated; reconnecting")
+                await self._drop()
+            except asyncio.TimeoutError:
+                try:
+                    await asyncio.wait_for(self._conn.fetchval("SELECT 1"), timeout=PROBE_TIMEOUT_SECONDS)
+                except Exception as e:
+                    logger.warning(f"RBAC listener probe failed ({type(e).__name__}); reconnecting")
+                    await self._drop()
 
     def _on_notification(
         self,

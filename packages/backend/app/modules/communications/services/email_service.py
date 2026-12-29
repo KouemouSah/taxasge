@@ -503,7 +503,8 @@ class EmailService:
 
         # Check if this is a legacy template
         if template_code in LEGACY_TEMPLATE_CODES:
-            return self._send_legacy_template(template_code, to_email, variables, language)
+            from app.modules.communications.services.email_dispatch import deliver
+            return await deliver(self._send_legacy_template, template_code, to_email, variables, language)
         else:
             return await self._send_database_template(db, template_code, to_email, variables, language)
 
@@ -642,8 +643,9 @@ class EmailService:
             # Generate plain text from HTML
             plain_text = self._html_to_plain_text(html_content)
 
-            # Send the email
-            return self.send_email(to_email, subject, html_content, plain_text)
+            # Send the email (SMTP pool, off the event loop)
+            from app.modules.communications.services.email_dispatch import deliver
+            return await deliver(self.send_email, to_email, subject, html_content, plain_text)
 
         except Exception as e:
             logger.error(f"Error sending database template {template_code}: {e}")

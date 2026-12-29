@@ -64,8 +64,10 @@ class PasswordChangeService:
         from app.config import get_settings
         from app.modules.communications.services.email_service import EmailService
 
+        from app.modules.communications.services.email_dispatch import deliver_auth as deliver
+
         settings = get_settings()
-        EmailService(
+        service = EmailService(
             smtp_host=settings.SMTP_HOST,
             smtp_port=settings.SMTP_PORT,
             smtp_username=settings.SMTP_USERNAME,
@@ -73,12 +75,17 @@ class PasswordChangeService:
             smtp_use_tls=settings.SMTP_USE_TLS,
             smtp_from_email=settings.SMTP_FROM_EMAIL,
             smtp_from_name=settings.SMTP_FROM_NAME,
-        ).send_verification_code(
+        )
+        sent = await deliver(
+            service.send_verification_code,
             to_email=email,
             verification_code=code,
             user_name=user.get("first_name"),
         )
-        logger.info(f"Password change code sent to user {user.get('id')}")
+        if sent:
+            logger.info(f"Password change code sent to user {user.get('id')}")
+        else:
+            logger.error(f"Password change code NOT sent to user {user.get('id')} (SMTP refused)")
         return email
 
     async def consume_code(self, email: str, code: str) -> bool:

@@ -28,6 +28,8 @@ def test_production_initialiser_succeeds_with_installed_sdk():
         assert ok is True
         assert sentry_sdk.get_client().is_active()
         assert sentry_sdk.get_client().options["send_default_pii"] is False
+        # Frame locals (new_password, code, reset_token...) never leave the server.
+        assert sentry_sdk.get_client().options["include_local_variables"] is False
     finally:
         sentry_sdk.get_client().close()
         # Reset to a disabled client. dsn="" is required: a bare init() falls

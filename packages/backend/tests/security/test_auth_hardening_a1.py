@@ -175,7 +175,9 @@ async def test_code_request_for_an_invited_email_answers_the_same_and_sends_noth
     from app.utils import email_validator as validator_mod
 
     monkeypatch.setattr(auth_routes, "check_rate_limit", AsyncMock(return_value=(True, 2)))
-    monkeypatch.setattr(validator_mod.EmailValidator, "validate_email", staticmethod(lambda e: (True, "")))
+    async def _valid(e):
+        return True, ""
+    monkeypatch.setattr(validator_mod.EmailValidator, "validate_email", staticmethod(_valid))
     monkeypatch.setattr(legacy_user_repo.UserRepository, "find_by_email", AsyncMock(return_value=None))
     monkeypatch.setattr(pending_mod.PendingRegistrationRepository, "create",
                         AsyncMock(side_effect=pending_mod.InvitationPending()))
@@ -262,7 +264,7 @@ async def test_support_email_change_keeps_the_account_active_and_warns_the_old_a
     from app.modules.users.services import email_verification as ev
 
     sent_code = AsyncMock(return_value=True)
-    warned = MagicMock(return_value=True)
+    warned = AsyncMock(return_value=True)
     monkeypatch.setattr(ev, "send_email_verification_code", sent_code)
     monkeypatch.setattr(ev, "notify_previous_address", warned)
 
@@ -276,7 +278,7 @@ async def test_support_email_change_keeps_the_account_active_and_warns_the_old_a
     assert "status" not in applied and applied["email_verified"] is False
     assert applied["email"] == "new@facil-test.org"
     sent_code.assert_awaited_once_with("new@facil-test.org", "Eva")
-    warned.assert_called_once_with("old@facil-test.org", "new@facil-test.org", "Eva", "en")
+    warned.assert_awaited_once_with("old@facil-test.org", "new@facil-test.org", "Eva", "en")
 
 
 def test_the_previous_address_sees_a_masked_new_address():

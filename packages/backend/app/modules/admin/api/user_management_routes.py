@@ -408,7 +408,7 @@ async def update_user(
                 email_sent = await send_email_verification_code(new_email, first_name)
             except Exception as email_err:
                 logger.error(f"Verification code for the new e-mail of user {user_id} failed: {type(email_err).__name__}")
-            notify_previous_address(target_user.email, new_email, first_name, language)
+            await notify_previous_address(target_user.email, new_email, first_name, language)
             logger.info(f"E-mail changed for user {user_id} by {current_user.id} (code sent: {email_sent})")
 
         # Log activity

@@ -381,6 +381,23 @@ class PendingRegistrationRepository:
             logger.error(f"Error deleting pending registration for {email}: {e}")
             return False
 
+    async def delete_unsent_code(self, email: str, code: str) -> bool:
+        """Delete the self sign-up row holding exactly ``code`` (its e-mail failed).
+
+        Scoped to that code: a newer code requested meanwhile, or an
+        agent/admin invitation, is left alone (delete_by_email removed both).
+        """
+        query = """
+            DELETE FROM pending_registrations
+            WHERE email = $1 AND verification_code = $2
+              AND COALESCE(metadata->>'registration_type', 'user') <> ALL($3::text[])
+            RETURNING id
+        """
+        row = await self.db_manager.execute_single(
+            query, email, _hash_verification_code(code), list(INVITATION_TYPES),
+        )
+        return row is not None
+
     async def increment_attempts(self, email: str) -> int:
         """
         Atomically increment verification attempts counter.

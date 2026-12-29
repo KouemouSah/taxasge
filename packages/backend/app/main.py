@@ -32,6 +32,11 @@ import redis.asyncio as redis
 # as a backward-compat alias for the lowercase reads in this file.
 from app.config import get_settings
 settings = get_settings()
+
+# Single masked loguru handler, no variable values in tracebacks
+# (app/core/log_safety.py). Must run before anything logs.
+from app.core.log_safety import configure_logging
+configure_logging(settings.LOG_LEVEL)
 security = HTTPBearer()
 
 # Global connections
@@ -476,7 +481,9 @@ async def lifespan(app: FastAPI):
                                 f"<p>Adjunto encontrará su {doc_type.replace('_', ' ')}.</p>"
                                 f"<p>Referencia: <strong>{ref}</strong></p>"
                             )
-                            email_svc.send_email(
+                            from app.modules.communications.services.email_dispatch import deliver
+                            sent = await deliver(
+                                email_svc.send_email,
                                 to_email=user_email,
                                 subject=subject,
                                 body_html=body,
@@ -485,7 +492,10 @@ async def lifespan(app: FastAPI):
                                     (f"{doc_type}_{ref}.pdf", pdf_bytes, "application/pdf")
                                 ],
                             )
-                            logger.info(f"Bundle {doc_type} PDF emailed to {user_email}")
+                            if sent:
+                                logger.info(f"Bundle {doc_type} PDF emailed (license {license_id})")
+                            else:
+                                logger.warning(f"Bundle {doc_type} PDF e-mail not sent (license {license_id})")
                         except Exception as email_err:
                             logger.warning(f"PDF email failed (non-blocking): {email_err}")
 

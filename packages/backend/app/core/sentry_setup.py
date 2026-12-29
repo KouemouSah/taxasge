@@ -48,6 +48,9 @@ def init_sentry(
             traces_sample_rate=0.05,
             profiles_sample_rate=0.0,  # Profiling not needed yet; off to save quota
             send_default_pii=False,    # Never send IP / cookies / headers by default
+            # Frame locals hold passwords, reset tokens and codes under names
+            # the default scrubber does not know (new_password, code, ...).
+            include_local_variables=False,
             # Strip authorization headers + auth bodies before any event leaves
             # the server — defense in depth on top of FastAPI's own scrubbing.
             before_send=before_send,
