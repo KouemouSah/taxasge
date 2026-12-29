@@ -36,7 +36,7 @@ from app.modules.auth.models.auth_models import (
     LogoutResponse,
 )
 from app.core.client_ip import get_client_ip
-from app.core.response_floor import ACCOUNT_DISCLOSURE_FLOOR_SECONDS, response_floor
+from app.core.response_floor import ACCOUNT_DISCLOSURE_FLOOR_SECONDS, finish_within, response_floor
 
 # Create router
 router = APIRouter()
@@ -460,16 +460,9 @@ async def request_verification_code(request: RequestVerificationRequest, req: Re
     """
     try:
         # Rate limit: 3 requests per 5 minutes per email
-        is_allowed, remaining = await check_rate_limit(
-            identifier=request.email.lower(),
-            endpoint="/auth/request-verification-code",
-            max_requests=3,
-            window_seconds=300,
-        )
-        if not is_allowed:
-            raise TranslatedException(ErrorCode.TOO_MANY_ATTEMPTS)
-        # ...and per IP: the per-address limit alone let one client mail
-        # thousands of different addresses (spam relay, SMTP quota).
+        # Per IP first (the per-address limit alone let one client mail any
+        # number of addresses), so a blocked client cannot also use up the
+        # per-address quota of someone else.
         ip_allowed, _ = await check_rate_limit(
             identifier=(get_client_ip(req) or "unknown"),
             endpoint="/auth/request-verification-code:ip",
@@ -477,6 +470,14 @@ async def request_verification_code(request: RequestVerificationRequest, req: Re
             window_seconds=900,
         )
         if not ip_allowed:
+            raise TranslatedException(ErrorCode.TOO_MANY_ATTEMPTS)
+        is_allowed, remaining = await check_rate_limit(
+            identifier=request.email.lower(),
+            endpoint="/auth/request-verification-code",
+            max_requests=3,
+            window_seconds=300,
+        )
+        if not is_allowed:
             raise TranslatedException(ErrorCode.TOO_MANY_ATTEMPTS)
         from app.utils.email_validator import EmailValidator
         from app.repositories.pending_registration_repository import PendingRegistrationRepository
@@ -506,51 +507,49 @@ async def request_verification_code(request: RequestVerificationRequest, req: Re
                 expires_in=900
             )
 
-        # 3. Generate 6-digit code (cryptographically secure)
-        code = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
-
-        # 4. Store in pending_registrations (replaces a previous self-sign-up
-        # code, never a valid agent/admin invitation: same answer, no e-mail)
         from app.modules.auth.repositories.pending_registration_repository import InvitationPending
-        pending_repo = PendingRegistrationRepository()
-        try:
-            await pending_repo.create(request.email, code, expires_in_minutes=15)
-        except InvitationPending:
-            return RequestVerificationResponse(
-                message="Code de vérification envoyé à votre email",
-                email=request.email,
-                expires_in=900
+        from app.modules.communications.services.email_dispatch import deliver_auth
+
+        async def issue_code() -> None:
+            # 3. Generate 6-digit code (cryptographically secure)
+            code = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
+
+            # 4. Store in pending_registrations (replaces a previous self-sign-up
+            # code, never a valid agent/admin invitation: nothing is sent)
+            pending_repo = PendingRegistrationRepository()
+            try:
+                await pending_repo.create(request.email, code, expires_in_minutes=15)
+            except InvitationPending:
+                return
+
+            # 5. Send email
+            email_service = EmailService(
+                smtp_host=settings.SMTP_HOST,
+                smtp_port=settings.SMTP_PORT,
+                smtp_username=settings.SMTP_USERNAME,
+                smtp_password=settings.SMTP_PASSWORD,
+                smtp_use_tls=settings.SMTP_USE_TLS,
+                smtp_from_email=settings.SMTP_FROM_EMAIL,
+                smtp_from_name=settings.SMTP_FROM_NAME,
             )
-
-        # 5. Send email
-        email_service = EmailService(
-            smtp_host=settings.SMTP_HOST,
-            smtp_port=settings.SMTP_PORT,
-            smtp_username=settings.SMTP_USERNAME,
-            smtp_password=settings.SMTP_PASSWORD,
-            smtp_use_tls=settings.SMTP_USE_TLS,
-            smtp_from_email=settings.SMTP_FROM_EMAIL,
-            smtp_from_name=settings.SMTP_FROM_NAME,
-        )
-
-        from app.modules.communications.services.email_dispatch import deliver
-        email_sent = await deliver(
-            email_service.send_verification_code,
-            to_email=request.email,
-            verification_code=code,
-            user_name=request.email.split('@')[0]  # Temporary name until full registration
-        )
-
-        if not email_sent:
-            # Clean up pending registration if email failed
-            await pending_repo.delete_by_email(request.email)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Impossible d'envoyer l'email de vérification"
+            email_sent = await deliver_auth(
+                email_service.send_verification_code,
+                to_email=request.email,
+                verification_code=code,
+                user_name=request.email.split('@')[0]  # Temporary name until full registration
             )
+            if email_sent:
+                logger.info("Verification code sent for a new self sign-up")
+            else:
+                # No usable code was delivered: drop it so a retry starts clean.
+                await pending_repo.delete_by_email(request.email)
+                logger.error("Verification code e-mail not sent (SMTP refused); pending code removed")
+
+        # The answer is the same whatever happens inside (a 500 on an SMTP
+        # failure existed only for new addresses), at the same moment.
+        await finish_within(issue_code(), ACCOUNT_DISCLOSURE_FLOOR_SECONDS)
 
         # 6. Return success
-        logger.info("Verification code sent for a new self sign-up")
         return RequestVerificationResponse(
             message="Code de vérification envoyé à votre email",
             email=request.email,
@@ -1102,19 +1101,20 @@ async def request_password_reset(request: PasswordResetRequestRequest, req: Requ
     Source: .github/docs-internal/Documentations/Backend/API_REFERENCE.md
     """
     try:
-        # Rate limit: 3 requests per hour per email
-        is_allowed, remaining = await check_rate_limit(
-            identifier=request.email.lower(),
-            endpoint="/auth/password-reset-request",
-            max_requests=3,
+        # Rate limits: per IP first (one client must not mail every known
+        # address, nor use up someone else's quota once blocked), then 3 per
+        # hour per address.
+        is_allowed, _ = await check_rate_limit(
+            identifier=(get_client_ip(req) or "unknown"),
+            endpoint="/auth/password-reset-request:ip",
+            max_requests=10,
             window_seconds=3600,
         )
         if is_allowed:
-            # ...and per IP, so one client cannot mail every known address.
-            is_allowed, _ = await check_rate_limit(
-                identifier=(get_client_ip(req) or "unknown"),
-                endpoint="/auth/password-reset-request:ip",
-                max_requests=10,
+            is_allowed, remaining = await check_rate_limit(
+                identifier=request.email.lower(),
+                endpoint="/auth/password-reset-request",
+                max_requests=3,
                 window_seconds=3600,
             )
         if not is_allowed:
@@ -1126,9 +1126,7 @@ async def request_password_reset(request: PasswordResetRequestRequest, req: Requ
 
         # Request password reset via AuthService
         auth_service = get_auth_service()
-        await auth_service.request_password_reset(email=request.email)
-
-        # Log the result for debugging (but don't expose to user)
+        await finish_within(auth_service.request_password_reset(email=request.email), ACCOUNT_DISCLOSURE_FLOOR_SECONDS)
 
         # Always return success (don't reveal if email exists or if email failed)
         return PasswordResetRequestResponse(

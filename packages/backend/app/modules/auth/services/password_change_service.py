@@ -64,7 +64,7 @@ class PasswordChangeService:
         from app.config import get_settings
         from app.modules.communications.services.email_service import EmailService
 
-        from app.modules.communications.services.email_dispatch import deliver
+        from app.modules.communications.services.email_dispatch import deliver_auth as deliver
 
         settings = get_settings()
         service = EmailService(

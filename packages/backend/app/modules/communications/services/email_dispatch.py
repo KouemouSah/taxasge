@@ -29,9 +29,19 @@ T = TypeVar("T")
 SMTP_MAX_WORKERS = 8
 
 _executor = ThreadPoolExecutor(max_workers=SMTP_MAX_WORKERS, thread_name_prefix="smtp")
+# Account mail (codes, password reset, lockout, e-mail change) has its own
+# pool: a batch of document notifications cannot queue ahead of a user who
+# is waiting for a code, nor stretch the constant-time endpoints.
+_auth_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="smtp-auth")
 
 
 async def deliver(send: Callable[..., T], *args: Any, **kwargs: Any) -> T:
     """Await ``send(*args, **kwargs)`` on the SMTP pool and return its result."""
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(_executor, functools.partial(send, *args, **kwargs))
+
+
+async def deliver_auth(send: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+    """Same as ``deliver`` on the account-mail pool."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(_auth_executor, functools.partial(send, *args, **kwargs))

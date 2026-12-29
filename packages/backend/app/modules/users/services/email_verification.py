@@ -42,7 +42,7 @@ async def send_email_verification_code(email: str, first_name: Optional[str] = N
     await PendingRegistrationRepository().create_purpose_code(
         email, code, EMAIL_VERIFY_PURPOSE, EMAIL_VERIFY_TTL_MINUTES,
     )
-    from app.modules.communications.services.email_dispatch import deliver
+    from app.modules.communications.services.email_dispatch import deliver_auth as deliver
     return bool(await deliver(
         get_email_service().send_verification_code,
         to_email=email, verification_code=code, user_name=first_name,
@@ -56,7 +56,7 @@ async def consume_email_verification_code(email: str, code: str) -> bool:
 
 async def notify_previous_address(old_email: str, new_email: str, first_name: Optional[str], language: str = "es") -> bool:
     """Warn the previous address; a failure is logged, never raised."""
-    from app.modules.communications.services.email_dispatch import deliver
+    from app.modules.communications.services.email_dispatch import deliver_auth as deliver
     from app.modules.communications.services.email_service import get_email_service
 
     try:

@@ -273,8 +273,9 @@ async def test_listener_reconnects_after_termination_and_drops_caches(listener_m
     await listener.start(pool)
     assert listener.connected and first.listening
     invalidate.assert_not_awaited()  # fresh start: nothing missed
+    await asyncio.sleep(0.05)  # supervisor now waiting (probe every 30 s)
 
-    first.drop()
+    first.drop()  # only the termination callback can wake it this soon
     await _until(lambda: pool.acquired == 2 and listener.connected)
     assert second.listening and first in pool.released
     await _until(lambda: invalidate.await_count == 1)
@@ -299,11 +300,12 @@ async def test_listener_reconnects_when_the_probe_fails(listener_mod, monkeypatc
 async def test_listener_keeps_retrying_when_the_first_connect_fails(listener_mod):
     mod, invalidate = listener_mod
     conn = _Conn()
-    pool = _Pool(OSError("database starting"), conn)
+    pool = _Pool(OSError("database starting"), OSError("still starting"), conn)
     listener = mod.RBACListener()
     await listener.start(pool)
     assert not listener.connected
-    await _until(lambda: listener.connected, timeout=4.0)  # 1 s backoff
+    await _until(lambda: listener.connected, timeout=4.0)  # retried after a 1 s backoff
+    assert pool.acquired == 3
     await _until(lambda: invalidate.await_count == 1)
     await listener.stop()
 
@@ -362,3 +364,101 @@ def test_main_installs_the_masked_handler_at_import():
         if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name)
     ]
     assert "configure_logging" in top_level_calls
+
+
+
+# ------------------------------------------------- review follow-ups (A2)
+@pytest.mark.asyncio
+async def test_finish_within_answers_at_the_deadline_and_lets_slow_work_finish():
+    from app.core import response_floor as rf
+
+    done = asyncio.Event()
+
+    async def slow_send():
+        await asyncio.sleep(0.4)
+        done.set()
+
+    t0 = time.monotonic()
+    await rf.finish_within(slow_send(), 0.1)
+    assert time.monotonic() - t0 < 0.3  # did not wait for the slow relay
+    assert len(rf._overrunning) == 1  # kept alive past the request
+    await asyncio.wait_for(done.wait(), 2)
+    await asyncio.sleep(0)
+    assert not rf._overrunning
+
+
+@pytest.mark.asyncio
+async def test_finish_within_never_raises():
+    from app.core.response_floor import finish_within
+
+    async def broken():
+        raise RuntimeError("smtp down")
+
+    await finish_within(broken(), 0.5)  # logged, not raised
+
+
+@pytest.mark.asyncio
+async def test_new_address_with_failing_smtp_gets_the_same_answer_and_no_stale_code(monkeypatch):
+    from app.modules.communications.services import email_service as email_mod
+    from app.repositories import pending_registration_repository as legacy_pending
+    from app.repositories import user_repository as legacy_user_repo
+    from app.utils import email_validator as validator_mod
+
+    monkeypatch.setattr(auth_routes, "check_rate_limit", AsyncMock(return_value=(True, 2)))
+    monkeypatch.setattr(validator_mod.EmailValidator, "validate_email", AsyncMock(return_value=(True, "")))
+    monkeypatch.setattr(legacy_user_repo.UserRepository, "find_by_email", AsyncMock(return_value=None))
+    create = AsyncMock()
+    delete = AsyncMock()
+    monkeypatch.setattr(legacy_pending.PendingRegistrationRepository, "create", create)
+    monkeypatch.setattr(legacy_pending.PendingRegistrationRepository, "delete_by_email", delete)
+    monkeypatch.setattr(email_mod.EmailService, "send_verification_code", lambda self, **kw: False)
+    monkeypatch.setattr("app.core.response_floor.asyncio.sleep", AsyncMock())
+
+    resp = await auth_routes.request_verification_code(
+        auth_routes.RequestVerificationRequest(email="new@facil-test.org"), SimpleNamespace(headers={}, client=None))
+    assert resp.expires_in == 900  # was a 500 for new addresses only
+    create.assert_awaited_once()
+    delete.assert_awaited_once_with("new@facil-test.org")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("route,ip_endpoint", [
+    ("request_password_reset", "/auth/password-reset-request:ip"),
+    ("request_verification_code", "/auth/request-verification-code:ip"),
+])
+async def test_ip_limit_is_checked_before_the_address_quota(monkeypatch, route, ip_endpoint):
+    check, calls = _limiter(ip_endpoint)
+    monkeypatch.setattr(auth_routes, "check_rate_limit", check)
+    monkeypatch.setattr(auth_routes, "get_client_ip", lambda req: "198.51.100.7")
+    monkeypatch.setattr("app.core.response_floor.asyncio.sleep", AsyncMock())
+    body = (auth_routes.PasswordResetRequestRequest if route == "request_password_reset"
+            else auth_routes.RequestVerificationRequest)(email="victim@facil-test.org")
+    try:
+        await getattr(auth_routes, route)(body, SimpleNamespace())
+    except HTTPException:
+        pass
+    assert [c[0] for c in calls] == [ip_endpoint]  # the victim's counter is untouched
+
+
+def test_email_masking_is_linear_on_hostile_input():
+    from app.core.log_safety import mask_personal_data
+
+    t0 = time.perf_counter()
+    mask_personal_data("a" * 200_000)
+    mask_personal_data(("x@" + "b" * 300 + " ") * 600)
+    assert time.perf_counter() - t0 < 0.5  # the unbounded form took 1.1 s on 40 KB
+    assert mask_personal_data("contact: jose.obiang@gmail.com.") == "contact: j***@g***.com."
+
+
+def test_oversized_records_are_truncated_before_masking():
+    from loguru import logger
+    from app.core.log_safety import MAX_RECORD_CHARS, configure_logging
+
+    buf = io.StringIO()
+    configure_logging("INFO", stream=buf)
+    try:
+        logger.info("payload " + "z" * (MAX_RECORD_CHARS * 2))
+    finally:
+        configure_logging("INFO")
+    out = buf.getvalue()
+    assert len(out) < MAX_RECORD_CHARS + 200 and "[truncated" in out

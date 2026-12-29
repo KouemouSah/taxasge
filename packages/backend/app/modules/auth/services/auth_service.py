@@ -230,7 +230,7 @@ class AuthService:
                     )
 
                     # Send lockout notification
-                    from app.modules.communications.services.email_dispatch import deliver
+                    from app.modules.communications.services.email_dispatch import deliver_auth as deliver
                     await deliver(
                         email_service.send_account_lockout_notification,
                         to_email=email,
@@ -944,7 +944,7 @@ class AuthService:
             )
 
             user_name = user.get("first_name") if isinstance(user, dict) else user.first_name
-            from app.modules.communications.services.email_dispatch import deliver
+            from app.modules.communications.services.email_dispatch import deliver_auth as deliver
             email_sent = await deliver(
                 email_service.send_password_reset_email,
                 to_email=email,
@@ -1037,7 +1037,7 @@ class AuthService:
                 smtp_from_name=settings.SMTP_FROM_NAME
             )
 
-            from app.modules.communications.services.email_dispatch import deliver
+            from app.modules.communications.services.email_dispatch import deliver_auth as deliver
             await deliver(
                 email_service.send_password_reset_confirmation,
                 to_email=email,

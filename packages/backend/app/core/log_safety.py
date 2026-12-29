@@ -27,7 +27,17 @@ from typing import TextIO
 
 from loguru import logger
 
-_EMAIL = re.compile(r"([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9-])[A-Za-z0-9.-]*\.([A-Za-z]{2,})\b")
+# Linear time: the lookbehind lets a match start only at the beginning of a
+# run of address characters and every repetition is bounded (RFC 5321 sizes),
+# so a long attacker-controlled string cannot make the scan quadratic
+# (the unbounded form took 1.1 s on 40 KB, on the request path).
+_EMAIL = re.compile(
+    r"(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{0,63}"
+    r"@([A-Za-z0-9-])[A-Za-z0-9.-]{0,253}\.([A-Za-z]{2,24})\b"
+)
+# A record above this size is cut before masking (and before Cloud Logging's
+# own 256 KB entry limit).
+MAX_RECORD_CHARS = 32_000
 # International numbers (+ and 8-15 digits, optional spaces) and Equatorial
 # Guinea numbers written with the country code but without "+".
 _PHONE_INTL = re.compile(r"\+\d(?:[ ]?\d){7,14}\b")
@@ -57,7 +67,10 @@ class _MaskingSink:
         self._stream = stream
 
     def write(self, message: str) -> None:
-        self._stream.write(mask_personal_data(str(message)))
+        text = str(message)
+        if len(text) > MAX_RECORD_CHARS:
+            text = text[:MAX_RECORD_CHARS] + f" ...[truncated {len(text) - MAX_RECORD_CHARS} chars]\n"
+        self._stream.write(mask_personal_data(text))
         self._stream.flush()
 
 

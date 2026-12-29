@@ -7,11 +7,11 @@ address triggers the database write and the SMTP send: the response time
 told an attacker which addresses are registered. Every outcome of a wrapped
 endpoint now returns no earlier than ``seconds`` after the request started.
 
-The work is awaited, not left running after the response: Cloud Run throttles
-the CPU once a response is sent, so a background send could stall until the
-next request. If the work itself takes longer than the floor (SMTP slower
-than usual) the answer is late for every address alike only above that
-duration; the floor is chosen above the usual send time.
+The account-dependent work runs through ``finish_within``: it is awaited up
+to the floor, so it normally completes inside the request (Cloud Run throttles
+the CPU once a response is sent). If it is slower (SMTP relay lagging) the
+answer still leaves at the floor and the work finishes in the background, so
+the response time never depends on whether the address has an account.
 """
 
 from __future__ import annotations
@@ -19,12 +19,40 @@ from __future__ import annotations
 import asyncio
 import functools
 import time
-from typing import Any, Awaitable, Callable, TypeVar
+from typing import Any, Awaitable, Callable, Coroutine, Set, TypeVar
+
+from loguru import logger
 
 T = TypeVar("T")
 
 # Above a normal SMTP connect + TLS + send to the relay (~1-2 s).
 ACCOUNT_DISCLOSURE_FLOOR_SECONDS = 2.5
+
+# Strong references to work that outlived its request (asyncio keeps only
+# weak ones; an unreferenced task can be garbage-collected mid-flight).
+_overrunning: Set["asyncio.Task[Any]"] = set()
+
+
+def _log_outcome(task: "asyncio.Task[Any]") -> None:
+    _overrunning.discard(task)
+    if task.cancelled():
+        return
+    exc = task.exception()
+    if exc is not None:
+        logger.error(f"Account e-mail work failed: {type(exc).__name__}: {exc}")
+
+
+async def finish_within(work: Coroutine[Any, Any, Any], seconds: float) -> None:
+    """Run ``work``, wait for it at most ``seconds``, never raise.
+
+    Its outcome is not returned on purpose: the caller answers the same way
+    whatever happened. Failures are logged; work still running at the
+    deadline completes in the background.
+    """
+    task = asyncio.ensure_future(work)
+    task.add_done_callback(_log_outcome)
+    _overrunning.add(task)
+    await asyncio.wait({task}, timeout=seconds)
 
 
 def response_floor(seconds: float) -> Callable[[Callable[..., Awaitable[T]]], Callable[..., Awaitable[T]]]:
