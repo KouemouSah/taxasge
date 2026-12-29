@@ -638,13 +638,18 @@ class AgentProfileService:
         email_service = get_email_service()
         if email_service:
             try:
-                email_service.send_agent_invitation(
+                from app.modules.communications.services.email_dispatch import deliver
+                sent = await deliver(
+                    email_service.send_agent_invitation,
                     to_email=data.user.email.lower(),
                     first_name=data.user.first_name,
                     verification_code=verification_code,
                     language=data.user.preferred_language or 'es'
                 )
-                logger.info(f"Agent invitation email sent to {data.user.email}")
+                if sent:
+                    logger.info("Agent invitation email sent")
+                else:
+                    logger.error("Agent invitation email not sent (SMTP refused); it can be resent")
             except Exception as e:
                 logger.error(f"Failed to send agent invitation email: {e}")
                 # Don't fail the invitation, email can be resent
@@ -690,7 +695,6 @@ class AgentProfileService:
         Returns:
             Dict with user_id, profile_id, tokens, etc.
         """
-        import bcrypt
         import traceback
         from app.modules.auth.repositories.pending_registration_repository import PendingRegistrationRepository
 
@@ -728,11 +732,8 @@ class AgentProfileService:
         if not pwd_check["valid"]:
             raise ValueError(f"Mot de passe trop faible: {', '.join(pwd_check['issues'])}")
 
-        # Hash password
-        password_hash = bcrypt.hashpw(
-            password.encode('utf-8'),
-            bcrypt.gensalt(rounds=12)
-        ).decode('utf-8')
+        # Hash password (bcrypt pool, off the event loop)
+        password_hash = await pwd_service.hash_password(password)
 
         try:
             async with conn.transaction():
@@ -987,13 +988,18 @@ class AgentProfileService:
         email_service = get_email_service()
         if email_service:
             try:
-                email_service.send_admin_invitation(
+                from app.modules.communications.services.email_dispatch import deliver
+                sent = await deliver(
+                    email_service.send_admin_invitation,
                     to_email=data.email.lower(),
                     first_name=data.first_name,
                     verification_code=verification_code,
                     language=data.preferred_language or 'es'
                 )
-                logger.info(f"Admin invitation email sent to {data.email}")
+                if sent:
+                    logger.info("Admin invitation email sent")
+                else:
+                    logger.error("Admin invitation email not sent (SMTP refused); it can be resent")
             except Exception as e:
                 logger.error(f"Failed to send admin invitation email: {e}")
         else:
@@ -1018,7 +1024,6 @@ class AgentProfileService:
         """
         Step 2: Finalize admin creation after email validation.
         """
-        import bcrypt
         from app.modules.auth.repositories.pending_registration_repository import PendingRegistrationRepository
 
         pending_repo = PendingRegistrationRepository()
@@ -1041,11 +1046,8 @@ class AgentProfileService:
         if not pwd_check["valid"]:
             raise ValueError(f"Mot de passe trop faible: {', '.join(pwd_check['issues'])}")
 
-        # Hash password
-        password_hash = bcrypt.hashpw(
-            password.encode('utf-8'),
-            bcrypt.gensalt(rounds=12)
-        ).decode('utf-8')
+        # Hash password (bcrypt pool, off the event loop)
+        password_hash = await pwd_service.hash_password(password)
 
         # Create user with admin role
         user_query = """

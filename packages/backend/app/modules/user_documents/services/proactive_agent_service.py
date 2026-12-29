@@ -684,7 +684,9 @@ class ProactiveAgentService:
                         f"<p>Best regards,<br>Facil Team</p>"
                     ),
                 }
-                email_svc.send_email(
+                from app.modules.communications.services.email_dispatch import deliver
+                await deliver(
+                    email_svc.send_email,
                     to_email=user_email,
                     subject=subject_map[lang],
                     body_html=body_html_map[lang],
@@ -1021,7 +1023,9 @@ class ProactiveAgentService:
                     "en": f"Dear {user_name},\n\nWe inform you that your document '{document_name}' {'has expired' if expired else f'will expire on {expiry_date}'}.\n\nWe recommend starting the renewal process from the Facil platform.\n\nBest regards,\nFacil Team",
                 }
 
-                email_svc.send_email(
+                from app.modules.communications.services.email_dispatch import deliver
+                await deliver(
+                    email_svc.send_email,
                     to_email=user_email,
                     subject=subject_map.get(lang, subject_map["es"]),
                     body_html=body_html_map.get(lang, body_html_map["es"]),

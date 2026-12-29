@@ -36,6 +36,7 @@ from app.modules.auth.models.auth_models import (
     LogoutResponse,
 )
 from app.core.client_ip import get_client_ip
+from app.core.response_floor import ACCOUNT_DISCLOSURE_FLOOR_SECONDS, response_floor
 
 # Create router
 router = APIRouter()
@@ -432,6 +433,7 @@ async def get_auth_info():
     response_model=RequestVerificationResponse,
     status_code=status.HTTP_200_OK,
 )
+@response_floor(ACCOUNT_DISCLOSURE_FLOOR_SECONDS)
 async def request_verification_code(request: RequestVerificationRequest, req: Request):
     """
     Step 1 of 2-step registration: Send verification code to email
@@ -466,6 +468,16 @@ async def request_verification_code(request: RequestVerificationRequest, req: Re
         )
         if not is_allowed:
             raise TranslatedException(ErrorCode.TOO_MANY_ATTEMPTS)
+        # ...and per IP: the per-address limit alone let one client mail
+        # thousands of different addresses (spam relay, SMTP quota).
+        ip_allowed, _ = await check_rate_limit(
+            identifier=(get_client_ip(req) or "unknown"),
+            endpoint="/auth/request-verification-code:ip",
+            max_requests=10,
+            window_seconds=900,
+        )
+        if not ip_allowed:
+            raise TranslatedException(ErrorCode.TOO_MANY_ATTEMPTS)
         from app.utils.email_validator import EmailValidator
         from app.repositories.pending_registration_repository import PendingRegistrationRepository
         from app.modules.communications.services.email_service import EmailService
@@ -476,7 +488,7 @@ async def request_verification_code(request: RequestVerificationRequest, req: Re
         settings = get_settings()
 
         # 1. Validate email (syntax + DNS)
-        is_valid, error_msg = EmailValidator.validate_email(request.email)
+        is_valid, error_msg = await EmailValidator.validate_email(request.email)
         if not is_valid:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -488,7 +500,6 @@ async def request_verification_code(request: RequestVerificationRequest, req: Re
         user_repo = UserRepository()
         existing = await user_repo.find_by_email(request.email, use_supabase=False)
         if existing:
-            logger.info(f"Verification code requested for already registered email: {request.email}")
             return RequestVerificationResponse(
                 message="Code de vérification envoyé à votre email",
                 email=request.email,
@@ -522,7 +533,9 @@ async def request_verification_code(request: RequestVerificationRequest, req: Re
             smtp_from_name=settings.SMTP_FROM_NAME,
         )
 
-        email_sent = email_service.send_verification_code(
+        from app.modules.communications.services.email_dispatch import deliver
+        email_sent = await deliver(
+            email_service.send_verification_code,
             to_email=request.email,
             verification_code=code,
             user_name=request.email.split('@')[0]  # Temporary name until full registration
@@ -537,7 +550,7 @@ async def request_verification_code(request: RequestVerificationRequest, req: Re
             )
 
         # 6. Return success
-        logger.info(f"Verification code sent to {request.email}")
+        logger.info("Verification code sent for a new self sign-up")
         return RequestVerificationResponse(
             message="Code de vérification envoyé à votre email",
             email=request.email,
@@ -1065,7 +1078,8 @@ async def get_profile(
 # =============================================================================
 
 @router.post("/password/reset/request", response_model=PasswordResetRequestResponse)
-async def request_password_reset(request: PasswordResetRequestRequest):
+@response_floor(ACCOUNT_DISCLOSURE_FLOOR_SECONDS)
+async def request_password_reset(request: PasswordResetRequestRequest, req: Request):
     """
     Request password reset - Send reset email with token
 
@@ -1095,6 +1109,14 @@ async def request_password_reset(request: PasswordResetRequestRequest):
             max_requests=3,
             window_seconds=3600,
         )
+        if is_allowed:
+            # ...and per IP, so one client cannot mail every known address.
+            is_allowed, _ = await check_rate_limit(
+                identifier=(get_client_ip(req) or "unknown"),
+                endpoint="/auth/password-reset-request:ip",
+                max_requests=10,
+                window_seconds=3600,
+            )
         if not is_allowed:
             # Still return success for security (don't reveal rate limiting vs no-email)
             return PasswordResetRequestResponse(
@@ -1104,11 +1126,9 @@ async def request_password_reset(request: PasswordResetRequestRequest):
 
         # Request password reset via AuthService
         auth_service = get_auth_service()
-        email_sent = await auth_service.request_password_reset(email=request.email)
+        await auth_service.request_password_reset(email=request.email)
 
         # Log the result for debugging (but don't expose to user)
-        if not email_sent:
-            logger.error(f"Password reset email failed to send to {request.email}, but returning success for security")
 
         # Always return success (don't reveal if email exists or if email failed)
         return PasswordResetRequestResponse(

@@ -4,8 +4,10 @@ Handles password hashing and verification using bcrypt
 """
 
 import asyncio
+import os
 import bcrypt
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from typing import Optional
 from loguru import logger
@@ -13,6 +15,24 @@ from loguru import logger
 
 # bcrypt hashes at most 72 bytes of input (not characters).
 BCRYPT_MAX_BYTES = 72
+
+
+def _bcrypt_workers() -> int:
+    """CPUs this process may use (cgroup affinity on Linux), clamped to 2..4.
+
+    bcrypt is CPU bound: more threads than CPUs only queue inside the kernel.
+    os.cpu_count() reports the host's cores on Cloud Run, hence the affinity.
+    """
+    try:
+        cpus = len(os.sched_getaffinity(0))
+    except AttributeError:  # Windows / macOS
+        cpus = os.cpu_count() or 1
+    return max(2, min(4, cpus))
+
+
+# Dedicated pool: a login flood queues here instead of filling the default
+# executor that the rest of the application (file I/O, sync SDKs) relies on.
+_bcrypt_executor = ThreadPoolExecutor(max_workers=_bcrypt_workers(), thread_name_prefix="bcrypt")
 
 
 class PasswordService:
@@ -70,7 +90,7 @@ class PasswordService:
 
             # Run bcrypt in thread executor to avoid blocking the event loop
             loop = asyncio.get_running_loop()
-            hashed = await loop.run_in_executor(None, self._hash_password_sync, password)
+            hashed = await loop.run_in_executor(_bcrypt_executor, self._hash_password_sync, password)
             return hashed
 
         except ValueError as e:
@@ -119,7 +139,7 @@ class PasswordService:
             # Run bcrypt in thread executor to avoid blocking the event loop
             loop = asyncio.get_running_loop()
             result = await loop.run_in_executor(
-                None,
+                _bcrypt_executor,
                 partial(self._verify_password_sync, password, hashed_password)
             )
 
