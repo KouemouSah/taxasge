@@ -28,11 +28,12 @@ from typing import TextIO
 from loguru import logger
 
 # Linear time: the lookbehind lets a match start only at the beginning of a
-# run of address characters and every repetition is bounded (RFC 5321 sizes),
-# so a long attacker-controlled string cannot make the scan quadratic
-# (the unbounded form took 1.1 s on 40 KB, on the request path).
+# run of address characters, so each run is scanned once (without it the scan
+# restarted at every character: 1.1 s on 40 KB, on the request path). The
+# local part is not bounded, so an over-long one is still masked whole; the
+# domain part is (RFC 1035 size).
 _EMAIL = re.compile(
-    r"(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{0,63}"
+    r"(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*"
     r"@([A-Za-z0-9-])[A-Za-z0-9.-]{0,253}\.([A-Za-z]{2,24})\b"
 )
 # A record above this size is cut before masking (and before Cloud Logging's

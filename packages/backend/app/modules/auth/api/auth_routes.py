@@ -496,21 +496,15 @@ async def request_verification_code(request: RequestVerificationRequest, req: Re
                 detail="Email invalide"
             )
 
-        # 2. Check if email already registered
-        # SECURITY: Return same success response to prevent email enumeration
-        user_repo = UserRepository()
-        existing = await user_repo.find_by_email(request.email, use_supabase=False)
-        if existing:
-            return RequestVerificationResponse(
-                message="Code de vérification envoyé à votre email",
-                email=request.email,
-                expires_in=900
-            )
-
         from app.modules.auth.repositories.pending_registration_repository import InvitationPending
         from app.modules.communications.services.email_dispatch import deliver_auth
 
         async def issue_code() -> None:
+            # 2. Already registered: nothing to send (same answer, same time).
+            existing = await UserRepository().find_by_email(request.email, use_supabase=False)
+            if existing:
+                return
+
             # 3. Generate 6-digit code (cryptographically secure)
             code = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
 
@@ -541,13 +535,14 @@ async def request_verification_code(request: RequestVerificationRequest, req: Re
             if email_sent:
                 logger.info("Verification code sent for a new self sign-up")
             else:
-                # No usable code was delivered: drop it so a retry starts clean.
-                await pending_repo.delete_by_email(request.email)
+                # No usable code was delivered: drop that code (only that one)
+                # so a retry starts clean.
+                await pending_repo.delete_unsent_code(request.email, code)
                 logger.error("Verification code e-mail not sent (SMTP refused); pending code removed")
 
         # The answer is the same whatever happens inside (a 500 on an SMTP
         # failure existed only for new addresses), at the same moment.
-        await finish_within(issue_code(), ACCOUNT_DISCLOSURE_FLOOR_SECONDS)
+        await finish_within(issue_code())
 
         # 6. Return success
         return RequestVerificationResponse(
@@ -1126,7 +1121,7 @@ async def request_password_reset(request: PasswordResetRequestRequest, req: Requ
 
         # Request password reset via AuthService
         auth_service = get_auth_service()
-        await finish_within(auth_service.request_password_reset(email=request.email), ACCOUNT_DISCLOSURE_FLOOR_SECONDS)
+        await finish_within(auth_service.request_password_reset(email=request.email))
 
         # Always return success (don't reveal if email exists or if email failed)
         return PasswordResetRequestResponse(

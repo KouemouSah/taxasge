@@ -375,11 +375,15 @@ async def test_finish_within_answers_at_the_deadline_and_lets_slow_work_finish()
     done = asyncio.Event()
 
     async def slow_send():
-        await asyncio.sleep(0.4)
+        await asyncio.sleep(0.5)
         done.set()
 
+    @rf.response_floor(0.1)
+    async def endpoint():
+        await rf.finish_within(slow_send())
+
     t0 = time.monotonic()
-    await rf.finish_within(slow_send(), 0.1)
+    await endpoint()
     assert time.monotonic() - t0 < 0.3  # did not wait for the slow relay
     assert len(rf._overrunning) == 1  # kept alive past the request
     await asyncio.wait_for(done.wait(), 2)
@@ -388,13 +392,35 @@ async def test_finish_within_answers_at_the_deadline_and_lets_slow_work_finish()
 
 
 @pytest.mark.asyncio
-async def test_finish_within_never_raises():
-    from app.core.response_floor import finish_within
+async def test_the_work_and_the_floor_share_one_deadline():
+    from app.core.response_floor import finish_within, response_floor
+
+    @response_floor(0.3)
+    async def endpoint():
+        await asyncio.sleep(0.2)  # pre-work (rate limits, DNS) before the account work
+        await finish_within(asyncio.sleep(1))
+
+    t0 = time.monotonic()
+    await endpoint()
+    assert time.monotonic() - t0 < 0.4  # 0.3 floor, not 0.2 + 0.3
+
+
+@pytest.mark.asyncio
+async def test_finish_within_never_raises_and_needs_a_floor():
+    from app.core.response_floor import finish_within, response_floor
 
     async def broken():
         raise RuntimeError("smtp down")
 
-    await finish_within(broken(), 0.5)  # logged, not raised
+    @response_floor(0.05)
+    async def endpoint():
+        await finish_within(broken())  # logged, not raised
+
+    await endpoint()
+    coro = broken()
+    with pytest.raises(RuntimeError, match="outside a @response_floor"):
+        await finish_within(coro)
+    coro.close()
 
 
 @pytest.mark.asyncio
@@ -410,7 +436,7 @@ async def test_new_address_with_failing_smtp_gets_the_same_answer_and_no_stale_c
     create = AsyncMock()
     delete = AsyncMock()
     monkeypatch.setattr(legacy_pending.PendingRegistrationRepository, "create", create)
-    monkeypatch.setattr(legacy_pending.PendingRegistrationRepository, "delete_by_email", delete)
+    monkeypatch.setattr(legacy_pending.PendingRegistrationRepository, "delete_unsent_code", delete)
     monkeypatch.setattr(email_mod.EmailService, "send_verification_code", lambda self, **kw: False)
     monkeypatch.setattr("app.core.response_floor.asyncio.sleep", AsyncMock())
 
@@ -418,7 +444,8 @@ async def test_new_address_with_failing_smtp_gets_the_same_answer_and_no_stale_c
         auth_routes.RequestVerificationRequest(email="new@facil-test.org"), SimpleNamespace(headers={}, client=None))
     assert resp.expires_in == 900  # was a 500 for new addresses only
     create.assert_awaited_once()
-    delete.assert_awaited_once_with("new@facil-test.org")
+    code = create.await_args.args[1]
+    delete.assert_awaited_once_with("new@facil-test.org", code)  # only this request's code
 
 
 @pytest.mark.asyncio
@@ -448,6 +475,8 @@ def test_email_masking_is_linear_on_hostile_input():
     mask_personal_data(("x@" + "b" * 300 + " ") * 600)
     assert time.perf_counter() - t0 < 0.5  # the unbounded form took 1.1 s on 40 KB
     assert mask_personal_data("contact: jose.obiang@gmail.com.") == "contact: j***@g***.com."
+    long_local = "x" * 100 + "@gmail.com"  # over the RFC size: still masked whole
+    assert mask_personal_data(f"to {long_local}") == "to x***@g***.com"
 
 
 def test_oversized_records_are_truncated_before_masking():
