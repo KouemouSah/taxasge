@@ -15,6 +15,7 @@ from app.modules.users.models import (
     UserUpdate, UserResponse, PasswordChange, UserActivity, AccountDeleteRequest
 )
 from app.modules.users.repositories import UserRepository
+from app.modules.users.services.self_update import strip_self_protected_fields
 from app.modules.auth.middleware.auth_middleware import get_current_user
 from app.modules.auth.services.password_service import PasswordService
 from app.database.connection import get_database, db_manager
@@ -66,30 +67,16 @@ async def update_user_profile(
     Update current user profile
 
     **VALIDATION:**
-    - Email format: EmailStr (RFC 5322)
-    - Email uniqueness: 409 Conflict if duplicate
     - Phone E.164 format: +240XXXXXXXXX
+    - Users cannot change their own e-mail (403 ERR_SELF_EMAIL_CHANGE): it
+      took no password and no verification, so a stolen token plus a password
+      reset was an account takeover. Support changes it (PUT /admin/users/{id}).
     - Users cannot update their own status
     """
     try:
-        # Convert update model to dict, excluding None values
-        update_data = {
-            k: v for k, v in user_update.dict(exclude_unset=True).items()
-            if v is not None
-        }
-
-        # Email uniqueness check
-        if "email" in update_data and update_data["email"] != current_user.email:
-            existing_user = await user_repository.find_by_email(update_data["email"])
-            if existing_user:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="Email already in use"
-                )
-
-        # Users cannot update their own status (admin only)
-        if "status" in update_data:
-            del update_data["status"]
+        update_data = strip_self_protected_fields(
+            user_update.dict(exclude_unset=True), current_user.email,
+        )
 
         if not update_data:
             return current_user

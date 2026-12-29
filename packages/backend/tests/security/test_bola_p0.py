@@ -188,8 +188,9 @@ async def test_failed_login_counter_is_one_atomic_update_without_ip_reset():
 
     repo.db_manager.execute_single.assert_awaited_once()
     sql = repo.db_manager.execute_single.await_args.args[0]
-    assert sql.strip().upper().startswith("UPDATE USERS")
-    assert "failed_login_attempts, 0) + 1" in sql
+    # One statement: the row is locked (FOR UPDATE) and updated in place.
+    assert "FOR UPDATE" in sql and "UPDATE users" in sql
+    assert "prev.attempts + 1" in sql
     assert "last_failed_ip !=" not in sql and "last_ip" not in sql
     assert out == {"failed_attempts": 5, "locked_until": "2026-12-17T10:00:00Z", "was_locked": True}
 

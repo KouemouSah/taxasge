@@ -231,6 +231,35 @@ async def bange_webhook_callback(request: Request, db=Depends(get_database)):
     return await _handle_gateway_webhook("BANGE", request, db)
 
 
+# Declared before "/{bank_code}": routes match in declaration order, so the path parameter captured this path.
+@router.get("/bank-configurations", response_model=List[BankConfigurationResponse])
+async def list_bank_configurations(
+    active_only: bool = Query(True, description="Show only active banks"),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db=Depends(get_database),
+    _: None = Depends(permission_required("webhook.view")),
+):
+    """List bank configurations (requires webhook.view permission)"""
+    configs = await repository.list_bank_configs(db, active_only)
+    return [BankConfigurationResponse(**c) for c in configs]
+
+
+# Declared before "/{bank_code}": routes match in declaration order, so the path parameter captured this path.
+@router.post("/bank-configurations", response_model=BankConfigurationResponse, status_code=status.HTTP_201_CREATED)
+async def create_bank_configuration(
+    config: BankConfigurationCreate,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db=Depends(get_database),
+    _: None = Depends(permission_required("webhook.create"))
+):
+    """Create bank configuration - Requires webhook.create permission"""
+
+    result = await repository.create_bank_config(db, config)
+    admin_id = current_user.id if hasattr(current_user, 'id') else current_user.get("sub")
+    logger.info(f"Super admin {admin_id} created bank config {config.bank_code}")
+    return BankConfigurationResponse(**result)
+
+
 @router.post("/{bank_code}", status_code=status.HTTP_200_OK)
 async def generic_webhook_callback(bank_code: str, request: Request, db=Depends(get_database)):
     """Webhook receiver for any configured bank gateway (BANGE, ECOBANK,
@@ -490,32 +519,6 @@ async def manual_reconcile(
 
 
 # ========== BANK CONFIGURATIONS (ADMIN) ==========
-
-@router.get("/bank-configurations", response_model=List[BankConfigurationResponse])
-async def list_bank_configurations(
-    active_only: bool = Query(True, description="Show only active banks"),
-    current_user: Dict[str, Any] = Depends(get_current_user),
-    db=Depends(get_database),
-    _: None = Depends(permission_required("webhook.view")),
-):
-    """List bank configurations (requires webhook.view permission)"""
-    configs = await repository.list_bank_configs(db, active_only)
-    return [BankConfigurationResponse(**c) for c in configs]
-
-
-@router.post("/bank-configurations", response_model=BankConfigurationResponse, status_code=status.HTTP_201_CREATED)
-async def create_bank_configuration(
-    config: BankConfigurationCreate,
-    current_user: Dict[str, Any] = Depends(get_current_user),
-    db=Depends(get_database),
-    _: None = Depends(permission_required("webhook.create"))
-):
-    """Create bank configuration - Requires webhook.create permission"""
-
-    result = await repository.create_bank_config(db, config)
-    admin_id = current_user.id if hasattr(current_user, 'id') else current_user.get("sub")
-    logger.info(f"Super admin {admin_id} created bank config {config.bank_code}")
-    return BankConfigurationResponse(**result)
 
 
 @router.put("/bank-configurations/{config_id}", response_model=BankConfigurationResponse)

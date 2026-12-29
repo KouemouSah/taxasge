@@ -268,7 +268,7 @@ class JWTService:
         payload = self.decode_token(token)
 
         if payload and "exp" in payload:
-            return datetime.fromtimestamp(payload["exp"])
+            return datetime.fromtimestamp(payload["exp"], tz=timezone.utc)
 
         return None
 

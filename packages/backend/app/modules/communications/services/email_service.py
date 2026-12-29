@@ -305,6 +305,22 @@ class EmailService:
 
         return self.send_email(to_email, subject, html, plain_text)
 
+    def send_email_changed_notice(
+        self,
+        to_email: str,
+        masked_new_email: str,
+        user_name: Optional[str] = None,
+        language: str = "es",
+    ) -> bool:
+        """Tell the PREVIOUS address that the account e-mail was changed."""
+        from app.modules.communications.services.email_content import get_email_content
+
+        subject = get_email_content("email_changed", language)["subject"]
+        html, plain_text = self.template_service.render_email_changed_email(
+            user_name, masked_new_email, language
+        )
+        return self.send_email(to_email, subject, html, plain_text)
+
     def send_2fa_code(
         self,
         to_email: str,

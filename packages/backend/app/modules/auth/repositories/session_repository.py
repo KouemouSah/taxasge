@@ -384,14 +384,18 @@ class SessionRepository:
         conn: Optional[asyncpg.Connection] = None
     ) -> bool:
         """
-        Revoke a session
+        Revoke a session and block its live access token.
+
+        The access token is checked against ``revoked:<sha256>`` without
+        reading the session row, so the key is written here too: a DB-only
+        revocation left the token usable until it expired.
 
         Args:
             session_id: Session ID
             conn: Optional database connection (if None, uses db_manager)
 
         Returns:
-            bool: True if revoked successfully
+            bool: True if a session row was revoked
         """
         try:
             now = datetime.now(timezone.utc)
@@ -400,18 +404,18 @@ class SessionRepository:
                 UPDATE sessions
                 SET status = $1, revoked_at = $2
                 WHERE id = $3
+                RETURNING access_token
             """
+            args = (SessionStatus.revoked.value, now, session_id)
+            rows = await conn.fetch(query, *args) if conn else await self.db_manager.execute_query(query, *args)
+            if not rows:
+                return False
 
-            if conn:
-                result = await conn.execute(query, SessionStatus.revoked.value, now, session_id)
-            else:
-                result = await self.db_manager.execute_command(query, SessionStatus.revoked.value, now, session_id)
-
-            success = "UPDATE" in result
-            if success:
-                logger.info(f"✅ Session revoked: {session_id}")
-
-            return success
+            await self._cache_access_token_revocations(
+                [r["access_token"] for r in rows if r["access_token"]]
+            )
+            logger.info(f"✅ Session revoked: {session_id}")
+            return True
 
         except Exception as e:
             logger.error(f"❌ Error revoking session: {str(e)}")
@@ -515,8 +519,8 @@ class SessionRepository:
                     ttl=self.ACCESS_TOKEN_REVOCATION_TTL,
                 )
         except Exception as e:
-            # Redis down: validate_access_token falls back to the DB session
-            # check, which now sees status=revoked. Degraded, not open.
+            # Redis unreachable: AuthService.validate_access_token detects the
+            # outage itself and checks the session row instead (status=revoked).
             logger.warning(f"Failed to cache access-token revocations: {e}")
 
     async def cleanup_expired_sessions(

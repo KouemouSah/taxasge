@@ -308,11 +308,14 @@ export interface TwoFactorStatusResponse {
 // Profile Update (PUT /users/profile)
 // ---------------------------------------------------------------------------
 
-/** Request body for PUT /users/profile */
+/**
+ * Request body for PUT /users/profile.
+ * No e-mail: the backend refuses a self-service e-mail change
+ * (403 ERR_SELF_EMAIL_CHANGE); support changes it.
+ */
 export interface UserUpdateRequest {
   first_name?: string;
   last_name?: string;
-  email?: string;
   phone_number?: string;
   address?: string;
   city?: string;
